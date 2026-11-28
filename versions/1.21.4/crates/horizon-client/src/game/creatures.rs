@@ -6068,13 +6068,14 @@ impl Game<'_> {
             }
             // AbstractThrownPotion.onHit, then onHitAsPotion from the stack it
             // flies as: the splash happens where the hit was, a lingering
-            // potion's cloud sits at the mob it hit (ThrownLingeringPotion),
-            // and the potion that lands names the hurt it deals.
+            // potion's cloud sits at the mob it hit (`ThrownPotion`
+            // `isLingering()`, derived from the item), and the potion that
+            // lands names the hurt it deals.
             (kind @ (ProjectileKind::Potion(..) | ProjectileKind::ExperienceBottle), hit) => {
                 // A bottle flies as the bottle item (`getDefaultItem`).
                 let bottle;
                 let stack = match kind {
-                    ProjectileKind::Potion(stack, _) => stack,
+                    ProjectileKind::Potion(stack) => stack,
                     _ => {
                         bottle = Box::new(ItemStack::new("minecraft:experience_bottle", 1));
                         &bottle

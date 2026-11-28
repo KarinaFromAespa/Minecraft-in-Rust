@@ -86,7 +86,11 @@ impl BoundCondition {
         }
     }
 }
+/// `ModelResourceLocation` lowercases the variant in its constructor
+/// (`toLowerCase(Locale.ROOT)`), so an uppercase key binds the same states
+/// as the lowercase one.
 fn variant_predicate(text: &str, schema: &PropertySchema) -> Result<Properties> {
+    let text = text.to_ascii_lowercase();
     let mut result = Properties::new();
     for clause in text.split(',') {
         let (key, value) = clause
@@ -156,5 +160,26 @@ impl BlockStateDefinition {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_uppercase_variant_key_binds_like_the_lowercase_one() {
+        // `ModelResourceLocation` lowercases the variant in its constructor
+        // (`toLowerCase(Locale.ROOT)`): a pack's `Facing=North` binds the
+        // `facing=north` state, as vanilla does.
+        let schema = PropertySchema::from([(
+            "facing".to_owned(),
+            PropertyValues::Named(["north".to_owned(), "south".to_owned()].into()),
+        )]);
+        let bound = variant_predicate("Facing=North", &schema).unwrap();
+        assert_eq!(
+            bound,
+            Properties::from([("facing".to_owned(), "north".to_owned())])
+        );
     }
 }

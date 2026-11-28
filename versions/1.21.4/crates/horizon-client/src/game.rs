@@ -7222,7 +7222,7 @@ impl Game<'_> {
         self.trident_geometry(camera, alpha, &mut out);
         self.mark_entity(out.len(), "minecraft:firework_rocket");
         self.rocket_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:splash_potion");
+        self.mark_entity(out.len(), "minecraft:potion");
         self.thrown_potion_geometry(camera, alpha, &mut out);
         laps.lap("eg_objects");
         // Particles (ParticleEngine.extract): camera-facing quads.

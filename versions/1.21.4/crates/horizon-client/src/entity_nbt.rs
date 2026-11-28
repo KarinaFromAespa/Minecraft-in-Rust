@@ -3380,13 +3380,14 @@ fn put_projectile(tag: &mut Tag, p: &Projectile, owner: Option<[i32; 4]>) {
 }
 
 /// The thrown item projectiles Horizon saves: each entity type's id is also
-/// the item it saves when none was loaded (`getDefaultItem`).
-const THROWABLE_ITEMS: [&str; 6] = [
+/// the item it saves when none was loaded (`getDefaultItem`) — except the
+/// potion, whose one 1.21.4 type (`minecraft:potion`) flies as the splash
+/// potion by default and whose item comes from its stack.
+const THROWABLE_ITEMS: [&str; 5] = [
     "minecraft:snowball",
     "minecraft:egg",
     "minecraft:ender_pearl",
-    "minecraft:splash_potion",
-    "minecraft:lingering_potion",
+    "minecraft:potion",
     "minecraft:experience_bottle",
 ];
 /// The item a throwable flies as: its stack (a potion's), the mod type's
@@ -3394,7 +3395,7 @@ const THROWABLE_ITEMS: [&str; 6] = [
 fn throwable_item(kind: &ProjectileKind) -> Option<&str> {
     match kind {
         ProjectileKind::Thrown(t) => Some(t.item),
-        ProjectileKind::Potion(stack, _) => Some(&stack.item),
+        ProjectileKind::Potion(stack) => Some(&stack.item),
         _ => THROWABLE_ITEMS.iter().find(|id| **id == kind.id()).copied(),
     }
 }
@@ -3412,10 +3413,12 @@ pub fn throwable_kind(id: &str) -> Option<ProjectileKind> {
         "minecraft:ender_pearl" => Some(ProjectileKind::EnderPearl),
         // The entity type is the id; the `Item` read later may be another potion.
         "minecraft:experience_bottle" => Some(ProjectileKind::ExperienceBottle),
-        _ => Some(ProjectileKind::Potion(
-            Box::new(crate::items::ItemStack::new(id, 1)),
-            id == "minecraft:lingering_potion",
-        )),
+        // 1.21.4's one potion type (`minecraft:potion`): a summoned potion
+        // flies as the default item until its `Item` tag is read
+        // (`ThrownPotion` `getDefaultItem()` is the splash potion).
+        _ => Some(ProjectileKind::Potion(Box::new(
+            crate::items::ItemStack::new("minecraft:splash_potion", 1),
+        ))),
     }
 }
 
@@ -3476,7 +3479,7 @@ pub fn throwable_to_nbt(
     // effects); when there is none, `getItem`'s default is written.
     if tag.get("Item").is_none() {
         let stack = match &p.kind {
-            ProjectileKind::Potion(stack, _) => (**stack).clone(),
+            ProjectileKind::Potion(stack) => (**stack).clone(),
             _ => crate::items::ItemStack::new(item, 1),
         };
         put(&mut tag, "Item", item_to_nbt(&stack));
@@ -3490,7 +3493,7 @@ pub fn throwable_from_nbt(tag: &Tag, player: Option<[i32; 4]>) -> Option<Project
     let mut kind = throwable_kind(&kind(tag)?)?;
     // `readAdditionalSaveData` sets the `Item` it flies as, potion effects
     // and all; a tag without one keeps `getItem`'s default.
-    if let ProjectileKind::Potion(stack, _) = &mut kind
+    if let ProjectileKind::Potion(stack) = &mut kind
         && let Some(item) = tag.get("Item").and_then(item_from_nbt)
     {
         **stack = item;
@@ -7877,33 +7880,31 @@ mod fireball_nbt_tests {
 
     #[test]
     fn a_summoned_potion_flies_as_the_item_its_compound_names() {
-        // `ThrowableItemProjectile.getDefaultItem`: the item its entity type is
-        // named after, so a bare summon is a splash potion with no effects and
-        // the chunk saves it (ThrowableProjectile is not transient).
-        for id in ["minecraft:splash_potion", "minecraft:lingering_potion"] {
-            let bare = Tag::compound([
-                ("id", Tag::String(id.into())),
-                ("Pos", doubles(&[24.5, 216.0, 24.5])),
-            ]);
-            let p = throwable_from_nbt(&bare, None).unwrap();
-            assert_eq!(p.kind.id(), id);
-            assert_eq!(
-                p.kind,
-                ProjectileKind::Potion(
-                    Box::new(crate::items::ItemStack::new(id, 1)),
-                    id == "minecraft:lingering_potion"
-                )
-            );
-            assert!(saved_with_chunk(&p));
-            let tag = throwable_to_nbt(&p, [1; 4], None, None).unwrap();
-            let item = tag.get("Item").and_then(item_from_nbt).unwrap();
-            assert_eq!((&*item.item, item.count), (id, 1));
-            assert_eq!(item.potion(), None);
-        }
+        // `ThrowableItemProjectile.getDefaultItem`: a bare summon of 1.21.4's
+        // one potion type (`minecraft:potion`) is a splash potion with no
+        // effects, and the chunk saves it (ThrowableProjectile is not transient).
+        let bare = Tag::compound([
+            ("id", Tag::String("minecraft:potion".into())),
+            ("Pos", doubles(&[24.5, 216.0, 24.5])),
+        ]);
+        let p = throwable_from_nbt(&bare, None).unwrap();
+        assert_eq!(p.kind.id(), "minecraft:potion");
+        assert_eq!(
+            p.kind,
+            ProjectileKind::Potion(Box::new(crate::items::ItemStack::new(
+                "minecraft:splash_potion",
+                1
+            )))
+        );
+        assert!(saved_with_chunk(&p));
+        let tag = throwable_to_nbt(&p, [1; 4], None, None).unwrap();
+        let item = tag.get("Item").and_then(item_from_nbt).unwrap();
+        assert_eq!((&*item.item, item.count), ("minecraft:splash_potion", 1));
+        assert_eq!(item.potion(), None);
         // `readAdditionalSaveData`: the `Item` it flies as, `potion_contents`
         // and all, so what it splashes is the potion's.
         let harming = Tag::compound([
-            ("id", Tag::String("minecraft:splash_potion".into())),
+            ("id", Tag::String("minecraft:potion".into())),
             ("Pos", doubles(&[24.5, 216.0, 24.5])),
             (
                 "Item",
@@ -7914,7 +7915,7 @@ mod fireball_nbt_tests {
             ),
         ]);
         let p = throwable_from_nbt(&harming, None).unwrap();
-        let ProjectileKind::Potion(stack, _) = &p.kind else {
+        let ProjectileKind::Potion(stack) = &p.kind else {
             panic!("a potion");
         };
         assert_eq!(stack.potion(), Some("minecraft:harming"));
@@ -7922,9 +7923,9 @@ mod fireball_nbt_tests {
         let tag = throwable_to_nbt(&p, [1; 4], None, Some(&harming)).unwrap();
         let item = tag.get("Item").and_then(item_from_nbt).unwrap();
         assert_eq!(item.potion(), Some("minecraft:harming"));
-        // A lingering potion is its own entity type.
+        // A lingering item flies as the same single type.
         let lingering = Tag::compound([
-            ("id", Tag::String("minecraft:lingering_potion".into())),
+            ("id", Tag::String("minecraft:potion".into())),
             ("Pos", doubles(&[0.0, 64.0, 0.0])),
             (
                 "Item",
@@ -7935,7 +7936,7 @@ mod fireball_nbt_tests {
             ),
         ]);
         let p = throwable_from_nbt(&lingering, None).unwrap();
-        assert_eq!(p.kind.id(), "minecraft:lingering_potion");
+        assert_eq!(p.kind.id(), "minecraft:potion");
     }
 
     #[test]
@@ -7959,21 +7960,22 @@ mod fireball_nbt_tests {
     }
 
     #[test]
-    fn a_lingering_potion_keeps_its_type_whatever_item_it_flies_as() {
-        // `/summon minecraft:lingering_potion ~ ~ ~ {Item:{id:"minecraft:splash_potion"}}`
-        // is a `ThrownLingeringPotion` in vanilla and stays one when saved.
+    fn a_potion_keeps_its_single_type_whatever_item_it_flies_as() {
+        // 1.21.4 has one potion type: `/summon minecraft:potion ~ ~ ~
+        // {Item:{id:"minecraft:lingering_potion"}}` is still `minecraft:potion`
+        // (1.21.5's split types kept the type whatever the item was).
         let tag = Tag::compound([
-            ("id", Tag::String("minecraft:lingering_potion".into())),
+            ("id", Tag::String("minecraft:potion".into())),
             ("Pos", doubles(&[24.5, 80.0, 8.5])),
             (
                 "Item",
-                item_to_nbt(&crate::items::ItemStack::new("minecraft:splash_potion", 1)),
+                item_to_nbt(&crate::items::ItemStack::new("minecraft:lingering_potion", 1)),
             ),
         ]);
         let p = throwable_from_nbt(&tag, None).unwrap();
-        assert_eq!(p.kind.id(), "minecraft:lingering_potion");
+        assert_eq!(p.kind.id(), "minecraft:potion");
         let back = throwable_to_nbt(&p, [1; 4], None, Some(&tag)).unwrap();
-        assert_eq!(kind(&back).as_deref(), Some("minecraft:lingering_potion"));
+        assert_eq!(kind(&back).as_deref(), Some("minecraft:potion"));
         let item = back.get("Item").and_then(item_from_nbt).unwrap();
         assert_eq!(&*item.item, "minecraft:splash_potion");
     }

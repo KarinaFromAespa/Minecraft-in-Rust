@@ -116,26 +116,25 @@ pub enum ProjectileKind {
     WitherSkull {
         dangerous: bool,
     },
-    /// `ThrownSplashPotion` or `ThrownLingeringPotion`: the potion item it
-    /// flies as (`ThrowableItemProjectile.getItem`). What it splashes is that
-    /// stack's `potion_contents`, so a witch's potion and a summoned one are
-    /// the same thing; its entity type is the stack's item.
-    ///
-    /// The `bool` is whether its entity type is `ThrownLingeringPotion`: the
-    /// type is the entity's own and `/summon` can pair either with any `Item`,
-    /// so it is kept next to the stack (a thrown potion's follows its item).
-    Potion(Box<crate::items::ItemStack>, bool),
+    /// `ThrownPotion`: the potion item it flies as
+    /// (`ThrowableItemProjectile.getItem`). What it splashes is that stack's
+    /// `potion_contents`, so a witch's potion and a summoned one are the same
+    /// thing. 1.21.4 has one entity type (`minecraft:potion`) for both splash
+    /// and lingering — `isLingering()` is derived from the item
+    /// (`getItem().is(Items.LINGERING_POTION)`), and `/summon` can pair the
+    /// type with any `Item`; 1.21.5 split it into `ThrownSplashPotion` /
+    /// `ThrownLingeringPotion`.
+    Potion(Box<crate::items::ItemStack>),
     /// `ThrownExperienceBottle`: its own entity type, gravity 0.07.
     ExperienceBottle,
     /// a content mod's type.
     Thrown(&'static ThrownType),
 }
 impl ProjectileKind {
-    /// A thrown potion flying as `stack`: a lingering item makes the lingering
-    /// entity type, any other the splash one.
+    /// A thrown potion flying as `stack` (`minecraft:potion`, the 1.21.4
+    /// single type; whether it lingers follows the item).
     pub fn potion(stack: crate::items::ItemStack) -> Self {
-        let lingering = &*stack.item == "minecraft:lingering_potion";
-        Self::Potion(Box::new(stack), lingering)
+        Self::Potion(Box::new(stack))
     }
     /// Wind charges take no push from an explosion (vanilla leaves their motion at 0).
     pub fn ignores_blast(&self) -> bool {
@@ -192,9 +191,8 @@ impl ProjectileKind {
             Self::BreezeWindCharge => "minecraft:breeze_wind_charge",
             Self::ShulkerBullet { .. } => "minecraft:shulker_bullet",
             Self::WitherSkull { .. } => "minecraft:wither_skull",
-            // `ThrownSplashPotion`/`ThrownLingeringPotion`: the item names it.
-            Self::Potion(_, true) => "minecraft:lingering_potion",
-            Self::Potion(_, false) => "minecraft:splash_potion",
+            // `ThrownPotion`: the one 1.21.4 type, whatever the item is.
+            Self::Potion(_) => "minecraft:potion",
             Self::ExperienceBottle => "minecraft:experience_bottle",
             Self::Thrown(t) => t.id,
         }
@@ -1560,7 +1558,7 @@ impl Projectile {
     /// (`ThrownItemRenderer`): the potion stack itself, or the type's item.
     pub fn drawn_item(&self) -> Option<crate::items::ItemStack> {
         match &self.kind {
-            ProjectileKind::Potion(stack, _) => Some((**stack).clone()),
+            ProjectileKind::Potion(stack) => Some((**stack).clone()),
             ProjectileKind::ExperienceBottle => Some(crate::items::ItemStack::new(
                 "minecraft:experience_bottle",
                 1,
@@ -1578,7 +1576,7 @@ impl Projectile {
             ProjectileKind::SmallFireball | ProjectileKind::LargeFireball { .. } => {
                 "item/fire_charge"
             }
-            ProjectileKind::Potion(stack, _) => potion_sprite(&stack.item),
+            ProjectileKind::Potion(stack) => potion_sprite(&stack.item),
             ProjectileKind::ExperienceBottle => "item/experience_bottle",
             ProjectileKind::LlamaSpit => "entity/llama/llama_spit",
             // Drawn as `WindChargeModel` and `ShulkerBulletModel` by the game,

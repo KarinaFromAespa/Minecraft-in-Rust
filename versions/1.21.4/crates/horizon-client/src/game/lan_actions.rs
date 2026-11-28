@@ -945,7 +945,7 @@ impl Game<'_> {
                 horizon_client::projectiles::ProjectileKind::Trident => {
                     Some("minecraft:trident".to_owned())
                 }
-                horizon_client::projectiles::ProjectileKind::Potion(stack, _) => {
+                horizon_client::projectiles::ProjectileKind::Potion(stack) => {
                     Some(stack.item.to_string())
                 }
                 _ => None,

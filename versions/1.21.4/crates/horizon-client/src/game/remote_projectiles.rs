@@ -360,9 +360,9 @@ impl Game<'_> {
                 self.rockets
                     .push(super::fireworks::Rocket::remote(id, at, velocity));
             }
-            "minecraft:splash_potion"
-            | "minecraft:lingering_potion"
-            | "minecraft:experience_bottle" => {
+            // 1.21.4's one potion type (`minecraft:potion`; 1.21.5 split it
+            // into `splash_potion` / `lingering_potion`).
+            "minecraft:potion" | "minecraft:experience_bottle" => {
                 self.potions.add_remote_thrown(id, kind, at, velocity);
             }
             "minecraft:area_effect_cloud" => self.potions.clouds.push(RemoteCloud {

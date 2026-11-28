@@ -487,8 +487,12 @@ impl PotionState {
     /// drawn where the server says (its item comes in its entity data).
     pub(super) fn add_remote_thrown(&mut self, id: u32, kind: &str, at: Vec3, velocity: Vec3) {
         self.thrown.retain(|t| t.id != id);
+        // The kind is the entity type: 1.21.4's one `minecraft:potion` flies
+        // as the default item until the entity data arrives (`ThrownPotion`
+        // `getDefaultItem()` is the splash potion; a lingering one is only
+        // known once its `Item` tag is read).
         let item = match kind {
-            "minecraft:lingering_potion" | "minecraft:experience_bottle" => kind,
+            "minecraft:experience_bottle" => kind,
             _ => "minecraft:splash_potion",
         };
         self.thrown.push(ThrownPotion {

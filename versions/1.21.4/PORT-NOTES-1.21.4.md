@@ -7433,3 +7433,35 @@ failed (10 SNBT tests: 7 carried + trailing-comma rules, the regex
 number table, mixed lists/arrays). Rank 3 now 146/149; only 359
 (gametest, open subsystem port) and the two deferred Realms items (362,
 497) remain.
+
+Batch 115 (2026-11-29, rank 4 G7: report ids 509, 510, 545, 546) -- G7
+begins. Rank 4 is not confirm-absent: all 155 rank-4 classes are
+present in the 1.21.4 jars; "New in <package>" means 1.21.5 moved or
+rewrote them, so the verdict is CLOSE once the Rust is verified to use
+the 1.21.4 form. 545 PORTED: 1.21.4 has one potion entity type,
+minecraft:potion (ThrownPotion; isLingering() is derived from the item
+and getDefaultItem() is the splash potion), where 1.21.5 split it into
+splash_potion/lingering_potion. ProjectileKind::Potion drops the bool,
+id() returns minecraft:potion, the remote arm matches minecraft:potion
+(a real 1.21.4 server sends that id -- the split arms missed thrown
+potions from a 1.21.4 server), add_remote_thrown and throwable_kind
+default to the splash item until the Item tag is read, and persist.rs
+uses minecraft:potion. Potion sounds are identical in both versions,
+so the throw/break sounds (keyed on the item id) are unchanged. 510
+PORTED (one fix): all 12 model classes are the 1.21.4 form -- the
+blockstate variants/multipart/weighted parsing, the item-model node
+system (1.21.4 ships 1,385 items/*.json node files; the 1.21.5-only
+component properties are already gated out), and the baked-model
+semantics all match -- except variant_predicate matched keys exactly
+while ModelResourceLocation lowercases the variant in its constructor,
+so a pack's "Facing=North" failed to bind; bind.rs now lowercases the
+key, with a new test. 509 CARRY-OVER: all 13 shader classes are in
+1.21.4 and gone from 1.21.5; the Rust's core_shader.rs already
+translates the pack's core/*.json GLSL (both #moj_import and #include)
+to WGSL generically by name, and the GL-only classes have no wgpu
+equivalent by design. 546 CARRY-OVER: entity.wolf.howl exists in
+1.21.4 and is absent from 1.21.5, but no vanilla code in either jar
+plays it; it rides in via the data-driven sound registry and the Rust
+correctly never plays it. Local proof: cargo check clean;
+horizon-assets blockstate test green; horizon-client lib tests to CI
+(VM OOM). Rank 4 now 4/39; total 510/548.
