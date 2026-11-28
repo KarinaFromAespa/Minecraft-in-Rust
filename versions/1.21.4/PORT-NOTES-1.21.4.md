@@ -7508,3 +7508,47 @@ mirror/rotation corner math, and the invisible-block markers. Local
 proof: cargo check clean; horizon-assets lib 54 passed; lighting
 tests 9 passed including the rewritten blend test; horizon-client lib
 tests to CI (VM OOM). Rank 4 now 8/39; total 514/548.
+
+Batch 117 (2026-11-29, rank 4 G7: report ids 508, 511, 535, 536) -- G7
+begins. 508 PORTED (one fix): 1.21.4's ItemPredicate is a record with a
+subPredicates map keyed by type id, where 1.21.5 dropped the map (the
+sub-predicates became DataComponentPredicates under
+DataComponentMatchers). The Rust's item() reads the 1.21.4-form
+"predicates" map, and the implemented sub-predicates match 1.21.4:
+enchantments requires every listed entry (codec keys "enchantments" /
+"levels"), custom_data does the NbtPredicate subset match, potions
+checks the HolderSet (the Rust's extra "effects" branch has no 1.21.4
+source -- ItemPotionsPredicate's codec reads only the potion list --
+and is dead for 1.21.4 data). The fix: ItemDamagePredicate.matches
+tests both durability (maxDamage - damage) and damage, but the Rust
+checked only "damage", so a "durability" bound was silently ignored.
+ItemView gains max_damage: Option<u32> (None = unknown, bound skipped,
+not guessed); Game::item_view fills it from the item registry (the
+free item_view keeps None for the native-mod view, which has no
+registry access); the test pins an iron sword at max 250, damage 3,
+247 remaining. Known gaps, not fixed here (coverage, not a wrong
+form): bundle_contents, container, stored_enchantments,
+firework_explosion, fireworks, the book contents, attribute_modifiers,
+trim and jukebox_playable are silently ignored by item(), and the
+entity variant types are unimplemented (EntityView.variant is never
+filled or read; entity() fails closed on those keys). 511 OPEN: the
+Rust's gametest runner is the 1.21.5 GameTestInstance/TestData form
+(TestDef: structure, environment, dimension, type
+"minecraft:block_based", function, padding, attempts/successes), while
+1.21.4's model is the TestFunction record in a GameTestRegistry, found
+by TestFunctionFinder/StructureBlockPosFinder. Reworking the runner to
+the 1.21.4 model IS the item-359 subsystem port, which the parent said
+not to start; 511 is recorded open here and closes with 359. No code
+change in this batch. 535 CARRY-OVER: SaddleableRenderState is a
+one-method interface, isSaddled(), implemented by the pig and strider
+render states (camel carries the same plain field; horses use model
+parts); the Rust's extra.saddled flag already drives the pig/strider
+saddle layers (saddled and not a baby) and the equine/camel
+saddle-part visibility. 536 CARRY-OVER: SpriteSourceType is a record
+wrapping one MapCodec, with five registered ids (single, directory,
+filter, unstitch, paletted_permutations); 1.21.5 drops the type
+entirely. The Rust already decodes all five with minecraft:-qualified
+ids, in order, malformed source failing the file, and directory
+requiring both source and prefix (fieldOf, no default) as vanilla
+does. Local proof: cargo check clean; horizon-client lib tests to CI
+(VM OOM). Rank 4 now 11/39; total 517/548.

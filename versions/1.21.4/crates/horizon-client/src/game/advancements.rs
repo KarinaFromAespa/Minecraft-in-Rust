@@ -305,7 +305,7 @@ fn now_text() -> String {
 impl Game<'_> {
     /// `ItemPredicate.test` (the `item_filter` of a filtered item modifier).
     pub(super) fn loot_item_filter(&self, predicate: &Value, s: &ItemStack) -> bool {
-        adv::item(predicate, &item_view(s), &View(self))
+        adv::item(predicate, &self.item_view(s), &View(self))
     }
     /// `BaseContainerBlockEntity.canOpen`: whether the `lock` of the block
     /// entity at `key` keeps a player with this main hand out (`LockCode`).
@@ -319,8 +319,15 @@ impl Game<'_> {
             return false;
         };
         let lock = horizon_client::item_render::tag_json(lock);
-        let hand = hand.map(item_view);
+        let hand = hand.map(|s| self.item_view(s));
         !adv::can_unlock(&lock, spectator, hand.as_ref(), &View(self))
+    }
+    /// `ItemStack` as predicates see it, with the max damage the
+    /// `minecraft:damage` sub-predicate's `durability` bound tests against.
+    fn item_view(&self, s: &ItemStack) -> ItemView {
+        let mut view = item_view(s);
+        view.max_damage = Some(self.res.items().get(&s.item).map_or(0, |i| i.max_damage));
+        view
     }
 }
 /// `MinMaxBounds.Doubles.matchesSqr`: `sqr` against the bounds squared
@@ -337,11 +344,15 @@ fn matches_sqr(v: &Value, sqr: f64) -> bool {
     };
     !min.is_some_and(|m| m * m > sqr) && !max.is_some_and(|m| m * m < sqr)
 }
+/// `ItemStack` as predicates see it. The max damage is unknown here (the
+/// native-mod view has no registry access); use `Game::item_view` where the
+/// `minecraft:damage` sub-predicate's `durability` bound must be tested.
 pub(super) fn item_view(s: &ItemStack) -> ItemView {
     ItemView {
         id: s.item.to_string(),
         count: s.count,
         damage: s.damage,
+        max_damage: None,
         enchantments: s
             .enchantments()
             .iter()
@@ -756,7 +767,7 @@ impl Game<'_> {
     pub(super) fn mob_entity(&self, m: &horizon_client::mobs::Mob) -> EntityView {
         // mainhand, offhand, head, chest, legs, feet.
         let slot = |i: &Option<std::sync::Arc<str>>| {
-            i.as_ref().map(|id| item_view(&ItemStack::new(id, 1)))
+            i.as_ref().map(|id| self.item_view(&ItemStack::new(id, 1)))
         };
         let mut equipment: [Option<ItemView>; 7] = Default::default();
         equipment[0] = slot(&m.extra.main_hand);
@@ -769,7 +780,7 @@ impl Game<'_> {
         equipment[6] = m.extra.body.as_ref().map(|id| {
             let mut armor = ItemStack::new(id, 1);
             armor.damage = m.extra.body_damage.max(0) as u32;
-            item_view(&armor)
+            self.item_view(&armor)
         });
         // Only the new snapshot is adopted; the existing view fields stay as
         // constructed above. Body and other view consumers stay unprojected.
@@ -1532,7 +1543,7 @@ impl Game<'_> {
             return;
         }
         let me = self.player_entity_for("minecraft:item_durability_changed");
-        let item = item_view(stack);
+        let item = self.item_view(stack);
         let max = self
             .res
             .items()
@@ -1560,7 +1571,7 @@ impl Game<'_> {
             return;
         }
         let me = self.player_entity_for("minecraft:using_item");
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:using_item", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1709,7 +1720,7 @@ impl Game<'_> {
     /// A player condition plus one item (`item` key).
     pub(super) fn trigger_item(&mut self, name: &str, stack: &ItemStack) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1727,7 +1738,7 @@ impl Game<'_> {
         target: &EntityView,
     ) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, |c, w| adv::item_entity(c, &me, target, &it, w));
     }
     /// `ServerPlayer.onItemPickup`: the player in place (the host, or the
@@ -1775,7 +1786,7 @@ impl Game<'_> {
     /// `EnchantedItemTrigger`: the enchanted item and the levels it cost.
     pub(super) fn trigger_enchanted_item(&mut self, stack: &ItemStack, levels: i32) {
         let me = self.player_entity_for("minecraft:enchanted_item");
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:enchanted_item", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1808,7 +1819,7 @@ impl Game<'_> {
     pub(super) fn trigger_trade(&mut self, villager: &EntityView, stack: &ItemStack) {
         let me = self.player_entity_for("minecraft:villager_trade");
         let villager = villager.clone();
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:villager_trade", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1834,7 +1845,7 @@ impl Game<'_> {
         items: &[ItemStack],
     ) {
         let me = self.player_entity_for("minecraft:fishing_rod_hooked");
-        let rod = item_view(rod);
+        let rod = self.item_view(rod);
         let hooked = hooked.clone();
         let items: Vec<ItemView> = items.iter().map(item_view).collect();
         self.trigger("minecraft:fishing_rod_hooked", move |c, w| {
@@ -1913,7 +1924,7 @@ impl Game<'_> {
     /// `ItemUsedOnLocationTrigger` (placed_block, item_used_on_block).
     pub(super) fn trigger_block(&mut self, name: &str, pos: [i32; 3], stack: &ItemStack) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, move |c, w| {
             let ctx = adv::Entities {
                 this: Some(&me),
