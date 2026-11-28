@@ -322,6 +322,10 @@ fn object_style(o: &serde_json::Map<String, Value>) -> Style {
                     && contents.get("id").is_some_and(Value::is_string)
                 {
                     style.hover_item = Some(Box::new(Value::Object(contents)));
+                } else if let Some(id) = e.get("contents").and_then(Value::as_str) {
+                    // `ItemStackInfo.CODEC` also accepts a bare item id
+                    // (`ItemStack.SIMPLE_ITEM_CODEC`) as the contents.
+                    style.hover_item = Some(Box::new(serde_json::json!({"id": id})));
                 }
             }
             Some("show_entity") => {
@@ -834,6 +838,15 @@ mod tests {
             flat.spans[0].style.hover_entity.as_deref(),
             Some(&serde_json::json!({"type": "minecraft:pig",
                 "id": "00000000-0000-0000-0000-000000000001"}))
+        );
+        // A bare item id as the contents (`ItemStack.SIMPLE_ITEM_CODEC`).
+        let simple = parse(
+            serde_json::json!({"text": "Stone", "hoverEvent": {"action": "show_item",
+            "contents": "minecraft:stone"}}),
+        );
+        assert_eq!(
+            simple.spans[0].style.hover_item.as_deref(),
+            Some(&serde_json::json!({"id": "minecraft:stone"}))
         );
     }
 }

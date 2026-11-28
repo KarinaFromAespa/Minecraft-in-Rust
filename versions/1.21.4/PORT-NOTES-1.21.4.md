@@ -7601,3 +7601,75 @@ PickaxeItem have no methods beyond the constructor (pure data, read
 from the 1.21.4 prepared data). Local proof: horizon-items lib 113
 passed, 0 failed, 1 ignored; rustfmt clean. Rank 4 now 15/39; total
 521/548.
+
+Batch 119 (2026-11-29, rank 4 G7: report ids 518, 519, 520, 521) -- G7
+begins. 518 CLOSED: NbtOps' list collectors are the createList
+machinery -- InitialListCollector dispatches on the first element
+(Compound -> heterogenous, Byte -> byte-array, Int -> int-array, Long
+-> long-array, anything else -> homogenous), and a homogenous or
+array collector degrades to a heterogenous one on a type mismatch,
+never errors; the heterogenous collector wraps non-compounds as {"":
+value} so the ListTag stays type 10, and ListTag.add silently drops
+an End or a mismatched type. The Rust has no NbtOps entry point, but
+its observable surfaces match: nbt.rs reads mixed lists by unwrapping
+the {"": value} wrappers and writes them the same way (mixed ->
+element id 10 with non-compounds wrapped, homogenous -> the first
+element's id, empty -> 0, End rejected as an element), and
+HashOps::from_nbt preserves the collector distinction (ByteArray ->
+create_byte_list, IntArray -> create_int_list, LongArray ->
+create_long_list, List -> create_list). 519 PORTED (one fix):
+HoverEvent in 1.21.4 is CODEC withAlternative(CODEC, LEGACY_CODEC)
+dispatching on `action`; the modern codec reads `contents`
+(ItemStackInfo.CODEC = withAlternative(FULL_CODEC = ItemStack.CODEC
+{id, count?, components?}, SIMPLE_CODEC = a bare item id);
+EntityTooltipInfo is {type, id, name?}); the legacy codec reads
+`value` as a Component and converts it (ItemStackInfo.legacyCreate:
+component text -> TagParser SNBT -> ItemStack.CODEC via NbtOps). The
+Rust already parsed and serialised the 1.21.4 `contents` form
+(show_text via value/contents/text, show_item requiring a string id,
+show_entity with type/id and the 1.21.5 id/uuid fields normalised to
+them), pinned by the hover_events_parse/serialize tests. The fix: a
+bare-string `contents` (SIMPLE_ITEM_CODEC) was dropped by
+hover_contents; show_item now accepts it as {"id": <string>}, with a
+test. Known gap, not fixed: the legacy SNBT-string `value` form
+(pre-1.21 data; it needs the old {id, Count, tag} -> components
+migration, a datafixer job, not a chat-parser one). 520 CLOSED: the
+three command inners are tree plumbing the Rust already implements.
+CloneCommands$CommandFunction is the level-extraction lambda for
+/clone's tree -- the Rust's clone_levels/clone_dimension/clone_loaded
+resolve the source dimension as `begin` is read and the target as
+`destination`, each position checked loaded in its own level, and
+restore the command's level afterwards. ExecuteCommand$CommandGetter
+is FunctionArgument.getFunctions for /execute run function -- the
+Rust's functions_named (a #tag expands to its functions, unknown tag
+empty, unknown id errors arguments.function.unknown) plus
+prepare_function_batch. SetBlockCommand$Filter is
+FillCommand.Mode.filter -- cmd_fill implements all four (replace:
+input as-is; outline: interior null; hollow: interior HOLLOW_CORE
+air; destroy: destroyBlock with drops then input) plus keep as a
+separate flag, the replace filter predicate, and the area limit via
+the max_block_modifications gamerule (vanilla's
+RULE_COMMAND_MODIFICATION_BLOCK_LIMIT, default 32768). cmd_clone
+matches too: overlap refused only for the normal mode
+(Mode.canOverlap), masked skips air (FILTER_AIR), barrier-first
+placement with a copied barrier not counted, block-entity/name
+copying, LevelTicks.copyAreaFrom, move clearing the source with
+setBlock AIR. cmd_setblock matches as well (destroy-then-air skip,
+BlockInput.place tag-on-success-only, blockUpdated always, no 1.21.5
+strict mode). 521 CLOSED: the server's ticket/ticking machinery is
+ticket_levels.rs. ChunkTracker propagates levels (+1 per chunk,
+lowest wins); TickingTracker.MAX_LEVEL is 33; ChunkLevel fullStatus
+is 31 entity ticking, 32 block ticking, 33 full; player tickets are
+PLAYER_LOADING at 31 on every chunk within view distance and
+PLAYER_SIMULATION at 31 - simulationDistance on the player's own
+chunk (never below 0); FORCED at 31; PORTAL radius 3, level 30 for
+300 ticks; DRAGON radius 9, level 24 while watched. The Rust has all
+of it (ENTITY_TICKING 31, BLOCK_TICKING 32, player_sim = 31 -
+simulation clamped at 0, portal/dragon radii and levels, the min-take
+propagation, the dual loading/simulation levels, and the rebuild when
+the simulation distance changes). ServerChunkCache$ChunkAndHolder is
+a carrier record (chunk + its loading state machine); the Rust's
+streaming worker pool covers loading and the ticking state comes from
+the Levels map, so no holder is modelled. Local proof:
+horizon-client-core lib 85 passed, 0 failed, 1 ignored; rustfmt
+clean. Rank 4 now 19/39; total 525/548.
