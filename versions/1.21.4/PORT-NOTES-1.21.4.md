@@ -7465,3 +7465,46 @@ plays it; it rides in via the data-driven sound registry and the Rust
 correctly never plays it. Local proof: cargo check clean;
 horizon-assets blockstate test green; horizon-client lib tests to CI
 (VM OOM). Rank 4 now 4/39; total 510/548.
+
+Batch 116 (2026-11-29, rank 4 G7: report ids 514, 515, 533, 534) -- G7
+begins. 514 PORTED: 1.21.4's KeyValueCondition is a plain class holding
+raw (key, value) strings; getPredicate strips a leading "!" once and
+negates the whole "|"-disjunction, while a "!" anywhere else stays in
+the term and fails getValue with "Unknown value". The Rust had the
+1.21.5 form -- per-term Term { value, negated } -- so "north|!south"
+and "!north|south" evaluated differently from vanilla. Term is replaced
+by PropertyTest { values, negated } (whole-value negation); decode
+strips one leading "!" and splits the rest on "|", bind resolves each
+value through the property domain, and matches() is
+values.contains(state) ^ negated. Decode also stops rejecting empty
+terms ("a||b", "true|", "!"): vanilla's deserializer stores the raw
+string and only fails at bind. The fixture now emits {"values": [...],
+"negated": bool} per key. Caveat: the blockstate parity oracle in this
+tree is still the 1.21.5 form (dispatch.*, KeyValueCondition$Terms,
+BlockStateModelDispatcher -- none exist in 1.21.4) and the tree has no
+prepared .local, so the harness cannot run against the 1.21.4 jar;
+rewriting the oracle for 1.21.4's BlockModelDefinition/MultiPart API is
+still owed. 515 PORTED (two small fixes): the Rust read a "z" rotation
+-- 1.21.4's Variant deserializer reads only x/y, so decode now reads
+only x/y and rotations[2] stays 0 -- and it only validated weight for
+weighted entries, while getWeight runs for every variant, so a single
+variant with an explicit weight below 1 is now rejected. Everything
+else matched (BlockFaceUV corner math, the variants/multipart presence
+check, the empty-array error, bake + visualEqualityGroup). 533 PORTED:
+the Rust's smooth_blend was the 26.x LightCoordsUtil.smoothBlend form
+(zero-replacement only when the centre was bright, plus a sky borrow;
+that class does not exist in the 1.21.4 or 1.21.5 jars). It is now
+blend, 1.21.4's private 4-arg form (unconditional zero -> centre,
+plain average), renamed to match vanilla; the test pins vanilla's
+numbers (sky-less sample keeps its own sky: high channel 240 -> 180;
+zero samples take even a dark centre: 64 -> 72 both channels). The
+partial-face path already blended the 4-arg results, as vanilla does,
+and weighted_blend (8-arg) already matched. 534 CARRY-OVER:
+StructureBlockRenderer is the 1.21.4 dedicated renderer (1.21.5 uses
+the generic BlockEntityWithBoundingBoxRenderer); the Rust already
+implements it -- the game-master-blocks-or-spectator gate, the 96-block
+view distance, render_mode matching renderMode exactly, the
+mirror/rotation corner math, and the invisible-block markers. Local
+proof: cargo check clean; horizon-assets lib 54 passed; lighting
+tests 9 passed including the rewritten blend test; horizon-client lib
+tests to CI (VM OOM). Rank 4 now 8/39; total 514/548.

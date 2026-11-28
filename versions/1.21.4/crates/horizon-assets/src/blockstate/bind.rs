@@ -1,5 +1,5 @@
 //! Bind resource selectors to a block's property schema and ordered states.
-use super::{BlockStateDefinition, Condition, Term};
+use super::{BlockStateDefinition, Condition, PropertyTest};
 use crate::json::{Result, error};
 use horizon_core::text::parse_java_integer;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,7 +33,7 @@ pub enum SelectedModels {
 enum BoundCondition {
     Or(Vec<Self>),
     And(Vec<Self>),
-    Properties(BTreeMap<String, Vec<Term>>),
+    Properties(BTreeMap<String, PropertyTest>),
 }
 impl BoundCondition {
     fn bind(value: &Condition, schema: &PropertySchema) -> Result<Self> {
@@ -53,22 +53,26 @@ impl BoundCondition {
             Condition::Properties(values) => Self::Properties(
                 values
                     .iter()
-                    .map(|(key, terms)| {
+                    .map(|(key, test)| {
                         let domain = schema
                             .get(key)
                             .ok_or_else(|| error("unknown multipart property"))?;
-                        let terms = terms
+                        let values = test
+                            .values
                             .iter()
-                            .map(|t| {
-                                Ok(Term {
-                                    value: domain
-                                        .parse(&t.value)
-                                        .ok_or_else(|| error("unknown multipart property value"))?,
-                                    negated: t.negated,
-                                })
+                            .map(|value| {
+                                domain
+                                    .parse(value)
+                                    .ok_or_else(|| error("unknown multipart property value"))
                             })
                             .collect::<Result<_>>()?;
-                        Ok((key.clone(), terms))
+                        Ok((
+                            key.clone(),
+                            PropertyTest {
+                                values,
+                                negated: test.negated,
+                            },
+                        ))
                     })
                     .collect::<Result<_>>()?,
             ),
@@ -78,10 +82,10 @@ impl BoundCondition {
         match self {
             Self::Or(values) => values.iter().any(|v| v.matches(state)),
             Self::And(values) => values.iter().all(|v| v.matches(state)),
-            Self::Properties(values) => values.iter().all(|(key, terms)| {
+            Self::Properties(values) => values.iter().all(|(key, test)| {
                 state
                     .get(key)
-                    .is_some_and(|value| terms.iter().any(|t| (value == &t.value) ^ t.negated))
+                    .is_some_and(|value| test.values.contains(value) ^ test.negated)
             }),
         }
     }

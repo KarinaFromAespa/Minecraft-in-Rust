@@ -21,7 +21,7 @@ fn condition(v: &Condition) -> Value {
         Condition::Or(v) => json!({"or":v.iter().map(condition).collect::<Vec<_>>()}),
         Condition::And(v) => json!({"and":v.iter().map(condition).collect::<Vec<_>>()}),
         Condition::Properties(v) => {
-            json!({"properties":v.iter().map(|(key,terms)| (key, terms.iter().map(|t|json!({"value":t.value,"negated":t.negated})).collect::<Vec<_>>())).collect::<BTreeMap<_,_>>()})
+            json!({"properties":v.iter().map(|(key,test)| (key, json!({"values":test.values,"negated":test.negated}))).collect::<BTreeMap<_,_>>()})
         }
     }
 }
