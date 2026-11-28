@@ -22,6 +22,15 @@ use horizon_world::{
 };
 use std::{collections::BTreeMap, path::Path};
 
+/// How a falling-leaf particle is rolled: `ParticleLeavesBlock` (1.21.4,
+/// cherry and pale oak) rolls `nextInt(n) == 0`; the tinted/poplar leaves
+/// roll `nextFloat() < p`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Falling {
+    OneIn(i32),
+    Chance(f32),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Animate {
     None,
@@ -35,10 +44,11 @@ enum Animate {
     Campfire {
         spawn_particles: bool,
     },
-    /// Leaves: optional falling-leaf particle and chance; a tinted leaf takes
-    /// the biome foliage colour unless a fixed colour is given (azalea); and
-    /// whether they have the poplar ambient sound (`AmbientLeavesBlockSoundPlayer`).
-    Leaves(Option<(T, f32)>, Option<u32>, bool),
+    /// Leaves: optional falling-leaf particle and how its roll is made; a
+    /// tinted leaf takes the biome foliage colour unless a fixed colour is
+    /// given (azalea); and whether they have the poplar ambient sound
+    /// (`AmbientLeavesBlockSoundPlayer`).
+    Leaves(Option<(T, Falling)>, Option<u32>, bool),
     NetherPortal,
     EnchantingTable,
     EndRod([i32; 3]),
@@ -132,22 +142,40 @@ fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Animate {
         "soul_campfire" if lit => Animate::Campfire {
             spawn_particles: false,
         },
-        // 1.21.4 has no falling leaves: `LeavesBlock.animateTick` only drips
-        // water when it rains; the tinted/cherry/pale-oak falling particles
-        // and `TintedParticleLeavesBlock` arrive in 1.21.5.
+        // `ParticleLeavesBlock.animateTick` (cherry, pale oak) rolls
+        // `nextInt(chance) == 0` and spawns the particle below the block
+        // when the block below is not face-full up; the other leaves only
+        // drip water when it rains. `TintedParticleLeavesBlock` (the tinted
+        // falling leaves) arrives in 1.21.5.
         "oak_leaves"
         | "birch_leaves"
         | "jungle_leaves"
         | "acacia_leaves"
         | "dark_oak_leaves"
         | "mangrove_leaves"
-        | "cherry_leaves"
-        | "pale_oak_leaves"
         | "azalea_leaves"
         | "flowering_azalea_leaves" => Animate::Leaves(None, None, false),
-        "red_poplar_leaves" => Animate::Leaves(Some((T::RedPoplarLeaves, 0.01)), None, true),
-        "orange_poplar_leaves" => Animate::Leaves(Some((T::OrangePoplarLeaves, 0.01)), None, true),
-        "yellow_poplar_leaves" => Animate::Leaves(Some((T::YellowPoplarLeaves, 0.01)), None, true),
+        "cherry_leaves" => {
+            Animate::Leaves(Some((T::CherryLeaves, Falling::OneIn(10))), None, false)
+        }
+        "pale_oak_leaves" => {
+            Animate::Leaves(Some((T::PaleOakLeaves, Falling::OneIn(50))), None, false)
+        }
+        "red_poplar_leaves" => Animate::Leaves(
+            Some((T::RedPoplarLeaves, Falling::Chance(0.01))),
+            None,
+            true,
+        ),
+        "orange_poplar_leaves" => Animate::Leaves(
+            Some((T::OrangePoplarLeaves, Falling::Chance(0.01))),
+            None,
+            true,
+        ),
+        "yellow_poplar_leaves" => Animate::Leaves(
+            Some((T::YellowPoplarLeaves, Falling::Chance(0.01))),
+            None,
+            true,
+        ),
         "spruce_leaves" => Animate::Leaves(None, None, false),
         "nether_portal" => Animate::NetherPortal,
         "enchanting_table" => Animate::EnchantingTable,
@@ -968,9 +996,18 @@ fn block_animate_tick(
             if poplar {
                 leaves_ambient_sound(tables, engine, ctx, state, pos);
             }
-            // FallingParticlesLeavesBlock.makeFallingLeavesParticles.
-            if let Some((ty, chance)) = falling
-                && engine.random().next_float() < chance
+            // Falling leaves: `ParticleLeavesBlock` rolls `nextInt(n) == 0`
+            // and the tinted/poplar leaves roll `nextFloat() < p`; either way
+            // the particle only spawns below the block when the block below
+            // is not face-full up, at a random x/z and `y - 0.05`
+            // (`ParticleUtils.spawnParticleBelow`).
+            let rolls = match falling {
+                Some((_, Falling::OneIn(n))) => next_int(engine.random(), n) == 0,
+                Some((_, Falling::Chance(p))) => engine.random().next_float() < p,
+                None => false,
+            };
+            if let Some((ty, _)) = falling
+                && rolls
                 && !ctx.sturdy(below)
             {
                 let r = engine.random();
@@ -1985,6 +2022,20 @@ mod tests {
         assert_eq!(
             classify("minecraft:red_candle_cake", &lit),
             Animate::CandleCake
+        );
+        // `ParticleLeavesBlock` (1.21.4): cherry rolls 1 in 10, pale oak 1
+        // in 50; the other leaves have no falling particles.
+        assert_eq!(
+            classify("minecraft:cherry_leaves", &none),
+            Animate::Leaves(Some((T::CherryLeaves, Falling::OneIn(10))), None, false)
+        );
+        assert_eq!(
+            classify("minecraft:pale_oak_leaves", &none),
+            Animate::Leaves(Some((T::PaleOakLeaves, Falling::OneIn(50))), None, false)
+        );
+        assert_eq!(
+            classify("minecraft:oak_leaves", &none),
+            Animate::Leaves(None, None, false)
         );
     }
     #[test]

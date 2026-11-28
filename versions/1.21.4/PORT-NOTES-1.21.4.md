@@ -7673,3 +7673,68 @@ streaming worker pool covers loading and the ticking state comes from
 the Levels map, so no holder is modelled. Local proof:
 horizon-client-core lib 85 passed, 0 failed, 1 ignored; rustfmt
 clean. Rank 4 now 19/39; total 525/548.
+
+Batch 120 (2026-11-29, rank 4 G7): 522 CLOSED, 523 PORTED, 524
+PORTED, 525 CLOSED. 522 CLOSED: the packrat parser inners are
+packrat.rs. In vanilla 1.21.4 the packrat library is used only by
+ComponentPredicateParser, and the Rust is an explicit port of the
+1.21.4 model: State.cache keyed by (mark, rule) holding
+Option<(V, after-mark)> (a hit restores the cursor to the after-mark;
+a failure is cached as None); Term::Named {rule, store} is
+Term$Reference; Seq/Alt/Opt/Marker/Cut/Empty; a fresh scope per
+alternative merged only on success; a fresh scope per rule
+(Rule$WrappedTerm); longest-only error collection; MAX_DEPTH 256 is a
+documented safety bound (vanilla has none and would stack-overflow).
+523 PORTED: Display$PosRotInterpolationTarget, Saddleable,
+VariantHolder. Saddleable matches (AbstractHorse, Pig, Strider;
+alive + not baby, + tamed for horses; per-species saddle sounds) and
+VariantHolder matches (15 implementors; variant filled from entity
+data and breeding, rendered per-variant). One divergence fixed:
+Display.lerpTo takes getPosRotInterpolationDuration raw as the
+target steps, and vanilla clamps the duration only on the NBT read
+(Mth.clamp(0, 59) in readAdditionalSaveData), never on the
+entity-data value -- but the Rust's move_to clamped it to 0..59, so a
+/data-set duration over 59 lerped only 59 ticks. move_to now uses
+max(0) (negative -> 0 -> snap, same as vanilla's steps <= 0 snap);
+the NBT 0..59 clamp in display_data stays. Pinned by
+a_long_pos_rot_duration_is_not_clamped_to_59. 524 PORTED:
+DeadBushBlock, ParticleLeavesBlock, PinkPetalsBlock -- three real
+divergences. Cherry leaves are ParticleLeavesBlock(10,
+CHERRY_LEAVES) and pale oak ParticleLeavesBlock(50,
+PALE_OAK_LEAVES): animateTick rolls nextInt(chance) == 0 and spawns
+the particle below when the block below is not face-full up. The
+Rust mapped both to no falling particles and claimed the falling
+particles arrive in 1.21.5 (only TintedParticleLeavesBlock does).
+Fixed with a Falling::OneIn(n) roll alongside the existing
+Falling::Chance(p); cherry -> OneIn(10), pale oak -> OneIn(50).
+DeadBushBlock.mayPlaceOn is the dead_bush_may_place_on tag (#sand,
+#terracotta, #dirt); the Rust had no DeadBushBlock class entry, so
+dead bushes survived anywhere and may_place_on returned false.
+Fixed with the class entry, a DeadBush arm on the tag, and a Bush
+fallback in can_survive_class and may_place_on (BushBlock.mayPlaceOn:
+#dirt or farmland) -- the fallback also covers flowers, tall
+flowers, saplings and sweet berry bushes, which all inherit both
+methods in 1.21.4. PinkPetalsBlock extends BushBlock (no
+FlowerBedBlock in 1.21.4 -- it arrives in 1.21.5 with wildflowers);
+its bonemeal is always valid, always succeeds, grows the amount in
+place (< 4) or drops one item when full. The Rust routed it to
+Kind::SpreadingBush (spread to a random horizontal neighbour) -- the
+1.21.5 BushBlock behaviour. Fixed: the class entry + kind_of maps
+PinkPetals to Kind::FlowerBed, and the FlowerBed placement /
+canBeReplaced arms in place.rs now fire. Pinned by
+dead_bush_and_pink_petals_stand_only_on_their_ground and
+pink_petals_bone_meal_grows_the_amount_then_drops_one. 525 CLOSED:
+the pool-alias bindings are resolve_aliases in start.rs.
+PoolAliasLookup.create builds
+RandomSource.create(seed).forkPositional().at(pos) and resolves each
+binding in order (later wins): Direct maps alias -> target; Random
+picks one weighted target; RandomGroup picks one weighted group and
+resolves its bindings in order. The Rust matches exactly, including
+the call site (context.seed(), the chunk corner + sampled height)
+and the trial_chambers datapack's minecraft:direct /
+minecraft:random_group type ids and {data, weight} shapes. Pinned by
+pool_alias_bindings_resolve_direct_random_and_group. Local proof:
+horizon-world lib 452 passed, 0 failed, 3 ignored (the alias test
+runs locally); cargo check -p horizon-client clean; rustfmt clean;
+the horizon-client lib tests and the fixture tests go to CI. Rank 4
+now 23/39; total 529/548.

@@ -77,6 +77,11 @@ fn kind_of(class: Class) -> Option<Kind> {
         Class::TallFlower => Kind::TallFlower,
         Class::Bush | Class::FireflyBush => Kind::SpreadingBush,
         Class::FlowerBed => Kind::FlowerBed,
+        // 1.21.4 has no `FlowerBedBlock` (it arrives in 1.21.5 with
+        // wildflowers): pink petals extend `BushBlock` directly, but their
+        // bonemeal is the flowerbed one — grow the amount in place, or drop
+        // one item when full — never the bush spread.
+        Class::PinkPetals => Kind::FlowerBed,
         Class::CaveVines => Kind::CaveVines,
         Class::GrowingPlantHead => Kind::PlantHead,
         Class::CaveVinesPlant => Kind::CaveVinesPlant,

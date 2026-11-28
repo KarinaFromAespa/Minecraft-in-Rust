@@ -3023,6 +3023,73 @@ fn torch_survives_on_a_box_opening_down_but_not_on_an_open_lid() {
 }
 
 #[test]
+fn dead_bush_and_pink_petals_stand_only_on_their_ground() {
+    // `DeadBushBlock.mayPlaceOn` is the `dead_bush_may_place_on` tag
+    // (#sand, #terracotta, #dirt); pink petals inherit `BushBlock`'s
+    // `#dirt` or farmland. Both inherit `BushBlock.canSurvive`.
+    let mut w = world!();
+    let ground = BlockPos::new(0, 1, 0);
+    let pos = BlockPos::new(0, 2, 0);
+    let dead_bush = w.id("dead_bush", &[]);
+    let petals = w.id("pink_petals", &[("facing", "north"), ("amount", "1")]);
+    let survives = |w: &mut World, state: BlockStateId| {
+        w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(state, pos)
+    };
+    for (ground_name, bush_ok, petals_ok) in [
+        ("sand", true, false),
+        ("dirt", true, true),
+        ("grass_block", true, true),
+        ("farmland", false, true),
+        ("stone", false, false),
+    ] {
+        let props: &[(&str, &str)] = if ground_name == "farmland" {
+            &[("moisture", "7")]
+        } else {
+            &[]
+        };
+        w.put(ground, w.id(ground_name, props));
+        assert_eq!(
+            survives(&mut w, dead_bush),
+            bush_ok,
+            "dead bush on {ground_name}"
+        );
+        assert_eq!(
+            survives(&mut w, petals),
+            petals_ok,
+            "pink petals on {ground_name}"
+        );
+    }
+
+    // Placing pink petals on pink petals grows the bed instead of stacking
+    // a second block (`PinkPetalsBlock.getStateForPlacement`).
+    w.put(ground, w.id("dirt", &[]));
+    assert!(matches!(
+        w.place("pink_petals", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    assert_eq!(w.prop(pos, "amount"), "1");
+    assert!(matches!(
+        w.place("pink_petals", pos, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    assert_eq!(w.prop(pos, "amount"), "2");
+
+    // A dead bush places on sand but not on stone.
+    w.put(ground, w.id("sand", &[]));
+    assert!(matches!(
+        w.place("dead_bush", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    w.put(ground, w.id("stone", &[]));
+    assert_eq!(
+        w.place("dead_bush", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Failed
+    );
+}
+
+#[test]
 fn creative_breaking_piston_head_does_not_drop_piston() {
     for (piston_name, head_type) in [("piston", "normal"), ("sticky_piston", "sticky")] {
         let mut w = world!();
