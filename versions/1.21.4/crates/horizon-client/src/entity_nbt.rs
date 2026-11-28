@@ -7976,8 +7976,9 @@ mod fireball_nbt_tests {
         assert_eq!(p.kind.id(), "minecraft:potion");
         let back = throwable_to_nbt(&p, [1; 4], None, Some(&tag)).unwrap();
         assert_eq!(kind(&back).as_deref(), Some("minecraft:potion"));
+        // The loaded item stays in the tag it was loaded from.
         let item = back.get("Item").and_then(item_from_nbt).unwrap();
-        assert_eq!(&*item.item, "minecraft:splash_potion");
+        assert_eq!(&*item.item, "minecraft:lingering_potion");
     }
 
     #[test]
