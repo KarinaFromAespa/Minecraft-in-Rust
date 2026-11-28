@@ -7399,3 +7399,37 @@ the 1.21.4 tree + hardcoded messages; rewrite the tests pinning the
 1.21.5 model. Estimated 1200-1800 lines across 6-8 files. Do NOT
 half-port: a structure-block command layer on the test-instance-block
 runner would break /test entirely, including its fixture tests.
+
+Batch 114 (2026-11-29, rank 3 G6: report id 360) -- PORTED. G6 complete.
+packrat.rs was the 1.21.5 form and is rewritten to the 1.21.4 model:
+Scope is a flat map (each rule and each alternative branch parses into
+a fresh scope, merged on success); Dictionary maps atoms straight to
+rules, with Term.named looking the rule up at parse time; the ParseState
+cache is keyed by (atom, mark); the terminals are single characters and
+words; failures store ready exceptions only -- there is no
+DelayedException, no CachedParseState, no Repeated/RepeatedSep/Look/
+Fail/Chars in 1.21.4. snbt.rs was a port of 1.21.5's SnbtGrammar and is
+replaced by a direct TagParser port: readValue/readStruct/readList/
+readArrayTag/readListTag/readKey/readTypedValue with the regex number
+table as hand-written full-matchers, and the 1.21.4 error keys
+(argument.nbt.expected.key/value, argument.nbt.array.invalid/mixed,
+argument.nbt.list.mixed, argument.nbt.trailing). The public API is
+unchanged (parse_fully, parse_tag_argument, parse_compound_argument,
+parse_json_argument, rule_in); the SNBT suggest entry point is gone.
+Two triage corrections, both verified against the 1.21.4 server jar's
+TagParser <clinit>: the number patterns are compiled CASE_INSENSITIVE,
+so suffixes and the exponent are case-insensitive (1B is a byte, 1E5f
+a float -- the triage note's "lowercase suffixes only" was wrong); and
+readStruct DOES skip whitespace at the loop head, so "{a:1, }" parses.
+A suffix-less double still needs a dot, so 0e0 is a string in the
+command parser (the floating-zero test now keeps separate case lists
+for the command parser and horizon-world's lenient parse_snbt, which
+still takes 0e0 as a double). item.rs: the id-lookup failure now stores
+a ready argument.id.invalid error at the mark. args.rs: the
+Component/Style/NbtTag suggest arm is removed -- 1.21.4's NbtTagArgument,
+ComponentArgument and StyleArgument have no listSuggestions. Local
+proof: cargo check clean; cargo test -p horizon-command 57 passed / 0
+failed (10 SNBT tests: 7 carried + trailing-comma rules, the regex
+number table, mixed lists/arrays). Rank 3 now 146/149; only 359
+(gametest, open subsystem port) and the two deferred Realms items (362,
+497) remain.

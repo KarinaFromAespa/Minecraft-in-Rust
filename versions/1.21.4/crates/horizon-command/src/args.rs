@@ -1869,7 +1869,8 @@ impl ArgType {
                 builder.suggest_matching(horizon_client_core::scoreboard::team_colors())
             }
             ArgType::Anchor => builder.suggest_matching(["eyes", "feet"]),
-            ArgType::Component | ArgType::Style | ArgType::NbtTag => super::snbt::suggest(builder),
+            // 1.21.4's NbtTagArgument, ComponentArgument and StyleArgument
+            // have no listSuggestions, so these offer no completions.
             ArgType::Swizzle | ArgType::Message | ArgType::Nbt => {}
             _ => {}
         }

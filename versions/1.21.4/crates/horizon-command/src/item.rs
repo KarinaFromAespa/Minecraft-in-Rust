@@ -434,10 +434,19 @@ fn lookup(
             }
         },
         _ => {
+            // 1.21.4 has no DelayedException: the failure stores a ready
+            // exception at the id's start.
             state.store(
                 mark,
                 Sugg::Resources(possible),
-                Reason::Delayed("argument.id.invalid", Vec::new()),
+                Reason::Error(CommandError::tr_at(
+                    "argument.id.invalid",
+                    &[],
+                    &Reader {
+                        string: state.input,
+                        cursor: mark,
+                    },
+                )),
             );
             None
         }
