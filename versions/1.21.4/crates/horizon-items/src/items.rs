@@ -717,8 +717,20 @@ pub fn villager_food(item: &str) -> Option<i32> {
 /// overrides (`hurtAndBreak(1, attacker, MAINHAND)`), while axes have no
 /// such override and take none on a hit.
 fn weapon_damage_1214(name: &str) -> Option<u32> {
-    (name.ends_with("_sword") || name == "minecraft:mace" || name == "minecraft:trident")
-        .then_some(1)
+    if name.ends_with("_sword") || name == "minecraft:mace" || name == "minecraft:trident" {
+        Some(1)
+    } else if name.ends_with("_axe")
+        || name.ends_with("_pickaxe")
+        || name.ends_with("_shovel")
+        || name.ends_with("_hoe")
+    {
+        // `DiggerItem.postHurtEnemy` (inherited by AxeItem, PickaxeItem,
+        // ShovelItem and HoeItem, none of which overrides it): tools lose 2
+        // per melee hit.
+        Some(2)
+    } else {
+        None
+    }
 }
 
 impl Items {
@@ -3229,9 +3241,18 @@ mod tests {
         assert_eq!(super::weapon_damage_1214("minecraft:wooden_sword"), Some(1));
         assert_eq!(super::weapon_damage_1214("minecraft:mace"), Some(1));
         assert_eq!(super::weapon_damage_1214("minecraft:trident"), Some(1));
-        // Axes have no `postHurtEnemy` override in 1.21.4: no hit wear.
-        assert_eq!(super::weapon_damage_1214("minecraft:diamond_axe"), None);
-        assert_eq!(super::weapon_damage_1214("minecraft:diamond_pickaxe"), None);
+        // `DiggerItem.postHurtEnemy` is inherited by the axe, pickaxe, shovel
+        // and hoe: tools lose 2 per melee hit.
+        assert_eq!(super::weapon_damage_1214("minecraft:diamond_axe"), Some(2));
+        assert_eq!(
+            super::weapon_damage_1214("minecraft:diamond_pickaxe"),
+            Some(2)
+        );
+        assert_eq!(
+            super::weapon_damage_1214("minecraft:diamond_shovel"),
+            Some(2)
+        );
+        assert_eq!(super::weapon_damage_1214("minecraft:diamond_hoe"), Some(2));
         assert_eq!(super::weapon_damage_1214("minecraft:stick"), None);
     }
 

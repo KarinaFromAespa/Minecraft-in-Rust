@@ -1,8 +1,8 @@
 {
   "release": "1.21.4",
   "rank": "3-5",
-  "batch": 117,
-  "note": "Batch 117 (2026-11-29, rank 4 G7): 508 ported, 535 carry-over, 536 carry-over, 511 open. 508 fixes one divergence: ItemDamagePredicate's durability bound (remaining durability, maxDamage - damage) was ignored; ItemView now carries max_damage and Game::item_view fills it from the item registry, with a test. 535's saddle flag already drives the pig/strider saddle layers and equine/camel model-part visibility, the 1.21.4 shape. 536's atlas sources already decode all five 1.21.4 SpriteSourceType ids. 511 stays OPEN: the Rust's gametest runner is the 1.21.5 GameTestInstance/TestData form (BlockBased/FunctionGameTestInstance); the 1.21.4 TestFunction model is the item-359 subsystem port, not started on the parent's call. Local: cargo check clean; horizon-client lib tests to CI (VM OOM). Rank 4 now 11/39; total 517/548.",
+  "batch": 118,
+  "note": "Batch 118 (2026-11-29, rank 4 G7): 513 ported, 512 carry-over, 517 carry-over, 516 closed. 513 fixes one divergence: DiggerItem.postHurtEnemy charges 2 durability per melee hit for axes/pickaxes/shovels/hoes (inherited override the old test had missed); weapon_damage_1214 now returns Some(2) for those tools. 512/517 are GL/GPU-upload classes with no wgpu equivalent. 516's weighted-random select() is exactly vanilla's getRandomItem.",
   "items": {
     "437": {
       "module": "crates/horizon-protocol/src/hash_ops.rs",
@@ -818,6 +818,26 @@
       "module": "crates/horizon-client-render/src/atlas_sources.rs",
       "verdict": "carry-over",
       "evidence": "CARRY-OVER (jar-verified 2026-11-29, batch 117, G7 rank 4). SpriteSourceType present in 1.21.4-client-named.jar, absent from 1.21.5-client-named.jar (1.21.5's SpriteSources holds only CODEC/FILE_CODEC directly; the type registry is gone). Jar shape: SpriteSourceType is a record wrapping one MapCodec; SpriteSources registers five types with ids single, directory, filter, unstitch, paletted_permutations. DirectoryLister's codec requires BOTH 'source' and 'prefix' (fieldOf, no default). The Rust already decodes the 1.21.4 form: atlas_sources.rs handles exactly those five minecraft:-qualified type ids, in order, with a malformed source failing the whole file (SpriteSources.FILE_CODEC semantics), and directory requires both source and prefix. No 1.21.5-form code to remove. No code change."
+    },
+    "512": {
+      "module": "none (GL-only, no wgpu equivalent)",
+      "verdict": "carry-over",
+      "evidence": "CARRY-OVER (jar-verified 2026-11-29, batch 118, G7 rank 4). All 9 classes present in 1.21.4-client-named.jar and absent from 1.21.5-client-named.jar (GlStateManager$DestFactor/FramebufferState/LogicOp/SourceFactor/StencilFunc/StencilState/Viewport, GlUtil, NativeImage$InternalGlFormat). In 1.21.5 GlStateManager moved to com/mojang/blaze3d/opengl/ with restructured inners; DestFactor/LogicOp became top-level platform classes; GlUtil, NativeImage$InternalGlFormat, StencilState, Viewport and FramebufferState are gone. The Rust has zero references to GlStateManager, DestFactor, SourceFactor, LogicOp, StencilFunc, InternalGlFormat, BufferUploader or GlUtil: GL-only classes with no wgpu equivalent by design, same rationale as item 509 (batch 115). No code change."
+    },
+    "513": {
+      "module": "crates/horizon-items/src/items.rs",
+      "verdict": "ported",
+      "evidence": "PORTED (jar-verified 2026-11-29, batch 118, G7 rank 4). All 9 classes present in 1.21.4-client-named.jar and absent from 1.21.5-client-named.jar (AnimalArmorItem +$BodyType, ArmorItem, BannerPatternItem, DiggerItem, FireworkStarItem, PickaxeItem, SaddleItem, SwordItem); 1.21.5 deleted the item class hierarchy (items became plain Item + components). One divergence fixed: weapon_damage_1214 returned None for axes/pickaxes/shovels/hoes, but DiggerItem.postHurtEnemy (hurtAndBreak(2, attacker, MAINHAND), inherited by AxeItem/PickaxeItem/ShovelItem/HoeItem, none of which overrides it) charges 2 durability per melee hit; Player.attack calls ItemStack.postHurtEnemy unconditionally after hurtEnemy, and ItemStack.hurtEnemy awards the ITEM_USED stat when hurtEnemy returns true (DiggerItem returns true, base Item returns false). weapon_damage_1214 now returns Some(2) for *_axe/*_pickaxe/*_shovel/*_hoe, so weapon_hit awards 'used' and weapon_wear charges 2, matching vanilla; the old test pinning 'no hit wear' for axes is corrected (it had checked AxeItem only and missed the inherited override). MaceItem/TridentItem postHurtEnemy verified as 1 (matches the existing Some(1)). Everything else already matched: SwordItem.canAttackBlock (!isCreative) is held_item_can_attack_block in game.rs; SaddleItem.interactLivingEntity (Saddleable + alive + !saddled + saddleable -> equipSaddle + EQUIP event + SUCCESS) is interact_steerable / the horse-camel branch in mounts.rs; BannerPatternItem.getBannerPattern is banner.rs reading the 1.21.4 pattern_item/<name> tags (no provides_banner_patterns component in 1.21.4); AnimalArmorItem.getBreakingSound is BodyType.breakingSound (CANINE -> WOLF_ARMOR_BREAK, played at mobs.rs when wolf armor breaks; EQUESTRIAN -> ITEM_BREAK, unreachable as horse armor has no durability); FireworkStarItem.appendHoverText delegates to FireworkExplosion.addToTooltip, implemented as firework_lines in item_tooltip.rs; ArmorItem/PickaxeItem have no methods beyond the constructor (pure data, read from the 1.21.4 prepared data). Local proof: horizon-items lib 113 passed, 0 failed, 1 ignored; rustfmt clean."
+    },
+    "516": {
+      "module": "crates/horizon-assets/src/blockstate/choice.rs",
+      "verdict": "closed",
+      "evidence": "CLOSED (jar-verified 2026-11-29, batch 118, G7 rank 4). All 7 classes present in 1.21.4-client-named.jar and absent from 1.21.5-client-named.jar (SimpleWeightedRandomList +$Builder, Weight, WeightedEntry +$IntrusiveBase +$Wrapper, WeightedRandomList); 1.21.5 replaced them with WeightedList (Selector/Compact/Flat/Builder) + Weighted + WeightedRandom. Vanilla 1.21.4 WeightedRandom.getRandomItem(random, list, totalWeight): totalWeight < 0 -> IllegalArgumentException; == 0 -> Optional.empty with NO draw consumed; else i = random.nextInt(totalWeight), getWeightedItem subtracts each entry's weight and returns when i < 0. The Rust's choice.rs select() (next_int_bound(total) + ends.partition_point(|end| *end <= index)) is exactly equivalent. The Rust errors at construction for total 0, which cannot arise from a valid definition since the deserializer rejects weight < 1 and empty arrays (verified in batch 116). The only weighted-random consumer is choice.rs (blockstate variants). No code change."
+    },
+    "517": {
+      "module": "none (wgpu backend; vanilla GPU upload path not modelled)",
+      "verdict": "carry-over",
+      "evidence": "CARRY-OVER (jar-verified 2026-11-29, batch 118, G7 rank 4). All 3 classes present in 1.21.4-client-named.jar and absent from 1.21.5-client-named.jar (BufferUploader, VertexBuffer, VertexFormatElement$Usage$SetupState). BufferUploader and VertexBuffer are gone entirely from 1.21.5 (replaced by the MeshData/BufferBuilder GPU upload path). The Rust's VertexBuffer hits are wgpu::VertexBufferLayout -- the wgpu API, not vanilla's class. No code change."
     }
   }
 }

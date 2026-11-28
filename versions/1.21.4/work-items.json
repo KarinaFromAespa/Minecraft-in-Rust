@@ -33,7 +33,7 @@
   "rank3plus": "Inherits the 1.21.5 delta's answers for everything this release did not change; rank-3+ items are unmeasured until the behaviour port reaches them.",
   "rank4": {
     "accepted": [],
-    "closed": 11,
+    "closed": 15,
     "total": 39
   },
   "rank5": {

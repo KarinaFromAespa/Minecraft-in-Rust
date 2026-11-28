@@ -7552,3 +7552,52 @@ ids, in order, malformed source failing the file, and directory
 requiring both source and prefix (fieldOf, no default) as vanilla
 does. Local proof: cargo check clean; horizon-client lib tests to CI
 (VM OOM). Rank 4 now 11/39; total 517/548.
+
+Batch 118 (2026-11-29, rank 4 G7: report ids 512, 513, 516, 517) -- G7
+begins. 512 CARRY-OVER: the blaze3d platform classes (GlStateManager
+inners DestFactor/FramebufferState/LogicOp/SourceFactor/StencilFunc/
+StencilState/Viewport, GlUtil, NativeImage$InternalGlFormat) are
+GL-only; in 1.21.5 GlStateManager moved to blaze3d/opengl with
+restructured inners and the rest are gone. The Rust has zero references
+to any of them: no wgpu equivalent by design, same rationale as item
+509. 517 CARRY-OVER: BufferUploader and VertexBuffer are gone entirely
+from 1.21.5 (replaced by the MeshData/BufferBuilder GPU upload path);
+the Rust's VertexBuffer hits are wgpu::VertexBufferLayout, the wgpu
+API, not vanilla's class. 516 CLOSED: vanilla 1.21.4's
+WeightedRandom.getRandomItem (totalWeight < 0 throws, == 0 returns
+empty with no draw consumed, else nextInt(total) then subtract each
+entry's weight and return when i < 0) is exactly the Rust's choice.rs
+select() (next_int_bound(total) + partition_point on the end
+bounds). The Rust errors at construction for total 0, which cannot
+arise from a valid definition since the deserializer rejects weight < 1
+and empty arrays (batch 116); the only weighted-random consumer is
+choice.rs (blockstate variants). 513 PORTED (one fix): 1.21.5 deleted
+the item class hierarchy, so all nine classes are 1.21.4-only. The
+divergence: weapon_damage_1214 returned None for axes, pickaxes,
+shovels and hoes, but DiggerItem.postHurtEnemy (hurtAndBreak(2,
+attacker, MAINHAND), inherited by AxeItem/PickaxeItem/ShovelItem/
+HoeItem, none of which overrides it) charges 2 durability per melee
+hit; Player.attack calls ItemStack.postHurtEnemy unconditionally after
+hurtEnemy, and ItemStack.hurtEnemy awards the ITEM_USED stat when
+hurtEnemy returns true (DiggerItem returns true, base Item returns
+false). weapon_damage_1214 now returns Some(2) for *_axe, *_pickaxe,
+*_shovel and *_hoe, so weapon_hit awards "used" and weapon_wear charges
+2, matching vanilla; the old test pinning "no hit wear" for axes is
+corrected -- it had checked AxeItem only and missed the inherited
+override. MaceItem/TridentItem postHurtEnemy verified as 1 (matches
+the existing Some(1)). Everything else already matched: SwordItem.
+canAttackBlock (!isCreative) is held_item_can_attack_block in game.rs;
+SaddleItem.interactLivingEntity (Saddleable + alive + !saddled +
+saddleable -> equipSaddle + EQUIP event + SUCCESS) is
+interact_steerable / the horse-camel branch in mounts.rs; BannerPattern
+Item.getBannerPattern is banner.rs reading the 1.21.4 pattern_item/
+<name> tags (no provides_banner_patterns component in 1.21.4);
+AnimalArmorItem.getBreakingSound is BodyType.breakingSound (CANINE ->
+WOLF_ARMOR_BREAK, played when wolf armor breaks; EQUESTRIAN ->
+ITEM_BREAK, unreachable as horse armor has no durability); FireworkStar
+Item.appendHoverText delegates to FireworkExplosion.addToTooltip,
+implemented as firework_lines in item_tooltip.rs; ArmorItem and
+PickaxeItem have no methods beyond the constructor (pure data, read
+from the 1.21.4 prepared data). Local proof: horizon-items lib 113
+passed, 0 failed, 1 ignored; rustfmt clean. Rank 4 now 15/39; total
+521/548.
