@@ -483,6 +483,10 @@ pub fn canonical(tag: &Tag) -> Option<Tag> {
             };
             f.put("SpawnPotentials", potentials);
         }
+        // 1.21.3 saves no protector link: the heart keeps nothing (the
+        // fixup drops everything else, including a `creaking` tag from a
+        // newer save).
+        "minecraft:creaking_heart" => {}
         "minecraft:piston" => {
             f.put(
                 "blockState",
