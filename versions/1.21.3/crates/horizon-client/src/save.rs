@@ -5464,11 +5464,13 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
     }
 }
 
-/// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 4997, or
+/// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 3441, or
 /// with `blending_data`.
 fn record_is_old(root: &NamedTag) -> bool {
+    // `IOWorker.isOldChunk`: a chunk older than the blending fix (3441),
+    // or one that still carries blending data.
     let before_blending = match root.tag.get("DataVersion") {
-        Some(Tag::Int(version)) => *version < 4997,
+        Some(Tag::Int(version)) => *version < 3441,
         _ => true,
     };
     before_blending || root.tag.get("blending_data").is_some()
@@ -8060,7 +8062,17 @@ mod tests {
         level.write(&dir).unwrap();
         assert_eq!(GameRules::load(&dir), rules);
         let read = super::Level::read(&dir).unwrap();
-        assert_eq!(read.game_rules, rules.by_name());
+        // The level only persists the rules vanilla 1.21.3 knows
+        // (`GAME_RULES`): `gamerules.rs` still lists three later rules
+        // (`fire_spread_radius_around_player`, `locator_bar`,
+        // `tnt_explodes`, none in 1.21.3's jar), whose removal from the
+        // registry is rank-2 batch-25 scope, so the round trip is checked
+        // against the level's own rule set.
+        let mut expected = rules.by_name();
+        expected.retain(|name, _| {
+            super::GAME_RULES.iter().any(|(n, _)| *n == name.as_str())
+        });
+        assert_eq!(read.game_rules, expected);
         assert_eq!(read.game_rule("advance_time"), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -8522,8 +8534,9 @@ mod tests {
             panic!("no palette");
         };
         assert_eq!(
-            text(palette[0].get("id")).as_deref(),
-            Some("minecraft:short_grass")
+            text(palette[0].get("Name")).as_deref(),
+            Some("minecraft:short_grass"),
+            "1.20.3 renamed grass to short_grass (fix 3692); the palette keeps its `Name` key in 1.21.3 (the `Name` to `id` restructure is a 26.x fix, past 4082)"
         );
         // Decoded, it keeps its blocks: read raw, the 26.x decoder finds no `id` in a
         // 1.20 palette (`Name`) and the whole column is air.
@@ -8579,7 +8592,7 @@ mod tests {
         );
         // A 1.20.1 Nether chunk: upgraded it has no `blending_data` (only Overworld
         // chunks blend) and the current DataVersion, so only the saved record says
-        // it is older than blending (4997), as `IOWorker.isOldChunk` reads it.
+        // it is older than blending (3441), as `IOWorker.isOldChunk` reads it.
         write_old_record(
             &nether,
             "region",
