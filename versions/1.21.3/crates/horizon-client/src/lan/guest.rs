@@ -2087,8 +2087,16 @@ mod tests {
     }
 
     #[test]
-    fn the_client_has_loaded_once_it_says_so_or_after_60_ticks_and_not_while_dead() {
+    fn the_client_counts_as_loaded_from_the_moment_it_joins_in_1_21_3() {
+        // 1.21.3 has no player-loaded packet (`ServerboundPlayerLoadedPacket`
+        // arrived in 1.21.4: no such class in 1.21.3's jar, and no
+        // `handleAcceptPlayerLoad` on its `ServerGamePacketListenerImpl`), so
+        // a guest counts as loaded from the moment it joins.
         let mut g = guest_at([0.0; 3]);
+        assert!(g.client_loaded());
+        // The load timer still gates it while it runs (respawn and dimension
+        // travel set it): 60 ticks of waiting, and never while dead.
+        g.load_timeout = super::CLIENT_LOADED_TIMEOUT;
         assert!(!g.client_loaded());
         g.load_timeout -= 59;
         assert!(!g.client_loaded());
