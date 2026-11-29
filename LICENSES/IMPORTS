@@ -1,0 +1,58 @@
+# Code taken into Minecraft in Rust after the Horizon baseline from other projects: one entry per import, with path, source repository, commit and licence (Minecraft in Rust Additional Terms 1.0, section 1b).
+#
+# The Horizon baseline is the 26.3 tree as folded into this repository in commit
+# 23138d8d3f55a397651425660633837823f98893 (2026-11-11). No upstream Horizon commit
+# is recorded in the repo. Everything below that line is the baseline; everything
+# after it is this programme's own work.
+#
+# None — no code has been imported from other projects after the Horizon baseline.
+#
+# Checked 2026-11-29: all 19 version trees (versions/<v>/), tools/, launcher and
+# mods/ — 1,055 attribution-marker lines and 1,475 copyright lines across the
+# tracked files, the vendored-directory census, and the .java files. The items
+# below are the foreign code and assets found; every one of them is already in
+# the Horizon baseline, so none of them is an import under section 1b. They are
+# listed here so an auditor does not mistake them for missing entries.
+#
+# Not imports — already in the Horizon baseline:
+#
+# - versions/<v>/third_party/wgpu-hal (wgpu-hal 30.0.1, gfx-rs, MIT OR Apache-2.0),
+#   versions/<v>/third_party/naga (naga 30.0.1, gfx-rs, MIT OR Apache-2.0, with
+#   Horizon's GLSL-frontend fixes) and versions/<v>/third_party/libmimalloc-sys
+#   (libmimalloc-sys 0.1.49, Octavian Oncescu, MIT, bundling mimalloc v3, MIT,
+#   Copyright (c) Microsoft Corporation, Daan Leijen). Patched crates.io crates
+#   pulled in by [patch.crates-io] in each tree's Cargo.toml. Documented in each
+#   tree's THIRD_PARTY_NOTICES.md. The licences travel with them in their folders.
+# - Code adapted from other projects inside the baseline, documented in each
+#   tree's THIRD_PARTY_NOTICES.md: Starling's touch/keypad/gamepad/android-runtime
+#   code (crates/horizon-client-render/src/touch*.rs, keypad.rs,
+#   android_gamepad.rs, android_runtime.rs); JOML 1.10.9's Matrix4f
+#   (camera.rs, gfx/pack_uniforms.rs); Sun's fdlibm 5.3 (crates/horizon-core/src/
+#   jmath/fdlibm.rs, geometry/trig.rs — Rust ports, Sun's notice preserved);
+#   BlueMap's tile layout (bluemap.rs); JEI's recipe display (jei_recipes/);
+#   Flywheel's directional shading; Catnip/Ponder; CIT Resewn; FusionExamples;
+#   AMD FidelityFX FSR 3.1; DirectX Shader Compiler; Pixelarticons; Hugeicons;
+#   mod loader logos; Sign in with Microsoft. The OpenJDK translations and the
+#   Iris-derived shader code Horizon once shipped are gone from the baseline:
+#   jmath.rs and java_hash_map.rs are clean replacements written from behaviour
+#   descriptions, and horizon-shaderpack was replaced by horizon-shaders.
+# - Fonts in versions/<v>/crates/horizon-theme/fonts/ (OFL 1.1, licence texts in
+#   the same folder): Pixelify Sans, Bricolage Grotesque, Geist, Geist Mono.
+#   Byte-identical in every tree.
+# - versions/<v>/tools/lra-catalog/entries.jsonl: a catalogue of the Logical
+#   Redstone Archive (mattbatwings/Logical-Redstone-Archive, commit da4dd51),
+#   shared under the WTFPL (LICENSE in that folder). Data, not code.
+# - versions/<v>/tools/jsr305-3.0.2.jar (E6 trees only): the FindBugs JSR 305
+#   annotations jar, a binary build-time classpath entry, not vendored source.
+# - The parity oracle Java files (versions/<v>/mods/horizon/src/test/java/
+#   dev/horizonlab/parity/, ~391 per tree) are this programme's own test code;
+#   they import Mojang classes because they run against the vanilla jar, but
+#   they contain no Mojang source.
+#
+# Out of scope for this file, by the licence's own definitions:
+# - Horizon itself: covered by LICENSES/MIT-Horizon.txt (identical to the MIT
+#   LICENSE file in each version tree).
+# - Cargo dependencies: those belong in THIRD_PARTY_NOTICES.md, not here.
+# - Behaviour reimplemented from vanilla (the Rust code, the WGSL shaders
+#   ported from vanilla's terrain.vsh/fsh, the dedicated-server file formats):
+#   clean-room reimplementation, not code taken from another project.
