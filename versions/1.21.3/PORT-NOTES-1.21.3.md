@@ -838,7 +838,11 @@ harness cannot run until `client_probe` builds again: `mob_ai_probe`
 is broken since batch 5b (item 30's batch). `cargo check -j 1 -p
 horizon-client --lib --bins --tests` green, 0 errors, 0 warnings;
 `horizon-assets` `item_model` tests 8/8; edited files rustfmt-clean.
-Rank 2: 83/189.
+CI crate-tests 46302728735 on exact head e5fe625b FAILED on 3
+`item_render` tests that pinned the 1.21.4 form (two fixtures still
+wrote to `assets/<ns>/items/` and the custom-model-data test expected
+first-match selection); fixed in follow-up commit 04bbe6a1 and re-run
+46303770921 SUCCESS on exact head 04bbe6a1. Rank 2: 83/189.
 
 
 ## Status
