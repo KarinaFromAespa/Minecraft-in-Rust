@@ -795,6 +795,51 @@ form, LAN/command display-name builders and the scoreboard
 canonicaliser + horizon-command validator to the same form) and re-run
 46283501941 SUCCESS on exact head 684fcbfe. Rank 2: 82/189.
 
+Batch 9 (2026-11-29): item 29 — 1 ported. The 1.21.4 item-model
+overhaul does not exist in 1.21.3 at all: the 1.21.3 client jar holds
+only `ItemPropertyFunction`, `ClampedItemPropertyFunction`,
+`CompassItemPropertyFunction` and `ItemProperties` under
+`client/renderer/item`, all 22 new-system classes are absent from it
+and present in 1.21.4, and `ComponentMatches` exists in neither jar
+(it arrived in 1.21.5). `item_model.rs` is rewritten to the old
+override system: a `ClientItem` decodes only parent/textures/
+overrides, the base model id comes from the item's
+`minecraft:item_model` component, and `BakedOverrides` picks the
+LAST matching override in file order (the baked array is built from
+the end of the JSON list, so a fully-drawn bow resolves to
+`pulling_2`, not `pulling_0`). The twenty properties are transcribed
+from javap (`damage`/`damaged` gated on `max_damage` > 0,
+`custom_model_data` an unclamped int, the clock wobble at factor 0.9
+and the compass at 0.8, trim indices 0.1–1.0, 81 spawn-egg colours,
+potion fallback -13083194); `ItemEnv` drops the 1.21.4-only methods
+and keeps the native mod property hook as the fallback for unknown
+predicates; tints come from the item via `ItemColors`, not the model
+JSON. The consumers follow: `item_render` loads
+`assets/<ns>/models/item/*.json`, the game `Env` drops `local_time`,
+`is_keybind_down`, `has_shift_down`, `enchantment_in_tag` and
+`component_matches`, the first-person and stack-foil fixtures use the
+override form, and `cit.rs` drops the 1.21.4-only
+`assets/minecraft/items` write. The generated-model extruder now
+mirrors `ItemModelGenerator`: pixel runs merge into spans (gaps
+included) with exact UVs instead of one inset face per pixel edge.
+The item-model and stack-foil harnesses are rewritten against the
+1.21.3 jars; the smoke run of the item-model harness is green (13
+cases, 1876 definitions, 0 mismatches) after fixing four divergences
+the smoke run found: last-match selection, the model id following
+`GsonHelper.getAsString` (a number model stringifies to
+`minecraft:42`) while thresholds stay numbers-only per
+`convertToFloat`, the span merging, and the harness comparing the
+shade boolean, unculled quads only, and sprite-local UVs with
+`FaceBakery`'s `uvShrinkRatio` applied on the Rust side (the baker
+itself does not shrink yet — a `bake_face` gap for the model-baking
+harness). The full item-model harness still needs a parity-job run
+(no Minecraft install on this VM for prepare). The stack-foil
+harness cannot run until `client_probe` builds again: `mob_ai_probe`
+is broken since batch 5b (item 30's batch). `cargo check -j 1 -p
+horizon-client --lib --bins --tests` green, 0 errors, 0 warnings;
+`horizon-assets` `item_model` tests 8/8; edited files rustfmt-clean.
+Rank 2: 83/189.
+
 
 ## Status
 

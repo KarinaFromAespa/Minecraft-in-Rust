@@ -1,5 +1,5 @@
 {
- "batch": 8,
+ "batch": 9,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -410,9 +410,14 @@
    "module": "crates/horizon-client-render/src/datapack.rs",
    "verdict": "ported",
    "evidence": "MacroFunction uses the same static DECIMAL_FORMAT in both jars. decimal() lacked the infinity branch and mapped \"-0\" to \"0\"; restored the 1.21.4 body (NaN -> \"NaN\", infinite -> \"\u221e\"/\"-\u221e\", \"-0\" kept). Test macro_stringify_matches_vanillas_decimal_format_edges restored from the 1.21.4 tree."
+  },
+  "29": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "ported",
+   "evidence": "The 1.21.4 item-model overhaul does not exist in 1.21.3 at all (the 1.21.3 client jar holds only ItemPropertyFunction/ClampedItemPropertyFunction/CompassItemPropertyFunction/ItemProperties under client/renderer/item; the 22 new-system classes are absent, present in 1.21.4; ComponentMatches exists in neither jar). item_model.rs rewritten to the old override system: ClientItem decodes parent/textures/overrides only; BakedOverrides picks the LAST matching override (the baked array is built from the end of the JSON list); the twenty properties are transcribed from javap (damage/damaged gated on max_damage > 0, custom_model_data an unclamped int, clock wobble factor 0.9 and compass 0.8, trim indices 0.1-1.0, 81 spawn-egg colours, potion fallback -13083194); ItemEnv drops the 1.21.4-only methods and keeps the native mod property hook as the fallback for unknown predicates; tints come from the item via ItemColors, not the model JSON. item_render loads assets/<ns>/models/item/*.json; the generated-model extruder merges pixel runs into ItemModelGenerator spans with exact UVs. The item-model and stack-foil harnesses are rewritten against the 1.21.3 jars; the item-model smoke run is green (13 cases, 1876 definitions, 0 mismatches). Known gap: bake_face does not apply FaceBakery\u2019s uvShrinkRatio (the harness shrinks the Rust side for the unit atlas); the stack-foil harness cannot run until client_probe builds again (mob_ai_probe broken since batch 5b, item 30\u2019s batch)."
   }
  },
- "note": "Batch 8 (2026-11-29): 5 items - 3 ported (33 text, 66 biome, 74 datapack), 1 carry-over (57 collisions), 1 no-change (59 packs). Rank 2: 82/189.",
+ "note": "Batch 9 (2026-11-29): 1 item - 1 ported (29 item_model). Rank 2: 83/189.",
  "rank": 2,
  "release": "1.21.3"
 }
