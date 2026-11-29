@@ -316,10 +316,9 @@ fn custom_only(saved: &Tag) -> Compound {
 /// Unlike Ctrl + Pick Block, this does not carry the remaining block entity NBT.
 pub fn collected_components(saved: &Tag) -> Compound {
     let id = block_entity_nbt::id(saved).unwrap_or_default();
-    let mut collected = match saved.get("components") {
-        Some(Tag::Compound(c)) => c.clone(),
-        _ => Compound::new(),
-    };
+    // The saved tag carries the components merged (`minecraft:*` keys),
+    // never under a `components` key — see `block_entity_components`.
+    let mut collected = crate::save::block_entity_components(saved);
     for part in parts(&id) {
         if let Some((component, value)) = collect(*part, saved) {
             match value {
