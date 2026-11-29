@@ -205,7 +205,8 @@ impl Launcher {
                 )),
                 on_disk,
                 cx,
-            ));
+            ))
+            .child(self.port_versions_section(cx));
         let releases = match &self.releases {
             Load::Loading => return page.child(centered(tr("Loading releases…"), &t)),
             Load::Failed(e) => {
@@ -504,6 +505,180 @@ impl Launcher {
                 cx.notify();
             })),
         )
+    }
+
+    /// The finished programme versions not installed yet ("More versions"): each with
+    /// Add, its progress while it is being added, or why the last add failed. The list
+    /// comes from the repo's pins, so a version appears the moment its port lands.
+    /// Attached before the releases list in both looks, so it shows even when the
+    /// release list cannot load.
+    pub(super) fn port_versions_section(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let mut section = div().flex().flex_col().gap(px(10.)).mb(px(24.));
+        if t.glass {
+            section = section.child(ui::card_heading(tr("More versions")));
+        } else {
+            section = section.child(caps(tr("More versions")).text_color(t.muted));
+        }
+        let intro = tr(
+            "Finished versions of Minecraft, newest first. Adding one fetches its own \
+            files from the programme and prepares it for play.",
+        );
+        if t.glass {
+            section = section.child(ui::text(13., FontWeight::NORMAL, ink::QUIET).child(intro));
+        } else {
+            section = section.child(text(theme::UI).text_color(t.muted).child(intro));
+        }
+        match &self.port_versions {
+            Load::Loading => {
+                return section.child(centered(tr("Loading versions…"), &t));
+            }
+            Load::Ready(completion) => {
+                let missing: Vec<&String> = completion.missing.keys().collect();
+                if !missing.is_empty() {
+                    let names = missing
+                        .iter()
+                        .map(|v| v.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let line = trf(
+                        "Couldn't check {versions}; try again later.",
+                        &[("versions", &names)],
+                    );
+                    if t.glass {
+                        section = section
+                            .child(ui::text(13., FontWeight::NORMAL, ink::QUIET).child(line));
+                    } else {
+                        section = section.child(text(theme::UI).text_color(t.muted).child(line));
+                    }
+                }
+                let todo: Vec<&String> = completion
+                    .completed
+                    .iter()
+                    .filter(|v| !self.installed.contains(v) && !self.removing.contains(v))
+                    .collect();
+                if todo.is_empty() && missing.is_empty() {
+                    let line = if completion.completed.is_empty() {
+                        tr("No finished versions yet.")
+                    } else {
+                        tr("All finished versions are added.")
+                    };
+                    if t.glass {
+                        section = section
+                            .child(ui::text(13., FontWeight::NORMAL, ink::QUIET).child(line));
+                    } else {
+                        section = section.child(text(theme::UI).text_color(t.muted).child(line));
+                    }
+                    return section;
+                }
+                for version in todo {
+                    section = section.child(self.port_version_row(version, cx));
+                }
+                section
+            }
+            Load::Failed(_) => {
+                // The fetch never fails (misses are reported, not errors); unreachable.
+                section
+            }
+        }
+    }
+
+    /// One finished version's row: Add, its progress while it is being added, or why
+    /// the last add failed.
+    fn port_version_row(&self, version: &str, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let busy = self.adding_version.is_some() || self.installing.is_some();
+        let right: AnyElement = if self.adding_version.as_deref() == Some(version) {
+            if t.glass {
+                self.glass_progress(None, tr("Adding…")).into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .w(px(180.))
+                    .child(progress_bar(None, &t))
+                    .child(text(theme::MICRO).text_color(t.muted).child(tr("Adding…")))
+                    .into_any_element()
+            }
+        } else if t.glass {
+            let b = ui::quiet(
+                SharedString::from(format!("add-{version}")),
+                tr("Add"),
+                36.,
+                &t,
+            );
+            if busy {
+                b.opacity(0.4).cursor_default().into_any_element()
+            } else {
+                let version = version.to_string();
+                b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.add_port_version(version.clone());
+                    cx.notify();
+                }))
+                .into_any_element()
+            }
+        } else {
+            let mut b = button(format!("add-{version}"), tr("Add"), Kind::Secondary, &t);
+            if busy {
+                b = disabled(b);
+            } else {
+                let version = version.to_string();
+                b = b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.add_port_version(version.clone());
+                    cx.notify();
+                }));
+            }
+            b.into_any_element()
+        };
+        let error = self
+            .add_version_error
+            .as_ref()
+            .filter(|(v, _)| v == version)
+            .map(|(_, e)| e.clone());
+        let title: AnyElement = if t.glass {
+            ui::text(16., FontWeight::SEMIBOLD, ink::FULL)
+                .line_height(px(24.))
+                .child(version.to_string())
+                .into_any_element()
+        } else {
+            version_tag(version).text_color(t.ink).into_any_element()
+        };
+        let line: AnyElement = if t.glass {
+            ui::text(13., FontWeight::NORMAL, 0.6)
+                .line_height(px(19.5))
+                .child(tr("Finished"))
+                .into_any_element()
+        } else {
+            caps(tr("Finished")).text_color(t.muted).into_any_element()
+        };
+        let row = if t.glass {
+            crate::glass::plate(radius::PANEL)
+        } else {
+            plate(&t)
+        };
+        row.flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(20.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(title)
+                            .child(line),
+                    )
+                    .child(div().relative().flex().flex_none().child(right)),
+            )
+            .children(error.map(|e| notice(e, &t)))
     }
 
     /// The installed builds of one kind made here, as cards under a small heading; None when

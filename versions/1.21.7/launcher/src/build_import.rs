@@ -62,10 +62,13 @@ fn official(version: &str) -> bool {
     backend::is_game_tag(version) || crate::nightly::date_of(version).is_some()
 }
 
-/// A version an import may take its game files from: an official one, or the launcher's own
-/// local version (`seed`: this tree's game files, provided on first run).
+/// A version an import may take its game files from: an official one, the launcher's
+/// own local version (`seed`: this tree's game files, provided on first run), or a
+/// version added from the programme (`seed::ensure_version_seed`).
 fn usable_base(version: &str) -> bool {
-    official(version) || crate::seed::is_local_version(version)
+    official(version)
+        || crate::seed::is_local_version(version)
+        || crate::seed::is_seeded_version(version)
 }
 
 /// The installed version an import takes its game files from: `requested` (`--version`), else
@@ -80,7 +83,7 @@ fn base_for(
     match requested {
         Some(b) if usable(b) => Ok(b.to_owned()),
         Some(b) => Err(format!(
-            "{b} is not an installed release, Nightly, or the launcher's own version."
+            "{b} is not an installed release, Nightly, the launcher's own version, or a version added from the programme."
         )),
         None => selected
             .filter(|s| usable(s))
