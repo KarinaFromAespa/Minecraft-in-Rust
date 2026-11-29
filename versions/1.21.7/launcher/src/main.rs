@@ -93,6 +93,7 @@ use horizon_launcher::i18n::{self, tr, trf};
 use horizon_launcher::instances;
 use horizon_launcher::native_mods;
 use horizon_launcher::native_status;
+use horizon_launcher::port_versions;
 use horizon_launcher::telemetry;
 use scrollbar::Scrollbar;
 use std::borrow::Cow;
@@ -259,6 +260,11 @@ struct Launcher {
     disk: Vec<(String, u64)>,
     disk_for: Vec<String>,
     install_error: Option<(String, String)>,
+    /// Which programme versions are complete (`port_versions`), the version being
+    /// added from the repo, and why the last add failed.
+    port_versions: Load<port_versions::Completion>,
+    adding_version: Option<String>,
+    add_version_error: Option<(String, String)>,
     /// Import a game build (`build_import`, on the Versions page): whether one is being copied in,
     /// and why the last one failed.
     importing_build: bool,
@@ -434,6 +440,10 @@ struct Launcher {
     perf: perf::Perf,
     install_started: Option<Instant>,
     prepare_started: Option<Instant>,
+    /// The version the preparation under way is for, and whether its menu-icons fill —
+    /// the prepare's last step — is still to run when the preparer's Exit arrives.
+    prepare_tag: Option<String>,
+    prepare_fill_pending: bool,
     /// The download under way as first seen (when, files done), for the time left.
     download_seen: Option<(Instant, usize)>,
     /// The tab open under Home's hero (`home_tabs.rs`).
@@ -602,6 +612,9 @@ impl Launcher {
             disk: Vec::new(),
             disk_for: Vec::new(),
             install_error: None,
+            port_versions: Load::Loading,
+            adding_version: None,
+            add_version_error: None,
             importing_build: false,
             import_error: None,
             native_step: None,
@@ -704,6 +717,8 @@ impl Launcher {
             perf: perf::Perf::new("session"),
             install_started: None,
             prepare_started: None,
+            prepare_tag: None,
+            prepare_fill_pending: false,
             download_seen: None,
             home_tab: home_tabs::HomeTab::from_env(),
             home_menu: Default::default(),
@@ -776,6 +791,7 @@ impl Launcher {
         this.load_profile_heads();
         this.load_auth_statuses(true);
         this.fetch_startup_releases();
+        this.fetch_port_versions();
         this.mods_auto_update();
         this.fetch_links();
         this.watch_shop(cx);
@@ -1093,6 +1109,35 @@ impl Launcher {
         });
     }
 
+    /// Which programme versions are complete, from the repo's pins (cached reads, so a
+    /// pin read recently is read from disk).
+    fn fetch_port_versions(&mut self) {
+        self.port_versions = Load::Loading;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let completion =
+                port_versions::completed_versions(&|url| horizon_launcher::github::json(url));
+            let _ = tx.send(Msg::PortVersions(completion));
+        });
+    }
+
+    /// Adds `version` from the programme's repo: its own seed files, then its own
+    /// preparer build. The version appears among the installed ones when it is added.
+    fn add_port_version(&mut self, version: String) {
+        if self.adding_version.is_some() {
+            return;
+        }
+        self.add_version_error = None;
+        self.adding_version = Some(version.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let result = horizon_launcher::seed::ensure_version_seed(&version, &|_| {})
+                .map(|_| version.clone())
+                .map_err(|e| (version.clone(), e));
+            let _ = tx.send(Msg::PortVersionAdded(result));
+        });
+    }
+
     fn fetch_startup_releases(&mut self) {
         self.checked = Some(Instant::now());
         let tx = self.tx.clone();
@@ -1144,6 +1189,18 @@ impl Launcher {
                         self.perf.record_since("launcher.release_list_ms", checked);
                     }
                     self.releases = r.map_or_else(Load::Failed, Load::Ready)
+                }
+                Msg::PortVersions(completion) => {
+                    self.port_versions = Load::Ready(completion);
+                }
+                Msg::PortVersionAdded(Ok(_)) => {
+                    self.adding_version = None;
+                    self.add_version_error = None;
+                    self.installed = backend::installed();
+                }
+                Msg::PortVersionAdded(Err((version, error))) => {
+                    self.adding_version = None;
+                    self.add_version_error = Some((version, error));
                 }
                 Msg::Links(links) => {
                     // The official server may have moved: its list entry and its count follow.
@@ -1488,28 +1545,57 @@ impl Launcher {
                     let error = result.err();
                     match job {
                         Job::Prepare => {
-                            self.preparing = false;
-                            // Play pressed before the version was prepared plays now.
-                            if let Some(tag) = self.play_when_prepared.take() {
-                                if error.is_none() && backend::check_prepared(&tag) {
-                                    self.starting_pack = None;
-                                    self.start_client(tag);
+                            // The preparer finished; the menu-icons fill still runs, on a
+                            // thread, before anything plays: the game reads the sprites,
+                            // and only this tree's preparer fills them itself. The fill's
+                            // own Exit completes the prepare. `preparing` stays true
+                            // meanwhile, so no second prepare or play starts under it.
+                            let mut defer = false;
+                            if !self.prepare_fill_pending && error.is_none() {
+                                if let Some(tag) = self.prepare_tag.take() {
+                                    self.prepare_fill_pending = true;
+                                    let tx = self.tx.clone();
+                                    std::thread::spawn(move || {
+                                        if let Err(e) = backend::fill_menu_sprites(&tag, &|line| {
+                                            let _ = tx.send(Msg::Line(Job::Prepare, line));
+                                        }) {
+                                            let _ = tx.send(Msg::Line(
+                                                Job::Prepare,
+                                                format!("Menu icons could not be filled: {e}"),
+                                            ));
+                                        }
+                                        let _ = tx.send(Msg::Exit(Job::Prepare, Ok(())));
+                                    });
+                                    defer = true;
                                 }
+                            } else {
+                                self.prepare_fill_pending = false;
                             }
-                            if let (None, Some(started)) = (&error, self.prepare_started.take()) {
-                                self.perf.record_since("launcher.prepare_ms", started);
+                            if !defer {
+                                self.preparing = false;
+                                // Play pressed before the version was prepared plays now.
+                                if let Some(tag) = self.play_when_prepared.take() {
+                                    if error.is_none() && backend::check_prepared(&tag) {
+                                        self.starting_pack = None;
+                                        self.start_client(tag);
+                                    }
+                                }
+                                if let (None, Some(started)) = (&error, self.prepare_started.take())
+                                {
+                                    self.perf.record_since("launcher.prepare_ms", started);
+                                }
+                                // A preparer process's exit status says little, so its last line
+                                // follows; the launcher's own errors are full sentences already.
+                                self.prepare_error = error.map(|e| {
+                                    let tail = self
+                                        .prepare_log
+                                        .iter()
+                                        .rev()
+                                        .find(|l| !l.trim().is_empty())
+                                        .filter(|_| e.starts_with("Exited with"));
+                                    tail.map_or(e.clone(), |t| format!("{e}: {t}"))
+                                });
                             }
-                            // A preparer process's exit status says little, so its last line
-                            // follows; the launcher's own errors are full sentences already.
-                            self.prepare_error = error.map(|e| {
-                                let tail = self
-                                    .prepare_log
-                                    .iter()
-                                    .rev()
-                                    .find(|l| !l.trim().is_empty())
-                                    .filter(|_| e.starts_with("Exited with"));
-                                tail.map_or(e.clone(), |t| format!("{e}: {t}"))
-                            });
                         }
                         Job::Client => {
                             self.client = None;
@@ -1771,6 +1857,7 @@ impl Launcher {
         self.prepare_log
             .push_back("Checking Java and your Minecraft install".into());
         let tx = self.tx.clone();
+        self.prepare_tag = Some(tag.clone());
         // The checks may download the server jar, so they run on the thread too.
         std::thread::spawn(move || {
             let log = |line| {
@@ -5023,7 +5110,8 @@ impl Launcher {
                 )),
                 &on_disk,
                 cx,
-            ));
+            ))
+            .child(self.port_versions_section(cx));
         let releases = match &self.releases {
             Load::Loading => return page.child(centered(tr("Loading releases…"), &t)),
             Load::Failed(e) => {
