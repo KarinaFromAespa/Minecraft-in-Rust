@@ -552,8 +552,8 @@ wrong, fixed. Item 98 (items.rs, carry-over): `FileToIdConverter.registry`
 is 1.21.4-only; `read_songs` already does the 1.21.3 form
 (`json("jukebox_song")` over `elementsDirPath`); only the doc citation
 was wrong, fixed. `cargo check -j 1 -p horizon-client --lib --bins
---tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. Rank
-2: 61/189.
+--tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
+crate-tests 46258664141 SUCCESS on exact head 9688debe. Rank 2: 61/189.
 
 ## Status
 
