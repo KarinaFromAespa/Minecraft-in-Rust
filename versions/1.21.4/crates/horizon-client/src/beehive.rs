@@ -11,16 +11,19 @@ use horizon_world::nbt::{Compound, Tag};
 pub const MAX_OCCUPANTS: usize = 3;
 /// `BeehiveBlockEntity.IGNORED_BEE_TAGS`: dropped from a bee going in, and
 /// again from the tag it comes out with.
-const IGNORED_BEE_TAGS: [&str; 25] = [
+const IGNORED_BEE_TAGS: [&str; 30] = [
     "Air",
-    "drop_chances",
-    "equipment",
+    "ArmorDropChances",
+    "ArmorItems",
     "Brain",
     "CanPickUpLoot",
     "DeathTime",
-    "fall_distance",
+    "FallDistance",
     "FallFlying",
     "Fire",
+    "HandDropChances",
+    "HandItems",
+    "HurtByTimestamp",
     "HurtTime",
     "LeftHanded",
     "Motion",
@@ -29,7 +32,9 @@ const IGNORED_BEE_TAGS: [&str; 25] = [
     "PortalCooldown",
     "Pos",
     "Rotation",
-    "sleeping_pos",
+    "SleepingX",
+    "SleepingY",
+    "SleepingZ",
     "CannotEnterHiveTicks",
     "TicksSincePollination",
     "CropsGrownSincePollination",
@@ -398,7 +403,8 @@ pub fn smokey(w: &crate::mobs::MobWorld, at: [i32; 3]) -> bool {
         if lit(y) {
             return true;
         }
-        // SHAPE_VIRTUAL_POST: Block.column(4, 0, 16), the middle quarter.
+        // VIRTUAL_FENCE_POST: Block.column(4, 0, 16), the middle quarter
+        // (1.21.5 renamed it SHAPE_VIRTUAL_POST).
         let (x0, z0) = (f64::from(at[0]), f64::from(at[2]));
         let blocked = w.block_collision_boxes(at[0], y, at[2]).iter().any(|b| {
             let (min, max) = (b.min_position(), b.max_position());

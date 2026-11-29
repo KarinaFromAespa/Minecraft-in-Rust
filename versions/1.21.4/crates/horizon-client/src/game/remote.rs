@@ -27,7 +27,6 @@ use horizon_client::{
     particles::TrackingTarget,
     random_source,
     save::SaveDir,
-    screen_effects,
     sprint::Keys,
     streaming::{ChunkGenerator, Proto, Streaming},
     tab_list::SPECTATOR,
@@ -36,12 +35,12 @@ use horizon_client::{
 use horizon_core::{geometry::Vec3, random::RandomSource};
 use horizon_protocol::{
     entity_data::{ITEM_ENTITY_ITEM, Value},
-    item::{Hashed, Stack},
+    item::Stack,
     packets::{
         Empty,
         play::{self, Clientbound as C, Serverbound as S},
     },
-    registry::{Builtin, DimensionType, Dynamic, SyncedNames, ceil_log2},
+    registry::{Builtin, DimensionType, Dynamic, ceil_log2},
     rsa::RsaPublicKey,
     secure_chat::{self, Signature},
     text::{Language, plain},
@@ -641,9 +640,6 @@ pub(super) struct Remote {
     stepped: HashMap<i32, SteppedInterpolation>,
     /// `LivingEntity.lerpHeadTo`: the head yaw and the ticks left to reach it.
     head_lerps: HashMap<i32, (f32, u32)>,
-    /// The happy ghast the player just got off, until the server's teleport
-    /// puts the player on top of it (`place_ghast_under`).
-    pub(super) ghast_dismount: Option<u32>,
     /// Whether the player is the first passenger of its vehicle, the one
     /// `getControllingPassenger` names.
     pub(super) first_passenger: bool,
@@ -1116,7 +1112,6 @@ impl Game<'_> {
             r.clear_sections(self.world.layout());
         }
         self.apply_settings();
-        self.clear_waypoints();
         self.boss_overlay.reset();
         // The chat's tree until the server sends its own, or forever when it
         // sends none: the game's own, plus the commands native mods own.
@@ -1208,7 +1203,6 @@ impl Game<'_> {
             cart_lerps: HashMap::new(),
             stepped: HashMap::new(),
             head_lerps: HashMap::new(),
-            ghast_dismount: None,
             first_passenger: false,
             passenger_index: 0,
             pending_items: HashMap::new(),
@@ -1366,7 +1360,6 @@ impl Game<'_> {
             r.clear_sections(self.world.layout());
         }
         self.apply_settings();
-        self.clear_waypoints();
         self.boss_overlay.reset();
 
         let chat_tree = self.chat_tree_for(None);
@@ -1438,7 +1431,6 @@ impl Game<'_> {
             cart_lerps: HashMap::new(),
             stepped: HashMap::new(),
             head_lerps: HashMap::new(),
-            ghast_dismount: None,
             first_passenger: false,
             passenger_index: 0,
             pending_items: HashMap::new(),
@@ -1524,7 +1516,6 @@ impl Game<'_> {
             // Leaving on purpose: nothing for auto-reconnect to retry.
             self.extras_left();
         }
-        self.clear_waypoints();
         self.hud_disconnected();
         // Vanilla's Hud also ticks on the title and connect screens, so the
         // action bar has run out by the next world; Horizon's ticks in one.
@@ -1558,7 +1549,6 @@ impl Game<'_> {
         self.server_packs_disconnect();
         self.code_of_conduct = None;
         self.reset_tutorial();
-        self.close_dialogs();
         // Gui.setScreen -> KeyMapping.releaseAll: the title or disconnect
         // screen releases every held key. Its release goes to that screen,
         // so a key kept here would still be down in the next world (#3246).
@@ -1711,11 +1701,10 @@ impl Game<'_> {
                 let blend = p.flags & 8 != 0;
                 if id == "darkness" {
                     self.sculk.darkness = super::sculk::darkness_blend_added(&e, blend);
-                } else if id == "nausea" {
-                    let (o_nausea, nausea) = screen_effects::nausea_blend_added(&e, blend);
-                    self.screen_fx.o_nausea = o_nausea;
-                    self.screen_fx.nausea = nausea;
                 }
+                // Nausea has no blend state to set: 1.21.4's renderer
+                // never reads the Nausea blend factor (the spin and the
+                // overlays use the single spinning intensity instead).
                 list.push(e);
             }
         }
@@ -1788,16 +1777,6 @@ impl Game<'_> {
             },
             s,
         )
-    }
-    /// `HashedStack.create` with the connection's registries (the client's
-    /// `decoratedHashOpsGenerator`).
-    fn hashed_stack(&self, s: &Option<ItemStack>) -> Option<Hashed> {
-        let r = self.remote.as_ref()?;
-        let names = SyncedNames {
-            builtin: &r.builtin,
-            dynamic: &r.registries,
-        };
-        self.to_network(s).map(|s| Hashed::create(&s, &names))
     }
     /// A line in the connection's chat, with its styles, click and hover
     /// events (ChatComponent.addMessage). The lines the Chat option hides
@@ -2289,8 +2268,6 @@ impl Game<'_> {
                 } => {
                     self.set_registries(registries);
                     self.extras_joined();
-                    // handleLogin: the level loading screen replaces any dialog.
-                    self.close_dialogs();
                     if let Some(r) = self.remote.as_mut() {
                         r.joined = true;
                         // handleLogin: startWaitingForNewLevel with Reason.OTHER.
@@ -2333,7 +2310,6 @@ impl Game<'_> {
                     // clearClientLevel opens ServerReconfigScreen over no level.
                     self.flush_chat_queue();
                     self.send_chat_acknowledgement();
-                    self.close_dialogs();
                     // The server configuring us now (a proxy's next one)
                     // offers its own far terrain, or none, and announces its
                     // own features again (a Horizon server's quiet commands).
@@ -2363,15 +2339,12 @@ impl Game<'_> {
                 }
                 Event::Reconfigured(registries) => {
                     // handleConfigurationStart → clearClientLevel, and the next
-                    // ClientPacketListener starts with no players or scoreboard,
-                    // no waypoints (its own ClientWaypointManager: a proxy's next
-                    // server never untracks the last one's), and its new
-                    // ClientSuggestionProvider with no custom chat completions.
-                    // clearClientLevel clears the narrator.
+                    // ClientPacketListener starts with no players or scoreboard
+                    // and its new ClientSuggestionProvider with no custom chat
+                    // completions. clearClientLevel clears the narrator.
                     self.clear_narrator();
                     self.hud_disconnected();
                     self.score.board = Default::default();
-                    self.clear_waypoints();
                     if let Some(r) = self.remote.as_mut() {
                         r.attachments.clear();
                         r.players.clear();
@@ -4691,7 +4664,15 @@ impl Game<'_> {
                     r.reduced_debug_info = p.event == 22;
                 }
                 // Ravager.handleEntityEvent 69: the roar's puff and push.
-                if p.event == 69 {
+                // Only a 1.21.6+ server sends it; a 1.21.5-or-older server
+                // leaves the roar to the client's own tick.
+                if p.event == 69
+                    && self.remote.as_ref().is_some_and(|r| {
+                        use horizon_protocol::adapter::ServerVersion;
+                        let v = r.session.server_version();
+                        v != ServerVersion::Current && !v.at_most(ServerVersion::V1_21_5)
+                    })
+                {
                     self.remote_ravager_roar(p.id);
                 }
                 // ClientPacketListener.handleEntityEvent 63: a sniffer's digging sound.
@@ -4910,7 +4891,6 @@ impl Game<'_> {
                 let shown = self.remote.as_ref().is_none_or(|r| r.show_death_screen);
                 if p.health <= 0.0 && shown && self.screen != Screen::Dead && self.player.is_some()
                 {
-                    self.close_dialogs();
                     self.screen = Screen::Dead;
                     self.ui.death_time = 0;
                     self.ui.death_confirm = None;
@@ -4931,7 +4911,6 @@ impl Game<'_> {
                 // once when it is hidden.
                 if me && self.screen != Screen::Dead && self.player.is_some() {
                     if self.remote.as_ref().is_none_or(|r| r.show_death_screen) {
-                        self.close_dialogs();
                         self.screen = Screen::Dead;
                         self.ui.death_time = 0;
                         self.ui.death_confirm = None;
@@ -5039,8 +5018,8 @@ impl Game<'_> {
                         r.show_death_screen = p.param == 0.0;
                     }
                 }
-                // PLAY_ARROW_HIT_SOUND: ClientPacketListener.handleGameEvent
-                // plays ARROW_HIT_PLAYER at player eye height.
+                // ARROW_HIT_PLAYER (id 6): ClientPacketListener.handleGameEvent
+                // plays it at player eye height.
                 6 => {
                     if let Some(at) = self.eye_position() {
                         self.audio
@@ -5195,16 +5174,8 @@ impl Game<'_> {
             C::MerchantOffers(p) => self.remote_merchant_offers(p),
             C::ContainerClose(_) => {
                 // `LocalPlayer.clientSideCloseContainer` sets the screen to
-                // null, including dialogs and WaitingForResponseScreen. This
-                // differs from clearDialog, which restores the parent screen.
-                let dialog = self.dialog_open();
-                if dialog {
-                    self.close_dialogs();
-                    self.ui.chat_screen = None;
-                    self.book = None;
-                    self.sign_edit = None;
-                }
-                if !self.remote_lectern_closed() && (self.screen == Screen::Inventory || dialog) {
+                // null.
+                if !self.remote_lectern_closed() && self.screen == Screen::Inventory {
                     self.remote_close_local();
                     self.screen = Screen::Playing;
                     self.capture(true);
@@ -6320,37 +6291,6 @@ impl Game<'_> {
             p.health.food.saturation = saturation;
         }
     }
-    /// `ServerPlayer.dismountTo` lands a rider at the ghast's own (x, maxY, z)
-    /// (`HappyGhast.getDismountLocationForPassenger`). A vanilla client
-    /// simulates the ghast it rides, so its copy is where the server has it;
-    /// this window's copy trails the server's by the stepped interpolation and
-    /// would rise into the rider's feet, which lets the rider fall through.
-    /// Put the copy under the landing spot.
-    fn place_ghast_under(&mut self, id: u32, spot: Vec3) {
-        let Some(m) = self
-            .mobs
-            .iter_mut()
-            .find(|m| m.id == id && m.species() == horizon_client::mobs::Species::HappyGhast)
-        else {
-            return;
-        };
-        let at = Vec3::new(spot.x, spot.y - f64::from(m.height()), spot.z);
-        // Only a teleport that is that dismount: right above the ghast.
-        if (at.x - m.position.x).powi(2) + (at.z - m.position.z).powi(2) > 25.0
-            || (at.y - m.position.y).abs() > 5.0
-        {
-            return;
-        }
-        m.position = at;
-        m.previous = at;
-        if let Some(handler) = self
-            .remote
-            .as_mut()
-            .and_then(|r| r.stepped.get_mut(&(id as i32)))
-        {
-            handler.cancel();
-        }
-    }
     /// `ClientPacketListener.handleLookAt`: `Entity.lookAt` from this
     /// player's feet or eyes, towards the packet's entity (its feet or eyes)
     /// when this client tracks it, else towards the packet's point.
@@ -6468,9 +6408,6 @@ impl Game<'_> {
                 position_packet_pitch(m.previous_head_pitch, p.pitch, relative_pitch);
             m.head_pitch = pitch;
         }
-        if let Some(id) = self.remote.as_mut().and_then(|r| r.ghast_dismount.take()) {
-            self.place_ghast_under(id, position);
-        }
         // handleMovePlayer does not change LocalPlayer.sendPosition's baseline:
         // the next tick must still report the corrected state.
         self.send(S::AcceptTeleportation(play::AcceptTeleportation {
@@ -6574,7 +6511,6 @@ impl Game<'_> {
         let chat_ticks = self.visual_ticks();
         self.ui.chat.tick(&self.gui.atlas, chat_ticks);
         self.tick_sign_editor();
-        self.track_experience_display();
         self.tick_enchanting_book();
         // Leaving a slot clears its bundle's selection here and on the server.
         self.tick_bundle_hover();
@@ -6720,7 +6656,7 @@ impl Game<'_> {
             .remote
             .as_ref()
             .is_some_and(|r| r.level_load.is_active());
-        let playing = self.screen == Screen::Playing && !loading && !self.dialog_open();
+        let playing = self.screen == Screen::Playing && !loading;
         let held = |action| playing && self.keys.held(action);
         let mut keys = Keys {
             forward: held(Action::Forward),
@@ -7368,6 +7304,15 @@ impl Game<'_> {
         let tab_players = &r.tab_players;
         let mut using = Vec::new();
         let mut mob_fx = water_fx;
+        // Ravager.roar on a 1.21.5-or-older server: the client fires the
+        // roar itself when the roar clock reaches 10 (1.21.6 moved it to
+        // entity event 69). `Current` is the 1.21.4 pin.
+        let old_roar = {
+            use horizon_protocol::adapter::ServerVersion;
+            let v = r.session.server_version();
+            v == ServerVersion::Current || v.at_most(ServerVersion::V1_21_5)
+        };
+        let mut roaring = Vec::new();
         for i in 0..self.mobs.len() {
             let m = &mut self.mobs[i];
             let rain = rain[i];
@@ -7560,6 +7505,15 @@ impl Game<'_> {
             // The animation states a server computes in its own `ai_step`,
             // and the particles vanilla draws on the client.
             horizon_client::mobs::sync::client_tick(m, game_time, &mut mob_fx);
+            // Ravager.roar on a 1.21.5-or-older server: the roar clock
+            // reaching 10 fires the puff and the push (fired below, once
+            // the borrow of the mobs is released).
+            if old_roar
+                && m.species() == horizon_client::mobs::Species::Ravager
+                && m.extra.anim_ticks == 10
+            {
+                roaring.push(m.id);
+            }
             match m.species() {
                 // WitherBoss.aiStep: the side heads turn toward their targets.
                 horizon_client::mobs::Species::Wither => {
@@ -7677,6 +7631,11 @@ impl Game<'_> {
         for splash in entered {
             self.apply_item_splash(splash);
         }
+        // Ravager.roar on a 1.21.5-or-older server: the puff and the push
+        // for the ravagers whose roar clock reached 10 this tick.
+        for id in roaring {
+            self.remote_ravager_roar(id as i32);
+        }
         let _ = self.handle_mob_events_reusable(&mut mob_fx);
         if let Some(r) = self.remote.as_mut() {
             r.tick_fluids = fluids;
@@ -7781,9 +7740,14 @@ impl Game<'_> {
     }
 
     /// `ClientPacketListener.handleMinecartAlongTrack`: the steps join the ones
-    /// the minecart has queued, if it runs `NewMinecartBehavior`.
+    /// the minecart has queued, if it runs `NewMinecartBehavior` — and never
+    /// when the local player is riding it (`isControlledByLocalInstance`,
+    /// which 1.21.5 dropped).
     fn remote_move_minecart(&mut self, p: play::MoveMinecartAlongTrack) {
         if !self.minecart_improvements() || !self.carts.iter().any(|c| c.id == p.id as u32) {
+            return;
+        }
+        if self.riding == Some(p.id as u32) {
             return;
         }
         let Some(r) = self.remote.as_mut() else {
@@ -8073,15 +8037,6 @@ impl Game<'_> {
         let debug_stick = self
             .held()
             .is_some_and(|stack| &*stack.item == "minecraft:debug_stick");
-        if !self
-            .res
-            .items()
-            .can_destroy_block(self.held(), self.creative)
-        {
-            self.stop_remote_mining();
-            self.mining = None;
-            return;
-        }
         let Some(r) = self.remote.as_mut() else {
             return;
         };
@@ -10426,10 +10381,15 @@ impl Game<'_> {
             }
         }
         let state = self.remote.as_ref().map_or(0, |r| r.state_id);
-        let hashed = |g: &Self, s: &Option<ItemStack>| g.hashed_stack(s);
+        // 1.21.4 sends the whole stack for each changed slot and the
+        // carried item (1.21.5 sends `HashedStack` hashes instead).
+        let claimed = |g: &Self, s: &Option<ItemStack>| g.to_network(s);
         for (slot, button, input, changed, carried) in clicks {
-            let changed = changed.iter().map(|(i, s)| (*i, hashed(self, s))).collect();
-            let carried = hashed(self, &carried);
+            let changed = changed
+                .iter()
+                .map(|(i, s)| (*i, claimed(self, s)))
+                .collect();
+            let carried = claimed(self, &carried);
             self.send(S::ContainerClick(play::ContainerClick {
                 container,
                 state,
@@ -10473,7 +10433,7 @@ impl Game<'_> {
             }
             self.swing_arm();
         }
-        let carried = self.hashed_stack(&self.carried);
+        let carried = self.to_network(&self.carried);
         let state = self.remote.as_ref().map_or(0, |r| r.state_id);
         self.send(S::ContainerClick(play::ContainerClick {
             container,
@@ -11812,13 +11772,6 @@ impl Remote {
     /// The local player's profile UUID.
     pub(super) fn profile(&self) -> u128 {
         self.profile
-    }
-    /// The entity id of a player in the level, by profile UUID.
-    pub(super) fn player_entity(&self, uuid: u128) -> Option<u32> {
-        self.level_players
-            .iter()
-            .find(|(_, u)| **u == uuid)
-            .map(|(id, _)| *id as u32)
     }
     /// The kind and last sent position of a tracked server entity.
     pub(super) fn tracked(&self, id: i32) -> Option<(&str, [f64; 3])> {
@@ -13822,7 +13775,7 @@ mod tests {
     fn game_event_constants_and_types_match_vanilla() {
         use horizon_protocol::packets::play::GameEvent;
         // Event types from ClientboundGameEventPacket:
-        // 6 = PLAY_ARROW_HIT_SOUND, 7 = RAIN_LEVEL_CHANGE, 8 = THUNDER_LEVEL_CHANGE,
+        // 6 = ARROW_HIT_PLAYER, 7 = RAIN_LEVEL_CHANGE, 8 = THUNDER_LEVEL_CHANGE,
         // 9 = PUFFER_FISH_STING, 11 = IMMEDIATE_RESPAWN, 12 = LIMITED_CRAFTING.
         let arrow = GameEvent {
             event: 6,

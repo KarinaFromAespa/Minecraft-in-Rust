@@ -324,14 +324,6 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             // Pillager.IS_CHARGING_CROSSBOW: the charge pose (Raider's
             // IS_CELEBRATING takes 16).
             (Species::Pillager, 17, Value::Bool(charging)) => m.extra.flag = *charging,
-            // HappyGhast.STAYS_STILL (after AgeableMob's two and IS_LEASH_HOLDER):
-            // `isOnStillTimeout` on a client, which keeps the ghast solid to
-            // the player (`canBeCollidedWith`).
-            // HappyGhast.IS_LEASH_HOLDER: RopesLayer draws the ropes while set.
-            (Species::HappyGhast, 18, Value::Bool(holder)) => {
-                m.extra.scratch[1] = i32::from(*holder)
-            }
-            (Species::HappyGhast, 19, Value::Bool(still)) => m.extra.counter = i32::from(*still),
             // SpellcasterIllager.DATA_SPELL_CASTING_ID: the casting pose.
             (Species::Evoker | Species::Illusioner, 17, Value::Byte(spell)) => {
                 m.extra.variant2 = (*spell).max(0) as u8;
@@ -373,15 +365,15 @@ fn apply_registry_data(
     let species = m.species();
     for (index, _, value) in values {
         let registry = match (species, *index, value) {
-            (Species::Cat, 20, Value::Id(_)) => "minecraft:cat_variant",
-            (Species::Wolf, 23, Value::Id(_)) => "minecraft:wolf_variant",
-            (Species::Frog, 18, Value::Id(_)) => "minecraft:frog_variant",
-            (Species::Pig, 19, Value::Id(_)) => "minecraft:pig_variant",
-            (Species::Cow, 18, Value::Id(_)) => "minecraft:cow_variant",
-            (Species::Chicken, 18, Value::Id(_)) => "minecraft:chicken_variant",
-            (Species::ZombieNautilus, 21, Value::Id(_)) => "minecraft:zombie_nautilus_variant",
-            // Wolf.DATA_ANGER_END_TIME: the angry texture while it lies ahead.
-            (Species::Wolf, 22, Value::Long(end)) => {
+            // 1.21.4: Cat.DATA_VARIANT_ID 19, Wolf 22, Frog 17 — TamableAnimal
+            // adds DATA_FLAGS_ID and DATA_OWNERUUID_ID to the 17-base, so the
+            // variants sit one higher than the 17-base count; the 1.21.5+
+            // pig/cow/chicken/zombie-nautilus variants do not exist.
+            (Species::Cat, 19, Value::Id(_)) => "minecraft:cat_variant",
+            (Species::Wolf, 22, Value::Id(_)) => "minecraft:wolf_variant",
+            (Species::Frog, 17, Value::Id(_)) => "minecraft:frog_variant",
+            // Wolf.DATA_ANGER_END_TIME (21): the angry texture while it lies ahead.
+            (Species::Wolf, 21, Value::Long(end)) => {
                 m.extra.anger = (end - game_time).clamp(0, i64::from(i32::MAX)) as i32;
                 continue;
             }
@@ -1002,6 +994,62 @@ mod tests {
         assert_eq!(m.extra.variant, 0);
     }
 
+    /// 1.21.4's synched variant indices: Cat.DATA_VARIANT_ID 19, Wolf 22,
+    /// Frog 17, Wolf.DATA_ANGER_END_TIME 21 (TamableAnimal's two accessors
+    /// sit between the 17-base and the variants; the pig/cow/chicken
+    /// variants of 1.21.5+ do not exist in 1.21.4).
+    #[test]
+    fn a_servers_cat_wolf_and_frog_take_their_1_21_4_variant_indices() {
+        let mut registries = Dynamic::default();
+        for (registry, names) in [
+            (
+                "minecraft:cat_variant",
+                ["minecraft:tabby", "minecraft:black"],
+            ),
+            (
+                "minecraft:wolf_variant",
+                ["minecraft:pale", "minecraft:spotted"],
+            ),
+            (
+                "minecraft:frog_variant",
+                ["minecraft:temperate", "minecraft:warm"],
+            ),
+        ] {
+            registries.registries.insert(
+                registry.into(),
+                names.into_iter().map(|n| (n.into(), None)).collect(),
+            );
+        }
+        let Some(mut m) = mob("minecraft:cat") else {
+            return;
+        };
+        apply_registry_data(&mut m, &[(19, 0, Value::Id(1))], &registries, 0);
+        assert_eq!(m.extra.variant, 1);
+        // The old index 20 is the collar colour, not a variant.
+        apply_registry_data(&mut m, &[(20, 0, Value::Id(0))], &registries, 0);
+        assert_eq!(m.extra.variant, 1);
+        let Some(mut m) = mob("minecraft:wolf") else {
+            return;
+        };
+        apply_registry_data(&mut m, &[(22, 0, Value::Id(1))], &registries, 100);
+        assert_eq!(m.extra.variant, 1);
+        apply_registry_data(&mut m, &[(21, 0, Value::Long(500))], &registries, 100);
+        assert_eq!(m.extra.anger, 400);
+        // The old indices 23 (variant) and 22 (anger) never fire.
+        apply_registry_data(&mut m, &[(23, 0, Value::Id(0))], &registries, 100);
+        assert_eq!(m.extra.variant, 1);
+        apply_registry_data(&mut m, &[(22, 0, Value::Long(900))], &registries, 100);
+        assert_eq!(m.extra.anger, 400);
+        let Some(mut m) = mob("minecraft:frog") else {
+            return;
+        };
+        apply_registry_data(&mut m, &[(17, 0, Value::Id(1))], &registries, 0);
+        assert_eq!(m.extra.variant, 1);
+        // The old index 18 is the tongue target, not a variant.
+        apply_registry_data(&mut m, &[(18, 0, Value::Id(0))], &registries, 0);
+        assert_eq!(m.extra.variant, 1);
+    }
+
     #[test]
     fn a_sheep_takes_its_wool_and_a_calf_its_size() {
         let Some(mut m) = mob("minecraft:sheep") else {
@@ -1018,11 +1066,11 @@ mod tests {
         assert!(!calf.is_baby());
     }
 
-    /// #6133: a server's baby happy ghast (a hatched dried ghast) and baby
+    /// #6133: a server's baby cow and baby
     /// nautilus come with AgeableMob.DATA_BABY_ID (16) like any other animal;
     /// a parrot never is one (`Parrot.canBeABaby`).
     #[test]
-    fn a_happy_ghast_and_a_nautilus_take_their_babyhood() {
+    fn a_cow_and_a_nautilus_take_their_babyhood() {
         use horizon_client::mobs::MobTypes;
         use std::{fs, sync::Arc};
 
@@ -1030,18 +1078,18 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(
             root.join("entity-types.json"),
-            r#"{"minecraft:happy_ghast": {}, "minecraft:nautilus": {}, "minecraft:parrot": {}}"#,
+            r#"{"minecraft:cow": {}, "minecraft:nautilus": {}, "minecraft:parrot": {}}"#,
         )
         .unwrap();
         fs::write(
             root.join("entity-models.json"),
-            r#"{"minecraft:happy_ghast#main": {}, "minecraft:nautilus#main": {},
+            r#"{"minecraft:cow#main": {}, "minecraft:nautilus#main": {},
                 "minecraft:parrot#main": {}}"#,
         )
         .unwrap();
         let mut types = MobTypes::load(&root).unwrap();
         fs::remove_dir_all(root).unwrap();
-        for kind in ["minecraft:happy_ghast", "minecraft:nautilus"] {
+        for kind in ["minecraft:cow", "minecraft:nautilus"] {
             let t = Arc::new(types.types.remove(kind).unwrap());
             let mut m = Mob::new(1, t, horizon_core::geometry::Vec3::ZERO, 0.0);
             client_defaults(&mut m);

@@ -223,19 +223,6 @@ pub fn upgrade_older_world_with(
         .map_err(|e| format!("upgrading {}: {e}", world.display()))?;
     Ok(())
 }
-/// Whether opening the world runs file fixes, which vanilla asks for a backup
-/// first (`BackupStatus.FILE_FIXING_REQUIRED`). Saves of 1.8 and before have no
-/// DataVersion, read as -1.
-pub fn needs_file_fixes(world: &Path) -> bool {
-    let Some(root) = read_dat(&world.join("level.dat")) else {
-        return false;
-    };
-    let Some(data) = root.get("Data") else {
-        return false;
-    };
-    let version = number(data.get("DataVersion")).unwrap_or(-1);
-    i32::try_from(version).is_ok_and(horizon_world::datafix::files::requires_file_fixing)
-}
 /// `LevelVersion.parse`: the saved game version's name, this build's when the `Version`
 /// compound has no `Name`, and empty without a `Version` (`getWorldVersionName` then
 /// shows `selectWorld.versionUnknown`).
@@ -462,7 +449,7 @@ pub fn poi_type(state: &horizon_world::chunk::BlockState) -> Option<(&'static st
         "bee_nest" => ("minecraft:bee_nest", 0),
         "nether_portal" => ("minecraft:nether_portal", 0),
         "lodestone" => ("minecraft:lodestone", 0),
-        "test_instance_block" => ("minecraft:test_instance", 0),
+        // No test_instance POI in 1.21.4 (added in 1.21.6).
         // PoiTypes.BEDS is the sixteen colours: no straw bed.
         bed if bed.ends_with("_bed") && bed != "straw_bed" => {
             if state.properties.get("part").map(String::as_str) != Some("head") {
@@ -801,7 +788,7 @@ pub fn encode_block_entity(
                 entries.push(("item", item_to_nbt(item)));
             }
         }
-        // ConduitBlockEntity.saveAdditional: EntityReference.store.
+        // ConduitBlockEntity.saveAdditional: putUUID, an int array of four.
         BlockEntity::Conduit(target) => {
             if let Some(uuid) = target {
                 entries.push(("Target", Tag::IntArray(uuid.to_vec())));
@@ -853,14 +840,29 @@ pub fn block_entity_data(
     tag
 }
 /// `BannerBlockEntity.loadAdditional` (and the `components` a block entity keeps).
+/// The components a block entity keeps: the `components` compound (the live
+/// form, what `encode_block_entity` writes) or, for a 1.21.4 save, the
+/// `minecraft:*` keys merged into the tag itself (`BlockEntity.loadWithComponents`
+/// parses the whole tag with `COMPONENTS_CODEC`).
+pub fn block_entity_components(tag: &Tag) -> Compound {
+    if let Some(Tag::Compound(c)) = tag.get("components") {
+        return c.clone();
+    }
+    match tag {
+        Tag::Compound(map) => map
+            .iter()
+            .filter(|(k, _)| k.to_string_lossy().starts_with("minecraft:"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        _ => Compound::new(),
+    }
+}
+
 pub fn decode_banner(tag: &Tag) -> crate::containers::Banner {
     crate::containers::Banner {
         layers: crate::banner::layers_from_nbt(tag.get("patterns")),
         name: text(tag.get("CustomName")),
-        components: match tag.get("components") {
-            Some(Tag::Compound(c)) => c.clone(),
-            _ => Compound::new(),
-        },
+        components: block_entity_components(tag),
     }
 }
 /// A loaded container with a loot table and no items yet, rolled as
@@ -1143,8 +1145,7 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
         | BlockEntity::EndPortal
         | BlockEntity::EnchantingTable
         | BlockEntity::Mod(_) => {}
-        // ConduitBlockEntity.loadAdditional: EntityReference.read through
-        // UUIDUtil.CODEC, an int array of four.
+        // ConduitBlockEntity.loadAdditional: getUUID, an int array of four.
         BlockEntity::Conduit(target) => {
             *target = match tag.get("Target") {
                 Some(Tag::IntArray(v)) if v.len() == 4 => Some([v[0], v[1], v[2], v[3]]),
@@ -1153,10 +1154,7 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
         }
         // `BlockEntity.loadAdditional`: the components the block entity keeps.
         BlockEntity::CopperGolemStatue(components) => {
-            *components = match tag.get("components") {
-                Some(Tag::Compound(c)) => c.clone(),
-                _ => Compound::new(),
-            };
+            *components = block_entity_components(tag);
         }
         BlockEntity::Spawner(s) => **s = crate::mobs::spawner::Spawner::load(tag),
         BlockEntity::TrialSpawner(s) => **s = crate::mobs::trial_spawner::TrialSpawner::load(tag),
@@ -2539,12 +2537,6 @@ pub struct SaveDir {
     /// (installed where `SavedOldWorld` is made for this same folder).
     blending_lookup: OnceLock<BlendingLookup>,
 }
-fn is_forced_ticket(ticket: &Tag) -> bool {
-    matches!(ticket.get("type"), Some(Tag::String(t)) if *t == JavaString::from("minecraft:forced"))
-}
-fn is_portal_ticket(ticket: &Tag) -> bool {
-    matches!(ticket.get("type"), Some(Tag::String(t)) if *t == JavaString::from("minecraft:portal"))
-}
 #[derive(Default)]
 struct LodDecoded {
     chunks: crate::fast_hash::FxHashMap<(i32, i32), (std::time::Instant, LodSurfaces)>,
@@ -2646,106 +2638,50 @@ impl SaveDir {
     pub fn calculated_blending(&self, x: i32, z: i32) -> Option<Arc<BlendingData>> {
         self.blending_lookup.get().and_then(|lookup| lookup(x, z))
     }
-    /// 26.3's TicketStorage: persistent tickets live in each dimension's
-    /// data/minecraft/chunk_tickets.dat, with ChunkPos.CODEC's [x, z] int array.
+    /// `ForcedChunksSavedData`: the forced chunks live in this dimension's
+    /// `data/chunks.dat`, as a `Forced` long array of `ChunkPos.asLong`
+    /// values — there is no `TicketStorage` / `chunk_tickets.dat` in 1.21.4.
     pub fn load_forced_chunks(&self) -> HashSet<(i32, i32)> {
-        let Some(data) = read_saved_data(&self.root, "chunk_tickets") else {
-            return HashSet::new();
-        };
-        let Some(Tag::List(tickets)) = data.get("tickets") else {
-            return HashSet::new();
-        };
-        tickets
-            .iter()
-            .filter(|t| is_forced_ticket(t))
-            .filter_map(|t| match t.get("chunk_pos")? {
-                Tag::IntArray(pos) if pos.len() == 2 => Some((pos[0], pos[1])),
-                _ => None,
-            })
-            .collect()
-    }
-    /// The saved `PORTAL` tickets, for `TicketStorage.activateAllDeactivatedTickets`
-    /// (`Ticket.CODEC`: a non-negative level, `ticks_left` 0 when missing).
-    pub fn load_portal_tickets(&self) -> Vec<crate::ticket_levels::PortalTicket> {
-        let Some(Tag::List(tickets)) =
-            read_saved_data(&self.root, "chunk_tickets").and_then(|d| d.get("tickets").cloned())
+        let Some(Tag::LongArray(chunks)) =
+            read_dat(&self.root.join("data").join("chunks.dat"))
+                .and_then(|d| d.get("data")?.get("Forced").cloned())
         else {
-            return Vec::new();
+            return HashSet::new();
         };
-        tickets
+        chunks
             .iter()
-            .filter(|t| is_portal_ticket(t))
-            .filter_map(|t| {
-                let chunk = match t.get("chunk_pos")? {
-                    Tag::IntArray(pos) if pos.len() == 2 => (pos[0], pos[1]),
-                    _ => return None,
-                };
-                let level = match t.get("level")? {
-                    &Tag::Int(level) if level >= 0 => level,
-                    _ => return None,
-                };
-                let ticks_left = match t.get("ticks_left") {
-                    None => 0,
-                    Some(&Tag::Long(n)) => n,
-                    Some(&Tag::Int(n)) => n.into(),
-                    Some(&Tag::Short(n)) => n.into(),
-                    Some(&Tag::Byte(n)) => n.into(),
-                    Some(_) => return None,
-                };
-                Some(crate::ticket_levels::PortalTicket {
-                    chunk,
-                    level,
-                    ticks_left,
-                })
-            })
+            .map(|&v| ((v >> 32) as i32, v as i32))
             .collect()
     }
-    /// `TicketStorage.packTickets`: the forced chunks and the `PORTAL` tickets
-    /// the level holds now, in place of the ones saved before.
-    pub fn save_chunk_tickets(
-        &self,
-        forced: &HashSet<(i32, i32)>,
-        portal: &[crate::ticket_levels::PortalTicket],
-    ) -> Result<()> {
-        if forced.is_empty()
-            && portal.is_empty()
-            && !saved_data_path(&self.root, "chunk_tickets").exists()
-        {
+    /// The saved `PORTAL` tickets: none — 1.21.4 has no `TicketStorage`, so
+    /// portal tickets live only in memory and never survive a restart.
+    /// Callers keep the same shape as the 1.21.5 form; they get nothing.
+    pub fn load_portal_tickets(&self) -> Vec<crate::ticket_levels::PortalTicket> {
+        Vec::new()
+    }
+    /// `ForcedChunksSavedData.save`: the forced chunks the level holds now,
+    /// in place of the ones saved before, as a `Forced` long array in
+    /// `data/chunks.dat`. Portal tickets are not persisted in 1.21.4.
+    pub fn save_forced_chunks(&self, forced: &HashSet<(i32, i32)>) -> Result<()> {
+        let path = self.root.join("data").join("chunks.dat");
+        if forced.is_empty() && !path.exists() {
             return Ok(());
         }
-        let mut data = compound_or_empty(read_saved_data(&self.root, "chunk_tickets"));
-        // Preserve persistent tickets Horizon does not simulate.
-        let mut tickets = match data.get("tickets") {
-            Some(Tag::List(tickets)) => tickets
-                .iter()
-                .filter(|t| !is_forced_ticket(t) && !is_portal_ticket(t))
-                .cloned()
-                .collect::<Vec<_>>(),
-            _ => Vec::new(),
-        };
         let mut chunks: Vec<_> = forced.iter().copied().collect();
         chunks.sort_unstable();
-        tickets.extend(chunks.into_iter().map(|(x, z)| {
-            Tag::compound([
-                ("type", Tag::String("minecraft:forced".into())),
-                ("level", Tag::Int(31)), // ChunkMap.FORCED_TICKET_LEVEL: ENTITY_TICKING.
-                ("chunk_pos", Tag::IntArray(vec![x, z])),
-            ])
-        }));
-        tickets.extend(portal.iter().map(|t| {
-            let mut ticket = Tag::compound([
-                ("type", Tag::String("minecraft:portal".into())),
-                ("level", Tag::Int(t.level)),
-                ("chunk_pos", Tag::IntArray(vec![t.chunk.0, t.chunk.1])),
-            ]);
-            // `optionalFieldOf("ticks_left", 0L)` leaves out its default.
-            if t.ticks_left != 0 {
-                put(&mut ticket, "ticks_left", Tag::Long(t.ticks_left));
-            }
-            ticket
-        }));
-        put(&mut data, "tickets", Tag::List(tickets));
-        write_saved_data(&self.root, "chunk_tickets", data)
+        let data = Tag::compound([(
+            "Forced",
+            Tag::LongArray(
+                chunks
+                    .into_iter()
+                    .map(|(x, z)| ((x as i64) << 32) | (z as u32 as i64))
+                    .collect(),
+            ),
+        )]);
+        write_dat(
+            &path,
+            Tag::compound([("data", data), ("DataVersion", Tag::Int(DATA_VERSION))]),
+        )
     }
     /// Whether chunk `x z` is in its region file, from a chunk list kept
     /// `LOD_REGION_TTL`. Far terrain asks for every column of the view: it
@@ -3451,17 +3387,15 @@ fn read_saved_data(world: &Path, name: &str) -> Option<Tag> {
 /// The world's generator settings: world_gen_settings.dat (26.3) or
 /// level.dat's Data.WorldGenSettings.
 pub fn world_gen_settings(world: &Path) -> Option<Tag> {
-    // A world still to be file-fixed has them in level.dat in an older shape: they are read as
+    // A world from an older version has them in level.dat in an older shape: they are read as
     // the fixes would leave them, so the questions on opening it are the same ones.
     if let Ok(Some(settings)) = horizon_world::datafix::files::current_world_gen_settings(world) {
         return Some(settings);
     }
-    read_saved_data(world, "world_gen_settings").or_else(|| {
-        read_dat(&world.join("level.dat"))?
-            .get("Data")?
-            .get("WorldGenSettings")
-            .cloned()
-    })
+    read_dat(&world.join("level.dat"))?
+        .get("Data")?
+        .get("WorldGenSettings")
+        .cloned()
 }
 fn write_saved_data(world: &Path, name: &str, data: Tag) -> Result<()> {
     write_dat(
@@ -3557,14 +3491,13 @@ pub(crate) fn read_doubles<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]
 }
 
 /// Default game rules of a new 26.3 world (`data/minecraft/game_rules.dat`).
-const GAME_RULES: [(&str, i32); 58] = [
+const GAME_RULES: [(&str, i32); 56] = [
     ("spawn_wandering_traders", 1),
     ("block_drops", 1),
     ("reduced_debug_info", 0),
     ("show_death_messages", 1),
     ("spawner_blocks_work", 1),
     ("spawn_monsters", 1),
-    ("tnt_explodes", 1),
     ("player_movement_check", 1),
     ("immediate_respawn", 0),
     ("block_explosion_drop_decay", 1),
@@ -3575,7 +3508,6 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("send_command_feedback", 1),
     ("global_sound_events", 1),
     ("elytra_movement_check", 1),
-    ("fire_spread_radius_around_player", 128),
     ("freeze_damage", 1),
     ("mob_explosion_drop_decay", 1),
     ("natural_health_regeneration", 1),
@@ -3594,7 +3526,6 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("max_command_forks", 65536),
     ("drowning_damage", 1),
     ("command_block_output", 1),
-    ("locator_bar", 1),
     ("show_advancement_messages", 1),
     ("respawn_radius", 10),
     ("raids", 1),
@@ -3609,6 +3540,7 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("spawn_patrols", 1),
     ("random_tick_speed", 3),
     ("fire_damage", 1),
+    ("doFireTick", 1),
     ("entity_drops", 1),
     ("advance_time", 1),
     ("command_blocks_work", 1),
@@ -3618,11 +3550,10 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("ender_pearls_vanish_on_death", 1),
 ];
 /// Integer-valued rules; the others are booleans stored as bytes.
-const INT_RULES: [&str; 11] = [
+const INT_RULES: [&str; 10] = [
     "max_snow_accumulation_height",
     "random_tick_speed",
     "max_entity_cramming",
-    "fire_spread_radius_around_player",
     "players_nether_portal_default_delay",
     "max_command_sequence_length",
     "players_nether_portal_creative_delay",
@@ -4251,7 +4182,7 @@ impl Level {
         self.xp_progress = f("XpP").unwrap_or(0.0) as f32;
         self.xp_total = n("XpTotal").unwrap_or(0) as i32;
         self.selected_slot = n("SelectedItemSlot").unwrap_or(0) as i32;
-        self.fall_distance = f("fall_distance").unwrap_or(0.0);
+        self.fall_distance = f("FallDistance").unwrap_or(0.0);
         self.on_ground = n("OnGround").unwrap_or(0) != 0;
         // LivingEntity.readAdditionalSaveData: `getBooleanOr("FallFlying",
         // false)` sets shared flag 7; any numeric tag counts, as a byte.
@@ -4289,23 +4220,42 @@ impl Level {
             .get("abilities")
             .and_then(|a| float(a.get("flySpeed")))
             .map(|v| v as f32);
-        if let Some(d) = text(p.get("Dimension")) {
-            self.dimension = d;
+        // DimensionType.parseLegacy (PlayerList): a legacy numeric dimension
+        // (-1 the nether, 0 the overworld, 1 the end), else the resource key;
+        // an unknown numeric (or a non-string) errors in parseLegacy and the
+        // player load falls back to the overworld.
+        if let Some(d) = p.get("Dimension") {
+            match number(Some(d)) {
+                Some(-1) => self.dimension = "minecraft:the_nether".into(),
+                Some(0) => self.dimension = "minecraft:overworld".into(),
+                Some(1) => self.dimension = "minecraft:the_end".into(),
+                _ => {
+                    if let Some(d) = text(Some(d)) {
+                        self.dimension = d;
+                    } else {
+                        self.dimension = "minecraft:overworld".into();
+                    }
+                }
+            }
         }
-        if let Some(respawn) = p.get("respawn")
-            && let Some(Tag::IntArray(pos)) = respawn.get("pos")
-            && pos.len() == 3
-        {
+        // ServerPlayer.addAdditionalSaveData: the respawn point is flat
+        // fields (SpawnX/SpawnY/SpawnZ, SpawnAngle, SpawnForced,
+        // SpawnDimension), not the 1.21.5 `respawn` compound (RespawnData).
+        if let (Some(x), Some(y), Some(z)) = (
+            number(p.get("SpawnX")),
+            number(p.get("SpawnY")),
+            number(p.get("SpawnZ")),
+        ) {
             let dimension =
-                text(respawn.get("dimension")).unwrap_or_else(|| "minecraft:overworld".into());
-            let forced = number(respawn.get("forced")).is_some_and(|v| v != 0);
+                text(p.get("SpawnDimension")).unwrap_or_else(|| "minecraft:overworld".into());
+            let forced = number(p.get("SpawnForced")).is_some_and(|v| v != 0);
             // Forced points, including Overworld ones, are validated through
             // their blocks on death, just like beds and respawn anchors.
-            let yaw = match respawn.get("yaw") {
+            let yaw = match p.get("SpawnAngle") {
                 Some(Tag::Float(b)) => f32::from_bits(*b),
                 _ => 0.0,
             };
-            self.respawn_elsewhere = Some((dimension, [pos[0], pos[1], pos[2]], yaw, forced));
+            self.respawn_elsewhere = Some((dimension, [x as i32, y as i32, z as i32], yaw, forced));
         }
         let mut inventory = Vec::new();
         let mut inventory_components = HashMap::new();
@@ -4372,6 +4322,14 @@ impl Level {
                 "active_effects",
                 "post_effects",
                 "Pos",
+                // The flat respawn fields (1.21.4), plus the 1.21.5 `respawn`
+                // compound in case a preserved tag still carries one.
+                "SpawnX",
+                "SpawnY",
+                "SpawnZ",
+                "SpawnAngle",
+                "SpawnForced",
+                "SpawnDimension",
                 "respawn",
                 "recipeBook",
                 "LastDeathLocation",
@@ -4451,7 +4409,7 @@ impl Level {
             ("Rotation", floats(&self.rotation)),
             ("Motion", doubles(&self.motion)),
             ("OnGround", Tag::Byte(i8::from(self.on_ground))),
-            ("fall_distance", Tag::Double(self.fall_distance.to_bits())),
+            ("FallDistance", Tag::Float((self.fall_distance as f32).to_bits())),
             // LivingEntity.addAdditionalSaveData: `putBoolean("FallFlying",
             // isFallFlying())`, always written.
             ("FallFlying", Tag::Byte(i8::from(self.fall_flying))),
@@ -4536,17 +4494,15 @@ impl Level {
             ));
         }
         // A respawn point other than the world spawn: an anchor elsewhere, or a bed.
+        // ServerPlayer.addAdditionalSaveData (1.21.4): flat fields, not the
+        // 1.21.5 `respawn` compound (RespawnData).
         if let Some((dimension, block, yaw, forced)) = &self.respawn_elsewhere {
-            let mut respawn = vec![
-                ("dimension", string(dimension)),
-                ("pos", Tag::IntArray(block.to_vec())),
-                ("yaw", Tag::Float(yaw.to_bits())),
-                ("pitch", Tag::Float(0f32.to_bits())),
-            ];
-            if *forced {
-                respawn.push(("forced", Tag::Byte(1)));
-            }
-            entries.push(("respawn", Tag::compound(respawn)));
+            entries.push(("SpawnX", Tag::Int(block[0])));
+            entries.push(("SpawnY", Tag::Int(block[1])));
+            entries.push(("SpawnZ", Tag::Int(block[2])));
+            entries.push(("SpawnAngle", Tag::Float(yaw.to_bits())));
+            entries.push(("SpawnForced", Tag::Byte(i8::from(*forced))));
+            entries.push(("SpawnDimension", string(dimension)));
         } else if let Some(s) = self.spawn {
             let block = [
                 s[0].floor() as i32,
@@ -4556,16 +4512,12 @@ impl Level {
             // A point of the player's own in the Overworld other than a bed
             // (`respawn_elsewhere`): `spawnpoint`'s, forced.
             if Some(block) != self.world_spawn {
-                entries.push((
-                    "respawn",
-                    Tag::compound([
-                        ("dimension", string("minecraft:overworld")),
-                        ("pos", Tag::IntArray(block.to_vec())),
-                        ("yaw", Tag::Float(0f32.to_bits())),
-                        ("pitch", Tag::Float(0f32.to_bits())),
-                        ("forced", Tag::Byte(1)),
-                    ]),
-                ));
+                entries.push(("SpawnX", Tag::Int(block[0])));
+                entries.push(("SpawnY", Tag::Int(block[1])));
+                entries.push(("SpawnZ", Tag::Int(block[2])));
+                entries.push(("SpawnAngle", Tag::Float(0f32.to_bits())));
+                entries.push(("SpawnForced", Tag::Byte(1)));
+                entries.push(("SpawnDimension", string("minecraft:overworld")));
             }
         }
         // ServerPlayer.storeGameTypes: storeNullable, so absent without one.
@@ -5486,8 +5438,10 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
 /// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 4997, or
 /// with `blending_data`.
 fn record_is_old(root: &NamedTag) -> bool {
+    // `IOWorker.isOldChunk`: a chunk older than the blending fix (4185),
+    // or one that still carries blending data.
     let before_blending = match root.tag.get("DataVersion") {
-        Some(Tag::Int(version)) => *version < 4997,
+        Some(Tag::Int(version)) => *version < 4185,
         _ => true,
     };
     before_blending || root.tag.get("blending_data").is_some()
@@ -7982,10 +7936,42 @@ mod tests {
             loaded.read_player(&level.player_tag());
             assert_eq!(loaded.respawn_elsewhere, Some(point));
             assert_eq!(loaded.spawn, Some([0.0, 80.0, 0.0]));
-            assert_eq!(
-                loaded.player_tag().get("respawn"),
-                level.player_tag().get("respawn")
-            );
+            // The flat respawn fields round-trip unchanged.
+            for key in [
+                "SpawnX",
+                "SpawnY",
+                "SpawnZ",
+                "SpawnAngle",
+                "SpawnForced",
+                "SpawnDimension",
+            ] {
+                assert_eq!(
+                    loaded.player_tag().get(key),
+                    level.player_tag().get(key),
+                    "{key} did not round-trip"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_numeric_dimension_ids_map_to_the_three_dimensions() {
+        // DimensionType.parseLegacy: -1 the nether, 0 the overworld, 1 the
+        // end; a string still parses as the key, and anything else keeps
+        // the overworld default.
+        for (tag, want) in [
+            (Tag::Int(-1), "minecraft:the_nether"),
+            (Tag::Int(0), "minecraft:overworld"),
+            (Tag::Int(1), "minecraft:the_end"),
+            (Tag::Int(2), "minecraft:overworld"),
+            (
+                Tag::String("minecraft:the_end".into()),
+                "minecraft:the_end",
+            ),
+        ] {
+            let mut loaded = Level::default();
+            loaded.read_player(&Tag::compound([("Dimension", tag)]));
+            assert_eq!(loaded.dimension, want);
         }
     }
 
@@ -8294,10 +8280,11 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    /// A world that still needs its file fixes keeps its generator settings in level.dat; they
-    /// are read as the fixes would leave them, so the question is asked on the first open.
+    /// A world's generator settings in level.dat are read through the datafix path
+    /// (`current_world_gen_settings`), so the stability question is asked on the
+    /// settings as the fixes would leave them.
     #[test]
-    fn world_gen_settings_of_a_world_needing_file_fixes_are_read_in_memory() {
+    fn world_gen_settings_in_level_dat_are_read_through_the_fix_pipeline() {
         let dir = gen_world("stem-prefix");
         write_world_gen_settings(&dir, 7, WorldGen::default()).unwrap();
         let settings = world_gen_settings(&dir).unwrap();
@@ -8308,8 +8295,6 @@ mod tests {
             }
             tag
         };
-        // 26.3 layout moved back to the old one: settings in level.dat, no saved data file.
-        fs::remove_file(saved_data_path(&dir, "world_gen_settings")).unwrap();
         write_dat(
             &dir.join("level.dat"),
             Tag::compound([(
@@ -8321,7 +8306,6 @@ mod tests {
             )]),
         )
         .unwrap();
-        assert!(needs_file_fixes(&dir));
         let read = world_gen_settings(&dir).expect("settings");
         assert!(read.get("dimensions").is_some());
         assert!(!world_gen_unstable(&dir));
@@ -8385,7 +8369,7 @@ mod tests {
             let save = SaveDir::new(dimension_dir(&root, dim), LevelShape::OVERWORLD);
             assert!(save.load_forced_chunks().is_empty());
             let forced = HashSet::from([(i as i32, -17), (-23, i as i32), (-1, -1)]);
-            save.save_chunk_tickets(&forced, &[]).unwrap();
+            save.save_forced_chunks(&forced).unwrap();
         }
         for (i, dim) in dimensions.iter().enumerate() {
             let path = dimension_dir(&root, dim);
@@ -8395,38 +8379,25 @@ mod tests {
                 forced,
                 HashSet::from([(i as i32, -17), (-23, i as i32), (-1, -1)])
             );
-            let mut data = read_saved_data(&path, "chunk_tickets").unwrap();
-            let other = Tag::compound([
-                ("type", Tag::String("example:loader".into())),
-                ("level", Tag::Int(30)),
-                ("chunk_pos", Tag::IntArray(vec![7, -8])),
-                ("ticks_left", Tag::Long(42)),
-            ]);
-            if let Some(Tag::List(tickets)) = data.get_mut("tickets") {
-                assert!(
-                    tickets
-                        .iter()
-                        .all(|t| t.get("level") == Some(&Tag::Int(31)))
-                );
-                tickets.push(other.clone());
-            }
-            write_saved_data(&path, "chunk_tickets", data).unwrap();
+            // ForcedChunksSavedData: a `Forced` long array in data/chunks.dat,
+            // each chunk a ChunkPos.asLong.
+            let data = read_dat(&path.join("data").join("chunks.dat")).unwrap();
+            let Some(Tag::LongArray(longs)) =
+                data.get("data").and_then(|d| d.get("Forced"))
+            else {
+                panic!("chunks.dat holds no Forced long array");
+            };
+            assert_eq!(longs.len(), 3);
             forced.remove(&(-1, -1));
-            save.save_chunk_tickets(&forced, &[]).unwrap();
+            save.save_forced_chunks(&forced).unwrap();
             drop(save);
             let reopened = SaveDir::new(path.clone(), LevelShape::OVERWORLD);
             assert_eq!(reopened.load_forced_chunks(), forced);
-            reopened.save_chunk_tickets(&HashSet::new(), &[]).unwrap();
+            reopened.save_forced_chunks(&HashSet::new()).unwrap();
             assert!(
                 SaveDir::new(path.clone(), LevelShape::OVERWORLD)
                     .load_forced_chunks()
                     .is_empty()
-            );
-            assert_eq!(
-                read_saved_data(&path, "chunk_tickets")
-                    .unwrap()
-                    .get("tickets"),
-                Some(&Tag::List(vec![other]))
             );
         }
         fs::remove_dir_all(root).unwrap();
@@ -8543,8 +8514,9 @@ mod tests {
             panic!("no palette");
         };
         assert_eq!(
-            text(palette[0].get("id")).as_deref(),
-            Some("minecraft:short_grass")
+            text(palette[0].get("Name")).as_deref(),
+            Some("minecraft:short_grass"),
+            "1.20.3 renamed grass to short_grass (fix 3692); the palette keeps its `Name` key in 1.21.4 (the `Name` to `id` restructure is a 26.x fix, past 4189)"
         );
         // Decoded, it keeps its blocks: read raw, the 26.x decoder finds no `id` in a
         // 1.20 palette (`Name`) and the whole column is air.
@@ -8600,7 +8572,7 @@ mod tests {
         );
         // A 1.20.1 Nether chunk: upgraded it has no `blending_data` (only Overworld
         // chunks blend) and the current DataVersion, so only the saved record says
-        // it is older than blending (4997), as `IOWorker.isOldChunk` reads it.
+        // it is older than blending (4185), as `IOWorker.isOldChunk` reads it.
         write_old_record(
             &nether,
             "region",

@@ -40,18 +40,9 @@ fn java_float_text(v: f64, plain: &str, sci: &str) -> String {
     }
 }
 
-/// `SnbtGrammar.escapeControlCharacters`.
-fn escape_control(c: char) -> Option<&'static str> {
-    Some(match c {
-        '\u{8}' => "b",
-        '\u{c}' => "f",
-        '\n' => "n",
-        '\r' => "r",
-        '\t' => "t",
-        _ => return None,
-    })
-}
-/// `StringTag.quoteAndEscape`.
+/// `StringTag.quoteAndEscape`: 1.21.4's single-arg form passes control
+/// characters through raw — there is no `SnbtGrammar` in 1.21.4, so no
+/// `escapeControlCharacters` (`\b \f \n \r \t`); 1.21.5 escapes them.
 pub fn quote_and_escape(input: &str) -> String {
     let mut out = String::from(" ");
     let mut quote = '\0';
@@ -59,13 +50,7 @@ pub fn quote_and_escape(input: &str) -> String {
         if c == '\\' {
             out.push_str("\\\\");
         } else if c != '"' && c != '\'' {
-            match escape_control(c) {
-                Some(e) => {
-                    out.push('\\');
-                    out.push_str(e);
-                }
-                None => out.push(c),
-            }
+            out.push(c);
         } else {
             if quote == '\0' {
                 quote = if c == '"' { '\'' } else { '"' };
@@ -83,16 +68,16 @@ pub fn quote_and_escape(input: &str) -> String {
     out.push(quote);
     out
 }
+/// `StringTagVisitor.SIMPLE_VALUE` (`[A-Za-z0-9._+-]+`): 1.21.4 leaves a key
+/// raw whenever every character is in that set -- digits may lead, and
+/// `true`/`false` are NOT special-cased. (1.21.5's `UNQUOTED_KEY_MATCH`
+/// requires a non-digit first character and quotes `true`/`false`; the
+/// 1.21.5 form lived here before this fix.)
 fn unquoted_key(key: &str) -> bool {
-    if key.eq_ignore_ascii_case("true") || key.eq_ignore_ascii_case("false") {
-        return false;
-    }
-    let mut chars = key.chars();
-    let first_ok = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '.' || c == '_');
-    // `[A-Za-z._]+[A-Za-z0-9._+-]*`
-    first_ok && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
+    !key.is_empty()
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'))
 }
 pub fn string_of(t: &crate::nbt::JavaString) -> String {
     t.to_string_lossy()

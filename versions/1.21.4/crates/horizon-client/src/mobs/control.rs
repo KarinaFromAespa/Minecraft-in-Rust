@@ -88,8 +88,6 @@ pub enum LookKind {
     SmoothSwimming(f32),
     /// Look controls that never reset pitch (e.g. ghasts keep their own).
     Fixed,
-    /// `HappyGhast.HappyGhastLookControl`.
-    HappyGhast,
     /// `Shulker.ShulkerLookControl`: the yaw turns in the attach face's
     /// plane and the head is never clamped to the body.
     Shulker,
@@ -323,7 +321,11 @@ impl Mob {
             }
             Operation::Jumping => {
                 self.set_speed((self.ai.mov.speed_modifier * attr_speed) as f32);
-                if self.on_ground || self.is_in_liquid() {
+                // 1.21.4 `MoveControl.tick`: a jump ends only when the mob
+                // lands (`onGround`). The liquid end (`isInLiquid` and
+                // `isAffectedByFluids`) is 1.21.5-only - a 1.21.4 mob that
+                // jumps into water stays JUMPING until it touches ground.
+                if self.on_ground {
                     self.ai.mov.operation = Operation::Wait;
                 }
             }
@@ -344,12 +346,8 @@ impl Mob {
         if fox && super::fox::flag(self, super::fox::SLEEPING) {
             return;
         }
-        if look.kind == LookKind::HappyGhast {
-            return super::happy_ghast::look_control(self);
-        }
         let (x_d, y_d) = self.look_angles(look.wanted);
         match look.kind {
-            LookKind::HappyGhast => {}
             LookKind::SmoothSwimming(max) => {
                 if look.cooldown > 0 {
                     self.ai.look.cooldown -= 1;

@@ -861,3 +861,26 @@ fn a_cancelled_growth_step_leaves_the_block() {
         "an allowed step grows as before"
     );
 }
+
+#[test]
+fn pink_petals_bone_meal_grows_the_amount_then_drops_one() {
+    // `PinkPetalsBlock.performBonemeal`: amount < 4 grows the bed in place,
+    // a full bed drops one item; the target is always valid and always
+    // succeeds. (1.21.4 has no `FlowerBedBlock`; pink petals extend
+    // `BushBlock` directly, but their bonemeal is the flowerbed one.)
+    let Some(f) = fixture() else { return };
+    let mut w = World::new(f, 7);
+    let pos = BlockPos::new(0, 64, 0);
+    let petals =
+        |w: &World, amount: &str| w.id("pink_petals", &[("facing", "north"), ("amount", amount)]);
+    w.put(pos, petals(&w, "1"));
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), petals(&w, "2"));
+    w.put(pos, petals(&w, "4"));
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), petals(&w, "4"));
+    assert!(w.level.events.iter().any(|e| matches!(
+        e,
+        LevelEvent::BlockEvent { pos: p, kind, .. } if *p == pos && *kind == "pop_block_item"
+    )));
+}

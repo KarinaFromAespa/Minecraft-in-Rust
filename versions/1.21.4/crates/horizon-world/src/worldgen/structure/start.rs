@@ -1879,4 +1879,26 @@ mod tests {
             BiomeId(if q == [18, 30, 10] { 2 } else { 0 })
         }));
     }
+
+    #[test]
+    fn pool_alias_bindings_resolve_direct_random_and_group() {
+        // `PoolAliasLookup.create`: a direct binding maps its alias, a
+        // random binding picks one weighted target, a random group picks one
+        // group of bindings; unknown types are ignored and no bindings
+        // means no aliases.
+        let bindings = json!([
+            {"type": "minecraft:direct", "alias": "a", "target": "t1"},
+            {"type": "minecraft:random", "alias": "b", "targets": [{"data": "t2", "weight": 1}]},
+            {"type": "minecraft:random_group", "groups": [{"data": [
+                {"type": "minecraft:direct", "alias": "c", "target": "t3"}
+            ], "weight": 1}]},
+            {"type": "minecraft:unknown", "alias": "d", "target": "t4"},
+        ]);
+        let map = resolve_aliases(bindings.as_array().unwrap(), [0, 64, 0], 42);
+        assert_eq!(map.get("a").map(String::as_str), Some("t1"));
+        assert_eq!(map.get("b").map(String::as_str), Some("t2"));
+        assert_eq!(map.get("c").map(String::as_str), Some("t3"));
+        assert!(!map.contains_key("d"));
+        assert!(resolve_aliases(&[], [0, 64, 0], 42).is_empty());
+    }
 }

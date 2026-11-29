@@ -9,7 +9,10 @@ use super::{
     Damage, Mob, MobEvent, MobWorld, Who,
     goals::{Cx, Goal, LOOK, MOVE, goal_clone},
 };
-use horizon_core::{geometry::Vec3, random::RandomSource};
+use horizon_core::{
+    geometry::{Aabb, Axis, Vec3, border::BorderGeometry},
+    random::RandomSource,
+};
 
 /// `GoatAi.TIME_BETWEEN_RAMS` and `TIME_BETWEEN_RAMS_SCREAMER`.
 const RAMS: (i32, i32) = (600, 6000);
@@ -236,8 +239,27 @@ fn choose(m: &mut Mob, w: &MobWorld, target: Who) {
         target,
     });
 }
+/// The target's box inside the world border (`WorldBorder.isWithinBounds(AABB)`:
+/// both corners, the max one nudged in by 1e-5); no border means everything
+/// is inside. The 1.21.4 ram-target predicate also gates armor stands on
+/// mobGriefing — a stand is a target only while it is off — but armor stands
+/// are not mobs in the Rust, so no candidate can be one and that branch is
+/// moot (the 1.21.5 flip of it, which lets stands be targets while
+/// mobGriefing is on, does not apply).
+fn within_border(border: Option<&BorderGeometry>, bounds: &Aabb) -> bool {
+    border.is_none_or(|b| {
+        b.is_within_bounds(bounds.min(Axis::X), bounds.min(Axis::Z), 0.0)
+            && b.is_within_bounds(
+                bounds.max(Axis::X) - 1.0e-5,
+                bounds.max(Axis::Z) - 1.0e-5,
+                0.0,
+            )
+    })
+}
+
 /// The nearest living thing the goat sees that `RAM_TARGET_CONDITIONS`
-/// allow: not a goat, a player who is not creative or a spectator.
+/// allow: not a goat, a player who is not creative or a spectator, and
+/// inside the world border.
 fn nearest_target(m: &mut Mob, w: &MobWorld) -> Option<Who> {
     let mut best: Option<(Who, f64)> = None;
     if let Some(p) = &w.player
@@ -245,6 +267,7 @@ fn nearest_target(m: &mut Mob, w: &MobWorld) -> Option<Who> {
         && !p.creative
         && !p.spectator
         && !p.allies.contains(&m.id)
+        && within_border(w.border, &p.bounds)
         && m.distance_sqr(p.position) <= SENSE_RANGE * SENSE_RANGE
         && m.sees(w, Who::Player)
     {
@@ -253,7 +276,10 @@ fn nearest_target(m: &mut Mob, w: &MobWorld) -> Option<Who> {
     let id = m.id;
     let mobs: Vec<(u32, f64)> = w
         .nearby(m.position, SENSE_RANGE, |s| {
-            s.id != id && s.species != super::Species::Goat && !s.playing_dead
+            s.id != id
+                && s.species != super::Species::Goat
+                && !s.playing_dead
+                && within_border(w.border, &s.bounds)
         })
         .map(|s| (s.id, m.distance_sqr(s.position)))
         .collect();
@@ -428,11 +454,33 @@ fn ram_tick(m: &mut Mob, cx: &mut Cx) {
         let boost = 0.25 * (level("minecraft:speed") - level("minecraft:slowness")) as f32;
         let factor = (m.ai.speed * 1.65).clamp(0.2, 3.0) + boost;
         let force = if m.is_baby() { 1.0 } else { 2.5 };
+        // `RamTarget` halves the knockback when the target blocks the
+        // `mobAttack` (`LivingEntity.isDamageSourceBlocked`): the player
+        // raising a shield, with the goat in front of them. A mob target
+        // never raises a blocking item, so it always takes the full force.
+        // 1.21.5 replaces this with `applyItemBlocking` (shield damage and
+        // an attacker pushback the 1.21.4 form does not have).
+        let blocked = matches!(target, Who::Player)
+            && cx.w.player.as_ref().is_some_and(|p| {
+                if !p.blocking {
+                    return false;
+                }
+                // The direction from the goat to the player, flattened,
+                // against the player's horizontal view.
+                let to = [p.position.x - m.position.x, p.position.z - m.position.z];
+                let len = (to[0] * to[0] + to[1] * to[1]).sqrt();
+                if len < 1.0e-4 {
+                    return false;
+                }
+                let yaw = f64::from(-p.yaw).to_radians();
+                let view = [yaw.sin(), yaw.cos()];
+                (to[0] * view[0] + to[1] * view[1]) / len < 0.0
+            });
         let d = m.extra.goat.ram_direction;
         // The knockback's source is `mobAttack`, not the hurt's `noAggroMobAttack`.
         cx.events.push(MobEvent::Knockback {
             target,
-            power: f64::from(factor * force),
+            power: f64::from(factor * force) * if blocked { 0.5 } else { 1.0 },
             x: d.x,
             z: d.z,
             source: Damage::mob(m.id, from),
@@ -574,5 +622,73 @@ mod sound_tests {
         assert_eq!(*at, [0.123456789, 64.0, -3.25]);
         assert_eq!((*volume, *pitch), (1.0, 1.0));
         assert_eq!(goat.random.next_long(), expected.next_long());
+    }
+
+    /// `RamTarget.tick`: `isDamageSourceBlocked` halves the knockback
+    /// against a player raising a shield in front of the goat.
+    #[test]
+    fn a_ram_halves_its_knockback_against_a_blocking_player_in_front() {
+        // (whether the world built, the knockback power): the world needs
+        // prepared resources, so without them the test passes vacuously,
+        // as the other `with_test_world` tests do.
+        let run = |blocking: bool, goat_z: f64| -> (bool, Option<f64>) {
+            let mut power = None;
+            let ran = crate::mobs::world::with_test_world(&[], |w, _types| {
+                let mut w = w.clone();
+                let mut player = crate::mobs::world::test_player(Vec3::new(0.5, 64.0, 0.5));
+                player.blocking = blocking;
+                w.player = Some(player);
+                let mut kind = crate::mobs::sensor_scan_tests::kind();
+                let k = std::sync::Arc::make_mut(&mut kind);
+                k.id = "minecraft:goat".into();
+                k.species = super::super::Species::Goat;
+                let mut goat = Mob::new(37, kind, Vec3::new(0.5, 64.0, goat_z), 0.0);
+                goat.extra.goat.phase = Phase::Ram;
+                goat.extra.goat.ram_direction = Vec3::new(1.0, 0.0, 0.0);
+                let (mut lr, mut events) = (horizon_core::random::LegacyRandom::new(0), Vec::new());
+                let mut cx = Cx {
+                    w: &w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                ram_tick(&mut goat, &mut cx);
+                power = events.iter().find_map(|e| match e {
+                    MobEvent::Knockback { target, power, .. } if *target == Who::Player => {
+                        Some(*power)
+                    }
+                    _ => None,
+                });
+            });
+            (ran, power)
+        };
+        let (ran, full) = run(false, 1.0);
+        if !ran {
+            return;
+        }
+        let full = full.expect("a ram against a player knocks them back");
+        let (ran, halved) = run(true, 1.0);
+        assert!(ran);
+        let halved = halved.expect("a blocked ram still knocks the player back");
+        assert_eq!(halved, full / 2.0);
+        // The goat behind the player is not in front: no halving.
+        let (ran, behind) = run(true, 0.0);
+        assert!(ran);
+        let behind = behind.expect("a ram from behind knocks the player back");
+        assert_eq!(behind, full);
+    }
+
+    /// `WorldBorder.isWithinBounds(AABB)`: both corners inside, the max one
+    /// nudged in by 1e-5; no border means everything is inside.
+    #[test]
+    fn a_ram_target_outside_the_border_is_not_one() {
+        let border = BorderGeometry::new([0.0, 0.0], 10.0, 29999984).unwrap();
+        let inside = Aabb::new(Vec3::new(-1.0, 0.0, -1.0), Vec3::new(1.0, 2.0, 1.0));
+        assert!(within_border(Some(&border), &inside));
+        let outside = Aabb::new(Vec3::new(4.0, 0.0, -1.0), Vec3::new(6.0, 2.0, 1.0));
+        assert!(!within_border(Some(&border), &outside));
+        // A box straddling the border is out: its max corner is outside.
+        let straddling = Aabb::new(Vec3::new(4.0, 0.0, -1.0), Vec3::new(5.5, 2.0, 1.0));
+        assert!(!within_border(Some(&border), &straddling));
+        assert!(within_border(None, &outside));
     }
 }

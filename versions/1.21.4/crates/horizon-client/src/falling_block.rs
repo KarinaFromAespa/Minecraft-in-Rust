@@ -157,7 +157,7 @@ pub fn apply_effects_from_blocks(
         from,
         to,
         original,
-        |p, intersects, step_from, step_to| match block(p) {
+        |p, intersects, _step_from, _step_to| match block(p) {
             Inside::Cobweb => {
                 // makeStuckInBlock forgets the fall.
                 *fall_distance = 0.0;
@@ -165,20 +165,15 @@ pub fn apply_effects_from_blocks(
                 true
             }
             Inside::PowderSnow => {
-                // getEntityInsideCollisionShape: after a fall over 2.5 it is the
-                // 0.9-high top, which only counts once the step reaches it.
-                let corner = Vec3::new(f64::from(p.x), f64::from(p.y), f64::from(p.z));
-                let top = Aabb::new(
-                    corner,
-                    corner.add_vector(Vec3::new(1.0, f64::from(0.9_f32), 1.0)),
-                );
-                let entered = *fall_distance <= 2.5
-                    || bounds(step_from).collided_along_vector(step_to.subtract(step_from), &[top]);
-                if entered {
-                    *fall_distance = 0.0;
-                    stuck = Some(powder_snow_multiplier());
-                }
-                entered
+                // 1.21.4: `BlockBehaviour.getEntityInsideCollisionShape`
+                // is the whole block — PowderSnowBlock does not override
+                // it (its collision-shape override arrived in 1.21.5) —
+                // so `Entity.checkInsideBlocks` fires `entityInside` on
+                // plain overlap with every block the sweep reaches,
+                // whatever the fall distance.
+                *fall_distance = 0.0;
+                stuck = Some(powder_snow_multiplier());
+                true
             }
             // BubbleColumnBlock.entityInside acts only when intersecting.
             Inside::BubbleColumn(column) if intersects => {
@@ -198,7 +193,7 @@ pub fn apply_effects_from_blocks(
 /// Each block `checkInsideBlocks` reaches, in order, with whether its
 /// `entityInside` counts the block as intersected (every block of a movement a
 /// block or longer, else only those the box ends in) and the step reaching it.
-/// Each movement sweeps its axes in `Direction.axisStepOrder` within 16
+/// Each movement sweeps its axes in the resolved move's step order within 16
 /// iterations, then the end alone. `visit` says whether the box was inside the
 /// block's `getEntityInsideCollisionShape`; only a block it was inside is not
 /// visited again.
@@ -236,9 +231,13 @@ fn inside_blocks(
     let delta = to.subtract(from);
     let mut budget = 16;
     match original {
-        Some(original) if delta.length_squared() > 0.0 => {
+        // The axis order follows the RESOLVED move, the path actually
+        // travelled (1.21.4 traverses straight-line; 1.21.5's
+        // `axisStepOrder` takes the resolved delta explicitly) — the
+        // pre-collision `original` only marks a recorded move.
+        Some(_) if delta.length_squared() > 0.0 => {
             let mut at = from;
-            for axis in Axis::step_order(original) {
+            for axis in Axis::step_order(delta) {
                 let step = delta.component(axis);
                 if step != 0.0 {
                     let positive = match axis {

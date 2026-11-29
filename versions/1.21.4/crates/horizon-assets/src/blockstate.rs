@@ -12,7 +12,8 @@ use std::{collections::BTreeMap, fmt};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Variant {
     pub model: String,
-    /// X, Y, Z rotations in quarter turns.
+    /// X and Y rotations in quarter turns. The third slot stays 0: 1.21.4's
+    /// `Variant` deserializer reads only `x` and `y` (no `z` rotation).
     pub rotations: [u8; 3],
     pub uv_lock: bool,
 }
@@ -22,15 +23,18 @@ pub enum VariantSet {
     Weighted(Vec<(Variant, i32)>),
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Term {
-    pub value: String,
+pub struct PropertyTest {
+    /// The `|`-separated values, in order.
+    pub values: Vec<String>,
+    /// A leading `!` negates the whole disjunction (`KeyValueCondition`):
+    /// `!a|b` means neither `a` nor `b`, not `(!a)|b`.
     pub negated: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Condition {
     Or(Vec<Condition>),
     And(Vec<Condition>),
-    Properties(BTreeMap<String, Vec<Term>>),
+    Properties(BTreeMap<String, PropertyTest>),
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selector {
@@ -123,7 +127,7 @@ impl Variant {
     fn decode(raw: &RawValue) -> Result<Self> {
         let fields = object(raw)?;
         let mut rotations = [0; 3];
-        for (target, name) in rotations.iter_mut().zip(["x", "y", "z"]) {
+        for (target, name) in rotations.iter_mut().zip(["x", "y"]) {
             let angle = optional(&fields, name)
                 .map(integer)
                 .transpose()?
@@ -147,6 +151,14 @@ impl Variant {
 impl VariantSet {
     fn decode(raw: &RawValue) -> Result<Self> {
         if !raw.get().starts_with('[') {
+            // `Variant$Deserializer.getWeight` runs for every variant, single
+            // or weighted: an explicit weight below 1 is rejected.
+            let fields = object(raw)?;
+            if let Some(weight) = optional(&fields, "weight").map(integer).transpose()?
+                && weight < 1
+            {
+                return Err(error("nonpositive variant weight"));
+            }
             return Ok(Self::Single(Variant::decode(raw)?));
         }
         let values = array(raw)?;
@@ -206,21 +218,18 @@ impl Condition {
                     Some(b't' | b'f') => raw.get().to_owned(),
                     _ => integer(raw)?.to_string(),
                 };
-                let terms = value
-                    .split('|')
-                    .map(|v| {
-                        let negated = v.starts_with('!');
-                        let value = v.strip_prefix('!').unwrap_or(v);
-                        if value.is_empty() {
-                            return Err(error("empty property term"));
-                        }
-                        Ok(Term {
-                            value: value.to_owned(),
-                            negated,
-                        })
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                Ok((key, terms))
+                // `KeyValueCondition.getPredicate`: a leading `!` strips once
+                // and negates the whole `|`-disjunction; a `!` anywhere else
+                // stays part of the value and fails to resolve at bind time.
+                let (value, negated) = match value.strip_prefix('!') {
+                    Some(rest) => (rest, true),
+                    None => (value.as_str(), false),
+                };
+                // The deserializer stores the raw string, so empty terms are
+                // accepted here and only fail at bind time, as vanilla's
+                // "Unknown value" error.
+                let values = value.split('|').map(str::to_owned).collect::<Vec<_>>();
+                Ok((key, PropertyTest { values, negated }))
             })
             .collect::<Result<_>>()?;
         Ok(Self::Properties(tests))

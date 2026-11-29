@@ -646,6 +646,10 @@ pub struct ItemView {
     pub id: String,
     pub count: u32,
     pub damage: u32,
+    /// The item's max damage, for the `minecraft:damage` sub-predicate's
+    /// `durability` bound (`maxDamage - damage`). `None` is unknown (the
+    /// native-mod view); the bound is skipped then, not guessed.
+    pub max_damage: Option<u32>,
     pub enchantments: Vec<(String, u32)>,
     pub potion: Option<String>,
     pub custom_name: bool,
@@ -787,7 +791,7 @@ pub fn id_matches(v: &Value, registry: &str, id: &str, w: &dyn World) -> bool {
         _ => false,
     }
 }
-/// `PotionsPredicate`: the potion in a `HolderSet`, plus a `CollectionPredicate`
+/// `ItemPotionsPredicate`: the potion in a `HolderSet`, plus a `CollectionPredicate`
 /// over the potion's effects (`contains`, `count`, `size`).
 pub fn potions(v: &Value, potion: Option<&str>, w: &dyn World) -> bool {
     if v.is_null() {
@@ -874,8 +878,15 @@ pub fn item(v: &Value, it: &ItemView, w: &dyn World) -> bool {
         if !range_i(&damage["damage"], i64::from(it.damage)) {
             return false;
         }
+        // `ItemDamagePredicate.matches`: `durability` bounds the remaining
+        // durability, `maxDamage - damage`.
+        if let Some(max) = it.max_damage
+            && !range_i(&damage["durability"], i64::from(max) - i64::from(it.damage))
+        {
+            return false;
+        }
     }
-    // `CustomDataPredicate.matches`: typed subset matching of a projected
+    // `ItemCustomDataPredicate.matches`: typed subset matching of a projected
     // stack snapshot. Unprojected consumers keep their unsupported behavior.
     if let Some(pattern) = keyed(preds, "minecraft:custom_data").and_then(Value::as_str)
         && let Some(actual) = it.custom_data.as_ref()
@@ -2257,6 +2268,8 @@ mod tests {
             id: "minecraft:iron_sword".into(),
             count: 1,
             damage: 3,
+            // An iron sword's max damage is 250, so 247 remain.
+            max_damage: Some(250),
             enchantments: vec![("minecraft:sharpness".into(), 2)],
             ..Default::default()
         };
@@ -2283,6 +2296,13 @@ mod tests {
             (
                 serde_json::json!({"predicates": {"damage": {"damage": {"max": 3}}}}),
                 serde_json::json!({"predicates": {"damage": {"damage": {"min": 4}}}}),
+                &sword,
+            ),
+            (
+                // `ItemDamagePredicate.matches`: `durability` is the remaining
+                // durability, `maxDamage - damage` = 247 here.
+                serde_json::json!({"predicates": {"damage": {"durability": {"max": 247}}}}),
+                serde_json::json!({"predicates": {"damage": {"durability": {"min": 248}}}}),
                 &sword,
             ),
         ];

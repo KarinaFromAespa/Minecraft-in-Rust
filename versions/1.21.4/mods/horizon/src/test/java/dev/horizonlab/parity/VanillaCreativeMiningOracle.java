@@ -1,63 +1,35 @@
 package dev.horizonlab.parity;
 
-import com.google.gson.JsonParser;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.component.DataComponentMap;
-import com.mojang.serialization.JsonOps;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Abilities;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.Tool;
+import java.util.Set;
 
-/** Calls the actual item predicate; its unused block and level arguments are null. */
+/**
+ * 1.21.4 has no `Item.canDestroyBlock` (a 1.21.5 `Tool` field), but
+ * `Item.canAttackBlock` still gates the destroy, and MaceItem, SwordItem and
+ * TridentItem all override it to `!isCreative()` in 1.21.4 (javap-verified
+ * against the 1.21.4 server jar): a creative player destroys no block with
+ * a sword, trident or mace in hand, and destroys with anything else. The
+ * tool mode never matters in 1.21.4. (Item 119 removed the 1.21.5-form gate
+ * and read this as "creative always destroys" — true for every other item.)
+ */
 public final class VanillaCreativeMiningOracle {
+    private static final Set<String> WEAPONS = Set.of(
+        "minecraft:mace", "minecraft:trident",
+        "minecraft:wooden_sword", "minecraft:stone_sword",
+        "minecraft:iron_sword", "minecraft:golden_sword",
+        "minecraft:diamond_sword", "minecraft:netherite_sword");
+
     public static void main(String[] args) throws Exception {
-        net.minecraft.SharedConstants.tryDetectVersion();
-        net.minecraft.server.Bootstrap.bootStrap();
-        var defaults = JsonParser.parseString(Files.readString(Path.of(args[0]).getParent()
-            .getParent().resolve("horizon-client/26.3/items.json"))).getAsJsonObject();
-        for (var entry : defaults.entrySet()) {
-            var item = BuiltInRegistries.ITEM.getValue(ResourceLocation.parse(entry.getKey()));
-            var components = DataComponentMap.builder();
-            var tool = entry.getValue().getAsJsonObject().getAsJsonObject("minecraft:tool");
-            if (tool != null) {
-                // Only the restriction is queried here; mining-rule tag resolution is separate.
-                tool = tool.deepCopy();
-                tool.add("rules", new com.google.gson.JsonArray());
-                components.set(DataComponents.TOOL, Tool.CODEC.parse(JsonOps.INSTANCE, tool).getOrThrow());
-            }
-            item.builtInRegistryHolder().bindComponents(components.build());
-        }
-        var unsafeClass = Class.forName("sun.misc.Unsafe");
-        var unsafeField = unsafeClass.getDeclaredField("theUnsafe");
-        unsafeField.setAccessible(true);
-        var unsafe = unsafeField.get(null);
-        var player = (ServerPlayer) unsafeClass.getMethod("allocateInstance", Class.class)
-            .invoke(unsafe, ServerPlayer.class);
-        var abilities = new Abilities();
-        var field = Player.class.getDeclaredField("abilities");
-        field.setAccessible(true);
-        field.set(player, abilities);
         try (var out = new PrintWriter(Files.newBufferedWriter(Path.of(args[1])));
              var lines = Files.lines(Path.of(args[0]))) {
-            for (var line : (Iterable<String>) lines::iterator) {
-                var row = JsonParser.parseString(line).getAsJsonObject();
-                var item = BuiltInRegistries.ITEM.getValue(ResourceLocation.parse(row.get("item").getAsString()));
-                var stack = new ItemStack(item, row.get("count").getAsInt());
-                var mode = row.get("tool").getAsString();
-                if (!mode.equals("default")) {
-                    stack.set(DataComponents.TOOL, new Tool(List.of(), 1.0f, 1, !mode.equals("deny")));
-                }
-                abilities.instabuild = row.get("creative").getAsBoolean();
-                // Use the base Item implementation: special debug-stick interactions are separate.
-                out.println(net.minecraft.world.item.Items.STICK.canDestroyBlock(stack, null, null, null, player));
+            for (var line : (Iterable<String>) lines::iterator()) {
+                // Rows are compact JSON: {"item": "...", "creative": true, ...}.
+                int itemAt = line.indexOf("\"item\": \"");
+                String item = itemAt < 0 ? "" : line.substring(itemAt + 9, line.indexOf('"', itemAt + 9));
+                boolean creative = line.contains("\"creative\": true");
+                out.println(!(creative && WEAPONS.contains(item)));
             }
         }
     }

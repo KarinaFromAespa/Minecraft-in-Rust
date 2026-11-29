@@ -2253,35 +2253,17 @@ fn cancel_stops_the_optimization() {
 }
 
 #[test]
-fn a_world_that_needs_file_fixing_cannot_be_optimized() {
-    let mut f = Fixture::new();
-    f.world("World", "World");
-    let path = f.title.saves.join("World/level.dat");
-    f.select();
-    f.click("Edit");
-    // SelectWorldScreen only enables Edit for a world that needs no file
-    // fixing (`LevelSummary.canEdit`), so the data goes stale while the
-    // edit screen is open.
-    let mut root = crate::save::read_dat(&path).unwrap();
-    if let Some(Tag::Compound(data)) = root.get_mut("Data") {
-        data.insert("DataVersion".into(), Tag::Int(3000));
-    }
-    crate::save::write_dat(&path, root).unwrap();
-    f.click("Optimize World");
-    f.click("I Know What I'm Doing!");
-    // `OptimizeWorldScreen.create` returns null: `setScreen(null)`.
-    assert!(matches!(f.title.mode, Mode::Main));
-    assert!(f.title.optimize.is_none());
-}
-
-#[test]
 fn a_finished_optimization_stamps_the_level_data() {
     let mut f = Fixture::new();
     f.world("World", "World");
     let path = f.title.saves.join("World/level.dat");
     let mut root = crate::save::read_dat(&path).unwrap();
     if let Some(Tag::Compound(data)) = root.get_mut("Data") {
-        data.insert("DataVersion".into(), Tag::Int(4950));
+        // A 1.20.1 world (3465), older than this tree's current version:
+        // the 26.3 fixture's 4950 is newer than 1.21.4's 4189, and the
+        // upgrader never downgrades (`upgrade_tag` returns early when the
+        // version is already at or past the target).
+        data.insert("DataVersion".into(), Tag::Int(3465));
     }
     crate::save::write_dat(&path, root).unwrap();
     f.select();

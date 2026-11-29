@@ -1503,6 +1503,34 @@ fn use_on_a_block_says_which_branch_answered() {
 }
 
 #[test]
+fn picking_a_grown_sweet_berry_bush_drops_berries_directly() {
+    // `SweetBerryBushBlock.useWithoutItem` in 1.21.4: the harvest loot
+    // table does not exist before 1.21.9, so the berries drop directly in
+    // code -- 1 + nextInt(2), plus one more at full growth -- and the bush
+    // resets to age 1. A loot-table roll would drop nothing here.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    let bush = w.id("sweet_berry_bush", &[("age", "3")]);
+    w.put(pos, bush);
+    assert_eq!(w.use_empty_hand(pos), InteractionResult::Success);
+    assert_eq!(w.prop(pos, "age"), "1");
+    let mut drops = w.level.events.iter().filter_map(|e| match e {
+        LevelEvent::Player {
+            effect: PlayerEffect::DropStack(item, count),
+            ..
+        } => Some((&**item, *count)),
+        _ => None,
+    });
+    let (item, count) = drops.next().expect("one counted berry drop");
+    assert_eq!(item, "minecraft:sweet_berries");
+    assert!(
+        (2..=4).contains(&count),
+        "age 3 drops 1 + nextInt(2) + 1 berries, got {count}"
+    );
+    assert_eq!(drops.next(), None, "exactly one drop");
+}
+
+#[test]
 fn glowstone_charges_a_respawn_anchor_up_to_four() {
     // RespawnAnchorBlock.useItemOn: glowstone on an anchor below 4 charges
     // charges it and the click ends (SUCCESS), so no glowstone is placed (#3034).
@@ -2752,14 +2780,11 @@ fn clicked_bucket_pours_beside_a_refusing_block() {
 }
 
 #[test]
-fn creaking_heart_follows_its_logs_and_the_night() {
+fn creaking_heart_follows_its_logs() {
     let mut w = world!();
     let heart_at = BlockPos::new(0, 10, 0);
     let log = |w: &World, axis: &str| w.id("pale_oak_log", &[("axis", axis)]);
-    let heart = w.id(
-        "creaking_heart",
-        &[("axis", "y"), ("creaking_heart_state", "uprooted")],
-    );
+    let heart = w.id("creaking_heart", &[("axis", "y"), ("active", "false")]);
     let (below, above) = (BlockPos::new(0, 9, 0), BlockPos::new(0, 11, 0));
     w.put(heart_at, heart);
     w.put(below, log(&w, "y"));
@@ -2769,31 +2794,22 @@ fn creaking_heart_follows_its_logs_and_the_night() {
         !w.b()
             .creaking_heart_has_logs(&mut w.level, &mut w.ticks, heart_at, heart)
     );
-    // Day: a log update wakes the uprooted heart to dormant.
+    // A log update wakes the heart: `updateState` sets `active` once the
+    // trunk is complete, day or night (1.21.4 has no `creaking_heart_state`).
     let up = log(&w, "y");
     w.set(above, up);
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "dormant");
-    // Night: the same trunk wakes a fresh heart up.
-    w.level.day_time = 14000;
-    w.put(heart_at, heart);
-    w.put(above, w.b().air());
-    w.set(above, up);
-    for _ in 0..3 {
-        w.tick();
-    }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "awake");
-    // Placed without logs it stays uprooted.
-    w.put(above, w.b().air());
-    w.put(heart_at, heart);
+    assert_eq!(w.prop(heart_at, "active"), "true");
+    // Losing the logs does not clear it here: `updateState` never turns
+    // `active` off — only the block-entity tick does that.
     let air = w.b().air();
     w.set(above, air);
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "uprooted");
+    assert_eq!(w.prop(heart_at, "active"), "true");
 }
 
 #[test]
@@ -3003,6 +3019,73 @@ fn torch_survives_on_a_box_opening_down_but_not_on_an_open_lid() {
             .sim(&mut w.level, &mut w.ticks)
             .can_survive(torch, torch_pos),
         "the base plate of a box opening down still holds a torch"
+    );
+}
+
+#[test]
+fn dead_bush_and_pink_petals_stand_only_on_their_ground() {
+    // `DeadBushBlock.mayPlaceOn` is the `dead_bush_may_place_on` tag
+    // (#sand, #terracotta, #dirt); pink petals inherit `BushBlock`'s
+    // `#dirt` or farmland. Both inherit `BushBlock.canSurvive`.
+    let mut w = world!();
+    let ground = BlockPos::new(0, 1, 0);
+    let pos = BlockPos::new(0, 2, 0);
+    let dead_bush = w.id("dead_bush", &[]);
+    let petals = w.id("pink_petals", &[("facing", "north"), ("amount", "1")]);
+    let survives = |w: &mut World, state: BlockStateId| {
+        w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(state, pos)
+    };
+    for (ground_name, bush_ok, petals_ok) in [
+        ("sand", true, false),
+        ("dirt", true, true),
+        ("grass_block", true, true),
+        ("farmland", false, true),
+        ("stone", false, false),
+    ] {
+        let props: &[(&str, &str)] = if ground_name == "farmland" {
+            &[("moisture", "7")]
+        } else {
+            &[]
+        };
+        w.put(ground, w.id(ground_name, props));
+        assert_eq!(
+            survives(&mut w, dead_bush),
+            bush_ok,
+            "dead bush on {ground_name}"
+        );
+        assert_eq!(
+            survives(&mut w, petals),
+            petals_ok,
+            "pink petals on {ground_name}"
+        );
+    }
+
+    // Placing pink petals on pink petals grows the bed instead of stacking
+    // a second block (`PinkPetalsBlock.getStateForPlacement`).
+    w.put(ground, w.id("dirt", &[]));
+    assert!(matches!(
+        w.place("pink_petals", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    assert_eq!(w.prop(pos, "amount"), "1");
+    assert!(matches!(
+        w.place("pink_petals", pos, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    assert_eq!(w.prop(pos, "amount"), "2");
+
+    // A dead bush places on sand but not on stone.
+    w.put(ground, w.id("sand", &[]));
+    assert!(matches!(
+        w.place("dead_bush", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Placed { pos: p, .. } if p == pos
+    ));
+    w.put(ground, w.id("stone", &[]));
+    assert_eq!(
+        w.place("dead_bush", ground, Direction::Up, 0.0, 60.0, 0.0),
+        PlaceOutcome::Failed
     );
 }
 
@@ -3535,6 +3618,59 @@ fn update_shape_hook_can_answer_for_the_block() {
     assert!(level.inner.events.iter().any(
         |e| matches!(e, LevelEvent::DropResources { pos: p, state } if *p == pos && *state == fence)
     ));
+}
+
+#[test]
+fn a_kelp_head_under_a_body_stays_a_head_when_its_support_changes() {
+    // `GrowingPlantHeadBlock.updateShape`: 1.21.4 has no look-ahead at the
+    // block in the growth direction when the neighbour against the growth
+    // changes (1.21.5 added it: a head under a head or body converts to a
+    // body). The head still converts when the neighbour in the growth
+    // direction itself becomes a head or body.
+    let Some(f) = fixture() else { return };
+    let b = &f.behaviours;
+    let kelp = f.registry.default_state("minecraft:kelp").unwrap();
+    let plant = f.registry.default_state("minecraft:kelp_plant").unwrap();
+    let stone = f.registry.default_state("minecraft:stone").unwrap();
+    let dirt = f.registry.default_state("minecraft:dirt").unwrap();
+    let mut level = TestLevel::new(b);
+    let mut ticks = Ticks::new(0);
+    ticks.add_empty_chunk(ChunkPos::new(0, 0)).unwrap();
+    // A head with a body above it, built raw (placing either would convert
+    // the head at once): changing its support below must not convert it.
+    let head = BlockPos::new(1, 1, 1);
+    level.set_raw(BlockPos::new(1, 0, 1), stone);
+    level.set_raw(head, kelp);
+    level.set_raw(BlockPos::new(1, 2, 1), plant);
+    b.set_block(
+        &mut level,
+        &mut ticks,
+        BlockPos::new(1, 0, 1),
+        dirt,
+        flags::UPDATE_ALL,
+    );
+    assert_eq!(
+        level.block_state(head),
+        kelp,
+        "the head stays a head in 1.21.4"
+    );
+    // The growth-direction branch still converts: a plant placed above a
+    // head turns it into a body.
+    let head2 = BlockPos::new(5, 1, 5);
+    level.set_raw(BlockPos::new(5, 0, 5), stone);
+    level.set_raw(head2, kelp);
+    b.set_block(
+        &mut level,
+        &mut ticks,
+        BlockPos::new(5, 2, 5),
+        plant,
+        flags::UPDATE_ALL,
+    );
+    assert_eq!(
+        level.block_state(head2),
+        plant,
+        "a plant above converts the head"
+    );
 }
 
 #[test]

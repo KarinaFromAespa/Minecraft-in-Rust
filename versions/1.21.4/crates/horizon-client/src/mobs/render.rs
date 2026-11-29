@@ -153,14 +153,17 @@ pub fn armor_tint(undyed: Option<u32>, stack: Option<&crate::items::ItemStack>) 
     abgr(dyed)
 }
 pub use crate::pack_palette::{diffuse as dye, sheep_wool as sheep_wool_rgb};
-/// `ColorLerper.getLerpedColor(ColorLerper.Type.SHEEP, ageInTicks)`: the 16
-/// wool colours in DyeColor order, one per 25 ticks, lerped in between. The
-/// colour a `jeb_` sheep's wool takes.
-pub fn jeb_wool_rgb(age: f32) -> u32 {
+/// `SheepWoolLayer.render` (1.21.4; 1.21.5 moved it to
+/// `SheepRenderState.getWoolColor`): the 16 wool colours in DyeColor
+/// order, one per 25 ticks, lerped in between — the cycle index adds
+/// the sheep's entity id, so two `jeb_` sheep do not cycle in sync.
+/// 1.21.6's `ColorLerper` factored this out and dropped the id
+/// offset. The colour a `jeb_` sheep's wool takes.
+pub fn jeb_wool_rgb(id: u32, age: f32) -> u32 {
     // ageInTicks is the tick count plus the partial tick: never negative.
     let i = age.floor();
     let ticks = i as u64;
-    let j = ticks / 25;
+    let j = ticks / 25 + u64::from(id);
     let f = ((ticks % 25) as f32 + (age - i)) / 25.0;
     let lo = sheep_wool_rgb((j % 16) as u8);
     let hi = sheep_wool_rgb(((j + 1) % 16) as u8);
@@ -298,14 +301,6 @@ pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
         S::Panda => (
             baby_or(m, "panda#main", "panda_baby#main"),
             super::panda::texture(m).into(),
-        ),
-        S::HappyGhast => (
-            baby_or(m, "happy_ghast#main", "happy_ghast_baby#main"),
-            if baby {
-                "entity/ghast/happy_ghast_baby".into()
-            } else {
-                "entity/ghast/happy_ghast".into()
-            },
         ),
         S::Nautilus | S::ZombieNautilus => (
             super::nautilus::model(m).into(),
@@ -660,41 +655,6 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 false,
             );
         }
-        // SimpleEquipmentLayer: the harness over the body.
-        S::HappyGhast => {
-            let harness = m
-                .extra
-                .body
-                .as_deref()
-                .and_then(super::happy_ghast::harness_texture);
-            if !m.is_baby()
-                && let Some(texture) = &harness
-            {
-                push(
-                    &mut v,
-                    "happy_ghast_harness#main",
-                    texture.clone(),
-                    white,
-                    false,
-                );
-            }
-            // RopesLayer: the ropes over a harnessed body while the ghast
-            // holds a quad lead (`isLeashHolder`), the baby's model for a baby.
-            if harness.is_some() && super::happy_ghast::is_leash_holder(m) {
-                let model = if m.is_baby() {
-                    "happy_ghast_baby_ropes#main"
-                } else {
-                    "happy_ghast_ropes#main"
-                };
-                push(
-                    &mut v,
-                    model,
-                    "entity/ghast/happy_ghast_ropes",
-                    white,
-                    false,
-                );
-            }
-        }
         // BreezeWindLayer and BreezeEyesLayer. The wind layer's texture
         // scrolls (`RenderTypes.breezeWind`): the offset is taken inside the
         // sprite, so the atlas does not have to wrap.
@@ -731,16 +691,8 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
             if let Some(tex) = super::equine::markings(m) {
                 push(&mut v, body, tex, white, false);
             }
-            if m.extra.saddled && !m.is_baby() {
-                push(
-                    &mut v,
-                    interned(format_args!("{name}#saddle")),
-                    super::equine::saddle_texture(s),
-                    white,
-                    false,
-                );
-            }
             if let Some(armor) = m.extra.body.as_deref()
+                && matches!(s, S::Horse)
                 && let Some(material) = armor
                     .strip_prefix("minecraft:")
                     .and_then(|a| a.strip_suffix("_horse_armor"))
@@ -751,27 +703,30 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 } else {
                     white
                 };
-                // UndeadHorseRenderer bakes its own armour layer.
-                let layer = if matches!(s, S::ZombieHorse | S::SkeletonHorse) {
-                    "undead_horse_armor#main"
+                // `HorseArmorLayer` is only added by `HorseRenderer`: a
+                // donkey, mule or undead horse wears its armour invisibly
+                // (it still protects). Foals use the baby armour model
+                // (`HORSE_BABY_ARMOR`), not the adult one.
+                let layer = if m.is_baby() {
+                    "horse_armor_baby#main"
                 } else {
                     "horse_armor#main"
                 };
                 push(&mut v, layer, tex, color, false);
             }
         }
-        // SimpleEquipmentLayer: pig and strider saddles.
+        // SaddleLayer: pig and strider saddles.
         S::Pig if m.extra.saddled && !m.is_baby() => push(
             &mut v,
             "pig#saddle",
-            "entity/equipment/pig_saddle/saddle",
+            "entity/pig/pig_saddle",
             white,
             false,
         ),
         S::Strider if m.extra.saddled && !m.is_baby() => push(
             &mut v,
             "strider#saddle",
-            "entity/equipment/strider_saddle/saddle",
+            "entity/strider/strider_saddle",
             white,
             false,
         ),
@@ -830,7 +785,7 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
             // MobRenderer.checkMagicName(entity, "jeb_"): an exact custom name.
             let jeb = m.custom_name.as_deref() == Some("jeb_");
             let color = abgr(if jeb {
-                jeb_wool_rgb(age)
+                jeb_wool_rgb(m.id, age)
             } else {
                 sheep_wool_rgb(m.extra.color)
             });
@@ -2729,6 +2684,43 @@ mod tests {
         );
     }
 
+    /// `HorseArmorLayer` is only added by `HorseRenderer`: an armoured
+    /// donkey, mule or undead horse shows no armour in vanilla (it still
+    /// protects), and a foal uses the baby armour model.
+    #[test]
+    fn horse_armour_shows_only_on_horses_and_foals_use_the_baby_model() {
+        let armoured = |species: Species, baby: bool| {
+            let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+            kind.species = species;
+            let mut mob = Mob::new(
+                1,
+                std::sync::Arc::new(kind),
+                horizon_core::geometry::Vec3::ZERO,
+                0.0,
+            );
+            mob.extra.body = Some("minecraft:diamond_horse_armor".into());
+            mob.extra.age = if baby { -24000 } else { 0 };
+            layers(&mob, 0.0)
+                .into_iter()
+                .filter(|l| l.texture.starts_with("entity/equipment/horse_body/"))
+                .map(|l| l.model.into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(armoured(Species::Horse, false), ["horse_armor#main"]);
+        assert_eq!(armoured(Species::Horse, true), ["horse_armor_baby#main"]);
+        for species in [
+            Species::Donkey,
+            Species::Mule,
+            Species::ZombieHorse,
+            Species::SkeletonHorse,
+        ] {
+            assert!(
+                armoured(species, false).is_empty(),
+                "{species:?} shows no horse armour"
+            );
+        }
+    }
+
     #[test]
     fn creeper_swelling_uses_local_fuse_and_keeps_java_zero_division() {
         let mut mob = Mob::new(
@@ -3297,18 +3289,23 @@ mod tests {
         assert_eq!(armor_tint(None, Some(&stack)), 0xFFFF_FFFF);
     }
 
-    /// `ColorLerper.getLerpedColor(Type.SHEEP, ageInTicks)`: the points the
-    /// 26.3 jar gave — 0, half a step, one whole step, a step boundary, the
-    /// last step back into white, and the 400-tick (16-step) wrap.
+    /// `SheepWoolLayer.render` (1.21.4): the points the 26.3 jar gave
+    /// for id 0 — 0, half a step, one whole step, a step boundary, the
+    /// last step back into white, and the 400-tick (16-step) wrap —
+    /// plus the entity-id offset: id 1 starts at orange, id 16 wraps
+    /// back to white.
     #[test]
     fn jeb_wool_lerps_through_the_sixteen_dye_colours() {
-        assert_eq!(jeb_wool_rgb(0.0), 0xE6E6E6);
-        assert_eq!(jeb_wool_rgb(12.5), 0xD0A37D);
-        assert_eq!(jeb_wool_rgb(25.0), 0xBA6015);
-        assert_eq!(jeb_wool_rgb(25.0), sheep_wool_rgb(1));
-        assert_eq!(jeb_wool_rgb(50.0), 0x953A8D);
-        assert_eq!(jeb_wool_rgb(399.0), 0xDDDDDD);
-        assert_eq!(jeb_wool_rgb(400.0), 0xE6E6E6);
+        assert_eq!(jeb_wool_rgb(0, 0.0), 0xE6E6E6);
+        assert_eq!(jeb_wool_rgb(0, 12.5), 0xD0A37D);
+        assert_eq!(jeb_wool_rgb(0, 25.0), 0xBA6015);
+        assert_eq!(jeb_wool_rgb(0, 25.0), sheep_wool_rgb(1));
+        assert_eq!(jeb_wool_rgb(0, 50.0), 0x953A8D);
+        assert_eq!(jeb_wool_rgb(0, 399.0), 0xDDDDDD);
+        assert_eq!(jeb_wool_rgb(0, 400.0), 0xE6E6E6);
+        assert_eq!(jeb_wool_rgb(1, 0.0), sheep_wool_rgb(1));
+        assert_eq!(jeb_wool_rgb(1, 25.0), sheep_wool_rgb(2));
+        assert_eq!(jeb_wool_rgb(16, 0.0), 0xE6E6E6);
     }
 
     fn sheep_layer(m: &Mob, model: &str, age: f32) -> Option<Layer> {

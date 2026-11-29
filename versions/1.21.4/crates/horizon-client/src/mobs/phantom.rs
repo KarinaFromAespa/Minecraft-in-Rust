@@ -121,14 +121,18 @@ impl Goal for AttackStrategy {
         Self::anchor_above_target(m, cx);
     }
     fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
-        if let Some(a) = m.extra.home {
-            let top = cx.w.motion_blocking_height(a[0], a[2]);
-            m.extra.home = Some([
-                a[0],
-                top + 10 + m.random.next_int_bound(20).unwrap_or(0),
-                a[2],
-            ]);
-        }
+        // `PhantomAttackStrategyGoal.stop`: 1.21.4 recomputes the anchor
+        // from the heightmap unconditionally, and a phantom with no anchor
+        // has `BlockPos.ZERO` (the ctor sets it, and a save without
+        // `AX`/`AY`/`AZ` leaves it) — 1.21.5 skips the recompute when the
+        // anchor is null, which is the `if let Some` this replaces.
+        let a = m.extra.home.unwrap_or([0, 0, 0]);
+        let top = cx.w.motion_blocking_height(a[0], a[2]);
+        m.extra.home = Some([
+            a[0],
+            top + 10 + m.random.next_int_bound(20).unwrap_or(0),
+            a[2],
+        ]);
     }
     fn every_tick(&self) -> bool {
         true
@@ -540,6 +544,57 @@ mod tests {
             );
         }
     }
+
+    /// `PhantomAttackStrategyGoal.stop`: the anchor is recomputed from the
+    /// heightmap unconditionally — a phantom with no anchor (a save without
+    /// `AX`/`AY`/`AZ` leaves `BlockPos.ZERO`) recomputes from the origin,
+    /// not kept anchorless as 1.21.5's null guard does.
+    #[test]
+    fn an_attack_strategy_stop_recomputes_a_missing_anchor_from_the_origin() {
+        with_built_test_world(
+            &[],
+            |world, registry| {
+                for x in -1..=1 {
+                    for z in -1..=1 {
+                        world.chunks.insert(
+                            (x, z),
+                            std::sync::Arc::new(crate::chunk::Chunk::empty(x, z)),
+                        );
+                    }
+                }
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                world.set(0, 64, 0, stone).unwrap();
+                world.set(5, 64, 5, stone).unwrap();
+            },
+            |w, types| {
+                let kind = std::sync::Arc::new(types.types["minecraft:phantom"].clone());
+                let mut events = Vec::new();
+                let mut lr = horizon_core::random::LegacyRandom::new(0);
+                let mut cx = Cx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                // No anchor: the stop recomputes from the origin's column
+                // (stone at y 64, so the heightmap top is 65, plus 10..29).
+                let mut loose = Mob::new(1, kind.clone(), Vec3::new(0.5, 80.0, 0.5), 0.0);
+                register(&mut loose);
+                loose.extra.home = None;
+                AttackStrategy { next_sweep: 0 }.stop(&mut loose, &mut cx);
+                let home = loose.extra.home.expect("a stop always sets an anchor");
+                assert_eq!((home[0], home[2]), (0, 0), "the origin's column");
+                assert!((75..=94).contains(&home[1]), "top 65 + 10..29: {}", home[1]);
+                // An anchor: the same recompute from its own column.
+                let mut homed = Mob::new(2, kind, Vec3::new(5.5, 80.0, 5.5), 0.0);
+                register(&mut homed);
+                homed.extra.home = Some([5, 90, 5]);
+                AttackStrategy { next_sweep: 0 }.stop(&mut homed, &mut cx);
+                let home = homed.extra.home.expect("a stop keeps an anchor");
+                assert_eq!((home[0], home[2]), (5, 5), "its own column");
+                assert!((75..=94).contains(&home[1]), "top 65 + 10..29: {}", home[1]);
+            },
+        );
+    }
 }
 
 #[cfg(test)]
@@ -550,8 +605,8 @@ mod anchor_save_tests {
     use std::collections::HashMap;
     use std::sync::Arc;
 
-    /// A phantom at (0.5, 75, 0.5) with the vanilla size 2, and `anchor_pos`
-    /// when it has one. `storeNullable` writes the key only for an anchor.
+    /// A phantom at (0.5, 75, 0.5) with the vanilla size 2, and `AX`/`AY`/
+    /// `AZ` when it has an anchor. 1.21.4 writes the anchor as three ints.
     fn saved_phantom(anchor: Option<[i32; 3]>) -> Tag {
         let mut fields = vec![
             ("id", Tag::String("minecraft:phantom".into())),
@@ -563,10 +618,12 @@ mod anchor_save_tests {
                     Tag::Double(0.5_f64.to_bits()),
                 ]),
             ),
-            ("size", Tag::Int(2)),
+            ("Size", Tag::Int(2)),
         ];
         if let Some(anchor) = anchor {
-            fields.push(("anchor_pos", Tag::IntArray(anchor.to_vec())));
+            fields.push(("AX", Tag::Int(anchor[0])));
+            fields.push(("AY", Tag::Int(anchor[1])));
+            fields.push(("AZ", Tag::Int(anchor[2])));
         }
         Tag::compound(fields)
     }
@@ -579,14 +636,14 @@ mod anchor_save_tests {
         [("minecraft:phantom".into(), kind)].into()
     }
 
-    /// `Phantom.addAdditionalSaveData` writes `anchor_pos` with `storeNullable`
-    /// and `readAdditionalSaveData` reads it back
-    /// (`input.read("anchor_pos", BlockPos.CODEC).orElse(null)`). Horizon models
-    /// the anchor in `extra.home` (vanilla's `anchorPoint`) and neither side
-    /// carried it: a phantom saved and reloaded kept the anchor `register` gives
-    /// every new phantom — its own position five blocks up — and circled there
-    /// instead of around the anchor its save named, or around itself as vanilla
-    /// does for a save with no anchor at all.
+    /// `Phantom.addAdditionalSaveData` writes the anchor as `AX`/`AY`/`AZ`
+    /// and `readAdditionalSaveData` reads it back (absent when the save has
+    /// none). Horizon models the anchor in `extra.home` (vanilla's
+    /// `anchorPoint`) and neither side carried it: a phantom saved and
+    /// reloaded kept the anchor `register` gives every new phantom — its own
+    /// position five blocks up — and circled there instead of around the
+    /// anchor its save named, or around itself as vanilla does for a save
+    /// with no anchor at all.
     #[test]
     fn a_phantoms_circling_anchor_survives_the_chunk_save() {
         let types = phantom_types();
@@ -615,17 +672,18 @@ mod anchor_save_tests {
         m.extra.home = Some([9, 70, -3]);
         let source = saved_phantom(Some([100, 64, -40]));
         let saved = mob_to_nbt(&m, [0; 4], Some(&source), None, |_| None);
-        assert_eq!(
-            saved.get("anchor_pos"),
-            Some(&Tag::IntArray(vec![9, 70, -3]))
-        );
-        // A phantom with no anchor: `orElse(null)` on the way in, and no
-        // `anchor_pos` on the way out even when the loaded save had one.
+        assert_eq!(saved.get("AX"), Some(&Tag::Int(9)));
+        assert_eq!(saved.get("AY"), Some(&Tag::Int(70)));
+        assert_eq!(saved.get("AZ"), Some(&Tag::Int(-3)));
+        // A phantom with no anchor: no `AX` on the way in, and the origin
+        // (`BlockPos.ZERO`) on the way out even when the loaded save had one.
         let mut loose = mob_from_nbt(&saved_phantom(None), &types, 2, None).unwrap();
-        assert_eq!(loose.extra.home, None, "a save without anchor_pos");
+        assert_eq!(loose.extra.home, None, "a save without AX/AY/AZ");
         loose.extra.home = None;
         let stale = saved_phantom(Some([100, 64, -40]));
         let saved = mob_to_nbt(&loose, [0; 4], Some(&stale), None, |_| None);
-        assert_eq!(saved.get("anchor_pos"), None, "no anchor, no key");
+        assert_eq!(saved.get("AX"), Some(&Tag::Int(0)));
+        assert_eq!(saved.get("AY"), Some(&Tag::Int(0)));
+        assert_eq!(saved.get("AZ"), Some(&Tag::Int(0)));
     }
 }

@@ -10,27 +10,67 @@ use crate::{
 use horizon_world::nbt::Tag;
 
 /// The `minecraft:tooltip_display` component applied by `ItemStack` while it
-/// builds a hover tooltip.
+/// builds a hover tooltip — and 1.21.4's `minecraft:hide_tooltip`, which no
+/// 1.21.5+ component replaces (1.21.4 has no `tooltip_display`).
 pub struct TooltipDisplay<'a> {
     component: Option<&'a Tag>,
+    hide_tooltip: bool,
     ominous_banner: bool,
+    /// Component ids whose own 1.21.4 `show_in_tooltip` flag is false
+    /// (`ToggleTooltips`' nine types): their line stays hidden with no
+    /// `minecraft:tooltip_display` (1.21.5+) needed.
+    hidden_by_flag: Vec<&'static str>,
 }
 
 impl<'a> TooltipDisplay<'a> {
     pub fn for_stack(stack: &'a ItemStack) -> Self {
+        let data = stack.data();
+        // 1.21.4: a toggleable component hides its own line through its
+        // `show_in_tooltip` flag. The modelled ones carry a decoded flag;
+        // the rest keep their saved value in `other`.
+        let mut hidden_by_flag: Vec<&'static str> = Vec::new();
+        if let Some(data) = data {
+            if data.enchantments_hidden {
+                hidden_by_flag.push("minecraft:enchantments");
+            }
+            if data.stored_enchantments_hidden {
+                hidden_by_flag.push("minecraft:stored_enchantments");
+            }
+            if data.trim_hidden {
+                hidden_by_flag.push("minecraft:trim");
+            }
+            if data.dyed_color_hidden {
+                hidden_by_flag.push("minecraft:dyed_color");
+            }
+            for id in [
+                "minecraft:unbreakable",
+                "minecraft:can_break",
+                "minecraft:can_place_on",
+                "minecraft:attribute_modifiers",
+                "minecraft:jukebox_playable",
+            ] {
+                if matches!(
+                    data.other(id).and_then(|tag| tag.get("show_in_tooltip")),
+                    Some(Tag::Byte(0))
+                ) {
+                    hidden_by_flag.push(id);
+                }
+            }
+        }
         Self {
-            component: stack
-                .data()
-                .and_then(|data| data.other("minecraft:tooltip_display")),
-            ominous_banner: stack.data().is_some_and(|data| data.ominous_banner),
+            component: data.and_then(|data| data.other("minecraft:tooltip_display")),
+            hide_tooltip: data.is_some_and(|data| data.other("minecraft:hide_tooltip").is_some()),
+            ominous_banner: data.is_some_and(|data| data.ominous_banner),
+            hidden_by_flag,
         }
     }
 
     fn hides_tooltip(&self) -> bool {
-        matches!(
-            self.component.and_then(|display| display.get("hide_tooltip")),
-            Some(Tag::Byte(value)) if *value != 0
-        )
+        self.hide_tooltip
+            || matches!(
+                self.component.and_then(|display| display.get("hide_tooltip")),
+                Some(Tag::Byte(value)) if *value != 0
+            )
     }
 
     /// `ItemStack.getTooltipLines`: `hide_tooltip` suppresses the name unless
@@ -51,6 +91,10 @@ impl<'a> TooltipDisplay<'a> {
             && self.component.is_none()
             && component == "minecraft:banner_patterns"
         {
+            return false;
+        }
+        // 1.21.4: a component's own `show_in_tooltip` flag hides its line.
+        if self.hidden_by_flag.iter().any(|id| *id == component) {
             return false;
         }
         let Some(Tag::List(hidden)) = self
@@ -78,9 +122,9 @@ fn format_amount(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
-/// `ItemAttributeModifiers.Display.Default.apply`: a modifier's line, none
-/// for a zero amount. `percent` is the modifier's operation id (0: added
-/// value, 1 and 2: multiplied).
+/// `ItemStack.addModifierTooltip`: a modifier's line, none for a zero
+/// amount. `percent` is the modifier's operation id (0: added value, 1 and
+/// 2: multiplied).
 fn modifier_line(
     translate: &dyn Fn(&str) -> Option<String>,
     attribute: &str,
@@ -117,7 +161,7 @@ fn modifier_line(
 }
 
 /// `Attribute.getStyle`: the colour of a line for an attribute whose value
-/// rises or falls. Gravity, scale and the waypoint ranges are neutral, burning
+/// rises or falls. Gravity and scale are neutral, burning
 /// time and fall damage are negative, every other attribute is positive.
 fn attribute_color(attribute: &str, rises: bool) -> u32 {
     let (blue, red) = (rgba(85, 85, 255, 255), rgba(255, 85, 85, 255));
@@ -129,7 +173,7 @@ fn attribute_color(attribute: &str, rises: bool) -> u32 {
                 blue
             }
         }
-        "gravity" | "scale" | "waypoint_transmit_range" | "waypoint_receive_range" => {
+        "gravity" | "scale" => {
             rgba(170, 170, 170, 255)
         }
         _ => {
@@ -204,7 +248,6 @@ fn effect_modifier(effect: &str) -> Option<(&'static str, f64, usize)> {
         "weakness" => ("attack_damage", -4.0, 0),
         "jump_boost" => ("safe_fall_distance", 1.0, 0),
         "luck" => ("luck", 1.0, 0),
-        "invisibility" => ("waypoint_transmit_range", -1.0, 2),
         _ => return None,
     })
 }
@@ -342,7 +385,7 @@ fn is_beehive(path: &str) -> bool {
     matches!(path, "beehive" | "bee_nest")
 }
 
-/// `InstrumentComponent.addToTooltip`: the instrument's description. A goat
+/// `InstrumentItem.appendHoverText`: the instrument's description. A goat
 /// horn without the component has the item's default, the ponder horn.
 pub fn instrument_line(
     stack: &ItemStack,
@@ -394,10 +437,12 @@ const COMMON_TROPICAL_FISH: [(&str, &str, &str); 22] = [
     ("flopper", "yellow", "yellow"),
 ];
 
-/// `TropicalFish.Pattern.addToTooltip`: a bucket of tropical fish names a
+/// `MobBucketItem.appendHoverText`: a bucket of tropical fish names a
 /// common variant, or else shows the pattern and then the base colour (with
 /// the pattern colour when it differs), all in italic gray. Only a stack that
-/// has the pattern component shows it.
+/// has the pattern component shows it. (1.21.5 moved this into
+/// `TropicalFish.Pattern.addToTooltip` when the pattern became a
+/// `TooltipProvider`; the lines are the same.)
 pub fn tropical_fish_lines(stack: &ItemStack, display: &TooltipDisplay) -> Vec<Text> {
     if !display.shows("minecraft:tropical_fish/pattern") {
         return Vec::new();
@@ -632,12 +677,28 @@ pub fn jukebox_line(
         .and_then(|d| d.other("minecraft:jukebox_playable"))
     {
         Some(Tag::String(song)) => song.to_string_lossy(),
-        // An inline song carries its own description.
-        Some(inline) => {
-            return inline
-                .get("description")
-                .map(|d| crate::entity_nbt::name_text(d).plain());
+        // `JukeboxPlayable` is a `{song, show_in_tooltip}` record: 1.21.4's
+        // `addToTooltip` checks `showInTooltip` itself (1.21.5 leaves it to
+        // `TooltipDisplay`). The song is a registry key or an inline
+        // definition, which carries its own description.
+        Some(Tag::Compound(c)) => {
+            if matches!(
+                c.get(&horizon_world::nbt::JavaString::from("show_in_tooltip")),
+                Some(Tag::Byte(0))
+            ) {
+                return None;
+            }
+            match c.get(&horizon_world::nbt::JavaString::from("song")) {
+                Some(Tag::String(song)) => song.to_string_lossy(),
+                Some(inline) => {
+                    return inline
+                        .get("description")
+                        .map(|d| crate::entity_nbt::name_text(d).plain());
+                }
+                None => return None,
+            }
         }
+        Some(_) => return None,
         None => info?.jukebox_song.clone()?,
     };
     let key = format!("jukebox_song.{}", song.replacen(':', ".", 1));
@@ -654,6 +715,13 @@ pub fn dyed_line(
 ) -> Option<(String, bool)> {
     let rgb = stack.data()?.dyed_color?;
     if !display.shows("minecraft:dyed_color") {
+        return None;
+    }
+    // `DyedItemColor.showInTooltip` (1.21.4): the loot `ToggleTooltips`
+    // function, or a `{rgb, show_in_tooltip}` component, hides the line
+    // without removing the colour. The network path feeds the same
+    // hiding through `TooltipDisplay` above.
+    if stack.data().is_some_and(|d| d.dyed_color_hidden) {
         return None;
     }
     let text = |key: &str| translate(key).unwrap_or_else(|| key.to_owned());
@@ -1269,6 +1337,21 @@ mod tests {
     }
 
     #[test]
+    fn hidden_dyed_color_shows_no_dyed_line() {
+        let translate = |_: &str| None;
+        let mut stack = ItemStack::new("minecraft:leather_chestplate", 1);
+        stack.data_mut().dyed_color = Some(0xFF0000);
+        let display = TooltipDisplay::for_stack(&stack);
+        assert_eq!(
+            dyed_line(&stack, &display, false, &translate).map(|l| l.0),
+            Some("item.dyed".to_owned()),
+        );
+        stack.data_mut().dyed_color_hidden = true;
+        let display = TooltipDisplay::for_stack(&stack);
+        assert_eq!(dyed_line(&stack, &display, false, &translate), None);
+    }
+
+    #[test]
     fn styled_name_keeps_gradient_spans_and_explicit_italic() {
         let component = Tag::compound([
             ("text", Tag::String("".into())),
@@ -1360,6 +1443,44 @@ mod tests {
         assert!(!display.name_visible(false));
         assert!(display.name_visible(true));
         assert!(!display.shows("minecraft:attribute_modifiers"));
+    }
+
+    /// 1.21.4: a component's own `show_in_tooltip` flag hides its line with
+    /// no `minecraft:tooltip_display` — the decoded flag for enchantments,
+    /// the saved value for attribute modifiers.
+    #[test]
+    fn a_components_own_flag_hides_its_line() {
+        let mut stack = ItemStack::new("minecraft:diamond_sword", 1);
+        assert!(TooltipDisplay::for_stack(&stack).shows("minecraft:enchantments"));
+        assert!(TooltipDisplay::for_stack(&stack).shows("minecraft:attribute_modifiers"));
+
+        stack.data_mut().enchantments_hidden = true;
+        stack.data_mut().set_other(
+            "minecraft:attribute_modifiers",
+            Some(Tag::compound([
+                (
+                    "modifiers",
+                    Tag::List(vec![Tag::compound([(
+                        "type",
+                        Tag::String("minecraft:generic.attack_damage".into()),
+                    )])]),
+                ),
+                ("show_in_tooltip", Tag::Byte(0)),
+            ])),
+        );
+        let display = TooltipDisplay::for_stack(&stack);
+        assert!(!display.shows("minecraft:enchantments"));
+        assert!(!display.shows("minecraft:attribute_modifiers"));
+        assert!(display.shows("minecraft:trim"));
+
+        // The flag back on shows the lines again.
+        stack.data_mut().enchantments_hidden = false;
+        stack
+            .data_mut()
+            .set_other("minecraft:attribute_modifiers", None);
+        let display = TooltipDisplay::for_stack(&stack);
+        assert!(display.shows("minecraft:enchantments"));
+        assert!(display.shows("minecraft:attribute_modifiers"));
     }
 
     /// `BundleItem.getTooltipImage` is a tooltip detail of

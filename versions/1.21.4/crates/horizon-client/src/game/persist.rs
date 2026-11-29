@@ -36,13 +36,13 @@ pub(super) fn write_static_entity_fields(tag: &mut Tag) {
     let int = |key, default| tag.get(key).and_then(int_value).unwrap_or(default);
     let motion = entity_nbt::loaded_motion(tag);
     let double = |value: f64| Tag::Double(if value == 0.0 { 0 } else { value.to_bits() });
-    let fall_distance = float(tag.get("fall_distance")).unwrap_or(0.0);
+    let fall_distance = float(tag.get("FallDistance")).unwrap_or(0.0);
     let values = [
         (
             "Motion",
             Tag::List([motion.x, motion.y, motion.z].map(double).to_vec()),
         ),
-        ("fall_distance", double(fall_distance)),
+        ("FallDistance", Tag::Float((fall_distance as f32).to_bits())),
         ("Fire", Tag::Short(int("Fire", 0) as i16)),
         ("Air", Tag::Short(int("Air", 300) as i16)),
         (
@@ -483,8 +483,10 @@ impl Game<'_> {
             ("y", Tag::Int(pos.y)),
             ("z", Tag::Int(pos.z)),
             ("blockState", self.state_to_nbt(piston.moved_state)),
-            // Direction.LEGACY_ID_CODEC: the 3D data value as a byte.
-            ("facing", Tag::Byte(piston.direction as i8)),
+            // 1.21.4 writes the facing as an int (`get3DDataValue` +
+            // `putInt`); 1.21.5 stores it as a byte via
+            // `Direction.LEGACY_ID_CODEC`.
+            ("facing", Tag::Int(piston.direction as i32)),
             ("progress", Tag::Float(piston.progress_o.to_bits())),
             ("extending", flag(piston.extending)),
             ("source", flag(piston.source)),
@@ -574,8 +576,7 @@ impl Game<'_> {
                         | "minecraft:snowball"
                         | "minecraft:egg"
                         | "minecraft:ender_pearl"
-                        | "minecraft:splash_potion"
-                        | "minecraft:lingering_potion"
+                        | "minecraft:potion"
                         | "minecraft:falling_block"
                         | "minecraft:firework_rocket"
                         | "minecraft:trident"
@@ -876,7 +877,7 @@ impl Game<'_> {
                 velocity: entity_nbt::motion(&tag),
                 fuse,
                 on_ground: entity_nbt::flag(&tag, "OnGround"),
-                fall_distance: horizon_client::save::float(tag.get("fall_distance")).unwrap_or(0.0),
+                fall_distance: horizon_client::save::float(tag.get("FallDistance")).unwrap_or(0.0),
                 stuck: Vec3::ZERO,
                 in_water: false,
                 owner: None,
@@ -1553,11 +1554,16 @@ impl Game<'_> {
         for suspect in suspects {
             self.uuid_for(suspect);
         }
-        // `NeutralMob.addPersistentAngerSaveData`: the anger ends at an
-        // absolute game time, so it goes on while the chunk is unloaded, and
-        // the target is the entity the mob is angry at (`settle_anger_end`).
+        // `NeutralMob.addPersistentAngerSaveData`: the time left is written,
+        // from the absolute end time, so it goes on while the chunk is
+        // unloaded (`refresh_anger_for_save`, then `settle_anger_end`), and
+        // the target is the entity the mob is angry at.
         let anger = self.mobs[i].extra.anger;
         if horizon_client::mobs::persistent_anger(self.mobs[i].species()) {
+            horizon_client::mobs::refresh_anger_for_save(
+                &mut self.mobs[i],
+                self.world.game_time,
+            );
             horizon_client::mobs::settle_anger_end(&mut self.mobs[i], self.world.game_time);
         } else {
             self.mobs[i].extra.anger_end = if anger > 0 {
@@ -5778,7 +5784,7 @@ mod summoned_knot_tests {
     }
     fn summon_knots(game: &mut Game<'_>) -> [u32; 3] {
         for x in [6, 14] {
-            assert!(game.run_command(&format!("setblock {x} 200 6 oak_fence strict")));
+            assert!(game.run_command(&format!("setblock {x} 200 6 oak_fence")));
         }
         for (n, x) in [(1, 6), (2, 10), (3, 14)] {
             assert!(game.run_command(&format!("summon leash_knot {x}.2 200.8 6.9 {{UUID:[I;129,0,0,{n}],CustomName:\"knot\",Tags:[\"h129\"]}}")));
@@ -5815,7 +5821,7 @@ mod summoned_knot_tests {
                     ("Invulnerable", Tag::Byte(0)),
                     ("OnGround", Tag::Byte(0)),
                     ("PortalCooldown", Tag::Int(0)),
-                    ("fall_distance", Tag::Double(0.0f64.to_bits())),
+                    ("FallDistance", Tag::Float(0.0f32.to_bits())),
                 ] {
                     assert_eq!(tag.get(key), Some(&value), "{key}");
                 }
@@ -5855,7 +5861,7 @@ mod summoned_knot_tests {
                 game.tick().unwrap();
                 assert_eq!(game.world.game_time, clock + tick);
                 if tick == 1 {
-                    assert!(game.run_command("setblock 14 200 6 air strict"));
+                    assert!(game.run_command("setblock 14 200 6 air"));
                 }
                 if tick <= 100 {
                     assert!(
@@ -5903,8 +5909,8 @@ mod summoned_knot_tests {
             game.block_ticks
                 .add_empty_chunk(ChunkPos::new(-1, -1))
                 .unwrap();
-            assert!(game.run_command("setblock -2 199 -3 stone strict"));
-            assert!(game.run_command("setblock -2 200 -3 oak_fence strict"));
+            assert!(game.run_command("setblock -2 199 -3 stone"));
+            assert!(game.run_command("setblock -2 200 -3 oak_fence"));
             assert!(game.run_command("summon leash_knot -1.2 200.8 -2.1 {UUID:[I;129,0,0,5]}"));
             let id = knot_id(game, 5);
             assert_eq!(
@@ -5957,7 +5963,7 @@ mod summoned_knot_tests {
             use horizon_client::mobs::leash::Holder;
             assert!(game.run_command("tp @s 12.5 200 2.5"));
             assert!(game.run_command("item replace entity @s weapon.mainhand with lead"));
-            assert!(game.run_command("setblock 14 200 2 oak_fence strict"));
+            assert!(game.run_command("setblock 14 200 2 oak_fence"));
             let pig = game
                 .mobs
                 .iter()

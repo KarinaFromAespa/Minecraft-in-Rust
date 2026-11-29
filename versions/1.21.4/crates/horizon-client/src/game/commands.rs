@@ -467,13 +467,13 @@ impl Game<'_> {
         };
         self.target_name(Target::Player).with_component_fields(vec![
             (
-                "click_event".into(),
-                serde_json::json!({"action": "suggest_command", "command": format!("/tell {name} ")}),
+                "clickEvent".into(),
+                serde_json::json!({"action": "suggest_command", "value": format!("/tell {name} ")}),
             ),
             (
-                "hover_event".into(),
-                serde_json::json!({"action": "show_entity", "id": "minecraft:player",
-                    "uuid": horizon_protocol::crypto::uuid_string(uuid), "name": name}),
+                "hoverEvent".into(),
+                serde_json::json!({"action": "show_entity", "contents": {"type": "minecraft:player",
+                    "id": horizon_protocol::crypto::uuid_string(uuid), "name": name}}),
             ),
             ("insertion".into(), name.into()),
         ])
@@ -1256,8 +1256,6 @@ impl Game<'_> {
             "item" => self.cmd_item(ctx),
             "item.modify" => self.cmd_item_modify(ctx),
             "spectate" => self.cmd_spectate(ctx),
-            id if id.starts_with("waypoint.") => self.cmd_waypoint(id, ctx),
-            id if id.starts_with("dialog.") => self.cmd_dialog(id, ctx),
             id if id.starts_with("posteffect.") => self.cmd_posteffect(id, ctx),
             "kick" => self.cmd_kick(ctx),
             "op" | "deop" | "ban" | "pardon" => self.cmd_profiles(id, ctx),
@@ -1274,7 +1272,6 @@ impl Game<'_> {
             "unpublish" => self.cmd_unpublish(),
             "debug" => self.cmd_debug(ctx),
             "jfr" => self.cmd_jfr(ctx),
-            "version" => self.cmd_version(),
             id if id.starts_with("test.") => self.cmd_test(id, ctx),
             "compute" => self.cmd_compute(ctx),
             "place" => self.cmd_place(ctx),
@@ -1288,19 +1285,7 @@ impl Game<'_> {
             "playsound" => self.cmd_playsound(ctx),
             "stopsound" => self.cmd_stopsound(ctx),
             "particle" => self.cmd_particle(ctx),
-            id if id.starts_with("attribute.") => {
-                let result = self.cmd_attribute(id, ctx);
-                // AttributeInstance.setDirty: the entity reacts when it ticks.
-                if result.is_ok()
-                    && matches!(ctx.get("attribute"), Some(Arg::Resource(a)) if a == "minecraft:waypoint_transmit_range")
-                    && !id.ends_with("get")
-                    && let Ok(t) = self.entities(ctx, "target", false)
-                {
-                    let target = self.waypoint_target(t[0]);
-                    self.cmds.waypoint_dirty.push(target);
-                }
-                result
-            }
+            id if id.starts_with("attribute.") => self.cmd_attribute(id, ctx),
             "ride.mount" | "ride.dismount" => self.cmd_ride(id, ctx),
             "spreadplayers" => self.cmd_spreadplayers(ctx),
             id if id.starts_with("forceload.") => self.cmd_forceload(id, ctx),
@@ -1512,13 +1497,14 @@ impl Game<'_> {
             _ => text::WHITE,
         };
         // HoverEvent.ShowItem: the count only when it is not one.
-        let mut shown = serde_json::json!({"action": "show_item", "id": item});
+        let mut contents = serde_json::json!({"id": item});
         if s.count != 1 {
-            shown["count"] = s.count.into();
+            contents["count"] = s.count.into();
         }
+        let shown = serde_json::json!({"action": "show_item", "contents": contents});
         wrapped
             .with_color(color)
-            .with_component_fields(vec![("hover_event".into(), shown)])
+            .with_component_fields(vec![("hoverEvent".into(), shown)])
     }
     pub(super) fn item_rarity(&self, item: &str) -> String {
         static RARITY: std::sync::OnceLock<std::collections::HashMap<String, String>> =
@@ -2628,9 +2614,10 @@ impl Game<'_> {
                     return Err(err("commands.summon.failed", &[]));
                 }
                 "experience_orb" => {
-                    // `new ExperienceOrb(level, pos, Vec3.ZERO, 0)`, unstuck
-                    // like any other orb spawn.
-                    let at = self.unstuck_orb(pos);
+                    // A summoned orb spawns exactly at `pos`: `/summon` uses
+                    // the `(EntityType, Level)` constructor, which draws no
+                    // random yaw or motion and unsticks nothing.
+                    let at = pos;
                     self.next_entity += 1;
                     self.orbs.push(horizon_client::entities::ExperienceOrb {
                         rotation: [0.0, 0.0],
@@ -2779,16 +2766,14 @@ impl Game<'_> {
     }
     /// `BlockInput.overwriteWithDefinedProperties`: restore explicit command
     /// properties after normalizing the state against neighbouring blocks.
+    /// 1.21.4 has no `strict` mode (`SetBlockCommand`/`FillCommand` gained it
+    /// in 1.21.5): `BlockInput.place` always normalizes.
     fn block_input_state(
         &mut self,
         pos: [i32; 3],
         input: &BlockInput,
         state: BlockStateId,
-        strict: bool,
     ) -> R<BlockStateId> {
-        if strict {
-            return Ok(state);
-        }
         let updated = self.with_level(|b, level, ticks| {
             let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
             let updated = b.update_from_neighbour_shapes(level, ticks, at, state);
@@ -2811,7 +2796,9 @@ impl Game<'_> {
     /// Place a state like BlockInput.place: false when nothing changed.
     /// `BlockInput.place` for a block of a command. `command`: `/setblock` and `/fill` place with
     /// `UPDATE_CLIENTS | UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS`, so `Level.setBlock` notifies no neighbour,
-    /// and send that notice themselves once the shape updates are done (`update_neighbours_on_block_set`):
+    /// and send that notice themselves once the shape updates are done (`update_neighbors_at`, 1.21.4's
+    /// `ServerLevel.blockUpdated` — plain neighbour notification; `updateNeighboursOnBlockSet` with its
+    /// removal side effects is a 1.21.6 addition):
     /// a block those shape updates pop off is gone before its neighbours are told of it.
     pub(super) fn place_state(
         &mut self,
@@ -2882,10 +2869,6 @@ impl Game<'_> {
             return Ok(0);
         };
         let state = self.block_state(&b)?;
-        // SetBlockCommand.setBlock: `ServerLevel.isDebug` fails it.
-        if self.world_debug {
-            return Err(err("commands.setblock.failed", &[]));
-        }
         let current = self.world.block(pos[0], pos[1], pos[2]);
         if ctx.has("keep") && current != self.world.air {
             return Err(err("commands.setblock.failed", &[]));
@@ -2900,35 +2883,25 @@ impl Game<'_> {
             true
         };
         if place_needed {
-            let state = self.block_input_state(pos, &b, state, ctx.has("strict"))?;
-            // SetBlockCommand.setBlock reads the old state after a destroy.
-            let old_state = self.world.block(pos[0], pos[1], pos[2]);
-            let placed = self.place_state(pos, state, ctx.has("strict"), true)?;
-            let loaded = match &b.nbt {
-                Some(nbt) => self.load_block_entity_nbt(pos, nbt),
-                None => false,
-            };
-            if !placed && !loaded {
+            let state = self.block_input_state(pos, &b, state)?;
+            let placed = self.place_state(pos, state, false, true)?;
+            // `BlockInput.place` returns the set's result, and a failed set
+            // loads nothing: 1.21.5 also loads the tag on failure and lets
+            // a changed entity flip the result to true.
+            if !placed {
                 return Err(err("commands.setblock.failed", &[]));
             }
-            if !ctx.has("strict") {
-                self.update_neighbours_on_block_set(pos, old_state)?;
+            if let Some(nbt) = &b.nbt {
+                self.load_block_entity_nbt(pos, nbt);
             }
-        } else if !ctx.has("strict") {
-            // ServerLevel.updateNeighboursOnBlockSet still runs when placing
-            // air was unnecessary. The unchanged air has no analog output or
-            // removal side effects, so only its neighbours need notification.
-            let remaining = self.world.block(pos[0], pos[1], pos[2]);
-            self.with_level(|b, level, ticks| {
-                b.update_neighbors_at(
-                    level,
-                    ticks,
-                    horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
-                    b.block(remaining),
-                );
-            });
-            self.process_level_events()
-                .map_err(|e| CommandError::new(Text::literal(e.to_string())))?;
+            // 1.21.4's `SetBlockCommand.setBlock` always calls `blockUpdated`
+            // (no `strict` mode to skip it — that came in 1.21.5).
+            self.update_neighbors_at(pos)?;
+        } else {
+            // `blockUpdated` still runs when placing air was unnecessary.
+            // The unchanged air has no analog output or removal side effects,
+            // so only its neighbours need notification.
+            self.update_neighbors_at(pos)?;
         }
         self.feedback(Text::tr(
             "commands.setblock.success",
@@ -2936,15 +2909,17 @@ impl Game<'_> {
         ));
         Ok(1)
     }
-    /// `ServerLevel.updateNeighboursOnBlockSet` (`Behaviours::update_neighbours_on_block_set`) for the
-    /// block now at `pos`, which replaced `old`.
-    fn update_neighbours_on_block_set(&mut self, pos: [i32; 3], old: BlockStateId) -> R<()> {
+    /// `ServerLevel.blockUpdated` (`Behaviours::update_neighbors_at`) for the
+    /// block now at `pos`: plain neighbour notification, no removal side
+    /// effects — the 1.21.4 form (`updateNeighboursOnBlockSet` is 1.21.6+).
+    fn update_neighbors_at(&mut self, pos: [i32; 3]) -> R<()> {
+        let current = self.world.block(pos[0], pos[1], pos[2]);
         self.with_level(|b, level, ticks| {
-            b.update_neighbours_on_block_set(
+            b.update_neighbors_at(
                 level,
                 ticks,
                 horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]),
-                old,
+                b.block(current),
             );
         });
         self.process_level_events()
@@ -3119,28 +3094,24 @@ impl Game<'_> {
         if area > i64::from(limit) {
             return Err(err("commands.fill.toobig", &[&limit, &area]));
         }
-        // FillCommand.fillBlocks: `ServerLevel.isDebug` fails it.
-        if self.world_debug {
-            return Err(err("commands.fill.failed", &[]));
-        }
         let state = self.block_state(&block)?;
         let air = self.world.air;
-        let (hollow, outline, destroy, strict, keep) = (
+        let (hollow, outline, destroy, keep) = (
             ctx.has("hollow"),
             ctx.has("outline"),
             ctx.has("destroy"),
-            ctx.has("strict"),
             ctx.has("keep"),
         );
-        let normalize_note = !strict
-            && self
-                .res
-                .behaviours()
-                .data(state)
-                .is(horizon_world::level::classes::Class::Note);
+        // 1.21.4 has no `strict` mode: a note block always normalizes its
+        // instrument against the block below it (`BlockInput.place`).
+        let normalize_note = self
+            .res
+            .behaviours()
+            .data(state)
+            .is(horizon_world::level::classes::Class::Note);
         let mut count = 0;
-        // What was placed, and what it replaced, for the notices after the last block.
-        let mut updated: Vec<([i32; 3], BlockStateId)> = Vec::new();
+        // What was placed, for the notices after the last block.
+        let mut updated: Vec<[i32; 3]> = Vec::new();
         // Whether the filter takes a state, worked out once per state: a fill visits up to 32768 blocks of a handful
         // of states, and matching a tag is a name lookup.
         let mut matched: std::collections::HashMap<BlockStateId, bool> =
@@ -3202,25 +3173,25 @@ impl Game<'_> {
                         state
                     };
                     let target = if normalize_note && target == state {
-                        self.block_input_state([x, y, z], &block, target, strict)?
+                        self.block_input_state([x, y, z], &block, target)?
                     } else {
                         target
                     };
-                    let previous = self.world.block(x, y, z);
-                    let placed = self.place_state([x, y, z], target, strict, true)?;
-                    // BlockInput.place loads the tag into the block entity now
-                    // there; a tag that changed it counts the block as placed.
-                    // A hollow fill's core is plain air.
-                    let loaded = !core
-                        && block
-                            .nbt
-                            .as_deref()
-                            .is_some_and(|nbt| self.load_block_entity_nbt([x, y, z], nbt));
-                    if placed || loaded {
+                    let placed = self.place_state([x, y, z], target, false, true)?;
+                    // `BlockInput.place` loads the tag into the block entity
+                    // now there, and only when the set went in (a failed set
+                    // loads nothing, and the tag never flips the return —
+                    // 1.21.5 counts a changed entity as placed). A hollow
+                    // fill's core is plain air.
+                    if placed
+                        && !core
+                        && let Some(nbt) = block.nbt.as_deref()
+                    {
+                        self.load_block_entity_nbt([x, y, z], nbt);
+                    }
+                    if placed {
                         count += 1;
-                        if !strict {
-                            updated.push(([x, y, z], previous));
-                        }
+                        updated.push([x, y, z]);
                     } else if affected {
                         count += 1;
                     }
@@ -3228,8 +3199,8 @@ impl Game<'_> {
             }
         }
         // FillCommand.fillBlocks: every block is in before any neighbour hears of one.
-        for (pos, previous) in updated {
-            self.update_neighbours_on_block_set(pos, previous)?;
+        for pos in updated {
+            self.update_neighbors_at(pos)?;
         }
         if count == 0 {
             return Err(err("commands.fill.failed", &[]));
@@ -3367,10 +3338,6 @@ impl Game<'_> {
                 return Err(err("argument.pos.unloaded", &[]));
             }
         }
-        // CloneCommands.clone: the destination level being a Debug world fails it.
-        if self.world_debug {
-            return Err(err("commands.clone.failed", &[]));
-        }
         let filter = match ctx.get("filter") {
             Some(Arg::Block(f)) => Some(f.clone()),
             _ => None,
@@ -3406,18 +3373,24 @@ impl Game<'_> {
             }
         }
         if moving {
+            // 1.21.4's move clear is `setBlock(pos, AIR, 3)` (UPDATE_ALL):
+            // the source's neighbours are told, and its block entity is
+            // cleared with side effects — not the 1.21.5 `strict` 818.
             for (from, ..) in &copies {
-                self.place_state(*from, air, true, false)?;
+                self.place_state(*from, air, false, false)?;
             }
         }
         self.clone_enter(to_dim)?;
-        let strict = ctx.has("strict");
         // CloneCommands.clone sets every destination to a barrier first, so
-        // each copied state but a barrier counts as placed.
+        // each copied state but a barrier counts as placed. 1.21.4 has no
+        // `strict` mode: the placement is always the plain one (vanilla
+        // `setBlock(pos, state, 2)` then a `blockUpdated` pass; here
+        // `level_set`, flags 3, which notifies neighbours inline instead —
+        // the same end state, the ordering noted in PORT-NOTES).
         let barrier = self.pack.assets.registry.default_state("minecraft:barrier");
         let mut count = 0;
         for (_, to, s, entity, name) in copies {
-            self.place_state(to, s, strict, false)?;
+            self.place_state(to, s, false, false)?;
             if Some(s) != barrier {
                 count += 1;
             }
@@ -5588,7 +5561,7 @@ mod fill_note_instrument_tests {
     fn an_existing_default_state_does_not_skip_note_normalization() {
         with_game(|game| {
             let clock = game.world.game_time;
-            assert!(game.run_command("setblock 4 200 4 note_block strict"));
+            assert!(game.run_command("setblock 4 200 4 note_block[instrument=harp]"));
             assert_eq!(instrument(game, 4, 4), "harp");
             assert!(
                 game.run_command("fill 4 200 4 4 200 4 note_block"),
@@ -5601,10 +5574,10 @@ mod fill_note_instrument_tests {
 
     #[test]
     #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
-    fn strict_explicit_and_filtered_out_inputs_keep_their_existing_contracts() {
+    fn explicit_and_filtered_out_inputs_keep_their_existing_contracts() {
         with_game(|game| {
             let clock = game.world.game_time;
-            assert!(game.run_command("fill 4 200 4 4 200 4 note_block strict"));
+            assert!(game.run_command("fill 4 200 4 4 200 4 note_block[instrument=harp]"));
             assert_eq!(instrument(game, 4, 4), "harp");
             assert!(game.run_command("fill 8 200 4 8 200 4 note_block[instrument=banjo,note=7]"));
             assert_eq!(instrument(game, 8, 4), "banjo");
@@ -5618,6 +5591,53 @@ mod fill_note_instrument_tests {
             );
             assert_eq!(instrument(game, 4, 4), "harp");
             assert_eq!(game.world.game_time, clock);
+        });
+    }
+
+    /// `BlockInput.place` returns the set's result, and a failed set loads
+    /// nothing: setting the identical state with a new tag fails, and the
+    /// chest keeps no name (1.21.5 loads the tag anyway and lets the
+    /// changed entity succeed).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn setblock_with_an_unchanged_state_and_new_tag_fails_without_loading_it() {
+        with_game(|game| {
+            assert!(game.run_command("setblock 4 200 4 chest"));
+            assert!(!game.run_command("setblock 4 200 4 chest{CustomName:{text:\"Named\"}}"));
+            let tag = game.block_entity_nbt([4, 200, 4]).unwrap();
+            assert_eq!(tag.get("CustomName"), None, "the tag never loaded");
+            // A state that does change places, and the tag loads with it.
+            assert!(
+                game.run_command(
+                    "setblock 4 200 4 chest[facing=east]{CustomName:{text:\"Named\"}}"
+                )
+            );
+            let tag = game.block_entity_nbt([4, 200, 4]).unwrap();
+            assert!(
+                tag.get("CustomName").is_some(),
+                "the tag loaded on a real set"
+            );
+        });
+    }
+
+    /// The same return for `/fill`: a fill over the identical state with a
+    /// new tag counts nothing and loads nothing.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn fill_over_an_unchanged_state_and_new_tag_counts_nothing() {
+        with_game(|game| {
+            assert!(game.run_command("setblock 4 200 4 chest"));
+            assert!(!game.run_command("fill 4 200 4 4 200 4 chest{CustomName:{text:\"Named\"}}"));
+            let tag = game.block_entity_nbt([4, 200, 4]).unwrap();
+            assert_eq!(tag.get("CustomName"), None, "the tag never loaded");
+            assert!(game.run_command(
+                "fill 4 200 4 4 200 4 chest[facing=east]{CustomName:{text:\"Named\"}}"
+            ));
+            let tag = game.block_entity_nbt([4, 200, 4]).unwrap();
+            assert!(
+                tag.get("CustomName").is_some(),
+                "the tag loaded on a real fill"
+            );
         });
     }
 }

@@ -305,7 +305,7 @@ fn now_text() -> String {
 impl Game<'_> {
     /// `ItemPredicate.test` (the `item_filter` of a filtered item modifier).
     pub(super) fn loot_item_filter(&self, predicate: &Value, s: &ItemStack) -> bool {
-        adv::item(predicate, &item_view(s), &View(self))
+        adv::item(predicate, &self.item_view(s), &View(self))
     }
     /// `BaseContainerBlockEntity.canOpen`: whether the `lock` of the block
     /// entity at `key` keeps a player with this main hand out (`LockCode`).
@@ -319,8 +319,15 @@ impl Game<'_> {
             return false;
         };
         let lock = horizon_client::item_render::tag_json(lock);
-        let hand = hand.map(item_view);
+        let hand = hand.map(|s| self.item_view(s));
         !adv::can_unlock(&lock, spectator, hand.as_ref(), &View(self))
+    }
+    /// `ItemStack` as predicates see it, with the max damage the
+    /// `minecraft:damage` sub-predicate's `durability` bound tests against.
+    fn item_view(&self, s: &ItemStack) -> ItemView {
+        let mut view = item_view(s);
+        view.max_damage = Some(self.res.items().get(&s.item).map_or(0, |i| i.max_damage));
+        view
     }
 }
 /// `MinMaxBounds.Doubles.matchesSqr`: `sqr` against the bounds squared
@@ -337,11 +344,15 @@ fn matches_sqr(v: &Value, sqr: f64) -> bool {
     };
     !min.is_some_and(|m| m * m > sqr) && !max.is_some_and(|m| m * m < sqr)
 }
+/// `ItemStack` as predicates see it. The max damage is unknown here (the
+/// native-mod view has no registry access); use `Game::item_view` where the
+/// `minecraft:damage` sub-predicate's `durability` bound must be tested.
 pub(super) fn item_view(s: &ItemStack) -> ItemView {
     ItemView {
         id: s.item.to_string(),
         count: s.count,
         damage: s.damage,
+        max_damage: None,
         enchantments: s
             .enchantments()
             .iter()
@@ -756,7 +767,7 @@ impl Game<'_> {
     pub(super) fn mob_entity(&self, m: &horizon_client::mobs::Mob) -> EntityView {
         // mainhand, offhand, head, chest, legs, feet.
         let slot = |i: &Option<std::sync::Arc<str>>| {
-            i.as_ref().map(|id| item_view(&ItemStack::new(id, 1)))
+            i.as_ref().map(|id| self.item_view(&ItemStack::new(id, 1)))
         };
         let mut equipment: [Option<ItemView>; 7] = Default::default();
         equipment[0] = slot(&m.extra.main_hand);
@@ -769,7 +780,7 @@ impl Game<'_> {
         equipment[6] = m.extra.body.as_ref().map(|id| {
             let mut armor = ItemStack::new(id, 1);
             armor.damage = m.extra.body_damage.max(0) as u32;
-            item_view(&armor)
+            self.item_view(&armor)
         });
         // Only the new snapshot is adopted; the existing view fields stay as
         // constructed above. Body and other view consumers stay unprojected.
@@ -1532,7 +1543,7 @@ impl Game<'_> {
             return;
         }
         let me = self.player_entity_for("minecraft:item_durability_changed");
-        let item = item_view(stack);
+        let item = self.item_view(stack);
         let max = self
             .res
             .items()
@@ -1560,7 +1571,7 @@ impl Game<'_> {
             return;
         }
         let me = self.player_entity_for("minecraft:using_item");
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:using_item", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1709,7 +1720,7 @@ impl Game<'_> {
     /// A player condition plus one item (`item` key).
     pub(super) fn trigger_item(&mut self, name: &str, stack: &ItemStack) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1727,7 +1738,7 @@ impl Game<'_> {
         target: &EntityView,
     ) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, |c, w| adv::item_entity(c, &me, target, &it, w));
     }
     /// `ServerPlayer.onItemPickup`: the player in place (the host, or the
@@ -1775,7 +1786,7 @@ impl Game<'_> {
     /// `EnchantedItemTrigger`: the enchanted item and the levels it cost.
     pub(super) fn trigger_enchanted_item(&mut self, stack: &ItemStack, levels: i32) {
         let me = self.player_entity_for("minecraft:enchanted_item");
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:enchanted_item", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1808,7 +1819,7 @@ impl Game<'_> {
     pub(super) fn trigger_trade(&mut self, villager: &EntityView, stack: &ItemStack) {
         let me = self.player_entity_for("minecraft:villager_trade");
         let villager = villager.clone();
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger("minecraft:villager_trade", move |c, w| {
             let pctx = adv::Entities {
                 this: Some(&me),
@@ -1834,7 +1845,7 @@ impl Game<'_> {
         items: &[ItemStack],
     ) {
         let me = self.player_entity_for("minecraft:fishing_rod_hooked");
-        let rod = item_view(rod);
+        let rod = self.item_view(rod);
         let hooked = hooked.clone();
         let items: Vec<ItemView> = items.iter().map(item_view).collect();
         self.trigger("minecraft:fishing_rod_hooked", move |c, w| {
@@ -1913,7 +1924,7 @@ impl Game<'_> {
     /// `ItemUsedOnLocationTrigger` (placed_block, item_used_on_block).
     pub(super) fn trigger_block(&mut self, name: &str, pos: [i32; 3], stack: &ItemStack) {
         let me = self.player_entity_for(name);
-        let it = item_view(stack);
+        let it = self.item_view(stack);
         self.trigger(name, move |c, w| {
             let ctx = adv::Entities {
                 this: Some(&me),
@@ -2198,7 +2209,6 @@ impl Game<'_> {
     /// keeps them timing out without drawing them.
     pub(super) fn draw_toasts(&mut self, batch: &mut HudBatch, hidden: bool) {
         let multiplier = f64::from(self.settings.notification_display_time);
-        let mut sound_played = false;
         let mut i = 0;
         while i < self.adv.toasts.len() {
             let t = &mut self.adv.toasts[i];
@@ -2215,10 +2225,10 @@ impl Game<'_> {
                 self.adv.toasts.remove(i);
                 continue;
             }
-            // Only the first visibility change of an update plays its sound.
-            if let Some(show) = sound
-                && !std::mem::replace(&mut sound_played, true)
-            {
+            // Every visibility change plays its sound: 1.21.4 has no
+            // dedup (1.21.5's `ToastManager.playedToastSounds` set plays
+            // each event at most once per update).
+            if let Some(show) = sound {
                 let event = if show { "ui.toast.in" } else { "ui.toast.out" };
                 self.audio
                     .play(&format!("minecraft:{event}"), None, 1.0, 1.0);
@@ -2303,40 +2313,45 @@ impl Game<'_> {
         batch.sprite(atlas, "gui/sprites/toast/advancement", x, y);
         let (key, color) = toast_label(frame);
         // AdvancementToast.extractRenderState: a title of one line sits under
-        // the frame's label; a longer one is wrapped at 125, the label fading
-        // out first (to 1.5 s) and the lines fading in after it over 0.3 s.
+        // the frame's label; a longer one is wrapped at 125, the label at
+        // full opacity until 1.5 s, then the lines fading in over 0.3 s
+        // from alpha 64 (1.21.4 ORs the fade with 0x40; 1.21.6's
+        // ARGB.color fades the label out and the lines in from 0).
         let lines = atlas.font.split(&title.resolve_legacy(), 125.0);
         let label = mod_label.unwrap_or_else(|| Text::translate(key, &[]));
-        let rgb = color & 0x00FF_FFFF;
         if let [line] = lines.as_slice() {
             batch.text_styled(atlas, &label, x + 30.0, y + 7.0, color, false);
             batch.text_styled(atlas, line, x + 30.0, y + 18.0, u32::MAX, false);
         } else if fully_for < 1500 {
-            let fade = ((1500 - fully_for) as f32 / 300.0).clamp(0.0, 1.0);
-            let alpha = (fade * 255.0).floor() as u32;
-            if alpha != 0 {
-                batch.text_styled(atlas, &label, x + 30.0, y + 11.0, alpha << 24 | rgb, false);
-            }
+            // 1.21.4 draws the label at full opacity: its `colour | alpha`
+            // is a no-op because the label colour already carries alpha
+            // 0xFF, so the fade-out 1.21.6 applies never happens.
+            batch.text_styled(atlas, &label, x + 30.0, y + 11.0, color, false);
         } else {
-            let fade = ((fully_for - 1500) as f32 / 300.0).clamp(0.0, 1.0);
-            let alpha = (fade * 252.0).floor() as u32;
-            if alpha != 0 {
-                let mut line_y = y + (16 - lines.len() as i32 * 9 / 2) as f32;
-                for line in &lines {
-                    batch.text_styled(
-                        atlas,
-                        line,
-                        x + 30.0,
-                        line_y,
-                        alpha << 24 | 0x00FF_FFFF,
-                        false,
-                    );
-                    line_y += 9.0;
-                }
+            let alpha = advancement_title_alpha(fully_for);
+            let mut line_y = y + (16 - lines.len() as i32 * 9 / 2) as f32;
+            for line in &lines {
+                batch.text_styled(
+                    atlas,
+                    line,
+                    x + 30.0,
+                    line_y,
+                    alpha << 24 | 0x00FF_FFFF,
+                    false,
+                );
+                line_y += 9.0;
             }
         }
         self.draw_item(batch, &ItemStack::new(&icon, 1), x + 8.0, y + 8.0);
     }
+}
+/// `AdvancementToast`'s title fade-in alpha, 1.5 s after the toast shows:
+/// `(elapsed - 1500) / 300 * 252`, floored — but 1.21.4 ORs the result
+/// with `0x40`, so the title is never more transparent than alpha 64
+/// (1.21.6's `ARGB.color` fades from 0).
+fn advancement_title_alpha(fully_for: i64) -> u32 {
+    let fade = ((fully_for - 1500) as f32 / 300.0).clamp(0.0, 1.0);
+    (fade * 252.0).floor() as u32 | 0x40
 }
 /// The toast's frame label and its colour (`AdvancementToast`: -30465, pink,
 /// for a challenge, else -256, yellow), packed as `hud::rgba` for the batch.
@@ -2525,8 +2540,10 @@ impl Game<'_> {
                 .collect();
             self.adv.progress.criteria.insert(id, obtained);
             let a = &tree.list[i];
+            // 1.21.4 has no `showAdvancements` packet flag (a 1.21.5
+            // addition): a completed advancement toasts whenever its
+            // display says so.
             if !p.reset
-                && p.show
                 && self.adv.progress.done(a)
                 && let Some(d) = a.display.as_ref().filter(|d| d.show_toast)
                 && self.toast_allowed("advancement", &a.id)
@@ -2848,6 +2865,13 @@ mod tests {
         );
     }
 
+    #[test]
+    fn advancement_title_fades_in_from_alpha_64() {
+        assert_eq!(advancement_title_alpha(1500), 64);
+        assert_eq!(advancement_title_alpha(1550), 106);
+        assert_eq!(advancement_title_alpha(1800), 252);
+    }
+
     fn recipes(n: usize) -> Toast {
         Toast::recipe(
             (0..n)
@@ -2917,7 +2941,7 @@ mod tests {
     /// The chat hover: the JSON a client receives, and the spans drawn here.
     fn hover(a: &adv::Advancement) -> (Value, Text) {
         let local = decorate_name(a.display.as_ref().unwrap());
-        let sent = adv_name(a).component()["with"][0]["hover_event"]["value"].clone();
+        let sent = adv_name(a).component()["with"][0]["hoverEvent"]["value"].clone();
         (sent, local)
     }
 
@@ -3294,7 +3318,7 @@ mod custom_data_equipment_tests {
             });
             let x = f64::from(i) + 0.5;
             assert!(game.run_command(&format!(
-                "summon minecraft:pig {x} 200 4.5 {{UUID:[I;289,1,0,{i}],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b,Health:10f,equipment:{{mainhand:{{id:\"minecraft:stick\",count:1{components}}}}}}}"
+                "summon minecraft:pig {x} 200 4.5 {{UUID:[I;289,1,0,{i}],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b,Health:10f,HandItems:[{{id:\"minecraft:stick\",count:1{components}}},{{}}]}}"
             )));
             assert!(game.world.loaded(i, 4));
             assert_eq!(
@@ -3333,7 +3357,7 @@ mod custom_data_equipment_tests {
                     Some(&Tag::Long(9_007_199_254_740_993))
                 );
                 // Contradictory retained raw equipment must not replace actual stack state.
-                let (wrong, _) = parse_snbt(r#"{equipment:{mainhand:{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{h289:2b}}}}}"#).unwrap();
+                let (wrong, _) = parse_snbt(r#"{HandItems:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{h289:2b}}},{}]}"#).unwrap();
                 let raw = game
                     .persist
                     .raw
@@ -3342,11 +3366,11 @@ mod custom_data_equipment_tests {
                 let Tag::Compound(raw) = raw else {
                     panic!("actual raw compound")
                 };
-                raw.insert("equipment".into(), wrong.get("equipment").unwrap().clone());
-                assert!(game.run_command(&format!("execute if data entity {actor} equipment.mainhand.components{{\"minecraft:custom_data\":{{h289:1b}}}}")));
+                raw.insert("HandItems".into(), wrong.get("HandItems").unwrap().clone());
+                assert!(game.run_command(&format!("execute if data entity {actor} HandItems[0].components{{\"minecraft:custom_data\":{{h289:1b}}}}")));
             } else {
                 assert!(stack.custom_data().is_none());
-                assert!(game.run_command(&format!("execute unless data entity {actor} equipment.mainhand.components.\"minecraft:custom_data\"")));
+                assert!(game.run_command(&format!("execute unless data entity {actor} HandItems[0].components.\"minecraft:custom_data\"")));
             }
             let mob = game.mobs.iter().find(|m| m.id == id).unwrap();
             let view = game.mob_entity(mob);

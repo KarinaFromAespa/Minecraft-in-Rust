@@ -1,7 +1,16 @@
-//! A port of vanilla's packrat parsing library (`net.minecraft.util.parsing.packrat`):
-//! terms, named rules with per-position memoisation, scopes with frames,
-//! cuts, and the "longest only" error collector whose entries become both
-//! the parse error and the completion suggestions.
+//! A port of vanilla 1.21.4's packrat parsing library (`net.minecraft.util.parsing.packrat`):
+//! terms, named rules with per-position memoisation, scopes, cuts, and the
+//! "longest only" error collector whose entries become both the parse error
+//! and the completion suggestions.
+//!
+//! This is 1.21.4's model, not 1.21.5's: `Scope` is a flat map of atom values
+//! — each alternative parses into a fresh scope and merges it on success,
+//! each rule into a fresh scope — and `Dictionary` maps atoms straight to
+//! rules, with no forward entries (`Term.named` looks the rule up at parse
+//! time). `ParseState` is the abstract class with its `(atom, mark)` cache,
+//! and the terminals are single characters (`TerminalCharacter`) and words
+//! (`TerminalWord`). Failures store ready exceptions, never delayed ones:
+//! there is no `DelayedException` in 1.21.4.
 use super::{CmdResult, CommandError, Reader, SuggestionsBuilder, args};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -14,11 +23,9 @@ pub trait Value: Clone {
     fn list(items: Vec<Self>) -> Self;
 }
 
-/// Why a term failed (DelayedException or a ready exception).
+/// Why a term failed: an exception with its own cursor.
 #[derive(Clone, Debug)]
 pub enum Reason {
-    /// A translatable exception created at the error cursor.
-    Delayed(&'static str, Vec<String>),
     /// An exception with its own cursor.
     Error(CommandError),
 }
@@ -32,122 +39,37 @@ pub enum Sugg {
     Resources(Rc<Vec<String>>),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Key {
-    Frame(usize),
-    Atom(Atom),
-}
-
-/// Scope: a stack of frames of atom values.
+/// Scope: a flat map of atom values (`Scope.values`).
 pub struct Scope<V> {
-    stack: Vec<(Key, Option<V>)>,
-    top_entry: usize,
-    top_marker: usize,
+    values: HashMap<Atom, V>,
 }
 impl<V: Clone> Scope<V> {
     fn new() -> Self {
         Self {
-            stack: vec![(Key::Frame(0), None)],
-            top_entry: 0,
-            top_marker: 0,
+            values: HashMap::new(),
         }
     }
-    fn set(&mut self, i: usize, key: Key, value: Option<V>) {
-        while self.stack.len() <= i {
-            self.stack.push((Key::Frame(0), None));
-        }
-        self.stack[i] = (key, value);
-    }
-    fn value_index(&self, atoms: &[Atom]) -> Option<usize> {
-        let mut i = self.top_entry;
-        while i > self.top_marker {
-            if let Key::Atom(a) = self.stack[i].0
-                && atoms.contains(&a)
-            {
-                return Some(i);
-            }
-            i -= 1;
-        }
-        None
-    }
-    fn setup_new_frame(&mut self) {
-        self.top_entry += 1;
-        let prev = self.top_marker;
-        self.set(self.top_entry, Key::Frame(prev), None);
-        self.top_marker = self.top_entry;
-    }
-    fn previous_marker(&self, marker: usize) -> usize {
-        match self.stack[marker].0 {
-            Key::Frame(p) => p,
-            Key::Atom(_) => 0,
-        }
-    }
-    pub fn push_frame(&mut self) {
-        self.setup_new_frame();
-    }
-    pub fn pop_frame(&mut self) {
-        let marker = self.top_marker;
-        self.top_entry = marker - 1;
-        self.top_marker = self.previous_marker(marker);
-    }
-    fn split_frame(&mut self) {
-        let current = self.top_marker;
-        let n = self.top_entry - self.top_marker;
-        self.setup_new_frame();
-        let mut target = self.top_entry;
-        for source in current + 1..current + 1 + n {
-            target += 1;
-            let key = self.stack[source].0;
-            self.set(target, key, None);
-        }
-        self.top_entry = target;
-    }
-    fn clear_frame_values(&mut self) {
-        let mut i = self.top_entry;
-        while i > self.top_marker {
-            self.stack[i].1 = None;
-            i -= 1;
-        }
-    }
-    fn merge_frame(&mut self) {
-        let previous_marker = self.previous_marker(self.top_marker);
-        let mut previous = previous_marker;
-        let mut current = self.top_marker;
-        while current < self.top_entry {
-            previous += 1;
-            current += 1;
-            let (new_key, new_value) = self.stack[current].clone();
-            let old_key = self.stack.get(previous).map(|e| e.0);
-            if old_key != Some(new_key) {
-                self.set(previous, new_key, new_value);
-            } else if new_value.is_some() {
-                self.stack[previous].1 = new_value;
-            }
-        }
-        self.top_entry = previous;
-        self.top_marker = previous_marker;
-    }
+    /// Scope.put.
     pub fn put(&mut self, atom: Atom, value: V) {
-        match self.value_index(&[atom]) {
-            Some(i) => self.stack[i].1 = Some(value),
-            None => {
-                self.top_entry += 1;
-                self.set(self.top_entry, Key::Atom(atom), Some(value));
-            }
-        }
+        self.values.insert(atom, value);
     }
+    /// Scope.get.
     pub fn get(&self, atom: Atom) -> Option<V> {
-        self.value_index(&[atom])
-            .and_then(|i| self.stack[i].1.clone())
+        self.values.get(atom).cloned()
     }
-    /// Scope.getAny: the newest of several atoms.
+    /// Scope.getAny: the first of several atoms that has a value.
     pub fn get_any(&self, atoms: &[Atom]) -> Option<V> {
-        self.value_index(atoms)
-            .and_then(|i| self.stack[i].1.clone())
+        atoms.iter().find_map(|a| self.get(a))
     }
-    /// Whether the atom has an entry (even a null one).
+    /// Whether the atom has an entry.
     pub fn has(&self, atom: Atom) -> bool {
-        self.value_index(&[atom]).is_some()
+        self.values.contains_key(atom)
+    }
+    /// Scope.putAll.
+    pub fn put_all(&mut self, other: &Self) {
+        for (k, v) in &other.values {
+            self.values.insert(k, v.clone());
+        }
     }
 }
 
@@ -161,32 +83,17 @@ pub enum Term<V> {
     Seq(Vec<Term<V>>),
     Alt(Vec<Term<V>>),
     Opt(Box<Term<V>>),
-    Repeated {
-        rule: RuleId,
-        list: Atom,
-        min: usize,
-    },
-    RepeatedSep {
-        rule: RuleId,
-        list: Atom,
-        sep: Box<Term<V>>,
-        min: usize,
-        trailing: bool,
-    },
-    Look(Box<Term<V>>, bool),
     Marker(Atom, V),
     Cut,
     Empty,
-    Fail(Reason),
+    /// `Term.named`: parse the rule and store its value under the rule's
+    /// own name (`Term$Reference`).
     Named {
         rule: RuleId,
         store: Atom,
     },
-    /// StringReaderTerms.TerminalCharacters: one of `values` (or `accept`).
-    Chars {
-        values: Vec<char>,
-        accept: Option<fn(char) -> bool>,
-    },
+    /// StringReaderTerms.TerminalCharacter: one character.
+    Char(char),
     /// StringReaderTerms.TerminalWord.
     Word(String),
 }
@@ -201,22 +108,10 @@ pub fn opt<V>(t: Term<V>) -> Term<V> {
     Term::Opt(Box::new(t))
 }
 pub fn ch<V>(c: char) -> Term<V> {
-    Term::Chars {
-        values: vec![c],
-        accept: None,
-    }
-}
-pub fn chs<V>(a: char, b: char) -> Term<V> {
-    Term::Chars {
-        values: vec![a, b],
-        accept: None,
-    }
-}
-pub fn look<V>(t: Term<V>) -> Term<V> {
-    Term::Look(Box::new(t), true)
+    Term::Char(c)
 }
 
-/// Dictionary: named rules, with forward references.
+/// Dictionary: named rules, looked up by atom at parse time.
 pub struct Grammar<V> {
     names: Vec<Atom>,
     rules: Vec<Option<Rule<V>>>,
@@ -235,7 +130,8 @@ impl<V: Value> Grammar<V> {
             top: 0,
         }
     }
-    /// Dictionary.forward / getOrCreateEntry.
+    /// The id of a rule name, creating its slot (`Dictionary` holds the
+    /// rules by atom; a slot with no rule yet is unbound).
     pub fn id(&mut self, name: Atom) -> RuleId {
         if let Some(i) = self.names.iter().position(|n| *n == name) {
             return i;
@@ -244,6 +140,7 @@ impl<V: Value> Grammar<V> {
         self.rules.push(None);
         self.names.len() - 1
     }
+    /// Dictionary.put: `putIfAbsent`, else an IllegalArgumentException.
     pub fn put(&mut self, name: Atom, rule: Rule<V>) -> RuleId {
         let id = self.id(name);
         assert!(self.rules[id].is_none(), "Trying to override rule: {name}");
@@ -265,15 +162,10 @@ impl<V: Value> Grammar<V> {
     ) -> RuleId {
         self.put(name, Rule::Custom(Rc::new(f)))
     }
-    /// Dictionary.named: parse the rule and store it under its own name.
+    /// Term.named: parse the rule and store it under its own name.
     pub fn named(&mut self, name: Atom) -> Term<V> {
         let rule = self.id(name);
         Term::Named { rule, store: name }
-    }
-    /// Dictionary.namedWithAlias.
-    pub fn named_as(&mut self, name: Atom, store: Atom) -> Term<V> {
-        let rule = self.id(name);
-        Term::Named { rule, store }
     }
 
     /// Grammar.parseForCommands: parse at the reader's cursor; on failure
@@ -323,13 +215,17 @@ impl<V: Value> Grammar<V> {
     }
 }
 
-/// CachedParseState over a string (StringReaderParserState) with a
-/// LongestOnly error collector.
+/// ParseState over a string (StringReaderParserState) with a LongestOnly
+/// error collector.
 pub struct State<'g, V> {
     grammar: &'g Grammar<V>,
     pub input: &'g str,
     pub cursor: usize,
+    /// ParseState.ruleCache, keyed by (mark, rule) with the value and the
+    /// mark after the parse (`CacheKey`/`CacheEntry`).
     cache: HashMap<(usize, RuleId), Option<(V, usize)>>,
+    /// The current rule's scope (`Rule$WrappedTerm` parses its term into a
+    /// fresh one).
     pub scope: Scope<V>,
     controls: Vec<bool>,
     errors: Vec<(Sugg, Reason)>,
@@ -385,12 +281,10 @@ impl<'g, V: Value> State<'g, V> {
             self.errors.push((sugg, reason));
         }
     }
-    pub fn store_at_mark(&mut self, reason: Reason) {
-        self.store(self.cursor, Sugg::Empty, reason);
-    }
     fn parse_top(&mut self) -> Option<V> {
         let r = self.parse(self.grammar.top);
         if r.is_some() {
+            // ErrorCollector.finish: the parse got this far.
             self.discard_shorter(self.cursor);
         }
         r
@@ -398,24 +292,12 @@ impl<'g, V: Value> State<'g, V> {
     fn first_error(&self) -> CommandError {
         if let Some((_, reason)) = self.errors.first() {
             return match reason {
-                Reason::Delayed(key, args) => {
-                    let args: Vec<&dyn std::fmt::Display> =
-                        args.iter().map(|a| a as &dyn std::fmt::Display).collect();
-                    CommandError::tr_at(
-                        key,
-                        &args,
-                        &Reader {
-                            string: self.input,
-                            cursor: self.last_cursor.max(0) as usize,
-                        },
-                    )
-                }
                 Reason::Error(e) => e.clone(),
             };
         }
         CommandError::new(horizon_client_core::text::Text::literal("Failed to parse"))
     }
-    /// CachedParseState.parse: a named rule, memoised per position.
+    /// ParseState.parse: a named rule, memoised per position.
     pub fn parse(&mut self, rule: RuleId) -> Option<V> {
         let mark = self.cursor;
         if let Some(entry) = self.cache.get(&(mark, rule)) {
@@ -435,10 +317,13 @@ impl<'g, V: Value> State<'g, V> {
         let result = match self.grammar.rules[rule].as_ref() {
             Some(Rule::Term(term, action)) => {
                 let action = action.clone();
-                self.scope.push_frame();
-                let ok = self.term(term, UNBOUND, false);
+                // `Rule$WrappedTerm`: the term parses into a fresh scope,
+                // and the action reads that scope.
+                let mut fresh = Scope::new();
+                std::mem::swap(&mut self.scope, &mut fresh);
+                let ok = self.term(term, UNBOUND);
                 let r = if ok { action(self) } else { None };
-                self.scope.pop_frame();
+                std::mem::swap(&mut self.scope, &mut fresh);
                 r
             }
             Some(Rule::Custom(f)) => {
@@ -457,12 +342,12 @@ impl<'g, V: Value> State<'g, V> {
         r.skip_whitespace();
         self.cursor = r.cursor;
     }
-    fn term(&mut self, term: &'g Term<V>, control: usize, silent: bool) -> bool {
+    fn term(&mut self, term: &'g Term<V>, control: usize) -> bool {
         match term {
             Term::Seq(items) => {
                 let mark = self.cursor;
                 for t in items {
-                    if !self.term(t, control, silent) {
+                    if !self.term(t, control) {
                         self.cursor = mark;
                         return false;
                     }
@@ -473,98 +358,34 @@ impl<'g, V: Value> State<'g, V> {
                 self.controls.push(false);
                 let ctl = self.controls.len() - 1;
                 let mark = self.cursor;
-                self.scope.split_frame();
                 let mut ok = false;
                 for t in items {
-                    if self.term(t, ctl, silent) {
-                        self.scope.merge_frame();
-                        ok = true;
-                        break;
-                    }
-                    self.scope.clear_frame_values();
-                    self.cursor = mark;
                     if self.controls[ctl] {
                         break;
                     }
-                }
-                if !ok {
-                    self.scope.pop_frame();
+                    // `Term$Alternative`: each branch parses into a fresh
+                    // scope, merged into the parent's only on success; a
+                    // failed branch restores the cursor.
+                    let mut branch = Scope::new();
+                    std::mem::swap(&mut self.scope, &mut branch);
+                    let branch_ok = self.term(t, ctl);
+                    std::mem::swap(&mut self.scope, &mut branch);
+                    if branch_ok {
+                        self.scope.put_all(&branch);
+                        ok = true;
+                        break;
+                    }
+                    self.cursor = mark;
                 }
                 self.controls.pop();
                 ok
             }
             Term::Opt(t) => {
                 let mark = self.cursor;
-                if !self.term(t, control, silent) {
+                if !self.term(t, control) {
                     self.cursor = mark;
                 }
                 true
-            }
-            Term::Repeated { rule, list, min } => {
-                let mark = self.cursor;
-                let mut items = Vec::new();
-                loop {
-                    let entry = self.cursor;
-                    match self.parse(*rule) {
-                        Some(v) => items.push(v),
-                        None => {
-                            self.cursor = entry;
-                            if items.len() < *min {
-                                self.cursor = mark;
-                                return false;
-                            }
-                            self.scope.put(list, V::list(items));
-                            return true;
-                        }
-                    }
-                }
-            }
-            Term::RepeatedSep {
-                rule,
-                list,
-                sep,
-                min,
-                trailing,
-            } => {
-                let list_mark = self.cursor;
-                let mut items = Vec::new();
-                let mut first = true;
-                loop {
-                    let before = self.cursor;
-                    if !first && !self.term(sep, control, silent) {
-                        self.cursor = before;
-                        break;
-                    }
-                    let after = self.cursor;
-                    match self.parse(*rule) {
-                        Some(v) => items.push(v),
-                        None => {
-                            if first {
-                                self.cursor = after;
-                            } else {
-                                if !*trailing {
-                                    self.cursor = list_mark;
-                                    return false;
-                                }
-                                self.cursor = after;
-                            }
-                            break;
-                        }
-                    }
-                    first = false;
-                }
-                if items.len() < *min {
-                    self.cursor = list_mark;
-                    return false;
-                }
-                self.scope.put(list, V::list(items));
-                true
-            }
-            Term::Look(t, positive) => {
-                let mark = self.cursor;
-                let r = self.term(t, control, true);
-                self.cursor = mark;
-                *positive == r
             }
             Term::Marker(atom, v) => {
                 self.scope.put(atom, v.clone());
@@ -577,12 +398,6 @@ impl<'g, V: Value> State<'g, V> {
                 true
             }
             Term::Empty => true,
-            Term::Fail(reason) => {
-                if !silent {
-                    self.store(self.cursor, Sugg::Empty, reason.clone());
-                }
-                false
-            }
             Term::Named { rule, store } => match self.parse(*rule) {
                 Some(v) => {
                     self.scope.put(store, v);
@@ -590,50 +405,51 @@ impl<'g, V: Value> State<'g, V> {
                 }
                 None => false,
             },
-            Term::Chars { values, accept } => {
+            Term::Char(c) => {
                 self.skip_whitespace();
-                let cursor = self.cursor;
+                let mark = self.cursor;
                 let mut r = self.reader();
                 if r.can_read() {
-                    let c = r.read();
+                    let got = r.read();
                     self.cursor = r.cursor;
-                    let ok = match accept {
-                        Some(f) => f(c),
-                        None => values.contains(&c),
-                    };
-                    if ok {
+                    if got == *c {
                         return true;
                     }
                 }
-                if !silent {
-                    let joined = values
-                        .iter()
-                        .map(char::to_string)
-                        .collect::<Vec<_>>()
-                        .join("|");
-                    let sugg = Sugg::Values(Rc::new(values.iter().map(char::to_string).collect()));
-                    self.store(
-                        cursor,
-                        sugg,
-                        Reason::Delayed("argument.literal.incorrect", vec![joined]),
-                    );
-                }
+                let text = c.to_string();
+                self.store(
+                    mark,
+                    Sugg::Values(Rc::new(vec![text.clone()])),
+                    Reason::Error(CommandError::tr_at(
+                        "argument.literal.incorrect",
+                        &[&text],
+                        &Reader {
+                            string: self.input,
+                            cursor: mark,
+                        },
+                    )),
+                );
                 false
             }
             Term::Word(word) => {
                 self.skip_whitespace();
-                let cursor = self.cursor;
+                let mark = self.cursor;
                 let mut r = self.reader();
                 let value = r.read_unquoted_string();
                 self.cursor = r.cursor;
                 if value != word {
-                    if !silent {
-                        self.store(
-                            cursor,
-                            Sugg::Values(Rc::new(vec![word.clone()])),
-                            Reason::Delayed("argument.literal.incorrect", vec![word.clone()]),
-                        );
-                    }
+                    self.store(
+                        mark,
+                        Sugg::Values(Rc::new(vec![word.clone()])),
+                        Reason::Error(CommandError::tr_at(
+                            "argument.literal.incorrect",
+                            &[word],
+                            &Reader {
+                                string: self.input,
+                                cursor: mark,
+                            },
+                        )),
+                    );
                     return false;
                 }
                 true

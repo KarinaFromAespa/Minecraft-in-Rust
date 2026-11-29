@@ -59,7 +59,7 @@ pub struct Rider {
     pub steer: bool,
     /// Sprinting (camels run faster).
     pub sprint: bool,
-    /// Holding the jump key (a happy ghast rises).
+    /// Holding the jump key.
     pub jumping: bool,
     /// A server's player whose own client moves the mount
     /// (`Entity.isClientAuthoritative`): here it only turns (`tickRidden`).
@@ -141,14 +141,22 @@ pub fn rear_offset(m: &Mob) -> [f64; 3] {
 pub fn immobile(m: &Mob) -> bool {
     can_rear(m.species()) && (m.extra.flag || m.extra.counter > 0) && !controlled(m)
 }
-/// `AbstractHorse.onElasticLeashPull`: a lead pulled taut ends the horse's
-/// grazing, and `Camel.onElasticLeashPull` stands a sitting camel up.
-pub fn on_elastic_leash_pull(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
-    if grazes(m.species()) {
-        m.extra.flag = false;
-    }
-    if super::camel::is_camel(m.species()) {
-        super::camel::on_elastic_leash_pull(m, w, events);
+/// `AbstractHorse.handleLeashAtDistance` / `Camel.handleLeashAtDistance`:
+/// past six blocks a taut lead ends the horse's grazing and stands a
+/// sitting camel up.
+pub fn handle_leash_at_distance(
+    m: &mut Mob,
+    distance: f32,
+    w: &MobWorld,
+    events: &mut Vec<MobEvent>,
+) {
+    if distance > 6.0 {
+        if grazes(m.species()) {
+            m.extra.flag = false;
+        }
+        if super::camel::is_camel(m.species()) {
+            super::camel::handle_leash_at_distance(m, distance, w, events);
+        }
     }
 }
 /// `AbstractHorse.getJumpSound` (`playJumpSound` plays it at 0.4): the donkey
@@ -304,7 +312,6 @@ pub fn controlled(m: &Mob) -> bool {
     match m.species() {
         // Pig/Strider.getControllingPassenger: saddled, the rider holding the stick.
         Species::Pig | Species::Strider => m.extra.saddled && r.steer,
-        Species::HappyGhast => super::happy_ghast::controlled(m),
         Species::Nautilus | Species::ZombieNautilus => super::nautilus::controlled(m),
         // AbstractHorse.getControllingPassenger: saddled with a player on it. A
         // tamed skeleton horse (SkeletonTrapGoal only tames it) needs the saddle too.
@@ -693,9 +700,6 @@ pub fn ridden_step(m: &mut Mob) {
     if super::nautilus::is_nautilus(m.species()) {
         return super::nautilus::ridden(m);
     }
-    if m.species() == Species::HappyGhast {
-        return super::happy_ghast::ridden(m);
-    }
     // AbstractHorse.tickRidden: setRot(getRiddenRotation), then the body and
     // head turn with it. A camel that refuses to move keeps its rotation
     // (Camel.getRiddenRotation).
@@ -982,18 +986,6 @@ pub fn model_name(s: Species) -> &'static str {
         // CamelHuskRenderer: the camel's model (and its saddle layer).
         Species::Camel | Species::CamelHusk => "camel",
         _ => "zombie_horse",
-    }
-}
-/// The saddle layer texture.
-pub fn saddle_texture(s: Species) -> &'static str {
-    match s {
-        Species::Donkey => "entity/equipment/donkey_saddle/saddle",
-        Species::Mule => "entity/equipment/mule_saddle/saddle",
-        Species::SkeletonHorse => "entity/equipment/skeleton_horse_saddle/saddle",
-        Species::ZombieHorse => "entity/equipment/zombie_horse_saddle/saddle",
-        Species::Camel => "entity/equipment/camel_saddle/saddle",
-        Species::CamelHusk => "entity/equipment/camel_husk_saddle/saddle",
-        _ => "entity/equipment/horse_saddle/saddle",
     }
 }
 /// `AbstractEquineModel.setupAnim` with the adult and baby offsets.

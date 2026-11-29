@@ -945,7 +945,7 @@ impl Game<'_> {
                 horizon_client::projectiles::ProjectileKind::Trident => {
                     Some("minecraft:trident".to_owned())
                 }
-                horizon_client::projectiles::ProjectileKind::Potion(stack, _) => {
+                horizon_client::projectiles::ProjectileKind::Potion(stack) => {
                     Some(stack.item.to_string())
                 }
                 _ => None,
@@ -2375,7 +2375,7 @@ impl Game<'_> {
                                 {
                                     g.native_player_ready_arrow(uuid, &name, &arrow);
                                 }
-                                g.release_used_item(&stack, ticks, false);
+                                g.release_used_item(slot, &stack, ticks, false);
                                 if listening {
                                     g.native_player_stop_using_item(uuid, &name);
                                 }
@@ -4115,8 +4115,12 @@ impl Game<'_> {
                 [at.x, at.y, at.z]
             });
             if found.is_none() {
-                // TeleportTransition.missingRespawnBlock.
+                // TeleportTransition.missingRespawnBlock: the world spawn
+                // faces yaw 0 (the transition is identical in 1.21.4 and
+                // 1.21.5; its pitch 0 is a shared gap — the teleport keeps
+                // the guest's pitch).
                 host.hub.missing_respawn_block(conn);
+                host.hub.guests[i].yaw = 0.0;
                 self.world_spawn_trip(conn);
             }
             host.hub.teleport(i, Some(at));
@@ -5346,14 +5350,12 @@ impl Game<'_> {
                         [velocity.x, velocity.y, velocity.z],
                     );
                 }
-                // LivingEntity.baseTick's entity event 67, to every client
-                // around, the guest's own included; this window draws it too.
+                // LivingEntity.baseTick drowning: 1.21.4 has no entity
+                // event 67 (`makeDrownParticles` is 1.21.5) — the bubbles
+                // go out as level particles, to every client around, the
+                // guest's own included; this window draws them too.
                 MotionEvent::Drown => {
-                    if let Some(g) = host.hub.guest(conn) {
-                        host.hub
-                            .entity_event(g.entity_id, super::combat::DROWN_EVENT, at);
-                    }
-                    self.drown_particles(at, [0.0; 3]);
+                    self.drown_particles(Some(host), at, [0.0; 3]);
                 }
                 // ServerPlayer.onInsideBlock: the enter_block trigger, for the
                 // player who moved.
@@ -6584,8 +6586,8 @@ mod guest_close_listener_tests {
         sensor.vibration.selector.current.map(|(info, _)| info)
     }
     fn reset_listener(game: &mut Game<'_>) {
-        assert!(game.run_command("setblock 9 100 4 air strict"));
-        assert!(game.run_command("setblock 9 100 4 sculk_sensor strict"));
+        assert!(game.run_command("setblock 9 100 4 air"));
+        assert!(game.run_command("setblock 9 100 4 sculk_sensor"));
         game.sculk_prepare();
         game.sculk_sync_index();
         assert!(selected(game).is_none());
@@ -6667,7 +6669,7 @@ mod guest_close_listener_tests {
         assert!(game.run_command("forceload add 0 0 15 15"));
         assert!(game.run_command("fill 0 99 0 15 99 15 stone"));
         assert!(game.run_command("setblock 6 100 4 chest"));
-        assert!(game.run_command("setblock 9 100 4 sculk_sensor strict"));
+        assert!(game.run_command("setblock 9 100 4 sculk_sensor"));
         game.sculk_prepare();
         game.sculk_sync_index();
         assert!(selected(&game).is_none());
@@ -6778,7 +6780,7 @@ mod guest_close_listener_tests {
         close(&mut game, &mut host, 3, spectator);
         assert!(host.hub.guest(3).unwrap().menu.is_none());
         assert!(selected(&game).is_none());
-        assert!(game.run_command("setblock 6 100 4 air strict"));
+        assert!(game.run_command("setblock 6 100 4 air"));
         assert!(
             game.run_command("summon oak_chest_boat 6.5 100 4.5 {UUID:[I;112,0,0,9],NoGravity:1b}")
         );

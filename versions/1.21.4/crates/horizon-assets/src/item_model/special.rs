@@ -12,6 +12,9 @@ pub enum SpecialKind {
         color: String,
         wall: bool,
     },
+    Bed {
+        texture: String,
+    },
     Book {
         open_angle: f32,
         page1: f32,
@@ -36,7 +39,6 @@ pub enum SpecialKind {
         texture: Option<String>,
         animation: f32,
     },
-    PlayerHead,
     ShulkerBox {
         texture: String,
         openness: f32,
@@ -96,6 +98,12 @@ impl SpecialModel {
                     Some(a) => one_of(a, &["wall", "ground"])? == "wall",
                 },
             },
+            // `BedSpecialRenderer$Unbaked`: the texture is the dye colour
+            // (`minecraft:black` in every bed item model); `Sheets`
+            // prefixes it with `entity/bed/` for the material.
+            "minecraft:bed" => SpecialKind::Bed {
+                texture: ident(required(m, "texture")?)?,
+            },
             "minecraft:book" => SpecialKind::Book {
                 open_angle: float(required(m, "open_angle")?)?,
                 page1: float(required(m, "page1")?)?,
@@ -137,7 +145,6 @@ impl SpecialModel {
                 texture: get(m, "texture").map(ident).transpose()?,
                 animation: float_or("animation", 0.0)?,
             },
-            "minecraft:player_head" => SpecialKind::PlayerHead,
             "minecraft:shulker_box" => SpecialKind::ShulkerBox {
                 texture: ident(required(m, "texture")?)?,
                 openness: float_or("openness", 0.0)?,
@@ -162,6 +169,10 @@ impl SpecialModel {
                     put("attachment", json!("wall"));
                 }
                 "banner"
+            }
+            SpecialKind::Bed { texture } => {
+                put("texture", json!(texture));
+                "bed"
             }
             SpecialKind::Book {
                 open_angle,
@@ -212,7 +223,6 @@ impl SpecialModel {
                 }
                 "head"
             }
-            SpecialKind::PlayerHead => "player_head",
             SpecialKind::ShulkerBox { texture, openness } => {
                 put("texture", json!(texture));
                 if *openness != 0.0 {
@@ -234,7 +244,8 @@ impl SpecialModel {
     }
     /// What `extractArgument` reads: banners their pattern layers, shields
     /// their base colour and layers, decorated pots their sherds and player
-    /// heads their profile. Absent components give `null`.
+    /// heads their profile (`SkullSpecialRenderer` takes the profile for a
+    /// `player` head). Absent components give `null`.
     pub fn argument(&self, component: &dyn Fn(&str) -> Option<Value>) -> Value {
         match &self.kind {
             SpecialKind::Banner { .. } => {
@@ -243,7 +254,9 @@ impl SpecialModel {
             SpecialKind::DecoratedPot => {
                 component("minecraft:pot_decorations").unwrap_or(Value::Null)
             }
-            SpecialKind::PlayerHead => component("minecraft:profile").unwrap_or(Value::Null),
+            SpecialKind::Head { kind, .. } if kind == "player" => {
+                component("minecraft:profile").unwrap_or(Value::Null)
+            }
             SpecialKind::Shield => {
                 let mut m = Map::new();
                 for key in ["minecraft:banner_patterns", "minecraft:base_color"] {

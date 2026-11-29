@@ -16,7 +16,6 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-mod component_predicate;
 mod foreign;
 mod special;
 pub use special::{SpecialKind, SpecialModel};
@@ -25,49 +24,29 @@ type Result<T> = std::result::Result<T, DecodeError>;
 
 /// `BuiltInRegistries.DATA_COMPONENT_TYPE`, which `has_component` and the
 /// `component` select validate against (checked by the harness).
-pub const DATA_COMPONENT_TYPES: [&str; 122] = [
-    "minecraft:additional_trade_cost",
-    "minecraft:attack_animation",
-    "minecraft:attack_range",
+pub const DATA_COMPONENT_TYPES: [&str; 67] = [
     "minecraft:attribute_modifiers",
-    "minecraft:axolotl/variant",
     "minecraft:banner_patterns",
     "minecraft:base_color",
     "minecraft:bees",
     "minecraft:block_entity_data",
     "minecraft:block_state",
-    "minecraft:block_transformer",
-    "minecraft:blocks_attacks",
-    "minecraft:break_sound",
-    "minecraft:brewing_fuel",
     "minecraft:bucket_entity_data",
     "minecraft:bundle_contents",
     "minecraft:can_break",
     "minecraft:can_place_on",
-    "minecraft:cat/collar",
-    "minecraft:cat/sound_variant",
-    "minecraft:cat/variant",
     "minecraft:charged_projectiles",
-    "minecraft:chicken/sound_variant",
-    "minecraft:chicken/variant",
-    "minecraft:compostable",
     "minecraft:consumable",
     "minecraft:container",
     "minecraft:container_loot",
-    "minecraft:cooking_fuel",
-    "minecraft:cow/sound_variant",
-    "minecraft:cow/variant",
     "minecraft:creative_slot_lock",
-    "minecraft:cushion/color",
     "minecraft:custom_data",
     "minecraft:custom_model_data",
     "minecraft:custom_name",
     "minecraft:damage",
     "minecraft:damage_resistant",
-    "minecraft:damage_type",
     "minecraft:death_protection",
     "minecraft:debug_stick_state",
-    "minecraft:dye",
     "minecraft:dyed_color",
     "minecraft:enchantable",
     "minecraft:enchantment_glint_override",
@@ -77,77 +56,42 @@ pub const DATA_COMPONENT_TYPES: [&str; 122] = [
     "minecraft:firework_explosion",
     "minecraft:fireworks",
     "minecraft:food",
-    "minecraft:fox/variant",
-    "minecraft:frog/variant",
     "minecraft:glider",
-    "minecraft:horse/variant",
+    "minecraft:hide_additional_tooltip",
+    "minecraft:hide_tooltip",
     "minecraft:instrument",
     "minecraft:intangible_projectile",
-    "minecraft:interact_animation",
     "minecraft:item_model",
     "minecraft:item_name",
     "minecraft:jukebox_playable",
-    "minecraft:kinetic_weapon",
-    "minecraft:llama/variant",
     "minecraft:lock",
     "minecraft:lodestone_tracker",
     "minecraft:lore",
+    "minecraft:map_color",
     "minecraft:map_decorations",
     "minecraft:map_id",
     "minecraft:map_post_processing",
     "minecraft:max_damage",
     "minecraft:max_stack_size",
-    "minecraft:minimum_attack_charge",
-    "minecraft:mob_visibility",
-    "minecraft:mooshroom/variant",
     "minecraft:note_block_sound",
     "minecraft:ominous_bottle_amplifier",
-    "minecraft:painting/variant",
-    "minecraft:parrot/variant",
-    "minecraft:piercing_weapon",
-    "minecraft:pig/sound_variant",
-    "minecraft:pig/variant",
     "minecraft:pot_decorations",
     "minecraft:potion_contents",
-    "minecraft:potion_duration_scale",
     "minecraft:profile",
-    "minecraft:provides_banner_patterns",
-    "minecraft:provides_pottery_pattern",
-    "minecraft:provides_trim_material",
-    "minecraft:rabbit/variant",
     "minecraft:rarity",
     "minecraft:recipes",
     "minecraft:repair_cost",
     "minecraft:repairable",
-    "minecraft:salmon/size",
-    "minecraft:sheep/color",
-    "minecraft:shulker/color",
-    "minecraft:sign_text_back",
-    "minecraft:sign_text_front",
     "minecraft:stored_enchantments",
-    "minecraft:sulfur_cube_content",
     "minecraft:suspicious_stew_effects",
     "minecraft:tool",
-    "minecraft:tooltip_display",
     "minecraft:tooltip_style",
     "minecraft:trim",
-    "minecraft:tropical_fish/base_color",
-    "minecraft:tropical_fish/pattern",
-    "minecraft:tropical_fish/pattern_color",
     "minecraft:unbreakable",
     "minecraft:use_cooldown",
-    "minecraft:use_effects",
     "minecraft:use_remainder",
-    "minecraft:villager/variant",
-    "minecraft:villager_food",
-    "minecraft:waxed",
-    "minecraft:weapon",
-    "minecraft:wolf/collar",
-    "minecraft:wolf/sound_variant",
-    "minecraft:wolf/variant",
     "minecraft:writable_book_content",
     "minecraft:written_book_content",
-    "minecraft:zombie_nautilus/variant",
 ];
 
 // ---------------------------------------------------------------------------
@@ -674,8 +618,9 @@ pub enum ConditionProperty {
     ExtendedView,
     KeybindDown(String),
     ViewEntity,
-    /// A single `component` predicate; external predicate types use the host.
-    Component(Value),
+    // No `component` property: 1.21.4's `ConditionalItemModelProperties`
+    // has none; `ComponentMatches` arrived in 1.21.5. A model using it
+    // fails to decode here, as vanilla 1.21.4 rejects it.
 }
 impl ConditionProperty {
     fn decode(m: &Map<String, Value>) -> Result<Self> {
@@ -697,7 +642,6 @@ impl ConditionProperty {
             "minecraft:extended_view" => Self::ExtendedView,
             "minecraft:keybind_down" => Self::KeybindDown(string(required(m, "keybind")?)?),
             "minecraft:view_entity" => Self::ViewEntity,
-            "minecraft:component" => Self::Component(component_predicate::decode(m)?),
             _ => return Err(err("unknown condition property")),
         })
     }
@@ -718,7 +662,9 @@ pub enum SelectProperty {
     },
     ContextEntityType,
     ContextDimension,
-    Component(String),
+    // No `component` property: 1.21.4's `SelectItemModelProperties` has
+    // none; it arrived in 1.21.5 with the `DataComponentPredicate`
+    // refactor. A model using it fails to decode here.
 }
 impl SelectProperty {
     fn decode(m: &Map<String, Value>) -> Result<Self> {
@@ -740,7 +686,6 @@ impl SelectProperty {
             },
             "minecraft:context_entity_type" => Self::ContextEntityType,
             "minecraft:context_dimension" => Self::ContextDimension,
-            "minecraft:component" => Self::Component(component_type(required(m, "component")?)?),
             _ => return Err(err("unknown select property")),
         })
     }
@@ -766,7 +711,6 @@ impl SelectProperty {
                 DisplayContext::by_name(&s).ok_or_else(|| err("invalid display context"))?;
                 Value::String(s)
             }
-            Self::Component(_) => v.clone(),
         })
     }
 }
@@ -1047,14 +991,6 @@ pub trait ItemEnv {
     /// `BundleItem.getFullnessDisplay`.
     fn bundle_fullness(&self, _stack: &StackView, _components: &Components) -> f32 {
         0.0
-    }
-    /// Additional component predicate types supplied by the host.
-    fn component_matches(&self, _stack: &StackView, _predicate: &Value) -> bool {
-        false
-    }
-    /// Membership in the level's enchantment registry tags.
-    fn enchantment_in_tag(&self, _enchantment: &str, _tag: &str) -> bool {
-        false
     }
     fn is_keybind_down(&self, _keybind: &str) -> bool {
         false
@@ -1426,10 +1362,6 @@ impl Resolve<'_> {
             }
             ConditionProperty::KeybindDown(key) => self.env.is_keybind_down(key),
             ConditionProperty::ViewEntity => owner.is_some_and(|o| o.is_view_entity),
-            ConditionProperty::Component(predicate) => {
-                component_predicate::matches(predicate, self.components, self.env)
-                    .unwrap_or_else(|| self.env.component_matches(self.stack, predicate))
-            }
         }
     }
     fn select_value(&self, property: &SelectProperty) -> Option<Value> {
@@ -1490,7 +1422,6 @@ impl Resolve<'_> {
             SelectProperty::ContextDimension => {
                 self.ctx.level.map(|l| Value::String(l.dimension.clone()))
             }
-            SelectProperty::Component(component) => self.component(component).cloned(),
         }
     }
     fn numeric(&self, property: &NumericProperty) -> f32 {

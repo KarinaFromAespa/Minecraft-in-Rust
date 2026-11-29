@@ -157,7 +157,6 @@ pub struct StructureBlock {
     pub rotation: Rotation,
     pub mode: StructureMode,
     pub ignore_entities: bool,
-    pub strict: bool,
     pub powered: bool,
     pub show_air: bool,
     pub show_bounding_box: bool,
@@ -178,7 +177,6 @@ impl StructureBlock {
             rotation: Rotation::None,
             mode,
             ignore_entities: true,
-            strict: false,
             powered: false,
             show_air: false,
             show_bounding_box: true,
@@ -218,7 +216,6 @@ impl StructureBlock {
             ("mirror", string(self.mirror.saved_name())),
             ("mode", string(self.mode.legacy_name())),
             ("ignoreEntities", byte(self.ignore_entities)),
-            ("strict", byte(self.strict)),
             ("powered", byte(self.powered)),
             ("showair", byte(self.show_air)),
             ("showboundingbox", byte(self.show_bounding_box)),
@@ -227,7 +224,11 @@ impl StructureBlock {
         ]
     }
 
-    /// `StructureBlockEntity.loadAdditional`.
+    /// `StructureBlockEntity.loadAdditional`: 1.21.4 reads plain `get`
+    /// values, so a missing key is false/0 — `ignoreEntities` and
+    /// `showboundingbox` default to false and `posY` to 0, not the
+    /// constructor's true/(0,1,0) (1.21.5 loads `getBooleanOr(true)` and
+    /// `getIntOr(DEFAULT_POS)` instead).
     pub fn load(tag: &Tag) -> Self {
         let int = |key: &str, default: i32, lo: i32, hi: i32| {
             (number(tag.get(key)).unwrap_or(i64::from(default)) as i32).clamp(lo, hi)
@@ -245,7 +246,7 @@ impl StructureBlock {
         block.metadata = text(tag.get("metadata")).unwrap_or_default();
         block.pos = [
             int("posX", 0, -o, o),
-            int("posY", 1, -o, o),
+            int("posY", 0, -o, o),
             int("posZ", 0, -o, o),
         ];
         block.size = [
@@ -259,11 +260,10 @@ impl StructureBlock {
         block.mirror = text(tag.get("mirror"))
             .and_then(|m| mirror_from_legacy_name(&m))
             .unwrap_or(Mirror::None);
-        block.ignore_entities = flag("ignoreEntities", true);
-        block.strict = flag("strict", false);
+        block.ignore_entities = flag("ignoreEntities", false);
         block.powered = flag("powered", false);
         block.show_air = flag("showair", false);
-        block.show_bounding_box = flag("showboundingbox", true);
+        block.show_bounding_box = flag("showboundingbox", false);
         block.integrity = float(tag.get("integrity")).map_or(1.0, |f| f as f32);
         block.seed = number(tag.get("seed")).unwrap_or(0);
         block
@@ -395,7 +395,6 @@ mod tests {
         block.rotation = Rotation::Clockwise90;
         block.mirror = Mirror::FrontBack;
         block.ignore_entities = false;
-        block.strict = true;
         block.integrity = 0.25;
         block.seed = -9;
         let tag = Tag::compound(block.save());
@@ -419,12 +418,13 @@ mod tests {
         assert_eq!(block.size, [0, 48, 0]);
         assert_eq!(block.name, None);
         assert_eq!(block.mode, StructureMode::Data);
-        assert!(block.ignore_entities && block.show_bounding_box && !block.strict);
+        assert!(!block.ignore_entities && !block.show_bounding_box);
         assert_eq!(block.integrity, 1.0);
-        // Pos defaults to (0, 1, 0).
+        // A missing pos is (0, 0, 0) in 1.21.4 (plain `getInt`), not the
+        // constructor's (0, 1, 0) (1.21.5 loads `getIntOr(DEFAULT_POS)`).
         assert_eq!(
             StructureBlock::load(&Tag::compound(Vec::<(&str, Tag)>::new())).pos,
-            [0, 1, 0]
+            [0, 0, 0]
         );
     }
 

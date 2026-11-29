@@ -393,7 +393,7 @@ pub(super) fn put_saved_entity(
 
 impl GameLevel<'_> {
     /// `Block.popResource(level, pos, stack)` with the broken block's copied components.
-    fn pop_resource(&mut self, pos: [i32; 3], mut stack: ItemStack) {
+    pub(super) fn pop_resource(&mut self, pos: [i32; 3], mut stack: ItemStack) {
         self.pending.attach(pos, &mut stack);
         let at = pop_position(&mut self.world.random, pos);
         self.spill.spawns.push(Spawn {
@@ -603,8 +603,9 @@ impl GameLevel<'_> {
                         let stack = items.get(slot).cloned().flatten();
                         self.drop_item_stack(pos, stack);
                     }
-                    // AbstractFurnaceBlockEntity.preRemoveSideEffects: then the
-                    // experience of what it made, at the block's centre.
+                    // AbstractFurnaceBlock.onRemove (1.21.4 has no
+                    // BlockEntity.preRemoveSideEffects): then the experience
+                    // of what it made, at the block's centre.
                     if furnace && let Some(BlockEntity::Furnace(f)) = &entity {
                         let at = [
                             f64::from(pos.x) + 0.5,

@@ -184,7 +184,12 @@ impl RemoteTextDisplay {
         if let Some((yaw, pitch)) = rotation {
             self.target_rotation = [yaw, pitch];
         }
-        self.steps = self.data.teleport_duration.clamp(0, 59);
+        self.steps = self.data.teleport_duration.max(0);
+        // `Display.lerpTo` passes `getPosRotInterpolationDuration` raw as
+        // the `PosRotInterpolationTarget` steps: only the NBT read clamps
+        // (`readAdditionalSaveData`'s `Mth.clamp(..., 0, 59)`), never the
+        // entity-data value, so a duration over 59 set by /data lerps that
+        // long instead of stopping at 59.
         if self.steps == 0 {
             self.position = self.target;
             self.previous = self.target;
@@ -583,5 +588,19 @@ mod tests {
         let next = glam::DVec3::new(1.0, 65.8, 0.0);
         d.ride(next);
         assert_eq!((d.previous, d.position), (seat, next));
+    }
+
+    /// `Display.lerpTo` takes `getPosRotInterpolationDuration` raw: only
+    /// the NBT read clamps the duration to 0..59, so a duration over 59
+    /// set through entity data lerps that long instead of stopping at 59.
+    #[test]
+    fn a_long_pos_rot_duration_is_not_clamped_to_59() {
+        let mut d = RemoteTextDisplay::new(Shows::Text, [0.0, 64.0, 0.0], 0.0);
+        d.metadata(&[(10, 1, Value::Int(100))]);
+        d.move_to([10.0, 64.0, 0.0], None);
+        assert_eq!(d.steps, 100);
+        d.tick();
+        assert_eq!(d.position.x, 0.1);
+        assert_eq!(d.steps, 99);
     }
 }

@@ -300,9 +300,10 @@ impl Game<'_> {
             [pos.x, pos.y, pos.z],
             &mut cancel,
         );
-        // `TntBlock.prime` leaves the block alone with `tnt_explodes` off, for
-        // redstone, fire and an unstable block breaking alike.
-        !cancel && self.ui.rules.bool("tnt_explodes")
+        // 1.21.4 has no `tnt_explodes` game rule (a 1.21.5 addition):
+        // TNT always primes, for redstone, fire and an unstable block
+        // breaking alike.
+        !cancel
     }
     /// Primes TNT a level event announced, or, when the mods refuse, puts
     /// back the block the fire or signal had already taken out.
@@ -471,10 +472,6 @@ impl Game<'_> {
             };
             let in_water = self.bounds_in_water(bounds);
             self.tnts.remove(i);
-            // PrimedTnt.tick: with `tnt_explodes` off it goes away without exploding.
-            if !self.ui.rules.bool("tnt_explodes") {
-                return Ok(());
-            }
             // ExplosionInteraction.TNT: the tnt_explosion_drop_decay rule.
             let interaction = self.destroy_type("tnt_explosion_drop_decay");
             self.combat.explosion_in_water = in_water;
@@ -512,7 +509,6 @@ impl Game<'_> {
     pub(super) fn tnt_nbt(&mut self, i: usize) -> horizon_world::nbt::Tag {
         let id = self.tnts[i].id;
         let uuid = self.uuid_for(id);
-        let owner = self.tnt_owner_uuid(self.tnts[i].owner, self.tnts[i].guest);
         let t = &self.tnts[i];
         horizon_client::entity_nbt::tnt_to_nbt(
             t.position,
@@ -524,26 +520,10 @@ impl Game<'_> {
             t.block_state_nbt(self.pack.assets.registry),
             t.rotation,
             uuid,
-            owner,
             self.persist.raw.get(&id),
         )
     }
     /// `EntityReference.of(owner)`: the UUID of the player or mob that lit it.
-    fn tnt_owner_uuid(&mut self, owner: Option<Who>, guest: Option<u32>) -> Option<[i32; 4]> {
-        match owner? {
-            Who::Player => match guest {
-                Some(conn) => self
-                    .lan
-                    .as_ref()?
-                    .hub
-                    .guest(conn)
-                    .map(|g| uuid_ints(g.uuid)),
-                None => self.level.player_uuid,
-            },
-            Who::Mob(id) if self.mobs.iter().any(|m| m.id == id) => Some(self.uuid_for(id)),
-            Who::Mob(id) => self.persist.uuids.get(&id).copied(),
-        }
-    }
     /// `PrimedTnt.getOwner` for TNT loaded with an `owner`: looked up when
     /// asked, so a player who joined or a mob loaded since is found.
     fn loaded_tnt_owner(&self, id: u32) -> Option<(Who, Option<u32>)> {
@@ -574,13 +554,6 @@ impl Game<'_> {
             return Ok(false);
         }
         let pos = BlockPos::new(hit.pos[0], hit.pos[1], hit.pos[2]);
-        if !self.ui.rules.bool("tnt_explodes") {
-            // TntBlock.useItemOn: the rule is off, the acting player's overlay
-            // says so, and PASS lets the item's own useOn light a fire there.
-            let message = Text::translate("block.minecraft.tnt.disabled", &[]);
-            self.send_overlay_message(message);
-            return Ok(false);
-        }
         if !self.tnt_prime_allowed(pos) {
             return Ok(true);
         }
@@ -848,7 +821,6 @@ mod tests {
                 tnt.block_state_nbt(&registry),
                 [0.0, 0.0],
                 [221, 0, 0, 1],
-                None,
                 Some(&raw),
             );
             assert_eq!(saved.get("block_state"), Some(&expected));
@@ -1420,7 +1392,6 @@ mod tests {
                 state,
                 t.rotation,
                 [90, 0, 0, i as i32 + 1],
-                None,
                 None,
             );
             assert_eq!(saved.get("fuse"), Some(&Tag::Short(expected as i16)));

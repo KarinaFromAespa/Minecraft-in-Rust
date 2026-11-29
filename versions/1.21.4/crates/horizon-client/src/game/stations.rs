@@ -2186,6 +2186,16 @@ impl Game<'_> {
             self.pack.names.display_item(&stack.item)
         }
     }
+    /// Whether a stack's `minecraft:custom_data` is absent or an empty compound
+    /// (`CustomData.EMPTY` in 1.21.4's `HangingEntityItem.appendHoverText`).
+    fn custom_data_empty(stack: &ItemStack) -> bool {
+        match stack.data().and_then(|d| d.other("minecraft:custom_data")) {
+            None => true,
+            Some(horizon_world::nbt::Tag::Compound(map)) => map.is_empty(),
+            Some(_) => false,
+        }
+    }
+
     /// `ItemStack.getTooltipLines`. A `nested` stack is a crossbow's
     /// projectile: `ChargedProjectiles.addProjectileTooltip` takes its details
     /// without the name, the player and the advanced flag. `creative` is
@@ -2222,7 +2232,8 @@ impl Game<'_> {
             push(&mut lines, text, gray);
         }
         // HangingEntityItem.appendHoverText: a painting's variant, its title,
-        // author and size, or in a creative tab "Random variant".
+        // author and size, or "Random variant" — in a creative tab, or when
+        // the item's `custom_data` names no variant that decodes.
         if &*stack.item == "minecraft:painting" && display.shows("minecraft:painting/variant") {
             use horizon_client::text::Text;
             if let Some(v) = self.painting_variants.of_stack(stack) {
@@ -2232,12 +2243,7 @@ impl Game<'_> {
                 }
                 let size = [v.width, v.height].map(|n| Text::literal(n.to_string()));
                 lines.push((Text::translate("painting.dimensions", &size), u32::MAX));
-            } else if creative
-                && stack
-                    .data()
-                    .and_then(|d| d.other("minecraft:painting/variant"))
-                    .is_none()
-            {
+            } else if creative || !Self::custom_data_empty(stack) {
                 let random = Text::translate("painting.random", &[]);
                 lines.push((random.with_color(horizon_client::text::GRAY), u32::MAX));
             }
@@ -2246,7 +2252,7 @@ impl Game<'_> {
         for text in horizon_client::item_tooltip::tropical_fish_lines(stack, &display) {
             lines.push((text, gray));
         }
-        // InstrumentComponent.addToTooltip.
+        // InstrumentItem.appendHoverText.
         if let Some(text) =
             horizon_client::item_tooltip::instrument_line(stack, &display, &translate)
         {
@@ -2291,45 +2297,31 @@ impl Game<'_> {
                 );
             }
         }
-        // WrittenBookContent.addToTooltip.
+        // `WrittenBookItem.appendHoverText` (1.21.4; 1.21.5 moved this to
+        // `WrittenBookContent.addToTooltip`).
         for text in horizon_client::item_tooltip::written_book_lines(stack, &display, &translate) {
             push(&mut lines, text, gray);
         }
-        // ChargedProjectiles.addToTooltip: each run of equal projectiles, then
-        // the projectile's own details indented under it.
-        if display.shows("minecraft:charged_projectiles") {
-            let charged = stack.data().map_or(&[][..], |d| &d.charged[..]);
-            for run in charged.chunk_by(|a, b| a.same_item_same_components(b)) {
-                let projectile = &run[0];
-                let name = self.stack_hover_name(projectile);
-                let line = if run.len() == 1 {
-                    // `getDisplayName`: `[name]` in the rarity colour.
-                    let mut shown = horizon_client::text::Text::literal(format!("[{name}]"))
-                        .with_color(rgb_of(self.rarity_color(projectile)));
-                    if projectile.custom_name().is_some() {
-                        shown = shown.italic();
-                    }
-                    horizon_client::text::format_translation(
-                        &self.translate(
-                            "item.minecraft.crossbow.projectile.single",
-                            "Projectile: %s",
-                        ),
-                        &[shown],
-                    )
-                } else {
-                    horizon_client::text::format_translation(
-                        &self.translate(
-                            "item.minecraft.crossbow.projectile.multiple",
-                            "Projectile: %s x %s",
-                        ),
-                        &[
-                            horizon_client::text::Text::literal(run.len().to_string()),
-                            horizon_client::text::Text::literal(name),
-                        ],
-                    )
-                };
-                lines.push((line, u32::MAX));
-                for (text, c) in self.stack_tooltip_lines(projectile, true, false) {
+        // `CrossbowItem.appendHoverText` (1.21.4; 1.21.5 moved this to
+        // `ChargedProjectiles.addToTooltip`): the first charged projectile
+        // only, `item.minecraft.crossbow.projectile` ("Projectile:") plus its
+        // display name. Advanced tooltips add a firework rocket's own lines,
+        // indented, under it.
+        if display.shows("minecraft:charged_projectiles")
+            && let Some(first) = stack.data().and_then(|d| d.charged.first())
+        {
+            let mut shown = horizon_client::text::Text::literal(self.stack_hover_name(first));
+            if first.custom_name().is_some() {
+                shown = shown.italic();
+            }
+            let line = horizon_client::text::Text::literal(format!(
+                "{} ",
+                self.translate("item.minecraft.crossbow.projectile", "Projectile:")
+            ))
+            .append(shown);
+            lines.push((line, u32::MAX));
+            if advanced && &*first.item == "minecraft:firework_rocket" {
+                for (text, c) in self.stack_tooltip_lines(first, true, false) {
                     // `literal("  ").append(line).withStyle(GRAY)`: the line's
                     // own colours win over the gray.
                     let rgb = if c == u32::MAX {

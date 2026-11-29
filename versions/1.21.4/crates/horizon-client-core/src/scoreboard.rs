@@ -243,7 +243,6 @@ pub const CUSTOM_STATS: &[&str] = &[
     "minecart_one_cm",
     "boat_one_cm",
     "pig_one_cm",
-    "happy_ghast_one_cm",
     "horse_one_cm",
     "aviate_one_cm",
     "swim_one_cm",
@@ -1287,6 +1286,27 @@ fn entity_uuids(tag: &mut Tag) {
                     if let Some(ints) = ints.filter(|i| i.len() == 4) {
                         *v = Tag::IntArray(ints);
                     }
+                } else if show_entity && k.to_string_lossy() == "contents" {
+                    // 1.21.4 nests the entity in `contents`, its UUID under
+                    // `id` (a string in JSON, an int array in NBT).
+                    let ints = match v {
+                        Tag::Compound(contents) => match contents.get(&"id".into()) {
+                            Some(Tag::String(s)) => {
+                                crate::uuid::uuid_from_text(&s.to_string_lossy())
+                                    .map(Vec::from)
+                                    .filter(|i| i.len() == 4)
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if let Some(ints) = ints
+                        && let Tag::Compound(contents) = v
+                        && let Some(id) = contents.get_mut(&"id".into())
+                    {
+                        *id = Tag::IntArray(ints);
+                    }
+                    entity_uuids(v);
                 } else {
                     entity_uuids(v);
                 }
@@ -1367,7 +1387,7 @@ fn decompose(c: &Comp) -> (serde_json::Map<String, Value>, Vec<Comp>) {
                     "separator" => {
                         node.insert(k.clone(), canonical_component(v));
                     }
-                    "hover_event" => {
+                    "hoverEvent" => {
                         let mut h = v.clone();
                         if let Some(value) = h.get("value").cloned()
                             && h.get("action").and_then(Value::as_str) == Some("show_text")

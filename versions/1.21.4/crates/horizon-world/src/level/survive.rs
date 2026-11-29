@@ -343,6 +343,14 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 let below = below(pos);
                 self.may_place_on(state, self.state(below), below)
             }
+            // `BushBlock.canSurvive` calls `mayPlaceOn` on the block below:
+            // the fallback for every bush that does not override it (dead
+            // bush overrides `mayPlaceOn` itself, pink petals, flowers,
+            // saplings and sweet berry bushes inherit it).
+            Class::Bush => {
+                let below = below(pos);
+                self.may_place_on(state, self.state(below), below)
+            }
             Class::Vine => {
                 let updated = self.vine_updated_state(state, pos);
                 self.vine_count_faces(updated) > 0
@@ -369,6 +377,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         }
         let b = self.b;
         let t = &b.tags;
+        let n = &b.named;
         let data = b.data(state);
         for class in &data.chain {
             let result = match class {
@@ -378,6 +387,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         .is_some_and(|tag| b.in_set(ground, tag))
                 }
                 Class::Azalea => b.in_set(ground, &t.supports_azalea),
+                // `DeadBushBlock.mayPlaceOn`: the `dead_bush_may_place_on`
+                // tag (sand, terracotta, dirt and friends).
+                Class::DeadBush => b.in_set(ground, &t.dead_bush_may_place_on),
+                // `BushBlock.mayPlaceOn`: the `#dirt` tag or farmland.
+                Class::Bush => b.in_set(ground, &t.dirt) || b.is_block(ground, n.farmland),
                 Class::CactusFlower => {
                     let below = self.state(ground_pos);
                     b.in_set(below, &t.support_override_cactus_flower)

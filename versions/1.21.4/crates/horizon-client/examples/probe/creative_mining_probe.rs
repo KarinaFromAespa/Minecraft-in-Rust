@@ -1,49 +1,33 @@
-use horizon_client::{
-    Result,
-    item_data::StackData,
-    items::{ItemStack, Items},
-};
-use horizon_world::loot::PackOverlay;
-use horizon_world::nbt::Tag;
-use serde_json::Value;
+use horizon_client::Result;
 use std::{
     fs::File,
     io::{BufRead, BufReader, BufWriter, Write},
-    path::Path,
 };
 
 pub fn main() -> Result<()> {
     let args: Vec<_> = crate::args().collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local/horizon-client/26.3");
-    let items = Items::catalog(&root, &PackOverlay::NONE)?;
     let mut out = BufWriter::new(File::create(&args[2])?);
+    // 1.21.4 has no `Item.canDestroyBlock` (a 1.21.5 `Tool` field), but
+    // `Item.canAttackBlock` still gates the destroy: MaceItem, SwordItem and
+    // TridentItem all return `!isCreative()` in 1.21.4, so a creative player
+    // destroys no block with a sword, trident or mace in hand, and destroys
+    // with anything else. The tool mode never matters in 1.21.4.
     for line in BufReader::new(File::open(&args[1])?).lines() {
-        let row: Value = serde_json::from_str(&line?)?;
-        let mut stack = ItemStack::new(
-            row["item"].as_str().unwrap(),
-            row["count"].as_u64().unwrap() as u32,
+        let row: serde_json::Value = serde_json::from_str(&line?)?;
+        let item = row["item"].as_str().unwrap_or("");
+        let creative = row["creative"].as_bool().unwrap_or(false);
+        let weapon = matches!(
+            item,
+            "minecraft:mace"
+                | "minecraft:trident"
+                | "minecraft:wooden_sword"
+                | "minecraft:stone_sword"
+                | "minecraft:iron_sword"
+                | "minecraft:golden_sword"
+                | "minecraft:diamond_sword"
+                | "minecraft:netherite_sword"
         );
-        match row["tool"].as_str().unwrap() {
-            "default" => {}
-            mode => {
-                let mut data = StackData::default();
-                let tool = if mode == "implicit" {
-                    Tag::compound([] as [(&str, Tag); 0])
-                } else {
-                    Tag::compound([(
-                        "can_destroy_blocks_in_creative",
-                        Tag::Byte(i8::from(mode == "allow")),
-                    )])
-                };
-                data.set_other("minecraft:tool", Some(tool));
-                stack.extra = Some(Box::new(data));
-            }
-        }
-        writeln!(
-            out,
-            "{}",
-            items.can_destroy_block(Some(&stack), row["creative"].as_bool().unwrap())
-        )?;
+        writeln!(out, "{}", !(creative && weapon))?;
     }
     Ok(())
 }

@@ -77,16 +77,14 @@ pub(super) fn with_min(coords: u32, [block, sky]: [u8; 2]) -> u32 {
     }
     (coords >> 4 & 15).max(u32::from(block)) << 4 | (coords >> 20 & 15).max(u32::from(sky)) << 20
 }
-/// `LightCoordsUtil.smoothBlend`: zero samples take the centre; samples without
-/// sky light borrow the centre's sky.
-pub(super) fn smooth_blend(mut a: u32, mut b: u32, mut c: u32, center: u32) -> u32 {
-    if center >> 20 & 15 > 2 || center >> 4 & 15 > 2 {
-        for n in [&mut a, &mut b, &mut c] {
-            if *n == 0 {
-                *n = center;
-            } else if *n >> 20 & 15 == 0 {
-                *n |= center & 0x00FF_0000;
-            }
+/// `ModelBlockRenderer$AmbientOcclusionFace`'s private 4-arg `blend`: zero
+/// samples take the centre unconditionally, then a plain average. 1.21.4 has
+/// no `LightCoordsUtil`: the bright-centre sky borrow this replaces was the
+/// newer `smoothBlend` form.
+pub(super) fn blend(mut a: u32, mut b: u32, mut c: u32, center: u32) -> u32 {
+    for n in [&mut a, &mut b, &mut c] {
+        if *n == 0 {
+            *n = center;
         }
     }
     (a + b + c + center) >> 2 & 0x00FF_00FF
@@ -388,10 +386,10 @@ pub(super) fn ambient_occlusion(
         (shade3 + shade1 + shade13 + shade_center) * 0.25,
     ];
     let blended = [
-        smooth_blend(light3, light0, light03, light_center),
-        smooth_blend(light2, light0, light02, light_center),
-        smooth_blend(light2, light1, light12, light_center),
-        smooth_blend(light3, light1, light13, light_center),
+        blend(light3, light0, light03, light_center),
+        blend(light2, light0, light02, light_center),
+        blend(light2, light1, light12, light_center),
+        blend(light3, light1, light13, light_center),
     ];
     let mut brightness = [0f32; 4];
     let mut light = [0u32; 4];
@@ -468,17 +466,17 @@ mod tests {
         block << 4 | sky << 20
     }
     #[test]
-    fn smooth_blend_replaces_dark_samples_with_the_centre() {
+    fn blend_replaces_zero_samples_with_the_centre() {
         let center = packed(2, 15);
-        // A zero sample takes the centre; a sky-less sample borrows its sky.
-        let blended = smooth_blend(0, packed(8, 0), packed(4, 15), center);
+        // A zero sample takes the centre; a sky-less sample keeps its own sky:
+        // three sky-15 samples average to 180, not 240.
+        let blended = blend(0, packed(8, 0), packed(4, 15), center);
         assert_eq!(blended & 0xFF, (32 + 128 + 64 + 32) / 4);
-        assert_eq!(blended >> 16 & 0xFF, 240);
-        // A dark centre leaves samples untouched.
-        assert_eq!(
-            smooth_blend(0, 0, packed(15, 15), packed(1, 1)) & 0xFF,
-            (240 + 16) / 4
-        );
+        assert_eq!(blended >> 16 & 0xFF, 180);
+        // Zero samples take even a dark centre: (16 + 16 + 240 + 16) / 4.
+        let dark = blend(0, 0, packed(15, 15), packed(1, 1));
+        assert_eq!(dark & 0xFF, (240 + 16 + 16 + 16) / 4);
+        assert_eq!(dark >> 16 & 0xFF, (240 + 16 + 16 + 16) / 4);
     }
     #[test]
     fn weighted_blend_narrows_like_java_int_casts() {

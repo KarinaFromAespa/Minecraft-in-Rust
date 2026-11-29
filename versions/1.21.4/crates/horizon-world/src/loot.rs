@@ -390,6 +390,48 @@ fn slot_in_group(slot: &str, group: &str) -> bool {
         _ => slot == group,
     }
 }
+
+/// The nine component types `ToggleTooltips` toggles in 1.21.4 (the static
+/// TOGGLES map of `net.minecraft.world.level.storage.loot.functions.ToggleTooltips`).
+const TOGGLEABLE_COMPONENTS: [&str; 9] = [
+    "minecraft:trim",
+    "minecraft:dyed_color",
+    "minecraft:enchantments",
+    "minecraft:stored_enchantments",
+    "minecraft:unbreakable",
+    "minecraft:can_break",
+    "minecraft:can_place_on",
+    "minecraft:attribute_modifiers",
+    "minecraft:jukebox_playable",
+];
+
+/// Set a component value's own `show_in_tooltip` flag (1.21.4): an object
+/// gains or loses the key; a bare bool (unbreakable), number (dyed colour)
+/// or string (jukebox song) becomes the record form when hidden, and stays
+/// bare when shown (bare means shown).
+fn set_show_in_tooltip(value: &mut Value, shown: bool) {
+    match value {
+        Value::Object(map) => {
+            if shown {
+                map.remove("show_in_tooltip");
+            } else {
+                map.insert("show_in_tooltip".to_owned(), Value::Bool(false));
+            }
+        }
+        Value::Bool(_) if !shown => {
+            *value = serde_json::json!({"show_in_tooltip": false});
+        }
+        Value::Number(n) if !shown => {
+            let rgb = n.clone();
+            *value = serde_json::json!({"rgb": rgb, "show_in_tooltip": false});
+        }
+        Value::String(s) if !shown => {
+            let song = s.clone();
+            *value = serde_json::json!({"song": song, "show_in_tooltip": false});
+        }
+        _ => {}
+    }
+}
 /// The item a recipe's `result` names. `ItemStackTemplate.CODEC` and `TransmuteResult.CODEC`
 /// read a stack's fields (`id`, `count`, `components`) or, as their alternative, a bare item id
 /// (`Item.CODEC`): `"result": {"id": "mod:item"}` and `"result": "mod:item"` are the same item.
@@ -1646,41 +1688,26 @@ impl<R: RandomSource> Context<'_, R> {
                     ));
                 }
             }
-            // ToggleTooltips: each named component keeps or loses its tooltip
-            // line; the `minecraft:tooltip_display` component carries the
-            // hidden ids (and a `hide_tooltip` an earlier function set). The
-            // item layer reads the component for its tooltip
-            // (`item_tooltip::TooltipDisplay`), so the ids are kept as given.
+            // ToggleTooltips in 1.21.4: each named component keeps or loses
+            // its own tooltip line through its `show_in_tooltip` flag
+            // (`ToggleTooltips$ComponentToggle` / `TooltipWither`); there is
+            // no `minecraft:tooltip_display` component in 1.21.4 (it arrived
+            // in 1.21.5). Only the nine types in vanilla's TOGGLES map toggle;
+            // any other id is a codec error in vanilla (the table fails to
+            // load) and is ignored here, as the engine ignores bad functions.
             "minecraft:toggle_tooltips" => {
-                let id = "minecraft:tooltip_display";
-                let mut display = stack
-                    .components
-                    .iter()
-                    .find(|(k, _)| k == id)
-                    .map(|(_, v)| v.clone())
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-                let mut hidden: Vec<Value> = display["hidden_components"]
-                    .as_array()
-                    .cloned()
-                    .unwrap_or_default();
                 for (component, shown) in f["toggles"].as_object().into_iter().flatten() {
-                    hidden.retain(|h| h.as_str() != Some(component.as_str()));
-                    if shown.as_bool() == Some(false) {
-                        hidden.push(Value::String(component.clone()));
+                    if !TOGGLEABLE_COMPONENTS.contains(&component.as_str()) {
+                        continue;
                     }
-                }
-                let Value::Object(map) = &mut display else {
-                    unreachable!("an object above")
-                };
-                if hidden.is_empty() {
-                    map.remove("hidden_components");
-                } else {
-                    map.insert("hidden_components".to_owned(), Value::Array(hidden));
-                }
-                stack.components.retain(|(k, _)| k != id);
-                if display.as_object().is_none_or(|m| !m.is_empty()) {
-                    stack.components.push((id.to_owned(), display));
+                    let Some(shown) = shown.as_bool() else {
+                        continue;
+                    };
+                    for (key, value) in stack.components.iter_mut() {
+                        if key == component {
+                            set_show_in_tooltip(value, shown);
+                        }
+                    }
                 }
             }
             "minecraft:set_item" => {
@@ -2649,18 +2676,21 @@ mod namespace_tests {
         assert!(!data.in_tag("item", "minecraft:food", "minecraft:kelp"));
         let _ = fs::remove_dir_all(&root);
     }
-    /// `ToggleTooltips`: a loot table's toggles show the components an earlier
-    /// display hid and hide the ones it shows; the item layer reads the
-    /// `minecraft:tooltip_display` component back for its tooltip.
+    /// `ToggleTooltips` in 1.21.4: the toggles set each named component's own
+    /// `show_in_tooltip` flag (there is no `minecraft:tooltip_display` in
+    /// 1.21.4); an id outside vanilla's nine toggleable types is ignored.
     #[test]
-    fn toggle_tooltips_rewrites_the_hidden_components() {
+    fn toggle_tooltips_sets_each_components_own_flag() {
         let root =
             std::env::temp_dir().join(format!("horizon-loot-tooltip-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let table = r#"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:stick",
             "modifier": [
-                {"type": "minecraft:set_components", "components": {"minecraft:tooltip_display": {"hidden_components": ["minecraft:enchantments"]}}},
-                {"type": "minecraft:toggle_tooltips", "toggles": {"minecraft:enchantments": true, "minecraft:lore": false}}
+                {"type": "minecraft:set_components", "components": {
+                    "minecraft:enchantments": {"levels": {"minecraft:sharpness": 1}, "show_in_tooltip": false},
+                    "minecraft:trim": {"material": "minecraft:quartz", "pattern": "minecraft:sentry", "show_in_tooltip": false}
+                }},
+                {"type": "minecraft:toggle_tooltips", "toggles": {"minecraft:enchantments": true, "minecraft:trim": false, "minecraft:lore": false}}
             ]}]}]}"#;
         let files = [
             ("items.json", r#"{"minecraft:stick": {}}"#),
@@ -2674,15 +2704,32 @@ mod namespace_tests {
         let data = LootData::load(&root, &PackOverlay::NONE).unwrap();
         let filled = data.fill("minecraft:chests/tooltip", 13, 27, None);
         let stack = filled.iter().flatten().next().expect("a stick");
-        let display: Vec<_> = stack
+        // The hidden enchantments show again: the flag is gone.
+        let enchantments = stack
             .components
             .iter()
-            .filter(|(k, _)| k == "minecraft:tooltip_display")
-            .collect();
-        assert_eq!(display.len(), 1, "{:?}", stack.components);
+            .find(|(k, _)| k == "minecraft:enchantments")
+            .expect("enchantments kept");
         assert_eq!(
-            display[0].1,
-            serde_json::json!({"hidden_components": ["minecraft:lore"]})
+            enchantments.1,
+            serde_json::json!({"levels": {"minecraft:sharpness": 1}})
+        );
+        // The trim stays hidden: its flag is still false.
+        let trim = stack
+            .components
+            .iter()
+            .find(|(k, _)| k == "minecraft:trim")
+            .expect("trim kept");
+        assert_eq!(trim.1["show_in_tooltip"], serde_json::json!(false));
+        // No `minecraft:tooltip_display` is written, and the unknown `lore`
+        // toggle changes nothing.
+        assert!(
+            !stack
+                .components
+                .iter()
+                .any(|(k, _)| k == "minecraft:tooltip_display"),
+            "{:?}",
+            stack.components
         );
         let _ = fs::remove_dir_all(&root);
     }

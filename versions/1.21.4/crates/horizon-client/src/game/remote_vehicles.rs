@@ -15,7 +15,7 @@
 //! moves on the server with the rider's input, and the rider sits in it.
 use super::{Game, Keys, ray_box};
 use crate::Result;
-use horizon_client::mobs::{Mob, equine, happy_ghast};
+use horizon_client::mobs::{Mob, equine};
 use horizon_client::{keybinds, text::Text};
 use horizon_core::geometry::{Aabb, Vec3};
 use horizon_protocol::packets::play::{self, Serverbound as S};
@@ -245,17 +245,6 @@ impl Game<'_> {
             if let Some(m) = self.mob_index.get_mut(&mut self.mobs, vehicle_id) {
                 m.rider = None;
             }
-            // HappyGhast.removePassenger: a still timeout of 10 (the server's
-            // STAYS_STILL confirms it), and the rider lands on top of the ghast
-            // (`place_ghast_under`).
-            if let Some(m) = self.mobs.iter_mut().find(|m| {
-                m.id == vehicle_id && m.species() == horizon_client::mobs::Species::HappyGhast
-            }) {
-                m.extra.counter = 10;
-                if let Some(r) = self.remote.as_mut() {
-                    r.ghast_dismount = Some(vehicle_id);
-                }
-            }
         }
     }
 
@@ -288,12 +277,20 @@ impl Game<'_> {
             return Ok(false);
         };
         // LocalPlayer.aiStep runs its sprint decisions in a vehicle too: `canSprint` and
-        // this client's authority stand in for food (`isSprintingPossible`).
-        let (can_sprint, local) = self
-            .driven_mount()
-            .map_or((false, false), |m| (equine::can_sprint(m.species()), true));
+        // this client's authority stand in for food (`isSprintingPossible`), and the
+        // ground gate reads the mount's `onGround`.
+        let (can_sprint, local, vehicle_on_ground) = self.driven_mount().map_or(
+            (false, false, false),
+            |m| (equine::can_sprint(m.species()), true, m.on_ground),
+        );
         if let Some(p) = self.player.as_mut() {
-            p.sprint_input_tick_riding(keys, sprint_window, can_sprint, local)?;
+            p.sprint_input_tick_riding(
+                keys,
+                sprint_window,
+                can_sprint,
+                local,
+                vehicle_on_ground,
+            )?;
         }
         // Settle an invisible seat riding a moving avatar before reading it.
         // The normal end-of-tick pass alone leaves the local rider a tick behind.
@@ -517,7 +514,8 @@ impl Game<'_> {
                     }
                 }
             }
-            self.boats[i].tick_bubble_wobble();
+            let game_time = self.world.game_time;
+            self.boats[i].tick_bubble_wobble(game_time);
             if !driven {
                 Self::tick_boat_paddles(&mut self.boats[i], &mut self.audio);
             }
@@ -554,7 +552,8 @@ impl Game<'_> {
     /// controlling client. The vehicle ticks before its passenger
     /// (`ClientLevel.tickNonPassenger`), so the mount moves (`tickRidden`,
     /// then `travel`) on what the rider's previous tick left: `xxa`/`zza` from
-    /// `applyInput` (the keys through `modifyInput`: ×0.98, square movement),
+    /// the input multipliers (the keys through `modify_input`: ×0.98, no
+    /// square-movement correction in 1.21.4),
     /// the sprint and the jump `onPlayerJump` set. Only then does this tick's
     /// aiStep read the keys, send a released jump (`sendRidingJump`) and run
     /// `onPlayerJump`, for the mount's next tick. Moving on this tick's keys
@@ -598,7 +597,7 @@ impl Game<'_> {
         let [strafe, forward] = horizon_client::input::modify_input(keys.direction(), None, None);
         // The rider's sprint state, not the key: Camel.getRiddenSpeed reads
         // `controller.isSprinting()`, which keeps the double-tapped sprint
-        // after the key is let go (`shouldStopRunSprinting` decides the end).
+        // after the key is let go (the aiStep stop block decides the end).
         let sprinting = self.player.as_ref().is_some_and(|p| p.sprinting);
         let m = &mut self.mobs[i];
         if jump > 0.0 && equine::is_equine(m.species()) {
@@ -626,11 +625,7 @@ impl Game<'_> {
 
 /// Whether a player's client moves `m`, the mount it rides
 /// (`isLocalInstanceAuthoritative`): a saddled horse, donkey, mule or camel
-/// it is the first passenger of (`AbstractHorse.getControllingPassenger`),
-/// or a harnessed adult Happy Ghast it is the first passenger of
-/// (`HappyGhast.getControllingPassenger`: wearing body armor, player on
-/// top, not on a still timeout — the rider steers it with `travelRidden`
-/// on their own client, and the mount goes to the server as `MoveVehicle`).
+/// it is the first passenger of (`AbstractHorse.getControllingPassenger`).
 fn client_moves(m: &Mob, first_passenger: bool, steer: bool) -> bool {
     if !first_passenger || !m.alive() {
         return false;
@@ -641,9 +636,7 @@ fn client_moves(m: &Mob, first_passenger: bool, steer: bool) -> bool {
             horizon_client::mobs::Species::Pig | horizon_client::mobs::Species::Strider
         ) || steer;
     }
-    m.species() == horizon_client::mobs::Species::HappyGhast
-        && happy_ghast::harnessed_adult(m)
-        && !happy_ghast::on_still_timeout(m)
+    false
 }
 
 /// `LocalPlayer.sendRidingJump`: START_RIDING_JUMP with
@@ -858,25 +851,9 @@ mod tests {
         }
     }
 
-    /// #4107: on a vanilla server the rider's client moves a harnessed adult
-    /// Happy Ghast (`getControllingPassenger`); an unharnessed one, a baby
-    /// or a second passenger's ride is the server's.
-    #[test]
-    fn the_rider_moves_a_harnessed_ghast_on_its_client() {
-        let Some(mut m) = mob("minecraft:happy_ghast") else {
-            return;
-        };
-        assert!(!client_moves(&m, true, false), "ghast without a harness");
-        m.extra.body = Some("minecraft:white_happy_ghast_harness".into());
-        assert!(client_moves(&m, true, false), "harnessed adult");
-        assert!(!client_moves(&m, false, false), "behind another rider");
-        m.extra.age = -1;
-        assert!(!client_moves(&m, true, false), "baby ghast");
-    }
-
     /// The mount ticks before its rider (`ClientLevel.tickNonPassenger`): it
     /// moves on the input the rider's previous tick applied (`zza`, the key
-    /// ×0.98 through `LocalPlayer.modifyInput`), so a press reaches it a tick
+    /// ×0.98 through the aiStep damping), so a press reaches it a tick
     /// late and a release a tick late too, as the server's anticheats expect.
     #[test]
     #[ignore = "requires prepared resources (HORIZON_TEST_RESOURCES)"]
@@ -933,7 +910,7 @@ mod tests {
             game.mobs[0].ai.zza
         };
         assert_eq!(zza(&mut game, forward), 0.0, "the press waits a tick");
-        assert_eq!(zza(&mut game, forward), 0.98, "modifyInput's 0.98");
+        assert_eq!(zza(&mut game, forward), 0.98, "the aiStep 0.98 damping");
         assert_eq!(
             zza(&mut game, Keys::default()),
             0.98,
