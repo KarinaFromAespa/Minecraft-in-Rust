@@ -233,6 +233,20 @@ pub fn untrusted_http_url(url: &str) -> bool {
     })
 }
 
+/// A hover event's contents: 1.21.3's `contents` object, the legacy `value`
+/// object, or the event itself (1.21.5's flat form, without its `action`).
+fn hover_contents(e: &serde_json::Map<String, Value>) -> Option<serde_json::Map<String, Value>> {
+    if let Some(c) = e.get("contents").and_then(Value::as_object) {
+        return Some(c.clone());
+    }
+    if let Some(c) = e.get("value").and_then(Value::as_object) {
+        return Some(c.clone());
+    }
+    let mut flat = e.clone();
+    flat.remove("action");
+    Some(flat)
+}
+
 /// `ClickEvent.CODEC` plus the legacy `value` field TextComponentHoverAndClickEventFix
 /// renames (`url` / `command` / `page`).
 fn parse_click_event(e: &serde_json::Map<String, Value>) -> Option<crate::text::ClickEvent> {
@@ -262,18 +276,8 @@ fn parse_click_event(e: &serde_json::Map<String, Value>) -> Option<crate::text::
             .or_else(legacy)
             .map(crate::text::ClickEvent::RunCommand),
         Some("copy_to_clipboard") => text("value").map(crate::text::ClickEvent::CopyToClipboard),
-        // ClickEvent.ShowDialog.CODEC: a `minecraft:dialog` registry id or
-        // the dialog itself; the server may send it (isAllowedFromServer).
-        Some("show_dialog") => e.get("dialog").map(|dialog| {
-            crate::text::ClickEvent::ShowDialog(crate::scoreboard::json_to_tag(dialog))
-        }),
-        Some("custom") => Some(crate::text::ClickEvent::Custom {
-            id: crate::identifier::parse_identifier(&text("id")?)?,
-            payload: e
-                .get("payload")
-                .filter(|value| !value.is_null())
-                .map(crate::scoreboard::json_to_tag),
-        }),
+        // 1.21.3 has no `show_dialog` or `custom` actions (both arrived with
+        // dialogs in 1.21.6): they fall through to the unknown-action arm.
         _ => None,
     }
 }
@@ -284,7 +288,6 @@ fn object_style(o: &serde_json::Map<String, Value>) -> Style {
     if let Some(c) = o.get("color").and_then(Value::as_str) {
         style.color = named_color(c).or_else(|| hex_color(c));
     }
-    style.shadow_color = o.get("shadow_color").and_then(shadow_color);
     style.bold = style_flag(o.get("bold"));
     style.italic = style_flag(o.get("italic"));
     style.underlined = style_flag(o.get("underlined"));
@@ -300,7 +303,7 @@ fn object_style(o: &serde_json::Map<String, Value>) -> Style {
     if let Some(e) = style_event_object(o, "hover_event", "hoverEvent") {
         match e.get("action").and_then(Value::as_str) {
             Some("show_text") => {
-                // Modern `value`, or the older `contents` / nested `text`.
+                // `value` (1.21.3's form), `contents`, or a nested `text`.
                 let value = e
                     .get("value")
                     .or_else(|| e.get("contents"))
@@ -309,11 +312,41 @@ fn object_style(o: &serde_json::Map<String, Value>) -> Style {
                     style.hover = Some(Box::new(to_text(value, &mut |s| Text::literal(s))));
                 }
             }
-            Some("show_item") if e.get("id").is_some_and(Value::is_string) => {
-                style.hover_item = Some(Box::new(Value::Object(e.clone())));
+            Some("show_item") => {
+                // 1.21.3 wraps the item in `contents`; 1.21.5's flat form
+                // and the legacy `value` form are accepted too. The stored
+                // object is the contents, the 1.21.3 form.
+                if let Some(contents) = hover_contents(e)
+                    && contents.get("id").is_some_and(Value::is_string)
+                {
+                    style.hover_item = Some(Box::new(Value::Object(contents)));
+                } else if let Some(id) = e.get("contents").and_then(Value::as_str) {
+                    // `ItemStackInfo.CODEC` also accepts a bare item id
+                    // (`ItemStack.SIMPLE_ITEM_CODEC`) as the contents.
+                    style.hover_item = Some(Box::new(serde_json::json!({"id": id})));
+                }
             }
-            Some("show_entity") if e.get("id").is_some_and(Value::is_string) => {
-                style.hover_entity = Some(Box::new(Value::Object(e.clone())));
+            Some("show_entity") => {
+                // 1.21.3: `{"action": ..., "contents": {"type": ...,
+                // "id": <uuid>, "name": ...}}`. 1.21.5 renamed the fields
+                // to `id` (the type) and `uuid` and flattened them into
+                // the event; that form is normalised to 1.21.3's here.
+                if let Some(contents) = hover_contents(e) {
+                    let mut contents = contents;
+                    if contents.get("type").is_none() {
+                        if let Some(kind) = contents.remove("id") {
+                            contents.insert("type".into(), kind);
+                        }
+                        if let Some(uuid) = contents.remove("uuid") {
+                            contents.insert("id".into(), uuid);
+                        }
+                    }
+                    if contents.get("type").is_some_and(Value::is_string)
+                        && contents.get("id").is_some()
+                    {
+                        style.hover_entity = Some(Box::new(Value::Object(contents)));
+                    }
+                }
             }
             _ => {}
         }
@@ -332,27 +365,6 @@ pub(crate) fn hex_color(c: &str) -> Option<u32> {
     (0..=0xFF_FFFF).contains(&value).then_some(value as u32)
 }
 
-/// `Style.shadow_color`: a packed ARGB int or normalized RGBA array.
-pub(crate) fn shadow_color(value: &Value) -> Option<u32> {
-    if let Some(packed) = value.as_i64() {
-        return i32::try_from(packed).ok().map(|n| n as u32);
-    }
-    let rgba = value.as_array()?;
-    if rgba.len() != 4 {
-        return None;
-    }
-    let channels = rgba
-        .iter()
-        .map(|channel| {
-            // ExtraCodecs.ARGB_COLOR_CODEC reads floats; ARGB.as8BitChannel
-            // floors each normalized channel multiplied by 255.
-            let value = channel.as_f64()? as f32;
-            (value.is_finite() && (0.0..=1.0).contains(&value))
-                .then_some((value * 255.0_f32).floor() as u32)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(channels[3] << 24 | channels[0] << 16 | channels[1] << 8 | channels[2])
-}
 /// `ComponentSerialization.CODEC` decoding into text. `selector` components
 /// are resolved by `resolve` (ComponentUtils.updateForEntity).
 pub fn to_text(v: &Value, resolve: &mut dyn FnMut(&str) -> Text) -> Text {
@@ -596,23 +608,6 @@ mod tests {
     }
 
     #[test]
-    fn shadow_color_accepts_packed_and_rgba_styles() {
-        let packed = serde_json::json!({"text": "A", "shadow_color": -16711936});
-        let text = to_text(&packed, &mut |_| Text::empty());
-        assert_eq!(text.spans[0].style.shadow_color, Some(0xff00ff00));
-        assert_eq!(text.component()["shadow_color"], -16711936);
-        let rgba = serde_json::json!({"text": "A", "shadow_color": [1, 0, 0.5, 1]});
-        let text = to_text(&rgba, &mut |_| Text::empty());
-        assert_eq!(text.spans[0].style.shadow_color, Some(0xffff007f));
-        let translucent = serde_json::json!({"text": "A", "shadow_color": [1, 0, 0.5, 0.5]});
-        let text = to_text(&translucent, &mut |_| Text::empty());
-        assert_eq!(text.spans[0].style.shadow_color, Some(0x7fff007f));
-        let no_shadow = serde_json::json!({"text": "A", "shadow_color": 0});
-        let text = to_text(&no_shadow, &mut |_| Text::empty());
-        assert_eq!(text.spans[0].style.shadow_color, Some(0));
-    }
-
-    #[test]
     fn player_object_survives_text_parsing_and_keeps_its_siblings() {
         let component = serde_json::json!({
             "text": "<",
@@ -696,59 +691,26 @@ mod tests {
     }
 
     #[test]
-    fn custom_click_events_keep_payloads_and_inherit_to_inline_objects() {
-        use crate::text::ClickEvent;
-        use horizon_world::nbt::Tag;
-
-        for (payload, expected) in [
-            (None, None),
-            (Some(serde_json::Value::Null), None),
-            (Some(serde_json::json!(42)), Some(Tag::Int(42))),
-            (
-                Some(serde_json::json!({"shop": "potions", "amount": 3})),
-                Some(Tag::Compound(
-                    [
-                        ("amount".into(), Tag::Int(3)),
-                        ("shop".into(), Tag::String("potions".into())),
-                    ]
-                    .into_iter()
-                    .collect(),
-                )),
-            ),
+    fn show_dialog_and_custom_click_actions_are_dropped() {
+        // `show_dialog` and `custom` arrived with dialogs in 1.21.6; a
+        // 1.21.3 client has no such actions, so the event is dropped and
+        // the text keeps its characters, inline objects included.
+        for event in [
+            serde_json::json!({"action": "custom", "id": "test:shop"}),
+            serde_json::json!({"action": "custom", "id": "test:shop", "payload": {"shop": "potions", "amount": 3}}),
+            serde_json::json!({"action": "show_dialog", "dialog": "test:shop"}),
+            serde_json::json!({"action": "show_dialog", "dialog": {"type": "minecraft:notice"}}),
         ] {
-            let mut event = serde_json::json!({"action": "custom", "id": "test:shop"});
-            if let Some(payload) = payload {
-                event["payload"] = payload;
-            }
             let component = serde_json::json!({
                 "text": "", "click_event": event,
                 "extra": [{"object": "atlas", "sprite": "minecraft:item/potion"}, "Shop"]
             });
             let text = to_text(&component, &mut |_| Text::empty());
             for (_, style) in text.chars() {
-                assert_eq!(
-                    style.click,
-                    Some(ClickEvent::Custom {
-                        id: "test:shop".into(),
-                        payload: expected.clone(),
-                    })
-                );
+                assert_eq!(style.click, None);
             }
-            let encoded = text.component();
-            let decoded = to_text(&encoded, &mut |_| Text::empty());
-            assert_eq!(decoded, text);
-            if expected.is_none() {
-                assert!(!encoded.to_string().contains("\"payload\""));
-            }
-        }
-        for id in ["Bad ID", "Uppercase:shop"] {
-            let text = to_text(
-                &serde_json::json!({
-                    "text": "Shop", "click_event": {"action": "custom", "id": id}
-                }),
-                &mut |_| Text::empty(),
-            );
-            assert_eq!(text.spans[0].style.click, None);
+            let plain: String = text.chars().map(|(c, _)| c).collect();
+            assert!(plain.ends_with("Shop"), "{plain:?}");
         }
     }
 
@@ -801,5 +763,50 @@ mod tests {
         let comp = Tag::compound([("text", Tag::String("Custom Name".into()))]);
         let text = name_text(&comp);
         assert_eq!(text.plain(), "Custom Name");
+    }
+
+    /// HoverEvent in 1.21.3's form: the item and the entity wrapped in
+    /// `contents`, the entity's fields named `type` and `id`. 1.21.5's flat
+    /// form (`id` the type, `uuid` the UUID) is normalised to the same.
+    #[test]
+    fn hover_events_parse_in_1_21_3_contents_form() {
+        let parse = |v: Value| to_text(&v, &mut |_| Text::empty());
+        let item = parse(
+            serde_json::json!({"text": "Sword", "hoverEvent": {"action": "show_item",
+            "contents": {"id": "minecraft:diamond_sword", "count": 1}}}),
+        );
+        assert_eq!(
+            item.spans[0].style.hover_item.as_deref(),
+            Some(&serde_json::json!({"id": "minecraft:diamond_sword", "count": 1}))
+        );
+        let entity = parse(
+            serde_json::json!({"text": "Pig", "hoverEvent": {"action": "show_entity",
+            "contents": {"type": "minecraft:pig", "id": "00000000-0000-0000-0000-000000000001",
+            "name": {"text": "Porky"}}}}),
+        );
+        assert_eq!(
+            entity.spans[0].style.hover_entity.as_deref(),
+            Some(&serde_json::json!({"type": "minecraft:pig",
+                "id": "00000000-0000-0000-0000-000000000001", "name": {"text": "Porky"}}))
+        );
+        // The flat form a 1.21.5 server sends lands in the same shape.
+        let flat = parse(
+            serde_json::json!({"text": "Pig", "hoverEvent": {"action": "show_entity",
+            "id": "minecraft:pig", "uuid": "00000000-0000-0000-0000-000000000001"}}),
+        );
+        assert_eq!(
+            flat.spans[0].style.hover_entity.as_deref(),
+            Some(&serde_json::json!({"type": "minecraft:pig",
+                "id": "00000000-0000-0000-0000-000000000001"}))
+        );
+        // A bare item id as the contents (`ItemStack.SIMPLE_ITEM_CODEC`).
+        let simple = parse(
+            serde_json::json!({"text": "Stone", "hoverEvent": {"action": "show_item",
+            "contents": "minecraft:stone"}}),
+        );
+        assert_eq!(
+            simple.spans[0].style.hover_item.as_deref(),
+            Some(&serde_json::json!({"id": "minecraft:stone"}))
+        );
     }
 }

@@ -25,7 +25,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     for line in fs::read_to_string(&args[1])?.lines() {
         let row: Value = serde_json::from_str(line)?;
         let mut input = serde_json::json!({"object":"atlas", "sprite":"minecraft:item/test"});
-        for key in ["shadow_color", "color", "bold", "italic"] {
+        for key in ["color", "bold", "italic"] {
             if let Some(value) = row.get(key) {
                 input[key] = value.clone();
             }
