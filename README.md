@@ -13,21 +13,18 @@ the same method that produced the 26.3 rewrite.
 The 1.21.7 port is in open playtest. The latest test build is on the
 **[releases page](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases)**
 (currently [1.21.7 test build #18](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/1.21.7-build-18)):
-the launcher for Windows and Linux, plus the 1.21.7 game build for
-Windows. No Microsoft account is needed.
+the 1.21.7 game build for Windows. The launcher is released
+separately (currently [Launcher build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-1)).
+No Microsoft account is needed.
 
-1. Download `horizon-launcher-1.21.7-windows.zip` and
-   `horizon-client-1.21.7-windows.zip` from the release, and unzip both.
+1. Download `horizon-launcher.exe` (Windows) or `horizon-launcher`
+   (Linux) from the launcher release, and `horizon-client.exe` from
+   the 1.21.7 test build release. No extraction needed.
 2. Run `horizon-launcher.exe`.
 3. Press Prepare. The launcher downloads the 1.21.7 game files from
    Mojang and prepares them — a few minutes the first time.
-4. Import a game build: pick `horizon-client.exe` from the unzipped
-   game build.
+4. Import a game build: pick `horizon-client.exe`.
 5. Press Play, then create or open a world.
-
-Build #8 fixes the first world load sticking on "Loading terrain…"
-and the blank menu icons. If you already prepared with an earlier
-build, press Prepare once more to pick the icons up.
 
 Requirements: Windows 10/11 x64 (or Linux x64 for the launcher; the
 game build is Windows-only for now), a few GB free, a GPU with Vulkan
