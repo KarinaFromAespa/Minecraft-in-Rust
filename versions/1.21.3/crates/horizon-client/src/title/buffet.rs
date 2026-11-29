@@ -165,10 +165,14 @@ pub(super) fn click(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let (top, bottom, left, content) = list_area(size, rows.len());
     let field = search_box(size.0.ceil());
     state.query_focused = ui::hovered(cursor, field[0], field[1], field[2], field[3]);
-    if state
-        .scroll
-        .press(cursor, left + ROW_WIDTH + 6.0, top, bottom, content)
-    {
+    if state.scroll.press(
+        cursor,
+        left + ROW_WIDTH + 6.0,
+        top,
+        bottom,
+        content,
+        crate::ui::LIST_BAR,
+    ) {
         return;
     }
     if let Some(row) = row_at(state, cursor, size) {
@@ -196,7 +200,9 @@ pub(super) fn wheel(state: &mut State, delta: f32, cursor: (f32, f32), size: (f3
 pub(super) fn drag(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let rows = state.rows();
     let (top, bottom, _, content) = list_area(size, rows.len());
-    state.scroll.drag(cursor.1, top, bottom, content);
+    state
+        .scroll
+        .drag(cursor.1, top, bottom, content, crate::ui::LIST_BAR);
 }
 pub(super) fn release(state: &mut State) {
     state.scroll.release();

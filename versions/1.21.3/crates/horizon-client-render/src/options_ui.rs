@@ -4109,7 +4109,9 @@ impl OptionsUi {
         }
         if drag {
             if let Some(previous_y) = self.scrollbar_drag_y {
-                if let Some((_, thumb)) = ui::scrollbar_thumb(top, bottom, content, self.scroll) {
+                if let Some((_, thumb)) =
+                    ui::scrollbar_thumb(top, bottom, content, self.scroll, ui::LIST_BAR)
+                {
                     let max = content - (bottom - top);
                     self.scroll = if y < top {
                         0.0
@@ -4150,7 +4152,7 @@ impl OptionsUi {
         if right {
             return events;
         }
-        if ui::scrollbar_thumb(top, bottom, content, self.scroll).is_some()
+        if ui::scrollbar_thumb(top, bottom, content, self.scroll, ui::LIST_BAR).is_some()
             && ui::hovered((x, y), self.scrollbar_x(size.0), top, 6.0, bottom - top)
         {
             self.scrollbar_drag_y = Some(y);
@@ -7227,7 +7229,8 @@ mod tests {
             let max = content - (bottom - top);
             assert!(max > 0.0, "{page:?}");
             let x = ui.scrollbar_x(size.0) + 2.0;
-            let (_, thumb) = ui::scrollbar_thumb(top, bottom, content, ui.scroll).unwrap();
+            let (_, thumb) =
+                ui::scrollbar_thumb(top, bottom, content, ui.scroll, ui::LIST_BAR).unwrap();
             let y = top + thumb / 2.0;
             assert!(
                 ui.click(&mut s, &atlas, x, y, size, [960, 480], false, true)

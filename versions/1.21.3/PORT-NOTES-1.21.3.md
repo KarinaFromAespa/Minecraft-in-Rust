@@ -436,7 +436,57 @@ failures). Items 15, 32, 35, 36, 38, 45, 46, 53, 54, 56, 64,
 163, 164, 165, 166, 168, 170, 171, 172, 175, 198. Six of the
 53 identical modules need review instead (a class removed in
 1.21.3: items 19, 20, 23, 55, 60, 91) — separate batches.
-No code changes. Rank 2: 47/189.
+No code changes. CI crate-tests 46242796429 SUCCESS on exact head
+d6e1fc41. Rank 2: 47/189.
+
+Batch 3 (2026-11-29): the six identical-module review items — 4
+ported, 2 carry-over. Item 19 (hud.rs, ported): custom
+`Style.shadow_color` is 1.21.4-only (no shadow field/methods on
+Style in the 1.21.3 jar; the string appears in neither 1.21.3 jar);
+`styled_text` now ignores it — the shadow pass always uses
+shade(c) (RGB x 0.25) and exists exactly when the shadow bool asks
+for it. The `shadow_color` parse in component.rs:287 is left for
+the text/component item (now write-only, harmless). Item 20
+(particles.rs, ported): 1.21.3's trail option has no duration
+(`TargetColorParticleOption` (target, color); the provider sets
+lifetime nextInt(40)+10) and the wire decode gives the -1
+sentinel; the old `*duration == -1 && older_server()` gate in
+lan_particles.rs was false for the pinned Current server, so
+native trails died on their first tick. Now
+`legacy_trail_lifetime: *duration == -1` (engine and decode were
+already correct). A conversion-level test is owed
+(`received_particle` needs a live remote session; engine and
+decode are pinned separately). Item 23 (block_entity_render.rs,
+ported): banners used the 1.21.4 four-layer split; 1.21.3 has one
+`ModelLayers.BANNER` -> `minecraft:banner#main` with flag/pole/bar
+children (javap-verified boxes and transforms). MODELS now has the
+one entry; `banner_parts` returns the single model with the
+per-type transform (standing translate(0.5,0.5,0.5), wall
+translate(0.5,-1/6,0.5) then (0,-0.3125,-0.4375), scale
+2/3,-2/3,-2/3); pole drawn for standing only, bar always, flag via
+child with the wave. Signs/skulls/chests/shulker verified
+carry-over. Unverified: no 1.21.3 entity-models.json on disk, so
+the key is inferred from ModelLayers + the exporter — confirm via
+a prepare + the block_entity_render parity harness. The held-banner
+path in item_render/special.rs is a different item, not changed
+here. Item 55 (multiline_edit.rs, ported): 1.21.4-only 6px
+scrollbar in text areas. Javap-verified: 1.21.3
+`AbstractScrollWidget` (text areas) uses an 8px thumb-only bar,
+clamp [32, height]; `AbstractSelectionList` (lists) uses 6px with a
+track, clamp [32, height-8]. New `BarStyle` (`TEXT_AREA_BAR`
+8/no-track, `LIST_BAR` 6/track) threaded through the ui.rs scroll
+helpers; multiline box + dialog fields -> 8px, all lists -> 6px
+unchanged (14 files). The SCROLL_RATE 4.0 vs vanilla 4.5
+discrepancy is version-independent and left alone. Item 60
+(frame_geometry.rs, carry-over): the Rust models no BakingResult
+flow at all; hand-pose cases identical except 1.21.4-only bits the
+Rust implements neither. Item 91 (skins.rs, carry-over): the Rust
+models download outcomes, not plumbing (same cache path, same
+legacy-skin conversion, same failure outcome). `cargo check -j 1
+-p horizon-client --lib --bins --tests` green, 0 errors, 0
+warnings; edited files rustfmt-clean (hud.rs is a module root, so
+its --check was inspected first — diffs only at the edited sites).
+Rank 2: 53/189.
 
 ## Status
 

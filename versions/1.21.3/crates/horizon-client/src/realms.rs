@@ -3200,7 +3200,8 @@ impl Screen {
             } = &self.subscreen
         {
             let content = settings_rows(matches!(tier, Some(Ok(_)))).1;
-            self.settings_scroll.drag(cursor.1, 24.0, h - 33.0, content);
+            self.settings_scroll
+                .drag(cursor.1, 24.0, h - 33.0, content, crate::ui::LIST_BAR);
             return;
         }
         if let Some(slider) = self.other_slider {
@@ -5949,10 +5950,14 @@ impl Screen {
                     let scroll = self.settings_scroll.amount.min(max_scroll);
                     let left = (w / 2.0).floor() - 106.0;
                     // `ScrollableLayout`'s scrollbar (4 past the 212-wide column, 6 wide).
-                    if self
-                        .settings_scroll
-                        .press((x, y), left + 224.0, 24.0, h - 33.0, content_h)
-                    {
+                    if self.settings_scroll.press(
+                        (x, y),
+                        left + 224.0,
+                        24.0,
+                        h - 33.0,
+                        content_h,
+                        crate::ui::LIST_BAR,
+                    ) {
                         return Outcome::None;
                     }
                     let widget_y = |row: usize| {

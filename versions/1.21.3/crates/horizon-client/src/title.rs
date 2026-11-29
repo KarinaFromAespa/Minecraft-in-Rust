@@ -1195,7 +1195,7 @@ impl Title {
         if let Mode::Select { worlds, .. } = &self.mode {
             let (top, bottom, _, content) = self.world_list(worlds, size);
             let mut scroll = self.scroll.get();
-            scroll.drag(cursor.1, top, bottom, content);
+            scroll.drag(cursor.1, top, bottom, content, crate::ui::LIST_BAR);
             self.scroll.set(scroll);
         }
     }
@@ -3890,7 +3890,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 if self
                     .scroll
                     .get_mut()
-                    .press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content)
+                    .press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content, crate::ui::LIST_BAR)
                 {
                     return Action::None;
                 }

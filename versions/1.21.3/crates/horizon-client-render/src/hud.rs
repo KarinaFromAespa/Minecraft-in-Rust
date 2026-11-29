@@ -2268,7 +2268,6 @@ impl HudBatch {
                 cursor,
                 g,
                 c,
-                style.shadow_color,
                 bold,
                 style.is_italic(),
                 style.underlined == Some(true),
@@ -2281,11 +2280,10 @@ impl HudBatch {
         }
         self.patches.extend(font.take_patches());
         let white = font.white();
-        let has_shadow = outline.is_none()
-            && (shadow
-                || glyphs
-                    .iter()
-                    .any(|glyph| glyph.3.is_some_and(|color| color != 0)));
+        // 1.21.3 has no per-style shadow colour (`Style.shadow_color` is
+        // 1.21.4-only): a shadow pass exists exactly when the caller asks for
+        // one, and its colour is the text colour dimmed (below).
+        let has_shadow = outline.is_none() && shadow;
         let passes: &[bool] = if has_shadow { &[true, false] } else { &[false] };
         // ARGB.scaleRGB(color, 0.25): the default shadow colour.
         let shade = |c: u32| {
@@ -2298,32 +2296,11 @@ impl HudBatch {
             )
         };
         for &is_shadow in passes {
-            for (
-                gx,
-                g,
-                c,
-                custom_shadow,
-                bold,
-                italic,
-                underline,
-                strike,
-                first,
-                advance,
-                object,
-            ) in &glyphs
-            {
-                let shadow_color = if let Some(argb) = custom_shadow {
-                    let text_alpha = (c >> 24) as u8 as u16;
-                    let shadow_alpha = (argb >> 24) as u8 as u16;
-                    let alpha = (shadow_alpha * text_alpha / 255) as u8;
-                    rgba((argb >> 16) as u8, (argb >> 8) as u8, *argb as u8, alpha)
-                } else {
-                    shade(*c)
-                };
-                let has_shadow = outline.is_none()
-                    && (custom_shadow.is_some_and(|argb| argb != 0)
-                        || custom_shadow.is_none() && shadow)
-                    && !(world && shadow_color == 0);
+            for (gx, g, c, bold, italic, underline, strike, first, advance, object) in &glyphs {
+                // `Font.StringRenderOutput`: the shadow is the text colour
+                // dimmed by 0.25, never a custom colour.
+                let shadow_color = shade(*c);
+                let has_shadow = outline.is_none() && shadow && !(world && shadow_color == 0);
                 if is_shadow && !has_shadow {
                     continue;
                 }

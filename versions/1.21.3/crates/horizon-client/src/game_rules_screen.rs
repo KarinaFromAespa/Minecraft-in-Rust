@@ -277,14 +277,21 @@ impl RulesScreen {
     /// A press on the scrollbar holds it (AbstractSelectionList.updateScrolling).
     pub fn press_scrollbar(&mut self, cursor: (f32, f32), (w, h): (f32, f32)) -> bool {
         let content = self.content();
-        self.scroll
-            .press(cursor, Self::bar(w), HEADER, h - FOOTER, content)
+        self.scroll.press(
+            cursor,
+            Self::bar(w),
+            HEADER,
+            h - FOOTER,
+            content,
+            crate::ui::LIST_BAR,
+        )
     }
     /// The pointer moved while the scrollbar is held.
     pub fn drag(&mut self, y: f32, h: f32) {
         if self.scroll.held() {
             let content = self.content();
-            self.scroll.drag(y, HEADER, h - FOOTER, content);
+            self.scroll
+                .drag(y, HEADER, h - FOOTER, content, crate::ui::LIST_BAR);
         }
     }
     /// The button came up: the scrollbar lets go.

@@ -552,7 +552,10 @@ pub(super) fn click(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let bar = left + ROW_WIDTH + 6.0;
     match state.page {
         Page::Layers => {
-            if state.scroll.press(cursor, bar, top, bottom, content) {
+            if state
+                .scroll
+                .press(cursor, bar, top, bottom, content, crate::ui::LIST_BAR)
+            {
                 return;
             }
             state.selected = layer_row(state, cursor, size);
@@ -560,7 +563,10 @@ pub(super) fn click(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
         Page::Presets => {
             let field = share_field(size);
             state.share_focused = ui::hovered(cursor, field[0], field[1], field[2], field[3]);
-            if state.preset_scroll.press(cursor, bar, top, bottom, content) {
+            if state
+                .preset_scroll
+                .press(cursor, bar, top, bottom, content, crate::ui::LIST_BAR)
+            {
                 return;
             }
             if let Some(row) = preset_row(state, cursor, size) {
@@ -618,8 +624,14 @@ pub(super) fn wheel(state: &mut State, delta: f32, cursor: (f32, f32), size: (f3
 pub(super) fn drag(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let (top, bottom, _, content) = list_area(state, size);
     match state.page {
-        Page::Layers => state.scroll.drag(cursor.1, top, bottom, content),
-        Page::Presets => state.preset_scroll.drag(cursor.1, top, bottom, content),
+        Page::Layers => state
+            .scroll
+            .drag(cursor.1, top, bottom, content, crate::ui::LIST_BAR),
+        Page::Presets => {
+            state
+                .preset_scroll
+                .drag(cursor.1, top, bottom, content, crate::ui::LIST_BAR)
+        }
     }
 }
 pub(super) fn release(state: &mut State) {

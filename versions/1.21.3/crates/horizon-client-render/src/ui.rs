@@ -930,25 +930,57 @@ pub fn list_background(
     );
 }
 /// The visible scrollbar thumb, shared by painting and pointer input.
+/// A text area's thumb may fill the track; a list's stops 8 short.
 pub(crate) fn scrollbar_thumb(
     top: f32,
     bottom: f32,
     content: f32,
     scroll: f32,
+    bar: BarStyle,
 ) -> Option<(f32, f32)> {
     let height = bottom - top;
     if content <= height {
         return None;
     }
-    let bar = (height * height / content)
-        .clamp(32.0, height - 8.0)
+    let bar_height = (height * height / content)
+        .clamp(32.0, height - bar.max_shortfall)
         .floor();
-    let y = top + ((scroll / (content - height)) * (height - bar)).floor();
-    Some((y, bar))
+    let y = top + ((scroll / (content - height)) * (height - bar_height)).floor();
+    Some((y, bar_height))
 }
 
-/// `AbstractScrollArea`'s scrolling of a list `top..bottom` holding `content`
-/// pixels: the amount, the mouse wheel and the held scrollbar.
+/// A scrollbar's shape: which vanilla widget family draws it.
+/// `AbstractScrollWidget` (a text area) is 8 wide with no track and a
+/// thumb up to the full height; `AbstractSelectionList` (a list) is 6
+/// wide with a track and a thumb up to height − 8.
+#[derive(Clone, Copy, Debug)]
+pub struct BarStyle {
+    /// The column's width in pixels.
+    pub width: f32,
+    /// Whether a track is drawn behind the thumb.
+    pub background: bool,
+    /// How much shorter than the track the thumb may be at most.
+    pub max_shortfall: f32,
+}
+
+/// A text area's bar (`AbstractScrollWidget`).
+pub const TEXT_AREA_BAR: BarStyle = BarStyle {
+    width: 8.0,
+    background: false,
+    max_shortfall: 0.0,
+};
+
+/// A list's bar (`AbstractSelectionList`).
+pub const LIST_BAR: BarStyle = BarStyle {
+    width: 6.0,
+    background: true,
+    max_shortfall: 8.0,
+};
+
+/// A scrollbar's scrolling of a list `top..bottom` holding `content`
+/// pixels: the amount, the mouse wheel and the held scrollbar. The bar
+/// shape is the caller's (`TEXT_AREA_BAR` for a text area, `LIST_BAR`
+/// for a list).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Scroll {
     pub amount: f32,
@@ -977,8 +1009,9 @@ impl Scroll {
         top: f32,
         bottom: f32,
         content: f32,
+        bar: BarStyle,
     ) -> bool {
-        let over = x >= bar_x && x <= bar_x + 6.0 && y >= top && y < bottom;
+        let over = x >= bar_x && x <= bar_x + bar.width && y >= top && y < bottom;
         self.held = (over && Self::max(top, bottom, content) > 0.0).then_some(y);
         self.held.is_some()
     }
@@ -987,7 +1020,7 @@ impl Scroll {
     }
     /// `mouseDragged` while held: above or below the list jumps to an end,
     /// otherwise the thumb follows the pointer.
-    pub fn drag(&mut self, y: f32, top: f32, bottom: f32, content: f32) {
+    pub fn drag(&mut self, y: f32, top: f32, bottom: f32, content: f32, bar: BarStyle) {
         let Some(last) = self.held else { return };
         let max = Self::max(top, bottom, content);
         if y < top {
@@ -996,8 +1029,9 @@ impl Scroll {
             self.amount = max;
         } else {
             let height = bottom - top;
-            let bar = ((height * height / content).trunc()).clamp(32.0, height - 8.0);
-            self.amount += (y - last) * (max.max(1.0) / (height - bar)).max(1.0);
+            let thumb =
+                ((height * height / content).trunc()).clamp(32.0, height - bar.max_shortfall);
+            self.amount += (y - last) * (max.max(1.0) / (height - thumb)).max(1.0);
         }
         self.clamp(top, bottom, content);
         self.held = Some(y);
@@ -1008,7 +1042,7 @@ impl Scroll {
     }
 }
 
-/// Vertical scroll bar of a list (AbstractScrollArea): the sprites, and the
+/// Vertical scroll bar of a list (`AbstractSelectionList`): the sprites, and the
 /// list is registered for the controller's focus (`widgets::scroll_area`).
 pub fn scrollbar(
     batch: &mut HudBatch,
@@ -1021,12 +1055,12 @@ pub fn scrollbar(
 ) {
     if content > bottom - top {
         crate::widgets::scroll_area(
-            [0.0, top, x + 6.0, bottom - top],
+            [0.0, top, x + LIST_BAR.width, bottom - top],
             scroll,
             content - (bottom - top),
         );
     }
-    scrollbar_sprites(batch, atlas, x, top, bottom, content, scroll);
+    scrollbar_sprites(batch, atlas, x, top, bottom, content, scroll, LIST_BAR);
 }
 
 /// The scroll bar's background and scroller sprites.
@@ -1038,29 +1072,32 @@ pub fn scrollbar_sprites(
     bottom: f32,
     content: f32,
     scroll: f32,
+    bar: BarStyle,
 ) {
-    let Some((y, bar)) = scrollbar_thumb(top, bottom, content, scroll) else {
+    let Some((y, thumb)) = scrollbar_thumb(top, bottom, content, scroll, bar) else {
         return;
     };
     let height = bottom - top;
-    nine_slice(
-        batch,
-        atlas,
-        "gui/sprites/widget/scroller_background",
-        x,
-        top,
-        6.0,
-        height,
-        u32::MAX,
-    );
+    if bar.background {
+        nine_slice(
+            batch,
+            atlas,
+            "gui/sprites/widget/scroller_background",
+            x,
+            top,
+            bar.width,
+            height,
+            u32::MAX,
+        );
+    }
     nine_slice(
         batch,
         atlas,
         "gui/sprites/widget/scroller",
         x,
         y,
-        6.0,
-        bar,
+        bar.width,
+        thumb,
         u32::MAX,
     );
 }
@@ -2448,22 +2485,22 @@ mod tests {
     #[test]
     fn held_scrollbars_follow_the_pointer_and_stop_at_the_ends() {
         // A 100-pixel list holding 400: the thumb is 25 -> 32 high, so a
-        // pixel of drag scrolls 300 / 68 pixels (AbstractScrollArea.mouseDragged).
+        // pixel of drag scrolls 300 / 68 pixels (AbstractSelectionList.mouseDragged).
         let (top, bottom, content) = (0.0, 100.0, 400.0);
         let mut s = Scroll::default();
-        assert!(!s.press((50.0, 10.0), 100.0, top, bottom, content));
-        assert!(s.press((103.0, 10.0), 100.0, top, bottom, content));
-        s.drag(20.0, top, bottom, content);
+        assert!(!s.press((50.0, 10.0), 100.0, top, bottom, content, LIST_BAR));
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, content, LIST_BAR));
+        s.drag(20.0, top, bottom, content, LIST_BAR);
         assert!((s.amount - 10.0 * 300.0 / 68.0).abs() < 1e-3);
-        s.drag(150.0, top, bottom, content);
+        s.drag(150.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 300.0);
-        s.drag(-5.0, top, bottom, content);
+        s.drag(-5.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 0.0);
         s.release();
-        s.drag(50.0, top, bottom, content);
+        s.drag(50.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 0.0);
         // Nothing to scroll: the column doesn't take the press.
-        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0));
+        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0, LIST_BAR));
         s.wheel(-2.0, 18.0, top, bottom, content);
         assert_eq!(s.amount, 36.0);
     }

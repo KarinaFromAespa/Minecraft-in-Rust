@@ -374,7 +374,8 @@ impl PackOptionsUi {
         let at = |[rx, ry, rw, rh]: [f32; 4]| ui::hovered((x, y), rx, ry, rw, rh);
         if drag {
             if self.scroll.held() {
-                self.scroll.drag(y, cols.top, cols.bottom, content);
+                self.scroll
+                    .drag(y, cols.top, cols.bottom, content, ui::LIST_BAR);
             } else if let Some(row) = self.dragging {
                 self.set_slider(row, cols.slider_at(x));
                 return vec![Action::SliderDrag];
@@ -382,9 +383,14 @@ impl PackOptionsUi {
             return Vec::new();
         }
         if cols.scrolls()
-            && self
-                .scroll
-                .press((x, y), cols.bar_x(), cols.top, cols.bottom, content)
+            && self.scroll.press(
+                (x, y),
+                cols.bar_x(),
+                cols.top,
+                cols.bottom,
+                content,
+                ui::LIST_BAR,
+            )
         {
             return Vec::new();
         }

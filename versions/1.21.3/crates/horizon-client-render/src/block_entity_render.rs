@@ -1406,15 +1406,14 @@ fn next_static_snapshot_revision() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
-const MODELS: [(&str, &str); 27] = [
+const MODELS: [(&str, &str); 24] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
     ("shulker_box", "minecraft:shulker_box#main"),
-    ("standing_banner", "minecraft:standing_banner#main"),
-    ("standing_banner_flag", "minecraft:standing_banner#flag"),
-    ("wall_banner", "minecraft:wall_banner#main"),
-    ("wall_banner_flag", "minecraft:wall_banner#flag"),
+    // 1.21.3 has one banner layer (`ModelLayers.BANNER`); the four-way
+    // standing/wall x body/flag split is 1.21.4-only.
+    ("banner", "minecraft:banner#main"),
     ("skeleton_skull", "minecraft:skeleton_skull#main"),
     (
         "wither_skeleton_skull",
@@ -3304,31 +3303,30 @@ impl BlockEntityRenderer {
             }
         }
     }
+    /// `BannerRenderer.render`: 1.21.3 bakes flag, pole and bar into the one
+    /// `minecraft:banner#main` model; the standing and wall forms differ only
+    /// in the transform. Returns the model, its transform and whether it is a
+    /// wall banner (whose pole stays hidden).
     fn banner_parts<'a>(
         shapes: &'a BlockEntityShapes,
         kind: &Kind,
         base: Mat4,
-    ) -> Option<(
-        &'a ModelPart,
-        &'a ModelPart,
-        Mat4,
-        &'static str,
-        &'static str,
-    )> {
+    ) -> Option<(&'a ModelPart, Mat4, bool)> {
         let Kind::Banner { wall, angle, .. } = kind else {
             return None;
         };
-        let (main_key, flag_key) = if *wall {
-            ("wall_banner", "wall_banner_flag")
+        let model = shapes.models.get("banner")?;
+        let transform = if *wall {
+            base * Mat4::from_translation(Vec3::new(0.5, -1.0 / 6.0, 0.5))
+                * Mat4::from_rotation_y((-angle).to_radians())
+                * Mat4::from_translation(Vec3::new(0.0, -0.3125, -0.4375))
+                * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0))
         } else {
-            ("standing_banner", "standing_banner_flag")
+            base * Mat4::from_translation(Vec3::new(0.5, 0.5, 0.5))
+                * Mat4::from_rotation_y((-angle).to_radians())
+                * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0))
         };
-        let (main, flag) = (shapes.models.get(main_key)?, shapes.models.get(flag_key)?);
-        let transform = base
-            * Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
-            * Mat4::from_rotation_y((-angle).to_radians())
-            * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0));
-        Some((main, flag, transform, main_key, flag_key))
+        Some((model, transform, *wall))
     }
     fn render_banner_pole(
         &self,
@@ -3340,10 +3338,10 @@ impl BlockEntityRenderer {
         lights: (Vec3, Vec3),
         out: &mut Vec<Vertex>,
     ) {
-        let Some((main, _, transform, main_key, _)) = Self::banner_parts(shapes, kind, base) else {
+        let Some((model, transform, wall)) = Self::banner_parts(shapes, kind, base) else {
             return;
         };
-        let texture = shapes.texture(main_key, "entity/banner/banner_base", scene.sprites);
+        let texture = shapes.texture("banner", "entity/banner/banner_base", scene.sprites);
         let Some(sprite) = scene.sprites.get(texture).copied() else {
             return;
         };
@@ -3358,7 +3356,15 @@ impl BlockEntityRenderer {
                 .and_then(|name| scene.sprites.get(name).copied()),
         };
         let none = |_: &str, _: &mut [f32; 9]| {};
-        draw_part(main, "root", transform, &none, paint, out);
+        // The pole is visible for standing banners only; the bar is always
+        // drawn. Draw the children, not the root: the root recurses into the
+        // flag too, which the static mesh must not contain.
+        if !wall && let Some(pole) = model.child("pole") {
+            draw_part(pole, "pole", transform, &none, paint, out);
+        }
+        if let Some(bar) = model.child("bar") {
+            draw_part(bar, "bar", transform, &none, paint, out);
+        }
     }
     fn render_banner(
         &self,
@@ -3376,9 +3382,7 @@ impl BlockEntityRenderer {
         let Kind::Banner { color, .. } = kind else {
             return;
         };
-        let Some((main, flag, transform, main_key, flag_key)) =
-            Self::banner_parts(shapes, kind, base)
-        else {
+        let Some((model, transform, wall)) = Self::banner_parts(shapes, kind, base) else {
             return;
         };
         let phase = ((i64::from(pos[0]) * 7
@@ -3422,24 +3426,36 @@ impl BlockEntityRenderer {
             })
         };
         let banner_base = "entity/banner/banner_base";
-        let main_texture = shapes.texture(main_key, banner_base, scene.sprites);
-        let flag_texture = shapes.texture(flag_key, banner_base, scene.sprites);
-        if !skip_pole && let Some(paint) = paint(main_texture, 0xFFFFFF) {
+        let main_texture = shapes.texture("banner", banner_base, scene.sprites);
+        let flag_texture = shapes.texture("banner", banner_base, scene.sprites);
+        if !skip_pole {
             let none = |_: &str, _: &mut [f32; 9]| {};
-            draw_part(main, "root", transform, &none, paint, out);
+            if !wall && let Some(pole) = model.child("pole") {
+                if let Some(paint) = paint(main_texture, 0xFFFFFF) {
+                    draw_part(pole, "pole", transform, &none, paint, out);
+                }
+            }
+            if let Some(bar) = model.child("bar") {
+                if let Some(paint) = paint(main_texture, 0xFFFFFF) {
+                    draw_part(bar, "bar", transform, &none, paint, out);
+                }
+            }
         }
+        let Some(flag) = model.child("flag") else {
+            return;
+        };
         if let Some(paint) = paint(flag_texture, 0xFFFFFF) {
-            draw_part(flag, "root", transform, &wave, paint, out);
+            draw_part(flag, "flag", transform, &wave, paint, out);
         }
         if crumbling {
             return;
         }
         if let Some(paint) = paint("entity/banner/base", *color) {
-            draw_part(flag, "root", transform, &wave, paint, out);
+            draw_part(flag, "flag", transform, &wave, paint, out);
         }
         for (texture, tint) in (scene.banner)(pos).iter().take(16) {
             if let Some(paint) = paint(texture, *tint) {
-                draw_part(flag, "root", transform, &wave, paint, out);
+                draw_part(flag, "flag", transform, &wave, paint, out);
             }
         }
     }

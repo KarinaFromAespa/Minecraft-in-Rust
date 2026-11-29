@@ -1,5 +1,5 @@
 {
- "batch": 2,
+ "batch": 3,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -235,9 +235,39 @@
    "module": "crates/horizon-world/src/dimension_type.rs",
    "verdict": "no-change",
    "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "19": {
+   "module": "crates/horizon-client-render/src/hud.rs",
+   "verdict": "ported",
+   "evidence": "Style.shadow_color is 1.21.4-only: no shadow field/methods on Style in the 1.21.3 jar, and the string shadow_color appears in neither 1.21.3 jar. styled_text now ignores it: the shadow pass always uses shade(c) (RGB x 0.25) and exists exactly when the shadow bool asks for it. Rest verified carry-over (Font.drawInternal two-pass form, NativeImage.read, MissingTextureAtlasSprite, TextureAtlas, AnimationMetadataSection, MapTextureManager). Note: the shadow_color parse in component.rs:287 is left for the text/component item (now write-only, harmless)."
+  },
+  "20": {
+   "module": "crates/horizon-client-render/src/particles.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 trail option has no duration (TargetColorParticleOption (target, color); the provider sets lifetime nextInt(40)+10); wire decode gives the -1 sentinel. The old gate `*duration == -1 && older_server()` in lan_particles.rs was false for the pinned Current server, so native trails died on their first tick. Now `legacy_trail_lifetime: *duration == -1` (engine and decode were already correct). Test owed: a conversion-level test that received_particle on a Current server marks a wire trail legacy (needs a live remote session; engine and decode are pinned separately)."
+  },
+  "23": {
+   "module": "crates/horizon-client-render/src/block_entity_render.rs",
+   "verdict": "ported",
+   "evidence": "Banners used the 1.21.4 four-layer split (standing/wall x main/flag); 1.21.3 has one ModelLayers.BANNER -> minecraft:banner#main with flag/pole/bar children (javap-verified boxes and transforms). MODELS now has the one entry; banner_parts returns the single model with the per-type transform (standing translate(0.5,0.5,0.5), wall translate(0.5,-1/6,0.5) then (0,-0.3125,-0.4375), scale 2/3,-2/3,-2/3); pole drawn for standing only, bar always, flag via child with the wave. Signs/skulls/chests/shulker verified carry-over. Unverified: no 1.21.3 entity-models.json on disk, so the key is inferred from ModelLayers + the exporter; confirm via a prepare + the block_entity_render parity harness. The held-banner path in item_render/special.rs is a different item, not changed here."
+  },
+  "55": {
+   "module": "crates/horizon-client-render/src/multiline_edit.rs",
+   "verdict": "ported",
+   "evidence": "1.21.4-only 6px scrollbar in text areas. Javap-verified: 1.21.3 AbstractScrollWidget (text areas) uses an 8px thumb-only bar, clamp [32, height]; AbstractSelectionList (lists) uses 6px with a track, clamp [32, height-8]. New BarStyle (TEXT_AREA_BAR 8/no-track, LIST_BAR 6/track) threaded through the ui.rs scroll helpers; multiline box + dialog fields -> 8px, all lists -> 6px unchanged. 14 files. Note: the SCROLL_RATE 4.0 vs vanilla 4.5 discrepancy is version-independent and left alone (flagged for the parent)."
+  },
+  "60": {
+   "module": "crates/horizon-client/src/game/frame_geometry.rs",
+   "verdict": "carry-over",
+   "evidence": "The Rust models no BakingResult flow at all (no BakingResult/bake/TextureGetter/BakedModel in the module). Hand-pose cases are identical except 1.21.4-only bits the Rust implements neither (BLOCK case's extra translate/rotate; the BUNDLE case - 1.21.3 has no BUNDLE use animation). Caveats: DESTROY_STAGES_OIT comment nit; renderHandsWithItems/map-render methods not body-diffed (no signature changes in the jardiff)."
+  },
+  "91": {
+   "module": "crates/horizon-client-render/src/skins.rs",
+   "verdict": "carry-over",
+   "evidence": "1.21.4 downloads skins via SkinTextureDownloader; 1.21.3 via SkinManager + HttpTexture. The Rust models outcomes, not plumbing (one Downloader + pure functions): same skins/<sha1> location and cache path, same legacy-skin conversion, same failure/pending outcome (default skin). Caveats: stale createLookup doc comment; two version-invariant divergences (60 s retry vs 15 s cache expiry; cache written after decode vs before) that would equally be defects against the 1.21.4 form."
   }
  },
- "note": "Batch 2 (2026-11-29): 47 no-change items \u2014 module identical between the 1.21.4 and 1.21.3 trees and no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json, 486 rank-2 classes: 410 common, 75 removed, 1 added, 403 method-changed, 0 javap failures). Batch 1 (happy-ghast purge) verified: CI crate-tests 46241791700 SUCCESS on exact head 3ce659d7. Rank 2: 47/189.",
+ "note": "Batch 3 (2026-11-29): 6 items from the identical-module review \u2014 4 ported (19, 20, 23, 55), 2 carry-over (60, 91). Batch 2 CI crate-tests 46242796429 SUCCESS on exact head d6e1fc41. Rank 2: 53/189.",
  "rank": 2,
  "release": "1.21.3"
 }

@@ -1651,7 +1651,14 @@ impl Screen {
                 let games = lan.games().len();
                 let (top, bottom, left) = list_area(w, h);
                 let content = content_height(servers.len(), games);
-                if scroll.press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content) {
+                if scroll.press(
+                    (x, y),
+                    left + ROW_WIDTH + 8.0,
+                    top,
+                    bottom,
+                    content,
+                    crate::ui::LIST_BAR,
+                ) {
                     return Outcome::None;
                 }
                 let row = row_at(servers.len(), games, (x, y), (w, h), scroll.amount);
@@ -1889,7 +1896,13 @@ impl Screen {
             let (w, h) = (size.0.ceil(), size.1.ceil());
             let (top, bottom, left) = list_area(w, h);
             let games = lan.games().len();
-            scroll.drag(y, top, bottom, content_height(servers.len(), games));
+            scroll.drag(
+                y,
+                top,
+                bottom,
+                content_height(servers.len(), games),
+                crate::ui::LIST_BAR,
+            );
             if let Some(held) = held
                 && let Some(Row::Server(to)) =
                     row_at(servers.len(), games, (left + 1.0, y), (w, h), scroll.amount)

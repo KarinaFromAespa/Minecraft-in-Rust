@@ -895,7 +895,8 @@ pub(crate) fn scroller(
     if !cols.scrolls() {
         return;
     }
-    let Some((y, bar)) = ui::scrollbar_thumb(cols.top, cols.bottom, content, scroll) else {
+    let Some((y, bar)) = ui::scrollbar_thumb(cols.top, cols.bottom, content, scroll, ui::LIST_BAR)
+    else {
         return;
     };
     let x = cols.bar_x();
@@ -2360,7 +2361,8 @@ impl<S: Screen + Default> Hosted for Shell<S> {
             }
             if self.scroll.held() {
                 self.picked = None;
-                self.scroll.drag(y, cols.top, cols.bottom, view.content);
+                self.scroll
+                    .drag(y, cols.top, cols.bottom, view.content, ui::LIST_BAR);
                 return Vec::new();
             }
             if let Some(row) = self.dragging {
@@ -2375,9 +2377,14 @@ impl<S: Screen + Default> Hosted for Shell<S> {
             return Vec::new();
         }
         if cols.scrolls()
-            && self
-                .scroll
-                .press((x, y), cols.bar_x(), cols.top, cols.bottom, view.content)
+            && self.scroll.press(
+                (x, y),
+                cols.bar_x(),
+                cols.top,
+                cols.bottom,
+                view.content,
+                ui::LIST_BAR,
+            )
         {
             return Vec::new();
         }
