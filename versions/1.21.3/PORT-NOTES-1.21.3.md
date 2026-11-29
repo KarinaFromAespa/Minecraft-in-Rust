@@ -723,7 +723,7 @@ at prepare time — so no Rust change. Owed: no 1.21.3
 the 1.21.3 odds. `cargo check -j 1 -p horizon-client -p
 horizon-command -p horizon-items --lib --bins --tests` green, 0
 errors, 0 warnings; edited files rustfmt-clean. CI crate-tests
-dispatched on exact head `b85f29a5`. Rank 2: 77/189.
+46276739566 SUCCESS on exact head `fc07ae25`. Rank 2: 77/189.
 
 
 ## Status
