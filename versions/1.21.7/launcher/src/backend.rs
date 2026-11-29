@@ -1807,6 +1807,35 @@ pub(crate) fn reuse_prepared_for(tag: &str) {
     }
 }
 
+/// Whether a build imported on `base`'s game files can play: the base is
+/// prepared, or another installed version of the same Minecraft has prepared
+/// files the import reuses (`reuse_prepared_for` copies them in after the
+/// import). A seeded base with neither imports a build that can never start,
+/// and the only sign is the "Not prepared" line in Manage versions.
+pub fn import_base_prepared(base: &str) -> bool {
+    import_base_prepared_in(&versions_dir(), base)
+}
+
+fn import_base_prepared_in(versions: &Path, base: &str) -> bool {
+    let target = versions.join(base);
+    if prepared_at(&resources_at(&target)) {
+        return true;
+    }
+    // A manifest already there is never replaced (`reuse_prepared` leaves
+    // it), so a broken one stays broken: no sibling can rescue it.
+    if resources_at(&target).join(RESOURCES_MANIFEST).exists() {
+        return false;
+    }
+    let version = game_version_at(&target);
+    installed_in(versions).iter().any(|t| {
+        t != base
+            && game_version_at(&versions.join(t)) == version
+            && prepared_at(&resources_at(&versions.join(t)))
+            && read_json(&resources_at(&versions.join(t)).join(RESOURCES_MANIFEST))
+                .is_some_and(|m| resources_compatible(&versions.join(t), &target, &m))
+    })
+}
+
 /// Writes a prepared version's `horizon-data.bin` so its first start already reads one file, not
 /// thousands: over a minute under Windows Defender (#1961), and a player who updates would pay it
 /// after every update. After `complete_assets`, as the file answers "missing" for what it lacks.
@@ -6550,6 +6579,88 @@ pub fn {f}("
         fs::write(dir.join(RESOURCES_MANIFEST), "").unwrap();
         assert!(!prepared_at(&dir), "an empty manifest is not prepared");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An import's base must be ready to play on: itself prepared, or a
+    /// prepared sibling of the same Minecraft lending its files. A seeded
+    /// base with neither imports a build that can never start.
+    #[test]
+    fn an_imports_base_must_be_prepared_or_have_a_prepared_sibling() {
+        let versions = std::env::temp_dir().join(format!(
+            "horizon-launcher-import-base-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&versions);
+        // A version folder for Minecraft `version`: the lock pins the jars,
+        // the preparer crate declares its output version, and the prepared
+        // resources hold a manifest — with an empty table when `broken`.
+        let folder = |tag: &str, version: &str, resources: bool, broken: bool| {
+            let dir = versions.join(tag);
+            fs::create_dir_all(dir.join("crates/horizon-prepare/src")).unwrap();
+            fs::write(dir.join(COMPLETE), "").unwrap();
+            fs::write(
+                dir.join("research-lock.json"),
+                format!(
+                    "{{\"minecraft\":{{\"version\":\"{version}\",\"client_sha1\":\"c\",\"server_sha1\":\"s\"}}}}"
+                ),
+            )
+            .unwrap();
+            fs::write(
+                dir.join("crates/horizon-prepare/src/lib.rs"),
+                "pub const OUTPUT_VERSION: u32 = 7;\n",
+            )
+            .unwrap();
+            if resources {
+                let at = dir.join(".local/horizon-client").join(version);
+                fs::create_dir_all(&at).unwrap();
+                fs::write(at.join(RESOURCES_MANIFEST), "{}").unwrap();
+                if broken {
+                    fs::write(at.join("gameplay-facts.json"), "").unwrap();
+                }
+            }
+            dir
+        };
+        folder("26.2", "26.2", false, false);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a seeded base with no prepared files is no base to import on"
+        );
+
+        // Another version's prepared files do not help.
+        folder("1.21.7", "1.21.7", true, false);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a prepared 1.21.7 does not prepare 26.2"
+        );
+
+        // A prepared sibling of the same Minecraft does: the import reuses them.
+        folder("26.2-release", "26.2", true, false);
+        assert!(
+            import_base_prepared_in(&versions, "26.2"),
+            "a prepared sibling of the same Minecraft lends its files"
+        );
+
+        // A sibling whose own preparation is broken lends nothing.
+        let _ = fs::remove_dir_all(versions.join("26.2-release"));
+        folder("26.2-broken", "26.2", true, true);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a broken sibling lends nothing"
+        );
+
+        // A prepared base needs no sibling at all.
+        assert!(import_base_prepared_in(&versions, "1.21.7"));
+
+        // A manifest already on the base is never replaced, so a broken one
+        // stays broken even with a prepared sibling.
+        let _ = fs::remove_dir_all(versions.join("26.2-broken"));
+        folder("26.2-release", "26.2", true, false);
+        folder("26.2", "26.2", true, true);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a broken manifest on the base is not rescued by a sibling"
+        );
+        fs::remove_dir_all(versions).unwrap();
     }
 
     #[test]
