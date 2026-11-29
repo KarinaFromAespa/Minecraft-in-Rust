@@ -15,7 +15,7 @@ The 1.21.7 port is in open playtest. The latest test build is on the
 (currently [1.21.7 test build #18](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/1.21.7-build-18)):
 the 1.21.7 game build for Windows. The launcher is released
 separately (currently [Launcher build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-1)).
-No Microsoft account is needed.
+No Microsoft account is needed but having one is the correct and proper way to use this application.
 
 The 26.2 port is also in playtest: its latest test build is
 [26.2 test build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/26.2-build-1).
