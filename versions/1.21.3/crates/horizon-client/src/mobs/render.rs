@@ -2517,14 +2517,13 @@ fn fox_item_transform(m: &Mob, alpha: f32, camera: glam::DVec3, data: &MobData) 
     }
     t
 }
-/// `CrossedArmsItemLayer.applyTranslation`: `translateToArms`, then the item's
-/// placement over the folded arms.
-fn crossed_arms_matrix(model: &Part, base: glam::Mat4, poses: &Poses) -> Option<glam::Mat4> {
-    let arms = part_matrix(model, base, poses, "arms", 0.0)?;
+/// `CrossedArmsItemLayer.render` (1.21.3): the item over the folded arms is a
+/// fixed pose — translate (0, 0.4, -0.4), rotate 180° about X — with no
+/// arms-part walk, no 0.75 rotation and no 1.07 scale (those are 1.21.4's
+/// `applyTranslation`).
+fn crossed_arms_matrix(base: glam::Mat4) -> Option<glam::Mat4> {
     Some(
-        arms * glam::Mat4::from_rotation_x(0.75)
-            * glam::Mat4::from_scale(glam::Vec3::splat(1.07))
-            * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.13, -0.34))
+        base * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.4, -0.4))
             * glam::Mat4::from_rotation_x(std::f32::consts::PI),
     )
 }
@@ -2585,7 +2584,7 @@ pub fn held_item_transform(
                     * glam::Mat4::from_rotation_x(180.0f32.to_radians()),
             );
         }
-        return crossed_arms_matrix(&model, base, &poses);
+        return crossed_arms_matrix(base);
     }
     // CrossedArmsItemLayer (villagers and wandering traders): the main hand's
     // item over the folded arms.
@@ -2594,7 +2593,7 @@ pub fn held_item_transform(
         if left != m.main_arm_left() {
             return None;
         }
-        return crossed_arms_matrix(&model, base, &poses);
+        return crossed_arms_matrix(base);
     }
     let mut t = hand_base(m, &model, base, &poses, &anchors, left)?;
     // ItemInHandLayer: a STAB swing of this arm thrusts its item out

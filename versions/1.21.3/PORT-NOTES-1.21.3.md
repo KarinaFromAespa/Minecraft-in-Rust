@@ -493,6 +493,68 @@ follow-up commit 21da6d25 (fixture to the single banner model, tests
 to the 1.21.3 shadow rule) and re-run 46249882332 SUCCESS on exact
 head 21da6d25. Rank 2: 53/189.
 
+Batch 4 (2026-11-29): the 3 all-same items (34, 50, 96) and the 5
+only-missing-new items (21, 41, 61, 65, 98) — 4 ported, 4 carry-over.
+Two read-only review agents analysed them; every claim below was
+re-verified against the 1.21.3 jars before applying. (The prior
+`'same'` verdicts were wrong as strict jar statements in all three
+cases — bodies differ in field types or overload sets — but right
+about the outcome for 50 and 96.) Item 34 (bonemeal.rs, ported):
+`MossyCarpetBlock`'s valid/success split moved versions — 1.21.3
+valid is `BASE` (bottom) only, success is `!topper.isAir()`; 1.21.4
+folds the topper check into valid and always succeeds. `bonemeal_valid`
+is now bottom-only and `bonemeal_success` gains the MossyCarpet arm
+(`!is_air(mossy_topper_all_sides(pos))`, the pure helper with the same
+always-true supplier vanilla's `performBonemeal` uses). Observable:
+bonemeal on a bottom=true carpet whose topper would be air now consumes
+the meal with no growth instead of keeping it. `canAttachTo` 4-arg and
+`getStateForPlacement` (BlockPlaceContext) are body-identical; the 3-arg
+`canAttachTo` is 1.21.4-only and the Rust has no such form; the 4-arg
+`getStateForPlacement` `isWaterloggable` guard is vacuous (only
+GlowLichen/SculkVein subclasses, both declare WATERLOGGED).
+`performBonemeal` identical. Item 50 (mob_blocks.rs, carry-over):
+`extractRenderState` differs (the 1.21.4 item-render rework), but the
+Rust already implements the 1.21.3 form — `ItemStack`s, seed = mob.id +
+context ordinal (HEAD 5, GROUND 7), no `ItemStackRenderState`. The
+`updateForLiving` comment at mob_blocks.rs:490 mislabels the 1.21.3
+`resolveItemModel` formula; left as-is (cosmetic). Item 96 (vex.rs,
+carry-over): `setupAnim` differs in one hunk only (hand-item field
+types); every angle matches, and `setArmsCharging` leaves a non-holding
+arm untouched in the mixed case, exactly as the Rust does. Item 21
+(render.rs + mob_blocks.rs, ported): 1.21.3 `CrossedArmsItemLayer` has
+no `applyTranslation` — render is a fixed pose, translate (0, 0.4,
+-0.4) then rotX 180°, GROUND context. `crossed_arms_matrix` used the
+1.21.4 form (translateToArms + rotX 0.75 + scale 1.07 + T(0, 0.13,
+-0.34) + rotX pi); replaced with the fixed transform, and
+villager/trader held items are now submitted with Ground context
+(ordinal 7). Spyglass (`renderArmWithSpyglass`, byte-identical to
+1.21.4's `renderItemHeldToEye` apart from the item-render call) and the
+witch potion branch (the 1.21.3 net) verified carry-over. Item 41
+(text_displays.rs + shadows.rs, ported): 1.21.3 `DisplayRenderer` has no
+`getShadowRadius`/`getShadowStrength` and `EntityRenderer.shadowRadius`
+stays 0.0, so displays never cast shadows. `shadow()` now returns None
+unconditionally; `display_caster` (the 1.21.4 rule) deleted and its test
+reworked to the shared `shadow_gates` math; new test
+`displays_cast_no_shadow` pins that a radius-40 display adds no caster.
+Item 61 (lan_trading.rs + lan_actions.rs, ported): `Merchant`/
+`AbstractVillager` have no `stillValid` in 1.21.3;
+`MerchantMenu.stillValid` is trading-player match only, death/teleport
+close via `stopTrading`, and there is no distance check — walking away
+does not close the screen. `lan_merchant_valid` dropped the
+`guest_within_entity_range(..., 4.0)` check (the 1.21.4
+`canInteractWithEntity` rule) and is now alive-only; the second caller
+in `guest_menu_still_valid` updated too. `guest_within_entity_range`
+stays (still used by `chest_vehicle_still_valid`). Item 65
+(item_sync.rs, carry-over): `compactListCodec` is 1.21.4-only and never
+used by `AdventureModePredicate` in either version (its CODEC is the
+`SIMPLE_CODEC` alternative + `FULL_CODEC`); only the doc citation was
+wrong, fixed. Item 98 (items.rs, carry-over): `FileToIdConverter.registry`
+is 1.21.4-only; `read_songs` already does the 1.21.3 form
+(`json("jukebox_song")` over `elementsDirPath`); only the doc citation
+was wrong, fixed. `cargo check -j 1 -p horizon-client --lib --bins
+--tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. Rank
+2: 61/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

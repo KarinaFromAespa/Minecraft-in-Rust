@@ -621,11 +621,11 @@ const CAN_PLACE_ON: i32 = 14;
 
 /// `AdventureModePredicate.STREAM_CODEC` (a list of `BlockPredicate`s) as
 /// `AdventureModePredicate.CODEC` saves it: one predicate, or a list of them
-/// (`ExtraCodecs.compactListCodec`). Each keeps its `blocks` (a `#tag`, one
-/// block id or a list), `state` and `nbt`; `DataComponentMatchers` are read
-/// past (`BlockPredicate.matches(BlockInWorld)` does not test them), and a
-/// predicate with exact components, whose values this side cannot read, gives
-/// up on the whole component.
+/// (the single-predicate `SIMPLE_CODEC` alternative). Each keeps its `blocks`
+/// (a `#tag`, one block id or a list), `state` and `nbt`; `DataComponentMatchers`
+/// are read past (`BlockPredicate.matches(BlockInWorld)` does not test them),
+/// and a predicate with exact components, whose values this side cannot read,
+/// gives up on the whole component.
 fn adventure_predicate_tag(bytes: &[u8], builtin: &Builtin) -> Option<Tag> {
     let blocks = builtin.get("minecraft:block")?;
     let mut r = Reader::new(bytes);

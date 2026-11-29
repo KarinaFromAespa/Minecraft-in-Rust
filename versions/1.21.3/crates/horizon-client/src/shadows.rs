@@ -2,10 +2,7 @@
 //! `misc/shadow.png` projected onto block collision bounds under
 //! an entity, faded by camera distance, depth below the entity and the light
 //! at each block.
-use crate::{
-    blocks::BlockFacts, hud::Rect, mesher::Vertex, mobs::Mob, text_display::TextDisplayData,
-    world::World,
-};
+use crate::{blocks::BlockFacts, hud::Rect, mesher::Vertex, mobs::Mob, world::World};
 use glam::DVec3;
 
 /// Vanilla renderer shadow radius and strength for an entity type id.
@@ -100,20 +97,6 @@ pub fn mob_casters(mobs: &[Mob], alpha: f64) -> impl Iterator<Item = (DVec3, f32
         );
         (pos, mob_shadow_radius(m), shadow_params(&m.kind.id).1)
     })
-}
-
-/// `DisplayRenderer.getShadowRadius` and `DisplayRenderer.getShadowStrength`:
-/// the display's radius and strength interpolated by `t`, the two fields of
-/// its render state. `EntityRenderer.extractShadow` draws nothing at a radius
-/// of 0 or less, and text, block and item displays all go through this renderer.
-pub fn display_caster(
-    pos: DVec3,
-    from: &TextDisplayData,
-    shown: &TextDisplayData,
-    t: f32,
-) -> Option<(DVec3, f32, f32)> {
-    let d = shown.blend(from, t);
-    (d.shadow_radius > 0.0).then_some((pos, d.shadow_radius, d.shadow_strength))
 }
 
 /// `EntityRenderer.extractShadow`'s gates: the radius clamped to
@@ -542,26 +525,14 @@ mod tests {
     /// `EntityRenderer.extractShadow`: a display casts a shadow only above a
     /// radius of 0, with the radius clamped to 32 and the strength faded by
     /// the camera distance.
+    /// The shadow gates, on their own: 1.21.3 displays cast no shadow, so
+    /// there is no display caster to test — only the shared gate math
+    /// (radius clamped to 32, strength faded over 256 blocks squared).
     #[test]
-    fn displays_cast_a_gated_shadow() {
-        let pos = DVec3::new(4.0, 64.0, 4.0);
-        let empty = TextDisplayData::default();
-        assert_eq!(display_caster(pos, &empty, &empty, 0.5), None);
-        let shown = TextDisplayData {
-            shadow_radius: 40.0,
-            shadow_strength: 0.5,
-            ..TextDisplayData::default()
-        };
-        // Halfway from the default (no radius, full strength).
-        assert_eq!(
-            display_caster(pos, &empty, &shown, 0.5),
-            Some((pos, 20.0, 0.75))
-        );
-        let (_, radius, strength) = display_caster(pos, &empty, &shown, 1.0).unwrap();
-        assert_eq!((radius, strength), (40.0, 0.5));
+    fn shadow_gates_clamp_radius_and_fade_strength() {
         // Math.min(radius, 32) and (1 - distanceSq / 256) * strength.
-        assert_eq!(shadow_gates(radius, strength, 64.0), Some((32.0, 0.375)));
-        assert_eq!(shadow_gates(radius, strength, 256.0), None);
-        assert_eq!(shadow_gates(radius, 0.0, 0.0), None);
+        assert_eq!(shadow_gates(40.0, 0.5, 64.0), Some((32.0, 0.375)));
+        assert_eq!(shadow_gates(40.0, 0.5, 256.0), None);
+        assert_eq!(shadow_gates(40.0, 0.0, 0.0), None);
     }
 }

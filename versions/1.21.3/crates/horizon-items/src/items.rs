@@ -483,7 +483,8 @@ fn load_instruments(root: &Path) -> HashMap<String, Instrument> {
 }
 /// `minecraft`'s songs and, in a content root, the mods' under their own
 /// namespaces: vanilla lists a registry in every namespace
-/// (`ResourceManagerRegistryLoadTask.load`, `FileToIdConverter.registry`).
+/// (`ResourceManagerRegistryLoadTask.load`, `FileToIdConverter.json` over
+/// `Registries.elementsDirPath`, i.e. `data/<namespace>/jukebox_song`).
 fn load_songs(root: &Path) -> HashMap<String, Song> {
     let mut songs = HashMap::new();
     read_songs(root, "minecraft", &mut songs);

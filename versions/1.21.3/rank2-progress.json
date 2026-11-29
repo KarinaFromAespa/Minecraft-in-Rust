@@ -1,5 +1,5 @@
 {
- "batch": 3,
+ "batch": 4,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -265,9 +265,49 @@
    "module": "crates/horizon-client-render/src/skins.rs",
    "verdict": "carry-over",
    "evidence": "1.21.4 downloads skins via SkinTextureDownloader; 1.21.3 via SkinManager + HttpTexture. The Rust models outcomes, not plumbing (one Downloader + pure functions): same skins/<sha1> location and cache path, same legacy-skin conversion, same failure/pending outcome (default skin). Caveats: stale createLookup doc comment; two version-invariant divergences (60 s retry vs 15 s cache expiry; cache written after decode vs before) that would equally be defects against the 1.21.4 form."
+  },
+  "21": {
+   "module": "crates/horizon-client/src/mobs/render.rs",
+   "verdict": "ported",
+   "evidence": "CrossedArmsItemLayer has no applyTranslation in 1.21.3: render is a fixed pose, translate(0, 0.4, -0.4) then rotX 180, GROUND context, no arms-part walk. crossed_arms_matrix used the 1.21.4 form (translateToArms + rotX 0.75 + scale 1.07 + T(0, 0.13, -0.34) + rotX pi); replaced with the 1.21.3 fixed transform, and villager/trader held items are now submitted with Ground context (ordinal 7) instead of ThirdPersonLeft/RightHand. Spyglass (renderArmWithSpyglass, byte-identical to 1.21.4 renderItemHeldToEye apart from the item-render call) and the witch potion branch (nose * T(0.0625, 0.25, 0) * Rz180 * Rx140 * Rz10 * Rx180, the 1.21.3 net) verified carry-over, unchanged. Test villagers_and_traders_hold_items_in_crossed_arms asserts Some/None only and survives."
+  },
+  "34": {
+   "module": "crates/horizon-world/src/level/bonemeal.rs",
+   "verdict": "ported",
+   "evidence": "MossyCarpet valid/success split moved versions: 1.21.3 valid is BASE (bottom) only and success is !topper.isAir(); 1.21.4 folds the topper check into valid and always succeeds. bonemeal_valid MossyCarpet is now bottom only and bonemeal_success gains the MossyCarpet arm (!is_air(mossy_topper_all_sides(pos))), reusing the pure topper helper (same always-true supplier vanilla performBonemeal uses). Observable difference: bonemeal on a bottom=true carpet whose topper would be air now consumes the meal with no growth, instead of keeping it. canAttachTo 4-arg and getStateForPlacement (BlockPlaceContext) are body-identical; the 3-arg canAttachTo is 1.21.4-only and the Rust has no such form; the 4-arg getStateForPlacement isWaterloggable guard is vacuous (only GlowLichen/SculkVein subclasses, both declare WATERLOGGED). MossyCarpet performBonemeal identical."
+  },
+  "41": {
+   "module": "crates/horizon-client/src/game/text_displays.rs",
+   "verdict": "ported",
+   "evidence": "DisplayRenderer has no getShadowRadius/getShadowStrength in 1.21.3; EntityRenderer.shadowRadius is never assigned (stays 0.0), so displays never cast shadows. TextDisplayData.shadow() now returns None unconditionally; display_caster (the 1.21.4 rule) deleted from shadows.rs and its test reworked to the shared shadow_gates math only. New test displays_cast_no_shadow pins that a display with radius 40 still adds no caster. Reading the shadow_radius/shadow_strength entity data (text_display.rs ids 18/19) stays - the data exists in 1.21.3 - and the blend test is unaffected."
+  },
+  "50": {
+   "module": "crates/horizon-client/src/game/mob_blocks.rs",
+   "verdict": "carry-over",
+   "evidence": "LivingEntityRenderer.extractRenderState differs (the 1.21.4 item-render rework: ItemStackRenderState + itemModelResolver vs 1.21.3 ItemStack + itemRenderer.resolveItemModel), but the Rust already implements the 1.21.3 form throughout: head/held items as ItemStacks, seed = mob.id + context ordinal (HEAD 5, GROUND 7), no ItemStackRenderState anywhere. Caveat: a comment at mob_blocks.rs:490 names 1.21.4 updateForLiving, but the seed formula it describes is 1.21.3 resolveItemModel; left as-is (cosmetic)."
+  },
+  "61": {
+   "module": "crates/horizon-client/src/game/lan_trading.rs",
+   "verdict": "ported",
+   "evidence": "Merchant/AbstractVillager have no stillValid in 1.21.3; MerchantMenu.stillValid is trading-player match only, and death/teleport close via stopTrading. There is no distance check in the 1.21.3 path. lan_merchant_valid dropped the guest_within_entity_range(..., 4.0) check (the 1.21.4 canInteractWithEntity rule) and is now alive-only; the second caller in lan_actions.rs guest_menu_still_valid updated too. guest_within_entity_range stays (still used by chest_vehicle_still_valid); the lan_trading.rs import removed. Doc comments now cite MerchantMenu.stillValid + stopTrading. Mob-gone (find returns None) still closes, as before."
+  },
+  "65": {
+   "module": "crates/horizon-client/src/item_sync.rs",
+   "verdict": "carry-over",
+   "evidence": "ExtraCodecs.compactListCodec is 1.21.4-only (absent from both 1.21.3 jars; never used by AdventureModePredicate in either version - its CODEC is the SIMPLE_CODEC single-predicate alternative + FULL_CODEC record). adventure_predicate_tag already hand-rolls the single-or-list form with no codec helper; only the doc comment cited compactListCodec, fixed to cite SIMPLE_CODEC."
+  },
+  "96": {
+   "module": "crates/horizon-client/src/mobs/vex.rs",
+   "verdict": "carry-over",
+   "evidence": "VexModel.setupAnim differs in one hunk only (hand-item fields are ItemStack in 1.21.3 vs ItemStackRenderState in 1.21.4); every angle and constant is identical and vex::anim reproduces them exactly (bob cos(age*5.5*DEG)*0.1, arms zRot +-(PI/5+bob), charging body xRot 0, no-item arms -1.2217305 / +-PI/12 / -+0.47123888+-bob, sword PI*7/6, body PI/20, wings 1.0995574 + cos(age*45.836624*DEG)*DEG*16.2). setArmsCharging verified from the jar: in the mixed case the non-holding arm is left untouched, exactly as the Rust does. Hand presence via main_hand/off_hand.is_some() equals !ItemStack.isEmpty() (empty slots decode to None)."
+  },
+  "98": {
+   "module": "crates/horizon-items/src/items.rs",
+   "verdict": "carry-over",
+   "evidence": "FileToIdConverter.registry is 1.21.4-only; 1.21.3 has FileToIdConverter.json(String) and Registries.elementsDirPath (jukebox_song for the song registry). read_songs already does exactly the 1.21.3 form (read_dir data/<namespace>/jukebox_song, parse *.json); only the doc comment cited registry, fixed to cite json(\"jukebox_song\") / elementsDirPath."
   }
  },
- "note": "Batch 3 (2026-11-29): 6 items from the identical-module review \u2014 4 ported (19, 20, 23, 55), 2 carry-over (60, 91). Batch 2 CI crate-tests 46242796429 SUCCESS on exact head d6e1fc41. Rank 2: 53/189.",
+ "note": "Batch 4 (2026-11-29): 8 items - 4 ported (21 crossed-arms matrix + Ground context, 34 mossy-carpet valid/success split, 41 displays cast no shadow, 61 merchant validity drops the range check), 4 carry-over (50, 65, 96, 98; 65 and 98 with stale doc citations fixed). Rank 2: 61/189.",
  "rank": 2,
  "release": "1.21.3"
 }

@@ -1937,7 +1937,7 @@ impl Game<'_> {
             && p.merchant
                 .as_ref()
                 .and_then(|m| m.merchant.mob)
-                .is_none_or(|id| self.lan_merchant_valid(g, id))
+                .is_none_or(|id| self.lan_merchant_valid(id))
             && p.mount_window
                 .as_ref()
                 .is_none_or(|m| self.lan_mount_valid(g, m.mob))

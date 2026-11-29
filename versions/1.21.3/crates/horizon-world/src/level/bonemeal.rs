@@ -455,15 +455,13 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 let grow = below(self.hanging_moss_tip(pos, state));
                 b.is_air(self.state(grow)) && self.is_inside_build_height(grow.y)
             }
-            Kind::MossyCarpet => {
-                b.table.bool(state, p.bottom) && !b.is_air(self.mossy_topper_all_sides(pos))
-            }
+            Kind::MossyCarpet => b.table.bool(state, p.bottom),
             Kind::ShelfMushroom => b.table.int(state, p.age) < 1,
         }
     }
 
     /// `BonemealableBlock.isBonemealSuccess`.
-    fn bonemeal_success(&mut self, kind: Kind, _pos: BlockPos, state: BlockStateId) -> bool {
+    fn bonemeal_success(&mut self, kind: Kind, pos: BlockPos, state: BlockStateId) -> bool {
         let b = self.b;
         match kind {
             Kind::Sapling | Kind::Azalea => self.random().next_float() < 0.45,
@@ -475,6 +473,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 }
             }
             Kind::Mushroom | Kind::Fungus => self.random().next_float() < 0.4,
+            // 1.21.3 splits the mossy-carpet check: valid is `bottom` only,
+            // success is whether the topper would grow (1.21.4 folds the
+            // topper check into valid and always succeeds).
+            Kind::MossyCarpet => !b.is_air(self.mossy_topper_all_sides(pos)),
             _ => true,
         }
     }
