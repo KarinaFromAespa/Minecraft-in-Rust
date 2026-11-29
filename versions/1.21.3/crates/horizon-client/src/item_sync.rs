@@ -1775,10 +1775,7 @@ mod tests {
             Some(Tag::compound([
                 ("colors", Tag::List(vec![])),
                 ("flags", Tag::List(vec![])),
-                (
-                    "floats",
-                    Tag::List(vec![Tag::Float(1.0f32.to_bits())]),
-                ),
+                ("floats", Tag::List(vec![Tag::Float(1.0f32.to_bits())]),),
                 ("strings", Tag::List(vec![])),
             ]))
         );
