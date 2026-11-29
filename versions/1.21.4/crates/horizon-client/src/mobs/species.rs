@@ -1396,7 +1396,7 @@ impl Def {
             Species::Sheep => &["sheep_baby"],
             Species::Chicken => &["chicken_baby", "cold_chicken"],
             Species::Rabbit => &["rabbit_baby"],
-            Species::Horse => &["horse_baby", "horse_armor"],
+            Species::Horse => &["horse_baby", "horse_armor", "horse_armor_baby"],
             Species::Donkey => &["donkey_baby"],
             Species::Mule => &["mule_baby"],
             Species::Llama => &["llama_baby"],

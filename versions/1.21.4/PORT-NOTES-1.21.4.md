@@ -7738,3 +7738,50 @@ horizon-world lib 452 passed, 0 failed, 3 ignored (the alias test
 runs locally); cargo check -p horizon-client clean; rustfmt clean;
 the horizon-client lib tests and the fixture tests go to CI. Rank 4
 now 23/39; total 529/548.
+
+Batch 121 (2026-11-29, rank 4 G7): 526 PORTED, 527 PORTED, 528/529
+CARRY-OVER. 526 PORTED: the timer callback serializers. Vanilla
+1.21.4 writes each scheduled event as {Name: event id, TriggerTime,
+Callback: {Type: "minecraft:function" | "minecraft:function_tag",
+Name: function/tag id}} and loadEvent deserialises the callback
+through TimerCallbacks.deserialize (Type -> serializer -> Name),
+skipping the entry when it returns null; ScheduleCommand names the
+event ResourceLocation.toString() (no "#" for tags). The Rust's
+cmd_schedule already matched (replace clears the name, same
+id+time is a no-op, clear removes all with the name), but
+load_schedule read the id from the outer name and ignored the
+callback entirely, so a vanilla world migrated by the datafixer
+(which renames Name->id, TriggerTime->trigger_time,
+Callback{Type,Name}->{type,id}) loaded a tag schedule as a function
+named "ns:tag". Fixed: decode_scheduled_entry rebuilds the id from
+the callback ("#" for function_tag), skips unknown types and missing
+callbacks, and defaults a missing trigger time to 0 as
+CompoundTag.getLong does; encode_scheduled_entry writes the event
+name without "#". The snake_case keys and the separate
+data/minecraft/scheduled_events.dat file stay -- they are the port's
+own save layout (vanilla keeps the queue in level.dat under
+ScheduledEvents). Pinned by
+scheduled_entries_decode_from_the_callback. 527 PORTED: HorseArmorLayer
+and SaddleLayer. Vanilla renders horse armour only on plain horses
+(only HorseRenderer adds the layer, with HorseMarkingLayer; the
+adult HORSE_ARMOR model or the baby HORSE_BABY_ARMOR one); a
+donkey, mule, zombie horse or skeleton horse wears its armour
+invisibly, and there is no undead armour layer in ModelLayers. The
+Rust drew armour on every equine (with a Rust-invented
+"undead_horse_armor" model) and used the adult model for foals.
+Fixed: the armour push is gated to Species::Horse, foals use
+"horse_armor_baby#main" (added to the Horse layer prefixes).
+SaddleLayer already matched: only PigRenderer and StriderRenderer
+use it, and horse/camel saddles are body-model parts toggled by
+setupAnim (anim.rs). Pinned by
+horse_armour_shows_only_on_horses_and_foals_use_the_baby_model.
+528/529 CARRY-OVER: blaze3d pipeline/shader classes with no wgpu
+equivalent by design -- RenderCall (a deferred GL render callback)
+and MainTarget$AttachmentState (the NONE/COLOR/DEPTH/COLOR_DEPTH
+framebuffer-attachment enum), CompiledShader (a compiled GLSL
+object holding a GL shader id). Zero Rust references to any of them;
+same rationale as 509/512/517. Local proof: cargo check
+-p horizon-client --lib --tests clean; rustfmt clean on the touched
+lines (the Pig saddle arm and species.rs body_slot are pre-existing
+rustfmt-1.95 drift, untouched); lib tests to CI. Rank 4 now 27/39;
+total 533/548.

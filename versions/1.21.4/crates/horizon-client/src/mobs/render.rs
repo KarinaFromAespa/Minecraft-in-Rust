@@ -692,6 +692,7 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 push(&mut v, body, tex, white, false);
             }
             if let Some(armor) = m.extra.body.as_deref()
+                && matches!(s, S::Horse)
                 && let Some(material) = armor
                     .strip_prefix("minecraft:")
                     .and_then(|a| a.strip_suffix("_horse_armor"))
@@ -702,9 +703,12 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 } else {
                     white
                 };
-                // UndeadHorseRenderer bakes its own armour layer.
-                let layer = if matches!(s, S::ZombieHorse | S::SkeletonHorse) {
-                    "undead_horse_armor#main"
+                // `HorseArmorLayer` is only added by `HorseRenderer`: a
+                // donkey, mule or undead horse wears its armour invisibly
+                // (it still protects). Foals use the baby armour model
+                // (`HORSE_BABY_ARMOR`), not the adult one.
+                let layer = if m.is_baby() {
+                    "horse_armor_baby#main"
                 } else {
                     "horse_armor#main"
                 };
@@ -2678,6 +2682,43 @@ mod tests {
             &*adult[1].texture,
             "entity/equipment/humanoid_leggings/iron"
         );
+    }
+
+    /// `HorseArmorLayer` is only added by `HorseRenderer`: an armoured
+    /// donkey, mule or undead horse shows no armour in vanilla (it still
+    /// protects), and a foal uses the baby armour model.
+    #[test]
+    fn horse_armour_shows_only_on_horses_and_foals_use_the_baby_model() {
+        let armoured = |species: Species, baby: bool| {
+            let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+            kind.species = species;
+            let mut mob = Mob::new(
+                1,
+                std::sync::Arc::new(kind),
+                horizon_core::geometry::Vec3::ZERO,
+                0.0,
+            );
+            mob.extra.body = Some("minecraft:diamond_horse_armor".into());
+            mob.extra.age = if baby { -24000 } else { 0 };
+            layers(&mob, 0.0)
+                .into_iter()
+                .filter(|l| l.texture.starts_with("entity/equipment/horse_body/"))
+                .map(|l| l.model.into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(armoured(Species::Horse, false), ["horse_armor#main"]);
+        assert_eq!(armoured(Species::Horse, true), ["horse_armor_baby#main"]);
+        for species in [
+            Species::Donkey,
+            Species::Mule,
+            Species::ZombieHorse,
+            Species::SkeletonHorse,
+        ] {
+            assert!(
+                armoured(species, false).is_empty(),
+                "{species:?} shows no horse armour"
+            );
+        }
     }
 
     #[test]

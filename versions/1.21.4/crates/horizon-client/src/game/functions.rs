@@ -24,6 +24,53 @@ pub(super) struct Scheduled {
     pub time: i64,
     pub seq: u64,
 }
+
+/// Decode one scheduled-events entry: the callback carries the kind
+/// (`TimerCallbacks.deserialize` reads `Type`, then the serializer reads
+/// `Name`), so the id is rebuilt from it -- a tag schedule is `#ns:tag`,
+/// a function `ns:function`. An entry without a callback, or with an
+/// unknown callback type, is skipped, as vanilla's `loadEvent` skips it
+/// when `deserialize` returns null; a missing trigger time reads as 0,
+/// as `CompoundTag.getLong` does. The outer `id` is the event's name
+/// (vanilla's `TimerQueue.schedule` name, `ResourceLocation.toString()`,
+/// so no `#`); it is only what the entry is called, never what runs.
+fn decode_scheduled_entry(e: &Tag) -> Option<(String, i64)> {
+    let time = match e.get("trigger_time") {
+        Some(Tag::Long(t)) => *t,
+        _ => 0,
+    };
+    let cb = e.get("callback")?;
+    let (Tag::String(kind), Tag::String(name)) = (cb.get("type")?, cb.get("id")?) else {
+        return None;
+    };
+    let id = match kind.to_string_lossy().as_str() {
+        "minecraft:function" => name.to_string_lossy(),
+        "minecraft:function_tag" => format!("#{}", name.to_string_lossy()),
+        _ => return None,
+    };
+    Some((id, time))
+}
+
+/// Encode one scheduled-events entry in the port's own form (the shape
+/// the datafixer produces from vanilla's level.dat `ScheduledEvents`):
+/// the event name carries no `#`, the callback carries the kind.
+fn encode_scheduled_entry(e: &Scheduled) -> Tag {
+    let (kind, name) = match e.id.strip_prefix('#') {
+        Some(tag) => ("minecraft:function_tag", tag),
+        None => ("minecraft:function", e.id.as_str()),
+    };
+    Tag::compound([
+        ("trigger_time", Tag::Long(e.time)),
+        ("id", Tag::String(name.into())),
+        (
+            "callback",
+            Tag::compound([
+                ("type", Tag::String(kind.into())),
+                ("id", Tag::String(name.into())),
+            ]),
+        ),
+    ])
+}
 impl FnState {
     /// The file `path` of the highest enabled pack that has it.
     pub(super) fn pack_file(&self, path: &str) -> Option<Vec<u8>> {
@@ -394,16 +441,13 @@ impl Game<'_> {
             return;
         };
         for e in events {
-            let (Some(Tag::Long(time)), Some(Tag::String(id)), Some(cb)) =
-                (e.get("trigger_time"), e.get("id"), e.get("callback"))
-            else {
+            let Some((id, time)) = decode_scheduled_entry(e) else {
                 continue;
             };
-            let _ = cb;
             self.fns.next_seq += 1;
             self.fns.schedule.push(Scheduled {
-                id: id.to_string_lossy(),
-                time: *time,
+                id,
+                time,
                 seq: self.fns.next_seq,
             });
         }
@@ -414,26 +458,7 @@ impl Game<'_> {
         }
         let mut events = self.fns.schedule.clone();
         events.sort_by_key(|e| (e.time, e.seq));
-        let list = events
-            .iter()
-            .map(|e| {
-                let (kind, name) = match e.id.strip_prefix('#') {
-                    Some(tag) => ("minecraft:function_tag", tag),
-                    None => ("minecraft:function", e.id.as_str()),
-                };
-                Tag::compound([
-                    ("trigger_time", Tag::Long(e.time)),
-                    ("id", Tag::String(e.id.as_str().into())),
-                    (
-                        "callback",
-                        Tag::compound([
-                            ("type", Tag::String(kind.into())),
-                            ("id", Tag::String(name.into())),
-                        ]),
-                    ),
-                ])
-            })
-            .collect();
+        let list = events.iter().map(encode_scheduled_entry).collect();
         if events.is_empty() && !self.schedule_path().exists() {
             return;
         }
@@ -2681,6 +2706,57 @@ mod required_tag_tests {
         game.command_source = previous;
         assert_eq!(game.world.game_time, clock);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A scheduled entry round-trips through the port's own form, and the
+    /// id is rebuilt from the callback -- a tag schedule is `#ns:tag`
+    /// even when the outer name carries no `#` (vanilla's event name is
+    /// `ResourceLocation.toString()`), while an unknown callback type or
+    /// a missing callback skips the entry, as vanilla's `loadEvent` does
+    /// when `TimerCallbacks.deserialize` returns null.
+    #[test]
+    fn scheduled_entries_decode_from_the_callback() {
+        let entry = |kind: &str, name: &str, time: i64| {
+            Tag::compound([
+                ("trigger_time", Tag::Long(time)),
+                ("id", Tag::String(name.into())),
+                (
+                    "callback",
+                    Tag::compound([
+                        ("type", Tag::String(kind.into())),
+                        ("id", Tag::String(name.into())),
+                    ]),
+                ),
+            ])
+        };
+        assert_eq!(
+            decode_scheduled_entry(&entry("minecraft:function", "ns:fn", 7)),
+            Some(("ns:fn".to_owned(), 7))
+        );
+        assert_eq!(
+            decode_scheduled_entry(&entry("minecraft:function_tag", "ns:tag", 9)),
+            Some(("#ns:tag".to_owned(), 9))
+        );
+        assert_eq!(
+            decode_scheduled_entry(&entry("minecraft:other", "ns:x", 9)),
+            None
+        );
+        assert_eq!(
+            decode_scheduled_entry(&Tag::compound([
+                ("trigger_time", Tag::Long(9)),
+                ("id", Tag::String("ns:fn".into())),
+            ])),
+            None
+        );
+        let scheduled = Scheduled {
+            id: "#ns:tag".to_owned(),
+            time: 9,
+            seq: 1,
+        };
+        assert_eq!(
+            decode_scheduled_entry(&encode_scheduled_entry(&scheduled)),
+            Some(("#ns:tag".to_owned(), 9))
+        );
     }
 }
 
