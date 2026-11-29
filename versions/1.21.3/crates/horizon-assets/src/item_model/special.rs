@@ -82,7 +82,7 @@ impl SpecialModel {
         v.get("type")
             .and_then(Value::as_str)
             .and_then(|t| super::identifier(t).ok())
-            .is_some_and(|t| super::foreign::is_foreign(&t))
+            .is_some_and(|t| super::is_foreign(&t))
     }
     pub fn decode(v: &Value) -> Result<Self> {
         let m = object(v)?;

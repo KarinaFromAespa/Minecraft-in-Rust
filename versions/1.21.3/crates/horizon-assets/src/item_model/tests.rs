@@ -21,17 +21,110 @@ fn display_context_names_round_trip() {
 }
 
 #[test]
-fn a_mods_tint_source_is_untinted_and_an_unknown_vanilla_one_fails() {
-    let tint = |json: &str| TintSource::decode(&serde_json::from_str(json).unwrap());
+fn overrides_decode_from_the_old_predicate_form() {
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(
+            r#"{"overrides": [
+                {"predicate": {"minecraft:damaged": 1}, "model": "item/diamond_sword_damaged"},
+                {"predicate": {"minecraft:custom_model_data": 3, "minecraft:angle": 0.5}, "model": "minecraft:item/custom"}
+            ]}"#,
+        )
+        .unwrap(),
+        "minecraft:item/diamond_sword",
+    )
+    .unwrap();
+    assert_eq!(definition.base, "minecraft:item/diamond_sword");
+    assert_eq!(definition.overrides.len(), 2);
     assert_eq!(
-        tint(r#"{"type":"ae2:storage_cell_state"}"#).unwrap(),
-        TintSource::Constant(-1)
+        definition.overrides[0].predicates,
+        vec![("minecraft:damaged".to_owned(), 1.0)]
     );
-    assert!(tint(r#"{"type":"minecraft:nonsense"}"#).is_err());
+    assert_eq!(
+        definition.overrides[1].predicates,
+        vec![
+            ("minecraft:angle".to_owned(), 0.5),
+            ("minecraft:custom_model_data".to_owned(), 3.0),
+        ]
+    );
+    // No `overrides` key is a plain generated model.
+    let plain = ClientItem::decode_with_base(
+        &serde_json::from_str(r#"{"parent": "item/generated"}"#).unwrap(),
+        "minecraft:item/stick",
+    )
+    .unwrap();
+    assert!(plain.overrides.is_empty());
+    // A missing model, a missing predicate, a non-numeric threshold and a
+    // bad predicate id all fail the decode.
+    for json in [
+        r#"{"overrides": [{"predicate": {"minecraft:damaged": 1}}]}"#,
+        r#"{"overrides": [{"model": "item/x"}]}"#,
+        r#"{"overrides": [{"predicate": {"minecraft:damaged": "high"}, "model": "item/x"}]}"#,
+        r#"{"overrides": [{"predicate": {"Bad Name": 1}, "model": "item/x"}]}"#,
+    ] {
+        assert!(
+            ClientItem::decode(&serde_json::from_str(json).unwrap()).is_err(),
+            "{json}"
+        );
+    }
 }
 
 #[test]
-fn custom_condition_is_evaluated_per_stack_at_branch_selection() {
+fn first_matching_override_wins_and_an_unregistered_property_never_matches() {
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(
+            r#"{"overrides": [
+                {"predicate": {"minecraft:damaged": 1}, "model": "minecraft:item/damaged"},
+                {"predicate": {"minecraft:damaged": 0.5}, "model": "minecraft:item/half"},
+                {"predicate": {"minecraft:unknown_property": 0}, "model": "minecraft:item/never"}
+            ]}"#,
+        )
+        .unwrap(),
+        "minecraft:item/diamond_sword",
+    )
+    .unwrap();
+    let mut models = ItemModels::default();
+    models
+        .definitions
+        .insert("minecraft:item/diamond_sword".into(), definition);
+    models.prototypes.insert(
+        "minecraft:diamond_sword".into(),
+        Components::from_iter([
+            (
+                "minecraft:item_model".into(),
+                json!("minecraft:item/diamond_sword"),
+            ),
+            ("minecraft:max_damage".into(), json!(1561)),
+            ("minecraft:damage".into(), json!(0)),
+        ]),
+    );
+    let context = Context {
+        display: DisplayContext::Gui,
+        owner: None,
+        level: None,
+        seed: 0,
+    };
+    let chosen = |stack: &StackView| {
+        let resolved = models.resolve(stack, &context, &NoEnv);
+        assert_eq!(resolved.layers.len(), 1);
+        let LayerContent::Model { model } = &resolved.layers[0].content else {
+            panic!("expected model leaf")
+        };
+        model.clone()
+    };
+    let mut stack = StackView::new("minecraft:diamond_sword", 1);
+    // Undamaged: no predicate holds, not even the unregistered one at 0
+    // (an unregistered property evaluates to negative infinity).
+    assert_eq!(chosen(&stack), "minecraft:item/diamond_sword");
+    // Damaged: the first matching override wins, though both damaged
+    // overrides hold.
+    stack
+        .patch
+        .insert("minecraft:damage".into(), Some(json!(5)));
+    assert_eq!(chosen(&stack), "minecraft:item/damaged");
+}
+
+#[test]
+fn a_mods_override_predicate_is_evaluated_per_stack() {
     struct Env;
     impl ItemEnv for Env {
         fn item_model_property(&self, property: &str, stack: &StackView) -> bool {
@@ -39,21 +132,25 @@ fn custom_condition_is_evaluated_per_stack_at_branch_selection() {
             stack.count > 1 && stack.patch.get("example:charged") == Some(&Some(Value::Bool(true)))
         }
     }
-    let definition = ClientItem::from_json(
-        r#"{"model":{
-        "type":"minecraft:condition", "property":"example:charged",
-        "on_true":{"type":"minecraft:model","model":"example:item/charged"},
-        "on_false":{"type":"minecraft:model","model":"example:item/idle"}
-    }}"#,
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(
+            r#"{"overrides": [
+                {"predicate": {"example:charged": 1}, "model": "example:item/charged"}
+            ]}"#,
+        )
+        .unwrap(),
+        "example:item/tool",
     )
     .unwrap();
     let mut models = ItemModels::default();
-    models.definitions.insert("example:tool".into(), definition);
+    models
+        .definitions
+        .insert("example:item/tool".into(), definition);
     models.prototypes.insert(
         "example:tool".into(),
         BTreeMap::from([(
             "minecraft:item_model".into(),
-            Value::String("example:tool".into()),
+            Value::String("example:item/tool".into()),
         )]),
     );
     let context = Context {
@@ -71,46 +168,76 @@ fn custom_condition_is_evaluated_per_stack_at_branch_selection() {
         };
         model.clone()
     };
-    assert_eq!(chosen(&stack, &NoEnv), "example:item/idle");
-    assert_eq!(chosen(&stack, &Env), "example:item/idle");
+    assert_eq!(chosen(&stack, &NoEnv), "example:item/tool");
+    assert_eq!(chosen(&stack, &Env), "example:item/tool");
     stack
         .patch
         .insert("example:charged".into(), Some(Value::Bool(true)));
-    assert_eq!(chosen(&stack, &Env), "example:item/idle");
+    assert_eq!(chosen(&stack, &Env), "example:item/tool");
     stack.count = 2;
     assert_eq!(chosen(&stack, &Env), "example:item/charged");
-    assert_eq!(chosen(&stack, &NoEnv), "example:item/idle");
+    assert_eq!(chosen(&stack, &NoEnv), "example:item/tool");
     stack.patch.insert("example:charged".into(), None);
-    assert_eq!(chosen(&stack, &Env), "example:item/idle");
+    assert_eq!(chosen(&stack, &Env), "example:item/tool");
 }
 
 #[test]
-fn custom_condition_validates_its_name_and_both_branches() {
-    let node = |property: &str, on_true: Value| {
-        ItemModelNode::decode(&serde_json::json!({
-            "type": "minecraft:condition", "property": property,
-            "on_true": on_true, "on_false": {"type": "minecraft:empty"}
-        }))
+fn item_tints_come_from_the_item_not_the_model() {
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(r#"{"parent": "item/generated"}"#).unwrap(),
+        "minecraft:item/potion",
+    )
+    .unwrap();
+    let mut models = ItemModels::default();
+    models
+        .definitions
+        .insert("minecraft:item/potion".into(), definition);
+    models.prototypes.insert(
+        "minecraft:potion".into(),
+        Components::from_iter([
+            (
+                "minecraft:item_model".into(),
+                json!("minecraft:item/potion"),
+            ),
+            (
+                "minecraft:potion_contents".into(),
+                json!({"custom_color": 0x3039}),
+            ),
+        ]),
+    );
+    let context = Context {
+        display: DisplayContext::Gui,
+        owner: None,
+        level: None,
+        seed: 0,
     };
-    let empty = serde_json::json!({"type": "minecraft:empty"});
-    for name in [
-        "minecraft:unknown",
-        "unknown",
-        "example:Bad",
-        "bad name:charged",
-    ] {
-        assert!(node(name, empty.clone()).is_err(), "{name}");
-    }
-    assert!(node("example:charged", Value::Null).is_err());
-    assert!(matches!(
-        node("minecraft:damaged", empty.clone()).unwrap(),
-        ItemModelNode::Condition {
-            property: ConditionProperty::Damaged,
-            ..
-        }
-    ));
-    assert!(matches!(node("example:charged", empty).unwrap(),
-        ItemModelNode::Condition { property: ConditionProperty::Custom(name), .. } if name == "example:charged"));
+    let stack = StackView::new("minecraft:potion", 1);
+    let resolved = models.resolve(&stack, &context, &NoEnv);
+    assert_eq!(resolved.layers.len(), 1);
+    // The custom colour, opaque: `ItemColors`' potion tint.
+    assert_eq!(resolved.layers[0].tints, vec![0xFF00_3039_u32 as i32]);
+    // A spawn egg carries both colours from the code table.
+    let egg = ClientItem::decode_with_base(
+        &serde_json::from_str(r#"{"parent": "item/generated"}"#).unwrap(),
+        "minecraft:item/zombie_spawn_egg",
+    )
+    .unwrap();
+    models
+        .definitions
+        .insert("minecraft:item/zombie_spawn_egg".into(), egg);
+    models.prototypes.insert(
+        "minecraft:zombie_spawn_egg".into(),
+        Components::from_iter([(
+            "minecraft:item_model".into(),
+            json!("minecraft:item/zombie_spawn_egg"),
+        )]),
+    );
+    let stack = StackView::new("minecraft:zombie_spawn_egg", 1);
+    let resolved = models.resolve(&stack, &context, &NoEnv);
+    assert_eq!(
+        resolved.layers[0].tints,
+        vec![opaque(44_975), opaque(7_969_893)]
+    );
 }
 
 #[test]
