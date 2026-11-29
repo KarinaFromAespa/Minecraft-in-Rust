@@ -135,6 +135,8 @@
   "{base} is not the game files for Minecraft {version}: the version it holds could not be told.": "{base} is not the game files for Minecraft {version}: the version it holds could not be told.",
   "{file} did not say which Minecraft version it is for, so it was not imported. Try a current build.": "{file} did not say which Minecraft version it is for, so it was not imported. Try a current build.",
   "{tag} is this program already, on the game files of {old_base}: remove it to import it on {base}.": "{tag} is this program already, on the game files of {old_base}: remove it to import it on {base}.",
+  "{base} is not prepared yet. Prepare it first (Versions page → Prepare), then import this build again.": "{base} is not prepared yet. Prepare it first (Versions page → Prepare), then import this build again.",
+  "Imported {tag}.": "Imported {tag}.",
   "Release build: slower to build, slightly faster game": "Release build: püsee lent de costruir, giœugh un pooch püsee veloce",
   "Performance build": "Costruziun de la prestaziun",
   "Dev build": "Dev costruir",
