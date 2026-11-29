@@ -787,7 +787,13 @@ restored the 1.21.4 body (NaN → `"NaN"`, infinite → `"∞"`/`"-∞"`,
 `"-0"` kept). The `macro_stringify_matches_vanillas_decimal_format_edges`
 test is restored from the 1.21.4 tree. `cargo check -j 1 -p
 horizon-client --lib --bins --tests` green, 0 errors, 0 warnings;
-edited files rustfmt-clean. Rank 2: 82/189.
+edited files rustfmt-clean. CI crate-tests 46281474435 on exact head
+21f743b8 FAILED on 4 tests that pinned the 1.21.5 serialize form (one
+chat teleport-link test, three advancement chat-hover tests); fixed in
+follow-up commit 684fcbfe (tests to the 1.21.3 `clickEvent`/`hoverEvent`
+form, LAN/command display-name builders and the scoreboard
+canonicaliser + horizon-command validator to the same form) and re-run
+46283501941 SUCCESS on exact head 684fcbfe. Rank 2: 82/189.
 
 
 ## Status
