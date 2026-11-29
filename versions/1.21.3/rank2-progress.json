@@ -1,1 +1,243 @@
-{"batch":1,"items":{},"note":"Batch 1 (2026-11-29): happy-ghast purge, own batch, closes no numbered item (no rank-2 item mentions happy-ghast — unmeasured work, not a delta item). Deleted game/ghasts.rs + mobs/happy_ghast.rs and all ~210 happy_ghast/HappyGhast refs across 43 .rs files; restored the three generic entity-collision helpers as game/entity_collisions.rs (1.21.4 batch-3 follow-up 178c25c3). cargo check -j 1 -p horizon-client --lib --bins --tests green, 0 errors, 0 warnings; world_probe example green. Rank 2: 0/189.","rank":2,"release":"1.21.3"}
+{
+ "batch": 2,
+ "items": {
+  "15": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 12 vanilla classes, 10 named methods, all unchanged."
+  },
+  "32": {
+   "module": "crates/horizon-client/src/mobs/illager.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 4 vanilla classes, 4 named methods, all unchanged."
+  },
+  "35": {
+   "module": "crates/horizon-client/examples/probe/trident_probe.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "36": {
+   "module": "crates/horizon-client/src/music.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "38": {
+   "module": "crates/horizon-client/src/game/mace.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "45": {
+   "module": "crates/horizon-client/src/vanillagen.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 2 named methods, all unchanged."
+  },
+  "46": {
+   "module": "crates/horizon-client-render/src/containers.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 2 named methods, all unchanged."
+  },
+  "53": {
+   "module": "crates/horizon-client-render/src/gfx.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 2 named methods, all unchanged."
+  },
+  "54": {
+   "module": "crates/horizon-client-render/src/mipmap.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 2 named methods, all unchanged."
+  },
+  "56": {
+   "module": "crates/horizon-client/src/first_person.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "64": {
+   "module": "crates/horizon-client/src/game/native_reload_listeners.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "79": {
+   "module": "crates/horizon-client-render/src/graphics.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "80": {
+   "module": "crates/horizon-client/src/game/dragon.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "82": {
+   "module": "crates/horizon-client/src/game/piglins.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "85": {
+   "module": "crates/horizon-client/src/mobs/finalize_load_tests.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "86": {
+   "module": "crates/horizon-client/src/mobs/rabbit.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 1 named methods, all unchanged."
+  },
+  "87": {
+   "module": "crates/horizon-client/src/screen_narrator.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "90": {
+   "module": "crates/horizon-client-render/src/minimap.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "93": {
+   "module": "crates/horizon-client/src/game/breezes.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "94": {
+   "module": "crates/horizon-client/src/game/dedicated.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "102": {
+   "module": "crates/horizon-client/src/mobs/villager_brain.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 0 named methods, all unchanged."
+  },
+  "106": {
+   "module": "crates/horizon-client-render/src/weather.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "109": {
+   "module": "crates/horizon-client/src/game/native_block_entity_draw.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "111": {
+   "module": "crates/horizon-client/src/mobs/nav.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "118": {
+   "module": "crates/horizon-client-render/src/vault.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "119": {
+   "module": "crates/horizon-client/examples/probe/block_entity_render_fixture.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "131": {
+   "module": "crates/horizon-client/src/mobs/villager.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "141": {
+   "module": "crates/horizon-client-render/src/brewing.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "143": {
+   "module": "crates/horizon-client/examples/probe/text_display_render_fixture.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "145": {
+   "module": "crates/horizon-client/src/mobs/aquatic.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "148": {
+   "module": "crates/horizon-client/src/mod_api.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "149": {
+   "module": "crates/horizon-cosmetics/src/item.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "150": {
+   "module": "crates/horizon-protocol/src/connection.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "151": {
+   "module": "crates/horizon-world/src/worldgen/decoration_order.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "158": {
+   "module": "crates/horizon-assets/src/bake/transform.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "160": {
+   "module": "crates/horizon-client-render/src/gfx/pack_atlas.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "162": {
+   "module": "crates/horizon-client-render/src/tab_list.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "163": {
+   "module": "crates/horizon-client/src/creative.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "164": {
+   "module": "crates/horizon-client/src/game/dedicated/predicate_graph.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "165": {
+   "module": "crates/horizon-client/src/game/trial_spawner.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "166": {
+   "module": "crates/horizon-client/src/game/world_loading.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "168": {
+   "module": "crates/horizon-client/src/mobs/warden.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "170": {
+   "module": "crates/horizon-items/src/enchant.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "171": {
+   "module": "crates/horizon-world/src/attribute_map.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "172": {
+   "module": "crates/horizon-world/src/attributes/entity.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "175": {
+   "module": "crates/horizon-world/src/level/query.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "198": {
+   "module": "crates/horizon-world/src/dimension_type.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  }
+ },
+ "note": "Batch 2 (2026-11-29): 47 no-change items \u2014 module identical between the 1.21.4 and 1.21.3 trees and no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json, 486 rank-2 classes: 410 common, 75 removed, 1 added, 403 method-changed, 0 javap failures). Batch 1 (happy-ghast purge) verified: CI crate-tests 46241791700 SUCCESS on exact head 3ce659d7. Rank 2: 47/189.",
+ "rank": 2,
+ "release": "1.21.3"
+}

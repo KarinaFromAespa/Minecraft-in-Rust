@@ -422,7 +422,21 @@ warnings; world_probe example green; edited leaf files
 rustfmt-clean. (Clippy `-D warnings` still fails on the
 pre-existing `clippy::chunks_exact_to_as_chunks` unknown-lint
 in horizon-core's density/interpolation.rs, untouched here.)
+CI crate-tests 46241791700 SUCCESS on exact head 3ce659d7.
 Rank 2: 0/189.
+
+Batch 2 (2026-11-29): 47 no-change items — module identical
+between the 1.21.4 and 1.21.3 trees (0 diff lines) and no named
+method changed 1.21.4->1.21.3 per jardiff
+(`diff-1.21.4-1.21.3-client.json`, 486 rank-2 classes: 410
+common, 75 removed, 1 added, 403 method-changed, 0 javap
+failures). Items 15, 32, 35, 36, 38, 45, 46, 53, 54, 56, 64,
+79, 80, 82, 85, 86, 87, 90, 93, 94, 102, 106, 109, 111, 118,
+119, 131, 141, 143, 145, 148, 149, 150, 151, 158, 160, 162,
+163, 164, 165, 166, 168, 170, 171, 172, 175, 198. Six of the
+53 identical modules need review instead (a class removed in
+1.21.3: items 19, 20, 23, 55, 60, 91) — separate batches.
+No code changes. Rank 2: 47/189.
 
 ## Status
 
