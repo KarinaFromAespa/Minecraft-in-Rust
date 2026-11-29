@@ -114,18 +114,6 @@ pub fn fetch_version_seed(version: &str) -> Result<Vec<(String, Vec<u8>)>, Strin
     for rel in SEED_PATHS {
         get(rel)?;
     }
-    // jsr305 rides along only when the version's tree carries it: the E6 trees
-    // have it for the exporters' compile, the 26.x trees and 1.21.11 don't need
-    // it. A 404 is "not needed"; any other fetch failure is fatal, so a version
-    // that genuinely needs it still fails loudly instead of seeding without it.
-    match backend::fetch_small(&raw_url(version, "tools/jsr305-3.0.2.jar")) {
-        Ok(fetched) => {
-            if let Some(entry) = jsr305_seed_entry(fetched) {
-                files.push(entry);
-            }
-        }
-        Err(e) => return Err(format!("tools/jsr305-3.0.2.jar for {version}: {e}")),
-    }
     for name in list_dir_files(version, "crates/horizon-prepare/src", ".rs")? {
         get(&format!("crates/horizon-prepare/src/{name}"))?;
     }
@@ -137,6 +125,20 @@ pub fn fetch_version_seed(version: &str) -> Result<Vec<(String, Vec<u8>)>, Strin
         get(&format!(
             "mods/horizon/src/test/java/dev/horizonlab/parity/{name}"
         ))?;
+    }
+    // jsr305 rides along only when the version's tree carries it: the E6 trees
+    // have it for the exporters' compile, the 26.x trees and 1.21.11 don't need
+    // it. A 404 is "not needed"; any other fetch failure is fatal, so a version
+    // that genuinely needs it still fails loudly instead of seeding without it.
+    // After the last `get`: the closure borrows `files`, so nothing else pushes
+    // to it while it lives.
+    match backend::fetch_small(&raw_url(version, "tools/jsr305-3.0.2.jar")) {
+        Ok(fetched) => {
+            if let Some(entry) = jsr305_seed_entry(fetched) {
+                files.push(entry);
+            }
+        }
+        Err(e) => return Err(format!("tools/jsr305-3.0.2.jar for {version}: {e}")),
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(files)
