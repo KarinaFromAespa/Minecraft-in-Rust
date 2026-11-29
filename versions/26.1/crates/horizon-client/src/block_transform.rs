@@ -323,7 +323,11 @@ impl Transformers {
         ];
         // `HoeItem.TILLABLES`: farmland (or dirt, for coarse dirt) only when
         // the face is not down and the block above is air; rooted dirt turns
-        // to dirt unconditionally and drops hanging roots.
+        // to dirt unconditionally and drops hanging roots directly in code
+        // (`changeIntoStateAndDropItem`) — this version has no
+        // `minecraft:till/rooted_dirt` table (the `till/` tables arrive in
+        // 26.3), so the rooted transform carries no loot id; `game.rs` pops
+        // the roots off the old block instead.
         let mut till = Vec::new();
         for (from, to) in [
             ("minecraft:grass_block", "minecraft:farmland"),
@@ -343,13 +347,12 @@ impl Transformers {
         );
         till_transform.disallowed_faces = vec!["down".to_owned()];
         let rooted = rules(&[("minecraft:rooted_dirt", "minecraft:dirt")]);
-        let mut rooted_transform = transform(
+        let rooted_transform = transform(
             Provider::Rules(rooted),
             "minecraft:item.hoe.till",
             "none",
             "single_block",
         );
-        rooted_transform.loot = Some("minecraft:till/rooted_dirt".to_owned());
         let hoe = vec![till_transform, rooted_transform];
         // `ShovelItem.FLATTENABLES`: a dirt path only when the face is not
         // down and the block above is air; a lit campfire is dowsed (level

@@ -7854,14 +7854,13 @@ impl Game<'_> {
     }
     /// What `BlockTransformer.transformBlock` would do with a held axe, hoe
     /// or shovel on the block at `pos`, without doing it: the new state, its
-    /// sound, loot table, the durability it costs, its particle and its
-    /// transform type.
+    /// sound, the durability it costs, its particle and its transform type.
     pub(super) fn block_transform(
         &self,
         stack: &ItemStack,
         pos: [i32; 3],
         face: [i32; 3],
-    ) -> Option<(BlockStateId, String, Option<String>, u32, String, String)> {
+    ) -> Option<(BlockStateId, String, u32, String, String)> {
         use horizon_client::block_transform::Around;
         struct Column<'w> {
             world: &'w World,
@@ -7920,10 +7919,11 @@ impl Game<'_> {
                 .transformers()
                 .apply(self.items(), registry, &id, face_name, &around)?;
         let new = registry.resolve(&state).ok()?;
+        // No loot id in the result: no transform in this version names a
+        // loot table (the `till/` tables arrive in 26.3).
         Some((
             new,
             t.sound.clone(),
-            t.loot.clone(),
             t.damage,
             t.particle.clone(),
             t.transform_type.clone(),
@@ -7936,18 +7936,30 @@ impl Game<'_> {
         pos: [i32; 3],
         face: [i32; 3],
     ) -> Result<bool> {
-        let Some((new, sound, loot, damage, particle, transform_type)) =
+        let Some((new, sound, damage, particle, transform_type)) =
             self.block_transform(stack, pos, face)
         else {
             return Ok(false);
         };
         // BlockTransformer.transformBlock: ITEM_USED_ON_BLOCK before the swap.
         self.trigger_block("minecraft:item_used_on_block", pos, stack);
+        let old = self.world.block(pos[0], pos[1], pos[2]);
         // A loot table drops on the clicked face, before the block changes.
-        if loot.as_deref() == Some("minecraft:till/rooted_dirt") {
+        // This version has no `minecraft:till/rooted_dirt` table (the `till/`
+        // tables arrive in 26.3): `HoeItem.TILLABLES` drops the hanging roots
+        // directly (`changeIntoStateAndDropItem`). The rooted transform is the
+        // only hoe till that matches rooted dirt, so the old block plus the
+        // till sound is the vanilla condition — a shovel flattening rooted
+        // dirt plays a different sound and drops nothing.
+        let old_is_rooted = self
+            .pack
+            .assets
+            .registry
+            .state(old)
+            .is_some_and(|s| s.name == "minecraft:rooted_dirt");
+        if old_is_rooted && sound == "minecraft:item.hoe.till" {
             self.pop_resource_from_face(pos, face, ItemStack::new("minecraft:hanging_roots", 1));
         }
-        let old = self.world.block(pos[0], pos[1], pos[2]);
         self.level_set(pos, new)?;
         // BlockTransformer.TransformParticle.send.
         self.transform_particle(&particle, pos);
