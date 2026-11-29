@@ -266,8 +266,9 @@ struct Launcher {
     adding_version: Option<String>,
     add_version_error: Option<(String, String)>,
     /// Import a game build (`build_import`, on the Versions page): whether one is being copied in,
-    /// and why the last one failed.
+    /// which stage it is in (seeding, preparing, importing), and why the last one failed.
     importing_build: bool,
+    importing_stage: Option<build_import::ImportStage>,
     import_error: Option<String>,
     /// Native mods (`native_mods`, on the Mods page): the build's step while it runs, why it
     /// failed, and the warning before a build while it is open, with the mods it names.
@@ -616,6 +617,7 @@ impl Launcher {
             adding_version: None,
             add_version_error: None,
             importing_build: false,
+            importing_stage: None,
             import_error: None,
             native_step: None,
             native_started: None,
@@ -1445,8 +1447,20 @@ impl Launcher {
                     }
                 }
                 Msg::DiskUse(disk) => self.disk = disk,
+                // The import moved to another stage: the button names it, and
+                // the corner note follows it under the same rule as the
+                // outcome — a drop's stages, and a picker import started off
+                // the Versions page, show where the import started.
+                Msg::ImportStage(stage) => {
+                    self.importing_stage = Some(stage.clone());
+                    if self.importing.build_from_drop() || self.page != Page::Versions {
+                        self.importing
+                            .set_note(Some(Ok(format!("{}…", stage.label()))));
+                    }
+                }
                 Msg::Imported(result) => {
                     self.importing_build = false;
+                    self.importing_stage = None;
                     self.installed = backend::installed();
                     // The Versions page shows an import's error itself; anywhere
                     // else the outcome only appears in the drop's note, so a
@@ -1457,9 +1471,25 @@ impl Launcher {
                             trf("Imported {tag}.", &[("tag", &tag)])
                         })));
                     }
+                    // The import may have prepared a base meanwhile: the
+                    // window forgets what it knew was prepared, so the
+                    // picker and the Versions page read it again.
+                    backend::forget_prepared();
                     match result {
                         // `build_import::import` saved the selection; this keeps the window's copy.
-                        Ok(tag) => self.settings.selected = Some(tag),
+                        // The selection alone does not select the import: the picker shows the
+                        // selected instance's own version first, so the import's version is
+                        // pinned onto it — otherwise the dropdown still shows the old version.
+                        Ok(tag) => {
+                            self.settings.selected = Some(tag.clone());
+                            self.save_settings();
+                            if !self
+                                .selected_instance()
+                                .is_some_and(|i| i.java.is_some())
+                            {
+                                self.pin_version(Some(tag));
+                            }
+                        }
                         Err(e) => self.import_error = Some(e),
                     }
                 }
@@ -1828,9 +1858,27 @@ impl Launcher {
         .detach();
     }
     /// Whether a build may be imported now. A removal still running could take
-    /// the folder of the same program imported again.
+    /// the folder of the same program imported again; a prepare or an add
+    /// running could write the same version folder the import seeds or
+    /// prepares.
     fn can_import_build(&self) -> bool {
-        !self.importing_build && self.removing.is_empty()
+        !self.importing_build
+            && self.removing.is_empty()
+            && !self.preparing
+            && self.adding_version.is_none()
+    }
+    /// What the import is doing, bare: the stage the import reported, or
+    /// "Importing" before it reports one. The button adds its own "…"
+    /// (`"{label}…"`), as the other busy labels do.
+    fn importing_stage_bare_label(&self) -> String {
+        self.importing_stage
+            .as_ref()
+            .map_or_else(|| tr("Importing").to_string(), |s| s.label())
+    }
+    /// What the import is doing, with the "…" the Versions page and the corner
+    /// note show.
+    fn importing_stage_label(&self) -> String {
+        format!("{}…", self.importing_stage_bare_label())
     }
     /// Starts importing the build at `path` on a thread, as the picker does.
     /// Separate from [`Self::import_build`] so a file dropped on the window can
@@ -1841,10 +1889,15 @@ impl Launcher {
             return;
         }
         self.importing_build = true;
+        self.importing_stage = Some(build_import::ImportStage::Importing);
         self.import_error = None;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Imported(build_import::import(&path, None)));
+            let stage_tx = tx.clone();
+            let on_stage = |stage: build_import::ImportStage| {
+                let _ = stage_tx.send(Msg::ImportStage(stage));
+            };
+            let _ = tx.send(Msg::Imported(build_import::import(&path, None, &on_stage)));
         });
         cx.notify();
     }
@@ -5042,7 +5095,7 @@ impl Launcher {
                 .child(
                     text(theme::MICRO)
                         .text_color(t.muted)
-                        .child(tr("Importing…")),
+                        .child(self.importing_stage_label()),
                 )
                 .into_any_element()
         } else {

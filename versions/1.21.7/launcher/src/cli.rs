@@ -1444,12 +1444,18 @@ fn execute(command: Cmd, as_json: bool) -> Result<(), String> {
             if !trust_unsigned {
                 return Err("An imported build is unsigned: Free Horizon can't check where it came from. If you trust it, pass --trust-unsigned.".into());
             }
-            let tag = build_import::import(&path, version.as_deref())?;
+            // Each stage to stderr, so the import's progress stays out of
+            // `--json` output: seeding, preparing, then the copy itself.
+            let tag = build_import::import(
+                &path,
+                version.as_deref(),
+                &|stage| eprintln!("{}…", stage.label()),
+            )?;
             let prepared = backend::check_prepared(&tag);
             if as_json {
                 json(serde_json::json!({ "imported": tag, "prepared": prepared }));
             } else if prepared {
-                println!("Imported {tag} and selected it. It is prepared already, from another installed version.");
+                println!("Imported {tag} and selected it. It is ready to play.");
             } else {
                 println!("Imported {tag} and selected it. Prepare it next: horizon-launcher prepare --version {tag}");
             }
@@ -3327,7 +3333,11 @@ fn instance(action: InstanceCmd, as_json: bool) -> Result<(), String> {
                 // rather than touching an instance, and takes a `--version` to
                 // say which release's game files it plays with.
                 Dropped::Build => {
-                    let tag = horizon_launcher::build_import::import(&file, None)?;
+                    let tag = horizon_launcher::build_import::import(
+                        &file,
+                        None,
+                        &|stage| eprintln!("{}…", stage.label()),
+                    )?;
                     if as_json {
                         json(serde_json::json!({ "version": tag }));
                     } else {

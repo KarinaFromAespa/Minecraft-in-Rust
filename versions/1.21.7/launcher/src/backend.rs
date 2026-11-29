@@ -2755,6 +2755,67 @@ pub fn prepare_in_process(options: &prepare::Options, log: &dyn Fn(String)) -> R
     .map(|_| ())
 }
 
+/// Prepares `tag` on this thread, the blocking form of the window's Prepare
+/// flow (`main.rs::prepare`): the same preparer, the same sounds and menu
+/// sprites, the same cache reset. An import calls it when the build's base has
+/// no game files to play on, so the player never prepares one first. The
+/// process branch runs the preparer to completion and reads its output, so a
+/// failed preparation names what it did last instead of only its exit code.
+pub fn prepare_version(tag: &str, log: &dyn Fn(String)) -> Result<(), String> {
+    let minecraft = Settings::load()
+        .minecraft_dir
+        .unwrap_or_else(|| prepare::artifacts::minecraft_dir(None));
+    let prep = preparer(tag, &minecraft, MinecraftFrom::Install, log)
+        .inspect(|(_, minecraft)| sounds(tag, minecraft, log))
+        .map(|(p, _)| {
+            set_prepare_step(PrepareStep::Prepare);
+            p
+        })?;
+    match prep {
+        Preparer::InProcess(options) => prepare_in_process(&options, log),
+        Preparer::Process(cmd) => run_preparer_process(cmd),
+    }?;
+    // A failed fill is a log line, never a failed preparation: the window's
+    // Prepare flow treats it the same way.
+    let _ = fill_menu_sprites(tag, log);
+    forget_prepared();
+    Ok(())
+}
+
+/// Runs a preparer process to completion, its stdin closed: the tail of what
+/// it said last, so a failure names the step that stopped it.
+fn run_preparer_process(cmd: Command) -> Result<(), String> {
+    let (mut cmd, guard) = prepare_command(cmd)?;
+    cmd.stdin(Stdio::null());
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    drop(guard);
+    if output.status.success() {
+        return Ok(());
+    }
+    let tail = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .rev()
+            .take(10)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let last = tail(&output.stderr);
+    let last = if last.trim().is_empty() {
+        tail(&output.stdout)
+    } else {
+        last
+    };
+    Err(if last.trim().is_empty() {
+        format!("The preparation stopped ({})", output.status)
+    } else {
+        format!("The preparation stopped:\n{last}")
+    })
+}
+
 /// Where the game keeps saves and options.txt: `HORIZON_HOME`, else `horizon` in the platform's
 /// data folder (~/.local/share/horizon on Linux, as the release folders' horizon.sh uses). It is
 /// never inside a version folder, so installing, updating or removing a version keeps the saves.
@@ -4374,6 +4435,10 @@ pub enum Msg {
     Native(Result<String, String>),
     /// An imported game build is installed (`build_import::import`): its version, or why not.
     Imported(Result<String, String>),
+    /// An import moved to another stage (`build_import::ImportStage`): the
+    /// import thread reports seeding, preparing, and importing as each starts,
+    /// so the button can name what is happening.
+    ImportStage(crate::build_import::ImportStage),
     /// Which programme versions are complete (`port_versions::completed_versions`):
     /// the completed ones, newest first, and the ones whose pin could not be read.
     PortVersions(crate::port_versions::Completion),
