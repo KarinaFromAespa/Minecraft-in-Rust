@@ -17,6 +17,12 @@ the 1.21.7 game build for Windows. The launcher is released
 separately (currently [Launcher build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-1)).
 No Microsoft account is needed.
 
+The 26.2 port is also in playtest: its latest test build is
+[26.2 test build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/26.2-build-1).
+On the laptop, run `pull-client.bat 26.2`, then `launch-26.2.bat` —
+the multi-version launcher is still in progress, so 26.2 plays from
+the repo for now.
+
 1. Download `horizon-launcher.exe` (Windows) or `horizon-launcher`
    (Linux) from the launcher release, and `horizon-client.exe` from
    the 1.21.7 test build release. No extraction needed.
