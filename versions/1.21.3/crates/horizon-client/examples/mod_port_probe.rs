@@ -47,10 +47,11 @@ fn tool(name: &str) -> Option<ItemStack> {
     }
 }
 
-/// An equipment asset's first humanoid layers as files under the root, as worn armour reads them.
+/// An equipment asset's first humanoid layers as files under the root, as worn armour reads them
+/// (1.21.3: `models/equipment`, where `EquipmentModelSet` looks).
 fn equipment_textures(root: &Path, asset: &str) -> Value {
     let (ns, path) = asset.split_once(':').unwrap_or(("minecraft", asset));
-    let Ok(doc) = fs::read(root.join(format!("assets/{ns}/equipment/{path}.json"))) else {
+    let Ok(doc) = fs::read(root.join(format!("assets/{ns}/models/equipment/{path}.json"))) else {
         return Value::Null;
     };
     let doc: Value = serde_json::from_slice(&doc).unwrap_or_default();

@@ -984,8 +984,12 @@ impl Items {
                             .as_u64()
                             .unwrap_or(1) as u32
                     }),
+                    // 1.21.3's `Equippable` names the model `model`, not
+                    // `asset_id` (1.21.4 renamed the field and moved the
+                    // files from `models/equipment` to `equipment`).
                     equip_asset: c["minecraft:equippable"]["asset_id"]
                         .as_str()
+                        .or_else(|| c["minecraft:equippable"]["model"].as_str())
                         .map(str::to_owned),
                     equip_camera_overlay: c["minecraft:equippable"]["camera_overlay"]
                         .as_str()

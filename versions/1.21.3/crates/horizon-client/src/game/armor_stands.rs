@@ -123,11 +123,12 @@ impl ArmorStandAssets {
         }
         let mut equipment = HashMap::new();
         let mut trim_overrides = HashMap::new();
-        // EquipmentAssetManager reads every namespace: vanilla's and the content mods'.
+        // EquipmentModelSet reads every namespace: vanilla's and the content mods'.
         let namespaces = std::iter::once("minecraft".to_owned())
             .chain(horizon_client::mod_content::namespaces(root));
         for namespace in namespaces {
-            let Ok(entries) = std::fs::read_dir(root.join(format!("assets/{namespace}/equipment")))
+            let Ok(entries) =
+                std::fs::read_dir(root.join(format!("assets/{namespace}/models/equipment")))
             else {
                 continue;
             };

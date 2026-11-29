@@ -970,7 +970,7 @@ impl Game<'_> {
         );
         true
     }
-    /// After `EntityType.spawn` / `MobBucketItem.spawn`: `mob.playAmbientSound()`.
+    /// After `EntityType.spawn`: `mob.playAmbientSound()`.
     fn mob_ambient(&mut self, id: u32) -> Result<()> {
         if self.dragon_spawn_ambient(id) {
             return Ok(());
@@ -987,7 +987,9 @@ impl Game<'_> {
         self.mobs.insert(i, m);
         self.handle_mob_events(events)
     }
-    /// A mob a bucket emptied: `setFromBucket` keeps it, then it calls out.
+    /// A mob a bucket emptied: `setFromBucket` keeps it. 1.21.3's
+    /// `MobBucketItem.spawn` plays no ambient sound (1.21.4 added
+    /// `Mob.playAmbientSound()` after adding the entity).
     /// Fish and axolotls carry the flag itself (saved as `FromBucket`, read by
     /// `requiresCustomPersistence`); the others stay persistent instead.
     pub(super) fn mob_placed(&mut self, id: u32) -> Result<()> {
@@ -1005,7 +1007,7 @@ impl Game<'_> {
                 m.persistent = true;
             }
         }
-        self.mob_ambient(id)
+        Ok(())
     }
     /// `SpawnEggItemBehavior.execute`: spawn the type selected by the stack's entity data.
     fn dispense_spawn_egg(

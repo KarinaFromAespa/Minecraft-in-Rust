@@ -164,7 +164,10 @@ pub fn equippable(stack: &ItemStack, items: &crate::items::Items) -> Option<Equi
         };
         out = string("slot").map(|slot| Equippable {
             slot,
-            asset_id: string("asset_id").map(namespaced),
+            // 1.21.3's `Equippable` names the model `model`, not `asset_id`.
+            asset_id: string("asset_id")
+                .or_else(|| string("model"))
+                .map(namespaced),
             camera_overlay: string("camera_overlay").map(namespaced),
         });
     }

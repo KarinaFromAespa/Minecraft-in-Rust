@@ -111,7 +111,7 @@ fn baseline(root: &Path) -> BTreeMap<String, Part> {
         }
     }
     // The fixture contains only entity-models.json; armor equipment is absent.
-    let _ = fs::read_dir(root.join("assets/minecraft/equipment"));
+    let _ = fs::read_dir(root.join("assets/minecraft/models/equipment"));
     for model in ["armor_stand", "armor_stand_small"] {
         if let Some(part) = load_model(root, &format!("minecraft:{model}#main")) {
             models.insert(format!("{model}/main"), part);
@@ -210,7 +210,7 @@ fn entity_model_batches_preserve_parts_missing_layers_and_load_failures() {
 #[test]
 fn armor_equipment_loads_without_an_entity_model_document() {
     let root = FixtureRoot::new();
-    let equipment = root.0.join("assets/minecraft/equipment");
+    let equipment = root.0.join("assets/minecraft/models/equipment");
     fs::create_dir_all(&equipment).unwrap();
     fs::write(
         equipment.join("leather.json"),
@@ -238,7 +238,7 @@ fn armor_equipment_loads_without_an_entity_model_document() {
 #[test]
 fn content_mods_equipment_loads_under_its_namespace() {
     let root = FixtureRoot::new();
-    let equipment = root.0.join("assets/gems/equipment");
+    let equipment = root.0.join("assets/gems/models/equipment");
     fs::create_dir_all(&equipment).unwrap();
     fs::write(
         equipment.join("ruby.json"),
