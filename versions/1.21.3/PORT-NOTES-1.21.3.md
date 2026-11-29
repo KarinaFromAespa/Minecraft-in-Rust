@@ -725,6 +725,70 @@ horizon-command -p horizon-items --lib --bins --tests` green, 0
 errors, 0 warnings; edited files rustfmt-clean. CI crate-tests
 46276739566 SUCCESS on exact head `fc07ae25`. Rank 2: 77/189.
 
+Batch 8 (2026-11-29): items 33, 57, 59, 66, 74 — 3 ported, 1
+carry-over, 1 no-change. Two read-only review agents analysed them;
+every claim below was re-verified against the 1.21.3 jars before
+applying. Item 29 (item_model.rs) was reviewed in the same round
+and is held for its own batch: the 1.21.4 item-model overhaul does
+not exist in 1.21.3 at all, and the tree carries the new system plus
+1.21.5-only `component` support, so it needs a rewrite to the
+override system, not a tweak. Item 33 (text.rs + component.rs,
+ported): `Style` has no `shadowColor` in 1.21.3 (javap: absent;
+present in 1.21.4); `ClickEvent$Action` is exactly 6 values, no
+`show_dialog`/`custom`; the codec fields are `clickEvent`/
+`hoverEvent` with `value` (the 1.21.3 jar holds no `shadow_color`,
+`click_event` or `hover_event` strings). Deleted
+`ClickEvent::ShowDialog`/`Custom` and the `shadow_color` field,
+inherit line and serialize key; serialize is now `action` + `value`
+for all six actions, hover wrapped in `contents` with the entity as
+`{type, id}`. The parse side drops the `show_dialog`/`custom` arms
+(they fall through to unknown) and parses hover via a
+`contents`/`value`/flat helper, normalising the flat `{id, uuid}`
+form to `{type, id}`. Ripple: the books/chat/dialogs click arms for
+the two actions are gone; `signs.rs` is `RunCommand`-only (the jar's
+`executeClickCommandsIfPresent` checks `RUN_COMMAND` only, command
+in `value`) with a value-first read and the `run_command` test
+restored, and its saved-line keys are `clickEvent`/`hoverEvent`;
+`sign_edit` is `RunCommand`-only and `show_click_dialog` (sole
+caller the sign arm) is deleted; the `dialog_screen` test fixture
+now uses `run_command`; the hud shadow test no longer constructs a
+shadow colour. The dialog system itself (`dialog.rs`/
+`dialogs.rs`, its own `Click` enum) is untouched — no rank-2 item
+covers it. Click/hover serialize and parse tests restored from the
+1.21.4 tree minus `shadow_color`; the legacy `open_url` value test
+was already the 1.21.4 form and is kept as-is. Item 57
+(collisions.rs, carry-over): `ShulkerBoxBlockEntity`
+`moveCollidedEntities` is byte-identical after constant-pool
+normalisation; `getBoundingBox` differs only in call form (1.21.3
+3-arg vs 1.21.4 4-arg centred) with an identical net box (facing
+UP, progress 1.0 gives (0,0,0)-(1,1.5,1); 0.5 gives 1.25 tall).
+`Strider` has no `getLiquidCollisionShape` in either version and
+`LiquidBlock.STABLE_SHAPE` is `Block.box(0,0,0,16,8,16)` in both.
+Code identical between the trees; only the comment cited the
+1.21.5 form (`getLiquidCollisionShape` + `Block.column`) — corrected
+to the 1.21.4 wording. Noted: the constructor's colour resolution
+differs (static `getColorFromBlock` vs `instanceof`) — block-entity
+colour, not collision, belongs to another item. Item 59 (packs.rs,
+no-change): non-test `packs.rs` is byte-identical between the
+trees; the 46→42 test adaptations are already done. Noted:
+`models/catalog.rs` leaves unbound states as `None` instead of
+filling the missing model + warning — covered by rank-3 item 234.
+Item 66 (biome.rs, ported): `dry_foliage.png` is absent from the
+1.21.3 client jar (0 hits); `FoliageColor` constants identical;
+`BiomeSpecialEffects` has no `dryFoliageColor` in either version.
+`Biomes::load` failed on stock 1.21.3 resources at `dry:
+colormap(root, "dry_foliage")?` — now `.unwrap_or_default()` (the
+1.21.4 form, comment adapted to 1.21.3). The
+`load_succeeds_without_a_dry_foliage_colormap` test is restored
+from the 1.21.4 tree. Item 74 (datapack.rs, ported):
+`MacroFunction` uses the same static `DECIMAL_FORMAT` in both jars.
+`decimal()` lacked the infinity branch and mapped `"-0"` to `"0"`;
+restored the 1.21.4 body (NaN → `"NaN"`, infinite → `"∞"`/`"-∞"`,
+`"-0"` kept). The `macro_stringify_matches_vanillas_decimal_format_edges`
+test is restored from the 1.21.4 tree. `cargo check -j 1 -p
+horizon-client --lib --bins --tests` green, 0 errors, 0 warnings;
+edited files rustfmt-clean. Rank 2: 82/189.
+
 
 ## Status
 

@@ -1,5 +1,5 @@
 {
- "batch": 7,
+ "batch": 8,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -385,9 +385,34 @@
    "module": "crates/horizon-world/src/level/survive.rs",
    "verdict": "carry-over",
    "evidence": "FireBlock.bootStrap in 1.21.4 adds setFlammable for OPEN/CLOSED_EYEBLOSSOM (60, 100) and changes the pale mosses from (60, 20)/(60, 100) to (5, 100); 1.21.3 has no eyeblossom entries and the (60, 20)/(60, 100) odds (javap -c verified). survive.rs carries no literal table: fire odds come from block-behaviours.json via the prepared root (data.rs), generated per version at prepare time. No Rust change. Owed: no 1.21.3 block-behaviours.json exists on disk to confirm a prepare emits the 1.21.3 odds; verify from prepare output before relying on it."
+  },
+  "33": {
+   "module": "crates/horizon-client-core/src/text.rs",
+   "verdict": "ported",
+   "evidence": "Style has no shadowColor in 1.21.3 (javap -p: absent; present in 1.21.4); ClickEvent$Action is exactly 6 values, no show_dialog/custom; codec fields are \"clickEvent\"/\"hoverEvent\" with \"value\" (jar byte-strings: no \"shadow_color\"/\"click_event\"/\"hover_event\" in 1.21.3). Deleted ClickEvent::ShowDialog/Custom and the shadow_color field, inherit line and serialize key; serialize is now action+value for all six actions, hover wrapped in contents with the entity as {type, id}. Parse side drops the show_dialog/custom arms and parses hover via a contents/value/flat helper, normalising flat {id, uuid} to {type, id}. Ripple: books/chat/dialogs click arms for the two actions removed; signs.rs RunCommand-only (jar: executeClickCommandsIfPresent checks RUN_COMMAND only) with a value-first command read; sign_edit RunCommand-only; show_click_dialog deleted (sole caller was the sign arm); dialog_screen test fixture now run_command; hud shadow test rewritten (field gone). The dialog system itself (dialog.rs/dialogs.rs, own Click enum) is untouched - no rank-2 item covers it. Click/hover serialize+parse tests restored from the 1.21.4 tree minus shadow_color; the legacy open_url value test was already the 1.21.4 form and is kept."
+  },
+  "57": {
+   "module": "crates/horizon-client-render/src/collisions.rs",
+   "verdict": "carry-over",
+   "evidence": "ShulkerBoxBlockEntity.moveCollidedEntities is byte-identical after constant-pool normalisation; getBoundingBox differs only in call form (1.21.3 3-arg vs 1.21.4 4-arg centred) with an identical net box (facing UP, progress 1.0 -> (0,0,0)-(1,1.5,1); 0.5 -> 1.25 tall). Strider has no getLiquidCollisionShape in either version; LiquidBlock.STABLE_SHAPE is Block.box(0,0,0,16,8,16) in both. Code identical between the trees; only the comment cited the 1.21.5 form (getLiquidCollisionShape + Block.column) - corrected to the 1.21.4 wording. Noted: the constructor's colour resolution differs (static getColorFromBlock vs instanceof) - block-entity colour, not collision, belongs to another item/module."
+  },
+  "59": {
+   "module": "crates/horizon-client/src/packs.rs",
+   "verdict": "no-change",
+   "evidence": "Non-test packs.rs is byte-identical between the 1.21.4 and 1.21.3 trees; the 46->42 test adaptations are already done. Noted: models/catalog.rs leaves unbound states as None instead of filling the missing model + warning - covered by rank-3 item 234."
+  },
+  "66": {
+   "module": "crates/horizon-client-render/src/biome.rs",
+   "verdict": "ported",
+   "evidence": "dry_foliage.png is absent from the 1.21.3 client jar (0 hits); FoliageColor constants identical in both versions; BiomeSpecialEffects has no dryFoliageColor in either version. Biomes::load failed on stock 1.21.3 resources at dry: colormap(root, \"dry_foliage\")? - now .unwrap_or_default() (1.21.4 form, comment adapted to 1.21.3). Test load_succeeds_without_a_dry_foliage_colormap restored from the 1.21.4 tree."
+  },
+  "74": {
+   "module": "crates/horizon-client-render/src/datapack.rs",
+   "verdict": "ported",
+   "evidence": "MacroFunction uses the same static DECIMAL_FORMAT in both jars. decimal() lacked the infinity branch and mapped \"-0\" to \"0\"; restored the 1.21.4 body (NaN -> \"NaN\", infinite -> \"\u221e\"/\"-\u221e\", \"-0\" kept). Test macro_stringify_matches_vanillas_decimal_format_edges restored from the 1.21.4 tree."
   }
  },
- "note": "Batch 7 (2026-11-29): 7 items - 3 ported (69 cape, 88 suggestions, 92 bucket), 4 carry-over (78 camera, 95 trader llama, 97 version, 99 fire). Rank 2: 77/189.",
+ "note": "Batch 8 (2026-11-29): 5 items - 3 ported (33 text, 66 biome, 74 datapack), 1 carry-over (57 collisions), 1 no-change (59 packs). Rank 2: 82/189.",
  "rank": 2,
  "release": "1.21.3"
 }
