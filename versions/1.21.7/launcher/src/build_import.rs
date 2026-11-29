@@ -14,7 +14,7 @@ use crate::native_mods::{self, Target};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Cursor, Read, Seek};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "imported-";
 /// What an import was made from, in its folder.
@@ -27,8 +27,20 @@ pub fn is_imported(version: &str) -> bool {
     version.starts_with(PREFIX)
 }
 
-/// An imported build as a player reads it: `Imported · 2026-11-01`, or None for any other version.
+/// An imported build as a player reads it: the name it was given, else
+/// `Imported · 2026-11-01`; None for any other version.
 pub fn label(version: &str) -> Option<String> {
+    label_in(version, &backend::version_dir(version))
+}
+
+/// The same, for an import in folder `dir` (the tests' explicit one).
+fn label_in(version: &str, dir: &Path) -> Option<String> {
+    if !is_imported(version) {
+        return None;
+    }
+    if let Some(name) = about_in(dir).and_then(|a| a.name) {
+        return Some(name);
+    }
     let date = version.strip_prefix(PREFIX)?.get(..10)?;
     Some(trf("Imported · {date}", &[("date", date)]))
 }
@@ -40,6 +52,8 @@ pub struct About {
     pub base: String,
     /// The file the player picked.
     pub file: String,
+    /// The name the player gave this build, if any: what lists show instead of the date.
+    pub name: Option<String>,
 }
 
 /// What installed imported build `version` was made from; None for any other version.
@@ -47,13 +61,66 @@ pub fn about(version: &str) -> Option<About> {
     if !is_imported(version) {
         return None;
     }
+    about_in(&backend::version_dir(version))
+}
+
+/// The build record (`imported.json`) in version folder `dir`, if it parses.
+fn about_in(dir: &Path) -> Option<About> {
     let json: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(backend::version_dir(version).join(RECORD)).ok()?)
-            .ok()?;
+        serde_json::from_str(&fs::read_to_string(dir.join(RECORD)).ok()?).ok()?;
     let field = |name: &str| json[name].as_str().map(str::to_owned);
     Some(About {
         base: field("base")?,
         file: field("file")?,
+        name: field("name"),
+    })
+}
+
+/// Gives imported build `version` the name `name`: what lists show for it from now on.
+/// An empty name clears the name, so it reads `Imported · {date}` again. The folder
+/// stays as it is — the name is display only, so the import's link to its base and its
+/// prepared files cannot break.
+pub fn rename(version: &str, name: &str) -> Result<(), String> {
+    if !is_imported(version) {
+        return Err(trf(
+            "{tag} is not an imported build, so it cannot be renamed.",
+            &[("tag", version)],
+        ));
+    }
+    rename_in(&backend::version_dir(version), name)
+}
+
+/// The same, for an import in folder `dir` (the tests' explicit one).
+fn rename_in(dir: &Path, name: &str) -> Result<(), String> {
+    let record = dir.join(RECORD);
+    let mut json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&record).map_err(|_| {
+            tr("This build has no import record, so it cannot be renamed.").to_string()
+        })?)
+        .map_err(|_| tr("This build has no import record, so it cannot be renamed.").to_string())?;
+    let name = name.trim();
+    match name.is_empty() {
+        true => {
+            if let Some(record) = json.as_object_mut() {
+                record.remove("name");
+            }
+        }
+        false => json["name"] = serde_json::Value::String(name.to_owned()),
+    }
+    // Written whole, as an install is: a reader never sees half a record.
+    let mut temp = record.as_os_str().to_owned();
+    temp.push(format!(".part-{}", std::process::id()));
+    let temp = PathBuf::from(temp);
+    let saved =
+        fs::write(&temp, json.to_string()).and_then(|()| retried(|| fs::rename(&temp, &record)));
+    if saved.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    saved.map_err(|e| {
+        trf(
+            "Could not rename the build: {error}",
+            &[("error", &e.to_string())],
+        )
     })
 }
 
@@ -676,6 +743,53 @@ mod tests {
         assert_eq!(again.unwrap(), tag);
         assert_eq!(listed(&versions), 2);
         let _ = fs::remove_dir_all(versions);
+    }
+
+    /// A renamed import lists under its own name, and an empty name puts the date back;
+    /// the record keeps what the build was made from, and a release cannot be renamed.
+    #[test]
+    fn an_imports_name_is_what_lists_show() {
+        let import_dir = dir("rename").join("imported-2026-11-29-a9659bf");
+        fs::create_dir_all(&import_dir).unwrap();
+        fs::write(
+            import_dir.join(RECORD),
+            r#"{"base":"26.2","file":"horizon-client.exe","sha256":"a9659bf"}"#,
+        )
+        .unwrap();
+        let tag = "imported-2026-11-29-a9659bf";
+        assert_eq!(
+            label_in(tag, &import_dir).as_deref(),
+            Some("Imported · 2026-11-29")
+        );
+        assert_eq!(about_in(&import_dir).unwrap().name, None);
+        rename_in(&import_dir, "  26.2 build-1, trades fix  ").unwrap();
+        assert_eq!(
+            label_in(tag, &import_dir).as_deref(),
+            Some("26.2 build-1, trades fix")
+        );
+        assert_eq!(
+            about_in(&import_dir).unwrap().name.as_deref(),
+            Some("26.2 build-1, trades fix")
+        );
+        // The rename touches only the name: base, file and sha stay.
+        let record: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(import_dir.join(RECORD)).unwrap()).unwrap();
+        assert_eq!(record["base"], "26.2");
+        assert_eq!(record["file"], "horizon-client.exe");
+        assert_eq!(record["sha256"], "a9659bf");
+        // An empty name clears it, so the date reads again.
+        rename_in(&import_dir, "   ").unwrap();
+        assert_eq!(
+            label_in(tag, &import_dir).as_deref(),
+            Some("Imported · 2026-11-29")
+        );
+        assert_eq!(about_in(&import_dir).unwrap().name, None);
+        // No record, no rename; and a release is not an import.
+        assert!(rename_in(&dir("rename-missing"), "x").is_err());
+        assert!(rename("26.2", "x").is_err());
+        assert_eq!(label_in("26.2", &import_dir), None);
+        let _ = fs::remove_dir_all(dir("rename"));
+        let _ = fs::remove_dir_all(dir("rename-missing"));
     }
 
     #[test]

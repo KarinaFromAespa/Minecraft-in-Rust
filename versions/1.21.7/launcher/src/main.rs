@@ -298,6 +298,9 @@ struct Launcher {
     /// The top bar's Build log panel (`native_log_page.rs`).
     native_log: native_log_page::NativeLog,
     confirm_remove: Option<String>,
+    /// The imported build being renamed on the Versions page, if any: its row shows the
+    /// name field instead of its title, and its actions are Save and Cancel.
+    renaming_import: Option<String>,
     /// The releases whose patch notes the Versions page shows open.
     notes_open: std::collections::HashSet<String>,
     picker_open: bool,
@@ -403,6 +406,10 @@ struct Launcher {
     friend_code: line_edit::LineEdit,
     friend_focused: bool,
     friend_focus: FocusHandle,
+    /// The name typed for the imported build being renamed, and its focus.
+    rename_text: line_edit::LineEdit,
+    rename_focused: bool,
+    rename_focus: FocusHandle,
     /// The window's width at the last frame: Home's head lays out by it, as the mockup's `xl`.
     window_width: f32,
     /// The window's longer side in points, and the screen's pixels per point: the size pictures
@@ -631,6 +638,7 @@ impl Launcher {
             native_mismatch: None,
             native_log: Default::default(),
             confirm_remove: None,
+            renaming_import: None,
             notes_open: Default::default(),
             picker_open: false,
             accent_strip: false,
@@ -700,10 +708,13 @@ impl Launcher {
             play_when_prepared: None,
             friend_code: line_edit::LineEdit::new(String::new(), 256, 32),
             friend_focused: false,
+            rename_text: line_edit::LineEdit::new(String::new(), 120, 40),
+            rename_focused: false,
             window_width: 0.,
             window_long_side: 0.,
             scale_factor: 1.,
             friend_focus: cx.focus_handle(),
+            rename_focus: cx.focus_handle(),
             joining: None,
             quick_play: None,
             client_run: None,
@@ -4905,6 +4916,27 @@ impl Launcher {
         let t = self.theme;
         let confirming = self.confirm_remove.as_deref() == Some(tag);
         let (t1, t2) = (tag.to_string(), tag.to_string());
+        // The build being renamed offers Save and Cancel instead of Use, Rename and Remove.
+        if self.renaming_import.as_deref() == Some(tag) {
+            return div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    button(format!("rename-cancel-{tag}"), "Cancel", Kind::Ghost, &t).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.cancel_import_rename(cx);
+                        }),
+                    ),
+                )
+                .child(
+                    button(format!("rename-save-{tag}"), "Save", Kind::Secondary, &t).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.save_import_rename(cx);
+                        }),
+                    ),
+                );
+        }
         div()
             .flex()
             .items_center()
@@ -4918,6 +4950,16 @@ impl Launcher {
                             cx.notify();
                         },
                     )),
+                )
+            })
+            .when(build_import::is_imported(tag) && !confirming, |d| {
+                let tag = tag.to_string();
+                d.child(
+                    button(format!("rename-{tag}"), "Rename", Kind::Ghost, &t).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.start_import_rename(&tag, window, cx);
+                        }),
+                    ),
                 )
             })
             .child(
@@ -4945,6 +4987,104 @@ impl Launcher {
                     cx.notify();
                 })),
             )
+    }
+
+    /// Opens the rename field for imported build `tag`, filled with the name it lists under now.
+    fn start_import_rename(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = build_import::label(tag).unwrap_or_else(|| tag.to_string());
+        self.rename_text = line_edit::LineEdit::new(current, 120, 40);
+        self.renaming_import = Some(tag.to_string());
+        window.focus(&self.rename_focus, cx);
+        cx.notify();
+    }
+
+    /// Saves the name typed for the build being renamed: an empty name clears it, so the
+    /// build reads `Imported · {date}` again. A failed write leaves the field open under
+    /// the error the card shows.
+    fn save_import_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(tag) = self.renaming_import.clone() else {
+            return;
+        };
+        let name = self.rename_text.text().trim().to_string();
+        match build_import::rename(&tag, &name) {
+            Ok(()) => {
+                self.renaming_import = None;
+                if self.install_error.as_ref().is_some_and(|(t, _)| *t == tag) {
+                    self.install_error = None;
+                }
+                cx.notify();
+            }
+            Err(e) => {
+                self.install_error = Some((tag, e));
+                cx.notify();
+            }
+        }
+    }
+
+    /// Closes the rename field without saving.
+    fn cancel_import_rename(&mut self, cx: &mut Context<Self>) {
+        self.renaming_import = None;
+        cx.notify();
+    }
+
+    /// The name field for the imported build being renamed: the draft, Enter to save,
+    /// Escape to leave it as it was. One field for both looks, styled as each look's
+    /// fields are.
+    fn rename_editor(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = self.theme;
+        let focused = self.rename_focused;
+        let field = div()
+            .id("rename-import")
+            .track_focus(&self.rename_focus)
+            .flex()
+            .items_center()
+            .h(px(36.))
+            .flex_1()
+            .min_w_0()
+            .px(px(12.))
+            .overflow_hidden()
+            .cursor_text()
+            .child(line_edit::content(
+                &self.rename_text,
+                &t,
+                focused,
+                false,
+                false,
+                tr("Name this build"),
+            ))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.rename_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                match line_edit::handle(&mut this.rename_text, ev, cx) {
+                    line_edit::Key::Pass => return,
+                    line_edit::Key::Enter => this.save_import_rename(cx),
+                    line_edit::Key::Escape => this.cancel_import_rename(cx),
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.rename_text);
+        let styled = if t.glass {
+            field
+                .rounded(px(horizon_theme::glass::radius::LARGE))
+                .bg(glass_ui::white(if focused { 0.09 } else { 0.06 }))
+                .font_family(horizon_theme::glass::FONT)
+                .text_size(px(15.))
+                .text_color(glass_ui::white(horizon_theme::glass::ink::FULL))
+        } else {
+            field
+                .rounded(px(theme::night::RADIUS_CONTROL))
+                .border_1()
+                .border_color(if focused { t.accent } else { t.outline })
+                .bg(t.panel)
+                .font_family(theme::MONO)
+                .text_size(px(14.))
+                .text_color(t.ink)
+        };
+        styled.into_any_element()
     }
 
     /// One installed build made here on the Versions page, a native build or an imported one:
@@ -5008,7 +5148,11 @@ impl Launcher {
                             .flex_1()
                             .min_w_0()
                             .gap(px(4.))
-                            .child(version_tag(tag).text_color(t.ink))
+                            .child(if self.renaming_import.as_deref() == Some(tag) {
+                                self.rename_editor(cx)
+                            } else {
+                                version_tag(tag).text_color(t.ink).into_any_element()
+                            })
                             .child(caps(meta.join("  ·  ")).text_color(t.muted)),
                     )
                     .children(selected.then(|| caps(tr("In use")).text_color(t.accent)))
@@ -5446,6 +5590,7 @@ impl Render for Launcher {
         }
         self.servers.note_focus(window, cx);
         self.friend_focused = self.friend_focus.is_focused(window);
+        self.rename_focused = self.rename_focus.is_focused(window);
         self.mods.note_focus(window);
         self.github.note_focus(window);
         self.args_focused = self.args_focus.is_focused(window);
