@@ -167,10 +167,17 @@ fn decorated_pot_renderer() -> BlockEntityRenderer {
 }
 
 fn banner_renderer() -> BlockEntityRenderer {
-    let banner_model = |name: &str| ModelPart {
+    // 1.21.3 has one banner layer: flag, pole and bar are children of the
+    // single `minecraft:banner#main` model (the 1.21.4 four-layer split does
+    // not exist here).
+    let banner = ModelPart {
         pose: unit_pose(),
         polygons: Vec::new(),
-        children: vec![(name.into(), part(0.0))],
+        children: vec![
+            ("pole".into(), part(0.0)),
+            ("bar".into(), part(0.0)),
+            ("flag".into(), part(0.0)),
+        ],
     };
     let standing = classify("minecraft:red_banner", &|property| match property {
         "rotation" => Some("0".into()),
@@ -181,12 +188,7 @@ fn banner_renderer() -> BlockEntityRenderer {
         _ => None,
     });
     renderer_with_shapes(
-        HashMap::from([
-            ("standing_banner", banner_model("pole")),
-            ("standing_banner_flag", banner_model("flag")),
-            ("wall_banner", banner_model("pole")),
-            ("wall_banner_flag", banner_model("flag")),
-        ]),
+        HashMap::from([("banner", banner)]),
         vec![standing, wall],
         HashMap::new(),
     )
@@ -1332,8 +1334,8 @@ fn banner_cache_keeps_the_pole_static_while_the_flag_and_patterns_update() {
     let first = render_cached(&scene);
     assert_eq!(
         first.len(),
-        16,
-        "pole, flag, base pattern, and overlay pattern"
+        20,
+        "pole, bar, flag, base pattern, and overlay pattern"
     );
     assert_same_vertices(&first, &render_direct(&renderer, &scene, &blocks));
     assert_eq!(renderer.static_geometry.lock().unwrap().len, 1);
@@ -1341,24 +1343,25 @@ fn banner_cache_keeps_the_pole_static_while_the_flag_and_patterns_update() {
     scene.game_time = 25;
     let next_frame = render_cached(&scene);
     assert_same_vertices(&next_frame, &render_direct(&renderer, &scene, &blocks));
-    assert_same_vertices(&first[..4], &next_frame[..4]);
+    // The pole and the bar are static; the flag and its patterns wave.
+    assert_same_vertices(&first[..8], &next_frame[..8]);
     let first_pattern = sprites.get("entity/banner/pattern").unwrap();
-    assert_eq!(next_frame[12].uv, [first_pattern.u0, first_pattern.v0]);
-    assert_vertices_move(&first[4..], &next_frame[4..]);
+    assert_eq!(next_frame[16].uv, [first_pattern.u0, first_pattern.v0]);
+    assert_vertices_move(&first[8..], &next_frame[8..]);
     assert_eq!(renderer.static_geometry.lock().unwrap().len, 1);
 
     patterns.borrow_mut()[0] = ("entity/banner/alternate_pattern".to_owned(), 0xABCDEF);
     let new_pattern = render_cached(&scene);
     assert_same_vertices(&new_pattern, &render_direct(&renderer, &scene, &blocks));
-    assert_same_vertices(&next_frame[..4], &new_pattern[..4]);
+    assert_same_vertices(&next_frame[..8], &new_pattern[..8]);
     let alternate = sprites.get("entity/banner/alternate_pattern").unwrap();
-    assert_eq!(new_pattern[12].uv, [alternate.u0, alternate.v0]);
-    assert_vertices_differ(&next_frame[4..], &new_pattern[4..]);
+    assert_eq!(new_pattern[16].uv, [alternate.u0, alternate.v0]);
+    assert_vertices_differ(&next_frame[8..], &new_pattern[8..]);
     assert_eq!(renderer.static_geometry.lock().unwrap().len, 1);
 }
 
 #[test]
-fn cached_wall_banner_poles_use_the_wall_model() {
+fn cached_wall_banners_hide_the_pole() {
     let renderer = banner_renderer();
     let world = World::new(BlockStateId(0), 1);
     let sprites = sprite_atlas(&["entity/banner/banner_base", "entity/banner/base"]);
@@ -1399,9 +1402,13 @@ fn cached_wall_banner_poles_use_the_wall_model() {
         &cached_standing,
         &render_direct(&renderer, &scene, &standing),
     );
+    // Pole, bar, flag, base pattern.
+    assert_eq!(cached_standing.len(), 16);
     let mut cached_wall = Vec::new();
     renderer.render_with_cache_options(&scene, wall.iter(), options, &mut cached_wall);
     assert_same_vertices(&cached_wall, &render_direct(&renderer, &scene, &wall));
+    // No pole for a wall banner: bar, flag, base pattern only.
+    assert_eq!(cached_wall.len(), 12);
     assert_vertices_differ(&cached_standing[..4], &cached_wall[..4]);
     assert_eq!(renderer.static_geometry.lock().unwrap().len, 1);
 }

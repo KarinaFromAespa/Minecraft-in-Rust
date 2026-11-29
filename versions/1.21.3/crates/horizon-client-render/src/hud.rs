@@ -4322,7 +4322,10 @@ texture=wide",
     }
 
     #[test]
-    fn component_shadow_color_overrides_text_call_shadow() {
+    fn component_shadow_color_is_ignored() {
+        // 1.21.3 has no per-style shadow colour (`Style.shadow_color` is
+        // 1.21.4-only): the shadow is the text colour dimmed by 0.25 and
+        // exists exactly when the call asks for one.
         let root = two_glyph_font("component-shadow");
         let atlas = HudAtlas::build(&root).unwrap();
         let mut batch = HudBatch::new([320, 240]);
@@ -4333,11 +4336,23 @@ texture=wide",
                 ..Default::default()
             },
         );
+        // A custom shadow colour cannot conjure a shadow pass.
         batch.text_styled(&atlas, &text, 10.0, 10.0, u32::MAX, false);
+        assert_eq!(batch.vertices.len(), 6);
+        assert_eq!(batch.vertices[0].color, u32::MAX);
+        batch.vertices.clear();
+        // With a shadow asked for, the shadow is the dimmed text colour,
+        // not the custom one.
+        batch.text_styled(&atlas, &text, 10.0, 10.0, u32::MAX, true);
         assert_eq!(batch.vertices.len(), 12);
-        assert_eq!(batch.vertices[0].color, rgba(0x40, 0x20, 0x10, 0x80));
+        assert_eq!(batch.vertices[0].color, rgba(63, 63, 63, 255));
+        assert_eq!(batch.vertices[6].color, u32::MAX);
         batch.vertices.clear();
         batch.text_styled_world(&atlas, &text, 10.0, 10.0, u32::MAX, false);
+        assert_eq!(batch.vertices.len(), 6);
+        assert_eq!(batch.vertices[0].depth, 0.0);
+        batch.vertices.clear();
+        batch.text_styled_world(&atlas, &text, 10.0, 10.0, u32::MAX, true);
         assert_eq!(batch.vertices.len(), 12);
         assert_eq!(batch.vertices[0].depth, 0.0);
         assert_eq!(batch.vertices[6].depth, 0.03);
@@ -4349,8 +4364,10 @@ texture=wide",
                 ..Default::default()
             },
         );
+        // `Some(0)` no longer suppresses the shadow.
         batch.text_styled(&atlas, &no_shadow, 10.0, 10.0, u32::MAX, true);
-        assert_eq!(batch.vertices.len(), 6);
+        assert_eq!(batch.vertices.len(), 12);
+        assert_eq!(batch.vertices[0].color, rgba(63, 63, 63, 255));
         batch.vertices.clear();
         let gradient = crate::component::to_text(
             &serde_json::json!({
