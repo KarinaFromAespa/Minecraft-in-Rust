@@ -1612,12 +1612,6 @@ impl Recipes {
                 "minecraft:crafting_special_bannerduplicate" => special((|| {
                     Some(Special::BannerDuplicate {
                         banner: ing_or("banner", "#minecraft:banners")?,
-                        // Vanilla copies the patterned banner itself; no
-                        // single item id says that, so the first banner
-                        // of the tag stands in (white_banner).
-                        result: horizon_world::loot::recipe_result_id(&v["result"])
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| "minecraft:white_banner".to_owned()),
                     })
                 })()),
                 "minecraft:crafting_special_shielddecoration" => special((|| {
