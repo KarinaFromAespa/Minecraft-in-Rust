@@ -7785,3 +7785,82 @@ same rationale as 509/512/517. Local proof: cargo check
 lines (the Pig saddle arm and species.rs body_slot are pre-existing
 rustfmt-1.95 drift, untouched); lib tests to CI. Rank 4 now 27/39;
 total 533/548.
+
+Batch 122 (2026-11-29, rank 4 G7): 530/531 CARRY-OVER, 532 PORTED, 537
+CARRY-OVER. 530 CARRY-OVER: ProtocolInfo$Unbound and its
+PacketVisitor. Vanilla 1.21.4 lists its packets through
+listPackets(PacketVisitor) (bind/id/flow); 1.21.5 replaced it with a
+flat ProtocolInfo (codec/bundlerInfo, no listing). The Rust's
+play::clientbound id constants match the jar's
+GameProtocols.CLIENTBOUND_TEMPLATE registration order exactly,
+131/131, verified against the GamePacketTypes/CommonPacketTypes/
+CookiePacketTypes/PingPacketTypes CLIENTBOUND_* field refs in lambda
+order (1 bundle via withBundlePacket + 130 addPacket calls;
+ProtocolInfoBuilder assigns ids by list index). An early extraction
+that grepped Clientbound*Packet names collapsed the three
+MoveEntity variants into one and made the Rust look +2 off after id
+46 -- the field-ref extraction is the correct one. Six packets
+decode as Unknown by design (COMMAND_SUGGESTIONS 16, DEBUG_SAMPLE
+27, PLAYER_COMBAT_END 60, PLAYER_COMBAT_ENTER 61, UPDATE_RECIPES
+126, CUSTOM_REPORT_DETAILS 129); their ids are correct so other
+packets are undisturbed. 531 CARRY-OVER: BeaconBlockEntity$
+BeaconBeamSection and BlockEntity$DataComponentInput. Vanilla 1.21.4
+computes beam sections in BeaconBlockEntity (same-colour height+1,
+different colour mixed as a new section of height 1, dampening < 15,
+bedrock handling, committed at the surface); the Rust's tick_beacon
+matches it exactly and beacon_beam takes &[(u32, i32)] with the last
+section 2048 tall (1.21.5 moved this to BeaconBeamOwner$Section).
+DataComponentInput (get/getOrDefault) is overridden in 1.21.4 only by
+BannerBlockEntity and BeaconBlockEntity; the Rust implements it in
+block_entity_item::place via apply_placed_item, decoded by
+save::decode_block_entity/decode_banner (1.21.5 replaced the
+interface with BlockEntity$ComponentHelper, a codec holder only).
+532 PORTED: ToggleTooltips$ComponentToggle and TooltipWither. Vanilla
+1.21.4 has no minecraft:tooltip_display component: each toggle sets
+its component's own showInTooltip flag, for the nine types in the
+TOGGLES map (trim, dyed_color, enchantments, stored_enchantments,
+unbreakable, can_break, can_place_on, attribute_modifiers,
+jukebox_playable), and an unknown type is a codec error so the table
+fails to load. The Rust wrote the 1.21.5 form (a tooltip_display
+component with hidden_components, read only by TooltipDisplay::
+shows). Fixed in three places: loot.rs toggle_tooltips sets each
+named component's own show_in_tooltip (object key, or the record
+form for bare bool/int/string values) for the nine types and ignores
+others; item_data.rs gains decoded enchantments_hidden,
+stored_enchantments_hidden and trim_hidden flags (the
+dyed_color_hidden pattern, with encode-back as the {levels,
+show_in_tooltip} / {material, pattern, show_in_tooltip} record);
+item_tooltip.rs TooltipDisplay::shows hides a line when the
+component's own flag is false (decoded flags for the modelled four,
+the saved value in other for the other five). Pinned by
+toggle_tooltips_sets_each_components_own_flag (1.21.4 form; lore is
+not a valid toggle), enchantments_and_trim_hide_their_lines
+(round-trip) and a_components_own_flag_hides_its_line. 537
+CARRY-OVER: DataComponentPredicate$Builder. Vanilla 1.21.4's
+DataComponentPredicate is a final class over a list of typed
+components (builder/expect/build, allOf/someOf, test, alwaysMatches,
+asPatch); its STREAM_CODEC is a list of TypedDataComponent, and
+BlockPredicate.STREAM_CODEC is exactly three optionals (blocks,
+properties, nbt) with no component matchers -- verified from the
+static-initializer bytecode. 1.21.5 turned it into a dispatched-map
+interface and added DataComponentMatchers (exact + partial) to
+BlockPredicate/ItemPredicate. The Rust already implements the 1.21.4
+form where the 1.21.4 wire is read: v1_21_4.rs rewrite reads exactly
+(blocks, properties, nbt) per predicate on up (writing empty
+exact+partial varints for the pinned form) and consumes the 1.21.5
+lists on down, while read_stack/write_stack consume/emit the
+trailing showInTooltip bool via TOOLTIP_FLAGS (11/12) into/from the
+synthesized tooltip_display; merchant ItemCost::test implements the
+1.21.4 exact-subset semantics. The pinned-form readers
+(skip.rs::block_predicate/component_matchers,
+item_sync.rs::adventure_predicate_tag,
+lan/guest.rs::write_block_predicate/write_matchers,
+hash/gameplay.rs::block_predicate) correctly keep the 1.21.5 form
+because they operate on pinned-form data, not 1.21.4 wire bytes: a
+change to skip.rs on that mistaken reading broke the v1_21_4
+converter vectors (can_break_hidden expected the 8-byte pinned Raw,
+got 7) and was reverted, with the converter tests green again
+(15/15). Local proof: cargo check clean; loot + item_data tests
+green locally; horizon-protocol v1_21_4 + nesting tests green
+locally; horizon-client lib tests to CI. Rank 4 now 31/39; total
+537/548.

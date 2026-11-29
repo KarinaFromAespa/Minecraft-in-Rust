@@ -16,18 +16,52 @@ pub struct TooltipDisplay<'a> {
     component: Option<&'a Tag>,
     hide_tooltip: bool,
     ominous_banner: bool,
+    /// Component ids whose own 1.21.4 `show_in_tooltip` flag is false
+    /// (`ToggleTooltips`' nine types): their line stays hidden with no
+    /// `minecraft:tooltip_display` (1.21.5+) needed.
+    hidden_by_flag: Vec<&'static str>,
 }
 
 impl<'a> TooltipDisplay<'a> {
     pub fn for_stack(stack: &'a ItemStack) -> Self {
+        let data = stack.data();
+        // 1.21.4: a toggleable component hides its own line through its
+        // `show_in_tooltip` flag. The modelled ones carry a decoded flag;
+        // the rest keep their saved value in `other`.
+        let mut hidden_by_flag: Vec<&'static str> = Vec::new();
+        if let Some(data) = data {
+            if data.enchantments_hidden {
+                hidden_by_flag.push("minecraft:enchantments");
+            }
+            if data.stored_enchantments_hidden {
+                hidden_by_flag.push("minecraft:stored_enchantments");
+            }
+            if data.trim_hidden {
+                hidden_by_flag.push("minecraft:trim");
+            }
+            if data.dyed_color_hidden {
+                hidden_by_flag.push("minecraft:dyed_color");
+            }
+            for id in [
+                "minecraft:unbreakable",
+                "minecraft:can_break",
+                "minecraft:can_place_on",
+                "minecraft:attribute_modifiers",
+                "minecraft:jukebox_playable",
+            ] {
+                if matches!(
+                    data.other(id).and_then(|tag| tag.get("show_in_tooltip")),
+                    Some(Tag::Byte(0))
+                ) {
+                    hidden_by_flag.push(id);
+                }
+            }
+        }
         Self {
-            component: stack
-                .data()
-                .and_then(|data| data.other("minecraft:tooltip_display")),
-            hide_tooltip: stack
-                .data()
-                .is_some_and(|data| data.other("minecraft:hide_tooltip").is_some()),
-            ominous_banner: stack.data().is_some_and(|data| data.ominous_banner),
+            component: data.and_then(|data| data.other("minecraft:tooltip_display")),
+            hide_tooltip: data.is_some_and(|data| data.other("minecraft:hide_tooltip").is_some()),
+            ominous_banner: data.is_some_and(|data| data.ominous_banner),
+            hidden_by_flag,
         }
     }
 
@@ -57,6 +91,10 @@ impl<'a> TooltipDisplay<'a> {
             && self.component.is_none()
             && component == "minecraft:banner_patterns"
         {
+            return false;
+        }
+        // 1.21.4: a component's own `show_in_tooltip` flag hides its line.
+        if self.hidden_by_flag.iter().any(|id| *id == component) {
             return false;
         }
         let Some(Tag::List(hidden)) = self
@@ -1405,6 +1443,44 @@ mod tests {
         assert!(!display.name_visible(false));
         assert!(display.name_visible(true));
         assert!(!display.shows("minecraft:attribute_modifiers"));
+    }
+
+    /// 1.21.4: a component's own `show_in_tooltip` flag hides its line with
+    /// no `minecraft:tooltip_display` — the decoded flag for enchantments,
+    /// the saved value for attribute modifiers.
+    #[test]
+    fn a_components_own_flag_hides_its_line() {
+        let mut stack = ItemStack::new("minecraft:diamond_sword", 1);
+        assert!(TooltipDisplay::for_stack(&stack).shows("minecraft:enchantments"));
+        assert!(TooltipDisplay::for_stack(&stack).shows("minecraft:attribute_modifiers"));
+
+        stack.data_mut().enchantments_hidden = true;
+        stack.data_mut().set_other(
+            "minecraft:attribute_modifiers",
+            Some(Tag::compound([
+                (
+                    "modifiers",
+                    Tag::List(vec![Tag::compound([(
+                        "type",
+                        Tag::String("minecraft:generic.attack_damage".into()),
+                    )])]),
+                ),
+                ("show_in_tooltip", Tag::Byte(0)),
+            ])),
+        );
+        let display = TooltipDisplay::for_stack(&stack);
+        assert!(!display.shows("minecraft:enchantments"));
+        assert!(!display.shows("minecraft:attribute_modifiers"));
+        assert!(display.shows("minecraft:trim"));
+
+        // The flag back on shows the lines again.
+        stack.data_mut().enchantments_hidden = false;
+        stack
+            .data_mut()
+            .set_other("minecraft:attribute_modifiers", None);
+        let display = TooltipDisplay::for_stack(&stack);
+        assert!(display.shows("minecraft:enchantments"));
+        assert!(display.shows("minecraft:attribute_modifiers"));
     }
 
     /// `BundleItem.getTooltipImage` is a tooltip detail of

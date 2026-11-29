@@ -61,6 +61,18 @@ pub struct StackData {
     /// `TooltipDisplay` instead). Set by the loot `ToggleTooltips`
     /// function, or by a `{rgb, show_in_tooltip}` component.
     pub dyed_color_hidden: bool,
+    /// `ItemEnchantments.showInTooltip`: false hides the enchantments lines
+    /// (1.21.4 only, as `dyed_color_hidden`). Set by the loot
+    /// `ToggleTooltips` function, or by a `{levels, show_in_tooltip}`
+    /// component.
+    pub enchantments_hidden: bool,
+    /// `ItemEnchantments.showInTooltip` for `minecraft:stored_enchantments`
+    /// (enchanted books), as `enchantments_hidden`.
+    pub stored_enchantments_hidden: bool,
+    /// `Trim.showInTooltip`: false hides the trim line (1.21.4 only, as
+    /// `dyed_color_hidden`). Set by the loot `ToggleTooltips` function, or
+    /// by a `{material, pattern, show_in_tooltip}` component.
+    pub trim_hidden: bool,
     /// `minecraft:firework_explosion` (a firework star).
     pub firework_explosion: Option<crate::firework::FireworkExplosion>,
     /// `minecraft:pot_decorations`: back, left, right, front sherds.
@@ -541,6 +553,17 @@ fn dyed_color(tag: Option<&Tag>) -> (Option<i32>, bool) {
         t => (t.and_then(int).map(|v| v as i32), false),
     }
 }
+
+/// A component value's own `show_in_tooltip` flag (1.21.4): absent means
+/// shown. The flag sits on the record itself (`{levels, show_in_tooltip}`,
+/// `{material, pattern, show_in_tooltip}`); a flat levels map keeps it at
+/// the top level too, as the loot layer writes it.
+fn show_in_tooltip_hidden(tag: Option<&Tag>) -> bool {
+    matches!(
+        tag.and_then(|t| t.get("show_in_tooltip")),
+        Some(Tag::Byte(0))
+    )
+}
 fn string(t: &Tag) -> Option<String> {
     match t {
         Tag::String(s) => Some(s.to_string_lossy()),
@@ -915,13 +938,29 @@ pub fn components_tag(damage: u32, data: Option<&StackData>) -> Option<Tag> {
     }
     if let Some(d) = data {
         if !d.enchantments.is_empty() {
-            entries.push(("minecraft:enchantments", levels_tag(&d.enchantments)));
+            // A hidden line saves as the record (`FULL_CODEC`: `{levels,
+            // show_in_tooltip}`); a shown one as the bare levels map
+            // (`LEVELS_CODEC`), as `dyed_color` does below.
+            let tag = if d.enchantments_hidden {
+                Tag::compound(vec![
+                    ("levels", levels_tag(&d.enchantments)),
+                    ("show_in_tooltip", Tag::Byte(0)),
+                ])
+            } else {
+                levels_tag(&d.enchantments)
+            };
+            entries.push(("minecraft:enchantments", tag));
         }
         if !d.stored_enchantments.is_empty() {
-            entries.push((
-                "minecraft:stored_enchantments",
-                levels_tag(&d.stored_enchantments),
-            ));
+            let tag = if d.stored_enchantments_hidden {
+                Tag::compound(vec![
+                    ("levels", levels_tag(&d.stored_enchantments)),
+                    ("show_in_tooltip", Tag::Byte(0)),
+                ])
+            } else {
+                levels_tag(&d.stored_enchantments)
+            };
+            entries.push(("minecraft:stored_enchantments", tag));
         }
         if d.repair_cost > 0 {
             entries.push(("minecraft:repair_cost", Tag::Int(d.repair_cost as i32)));
@@ -941,7 +980,15 @@ pub fn components_tag(damage: u32, data: Option<&StackData>) -> Option<Tag> {
             ));
         }
         if let Some(trim) = &d.trim {
-            entries.push(("minecraft:trim", trim::to_nbt(trim)));
+            let mut tag = trim::to_nbt(trim);
+            if d.trim_hidden {
+                // `{material, pattern, show_in_tooltip}`: the record with the
+                // hidden flag, as `dyed_color` does below.
+                if let Tag::Compound(fields) = &mut tag {
+                    fields.insert(JavaString::from("show_in_tooltip"), Tag::Byte(0));
+                }
+            }
+            entries.push(("minecraft:trim", tag));
         }
         if let Some(id) = d.map_id {
             entries.push(("minecraft:map_id", Tag::Int(id)));
@@ -1268,6 +1315,9 @@ pub fn decode_components(components: Option<&Tag>) -> (u32, Option<Box<StackData
         firework_explosion: seen.firework_explosion.map(explosion_from),
         dyed_color,
         dyed_color_hidden,
+        enchantments_hidden: show_in_tooltip_hidden(seen.enchantments),
+        stored_enchantments_hidden: show_in_tooltip_hidden(seen.stored_enchantments),
+        trim_hidden: show_in_tooltip_hidden(seen.trim),
         pot_decorations: seen
             .pot_decorations
             .map(|p| {
@@ -2509,6 +2559,11 @@ mod tests {
             firework_explosion: c.get("minecraft:firework_explosion").map(explosion_from),
             dyed_color,
             dyed_color_hidden,
+            enchantments_hidden: show_in_tooltip_hidden(c.get("minecraft:enchantments")),
+            stored_enchantments_hidden: show_in_tooltip_hidden(
+                c.get("minecraft:stored_enchantments"),
+            ),
+            trim_hidden: show_in_tooltip_hidden(c.get("minecraft:trim")),
             pot_decorations: c
                 .get("minecraft:pot_decorations")
                 .map(|p| {
@@ -2695,6 +2750,64 @@ mod tests {
         let plain_data = plain_data.expect("bare dyed colour decodes");
         assert_eq!(plain_data.dyed_color, Some(255));
         assert!(!plain_data.dyed_color_hidden);
+    }
+
+    /// `ItemEnchantments` and `Trim` in 1.21.4 save as records with a
+    /// `show_in_tooltip` flag: the levels and the trim survive, and a hidden
+    /// line round-trips.
+    #[test]
+    fn enchantments_and_trim_hide_their_lines() {
+        let tag = Tag::compound(vec![
+            (
+                "minecraft:enchantments",
+                Tag::compound(vec![
+                    (
+                        "levels",
+                        Tag::compound(vec![("minecraft:sharpness", Tag::Int(1))]),
+                    ),
+                    ("show_in_tooltip", Tag::Byte(0)),
+                ]),
+            ),
+            (
+                "minecraft:trim",
+                Tag::compound(vec![
+                    ("material", Tag::String("minecraft:quartz".into())),
+                    ("pattern", Tag::String("minecraft:sentry".into())),
+                    ("show_in_tooltip", Tag::Byte(0)),
+                ]),
+            ),
+        ]);
+        let (_, data) = decode_components(Some(&tag));
+        let data = data.expect("enchantments and trim decode");
+        assert_eq!(data.enchantments.len(), 1);
+        assert!(data.enchantments_hidden);
+        assert!(data.trim.is_some());
+        assert!(data.trim_hidden);
+        let mut stack = ItemStack::new("minecraft:diamond_chestplate", 1);
+        *stack.data_mut() = *data;
+        let encoded = encode_components(&stack).expect("components encode");
+        let (_, back) = decode_components(Some(&encoded));
+        let back = back.expect("components decode");
+        assert!(back.enchantments_hidden);
+        assert!(back.trim_hidden);
+        // A bare levels map and a flagless trim still decode as shown.
+        let plain = Tag::compound(vec![
+            (
+                "minecraft:enchantments",
+                Tag::compound(vec![("minecraft:sharpness", Tag::Int(1))]),
+            ),
+            (
+                "minecraft:trim",
+                Tag::compound(vec![
+                    ("material", Tag::String("minecraft:quartz".into())),
+                    ("pattern", Tag::String("minecraft:sentry".into())),
+                ]),
+            ),
+        ]);
+        let (_, plain_data) = decode_components(Some(&plain));
+        let plain_data = plain_data.expect("plain components decode");
+        assert!(!plain_data.enchantments_hidden);
+        assert!(!plain_data.trim_hidden);
     }
     /// `decode_components` against the per-ID lookups, over the cases above. 25
     /// measured rounds alternate order and report the median microseconds per
