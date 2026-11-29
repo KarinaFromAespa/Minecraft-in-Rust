@@ -1281,5 +1281,10 @@
   "In the last build, on Free Horizon {commit} for {mods}, not on {horizon}": "கடைசி உருவாக்கத்தில், {mods} க்காக Horizon {commit} இல், {horizon} இல் அல்ல",
   "In the last build, on {horizon}": "கடைசி உருவாக்கத்தில், {horizon} இல்",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "Rename": "Rename",
+  "Name this build": "Name this build",
+  "{tag} is not an imported build, so it cannot be renamed.": "{tag} is not an imported build, so it cannot be renamed.",
+  "This build has no import record, so it cannot be renamed.": "This build has no import record, so it cannot be renamed.",
+  "Could not rename the build: {error}": "Could not rename the build: {error}"
 }

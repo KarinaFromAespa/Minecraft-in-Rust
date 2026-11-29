@@ -262,7 +262,15 @@ impl Launcher {
                 let right = self.glass_release_action(&release, cx);
                 let notes = self.notes_section(&release, cx);
                 let card = self
-                    .glass_version_card(&release.tag, title, &mut line, i == 0, on_disk, right)
+                    .glass_version_card(
+                        &release.tag,
+                        title,
+                        &mut line,
+                        i == 0,
+                        on_disk,
+                        right,
+                        None,
+                    )
                     .child(notes);
                 if i == 1 {
                     div()
@@ -292,6 +300,7 @@ impl Launcher {
         latest: bool,
         on_disk: &dyn Fn(&String) -> Option<u64>,
         right: AnyElement,
+        editor: Option<AnyElement>,
     ) -> Div {
         let t = self.theme;
         let look = ui::look();
@@ -346,12 +355,14 @@ impl Launcher {
                                     .flex()
                                     .items_center()
                                     .gap(px(10.))
-                                    .child(
-                                        ui::text(16., FontWeight::SEMIBOLD, ink::FULL)
+                                    .child(match editor {
+                                        Some(editor) => editor,
+                                        None => ui::text(16., FontWeight::SEMIBOLD, ink::FULL)
                                             .line_height(px(24.))
                                             .truncate()
-                                            .child(title),
-                                    )
+                                            .child(title)
+                                            .into_any_element(),
+                                    })
                                     .when(latest, |d| {
                                         d.child(badge(Tone::Accent(look.accent_soft), "Latest"))
                                     })
@@ -456,6 +467,28 @@ impl Launcher {
         let confirming = self.confirm_remove.as_deref() == Some(tag);
         let (t1, t2, t3) = (tag.to_string(), tag.to_string(), tag.to_string());
         let mut d = div().flex().items_center().gap(px(8.));
+        // The build being renamed offers Save and Cancel instead of Use, Rename and the bin.
+        if self.renaming_import.as_deref() == Some(tag) {
+            return d
+                .child(
+                    button(format!("rename-cancel-{tag}"), "Cancel", Kind::Ghost, &t).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.cancel_import_rename(cx);
+                        }),
+                    ),
+                )
+                .child(
+                    ui::quiet(
+                        SharedString::from(format!("rename-save-{tag}")),
+                        tr("Save"),
+                        36.,
+                        &t,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.save_import_rename(cx);
+                    })),
+                );
+        }
         if confirming {
             return d
                 .child(
@@ -491,6 +524,20 @@ impl Launcher {
                         cx.notify();
                     }),
                 ),
+            );
+        }
+        if build_import::is_imported(tag) && !confirming {
+            let tag = tag.to_string();
+            d = d.child(
+                ui::quiet(
+                    SharedString::from(format!("rename-{tag}")),
+                    tr("Rename"),
+                    36.,
+                    &t,
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.start_import_rename(&tag, window, cx);
+                })),
             );
         }
         d.child(
@@ -729,7 +776,11 @@ impl Launcher {
                 let title = horizon_launcher::nightly::label(&tag)
                     .or_else(|| build_import::label(&tag))
                     .unwrap_or_else(|| tag.trim_start_matches('v').to_string());
-                d = d.child(self.glass_version_card(&tag, title, &mut line, false, on_disk, right));
+                let editor = (self.renaming_import.as_deref() == Some(tag.as_str()))
+                    .then(|| self.rename_editor(cx));
+                d = d.child(
+                    self.glass_version_card(&tag, title, &mut line, false, on_disk, right, editor),
+                );
             }
             d
         })
