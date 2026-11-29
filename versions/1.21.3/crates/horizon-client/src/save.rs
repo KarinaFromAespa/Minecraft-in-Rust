@@ -8600,14 +8600,16 @@ mod tests {
             super::dimension_dir(&world, "minecraft:the_nether"),
             LevelShape::NETHER,
         );
-        // A 1.20.1 Nether chunk: upgraded it has no `blending_data` (only Overworld
-        // chunks blend) and the current DataVersion, so only the saved record says
-        // it is older than blending (3441), as `IOWorker.isOldChunk` reads it.
+        // A 1.19.4 Nether chunk (DataVersion 3337): upgraded it has no
+        // `blending_data` (only Overworld chunks blend) and the current
+        // DataVersion, so only the saved record says it is older than
+        // blending (3441), as `IOWorker.isOldChunk` reads it. (A 1.20.1
+        // chunk's 3465 is newer than 3441, so it is not old in 1.21.3.)
         write_old_record(
             &nether,
             "region",
             Tag::compound([
-                ("DataVersion", Tag::Int(3465)),
+                ("DataVersion", Tag::Int(3337)),
                 ("xPos", Tag::Int(0)),
                 ("zPos", Tag::Int(0)),
                 ("yPos", Tag::Int(0)),
