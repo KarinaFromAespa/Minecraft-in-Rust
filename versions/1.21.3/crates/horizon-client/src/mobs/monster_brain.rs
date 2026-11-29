@@ -493,7 +493,7 @@ enum B {
         running: bool,
         until_next: i32,
     },
-    SetWalkTargetFromLookTarget(bool),
+    SetWalkTargetFromLookTarget(bool, f32),
     SetWalkTargetFromAttackTarget(bool),
     MeleeAttack(bool),
     Shoot(Timed),
@@ -561,7 +561,7 @@ impl B {
             | B::StopAttacking { running: r, .. }
             | B::RandomStroll(r, _)
             | B::SetEntityLookTargetSometimes { running: r, .. }
-            | B::SetWalkTargetFromLookTarget(r)
+            | B::SetWalkTargetFromLookTarget(r, _)
             | B::SetWalkTargetFromAttackTarget(r)
             | B::MeleeAttack(r) => *r,
             B::RunOne(g) => g.running,
@@ -728,7 +728,7 @@ impl B {
                 *running = true;
                 true
             }
-            B::SetWalkTargetFromLookTarget(running) => {
+            B::SetWalkTargetFromLookTarget(running, speed) => {
                 let mm = mem(m);
                 if mm.walk_target.present() {
                     return false;
@@ -738,7 +738,7 @@ impl B {
                 };
                 mm.walk_target.set(WalkTarget {
                     target: look,
-                    speed: 0.3,
+                    speed: *speed,
                     close: 3,
                 });
                 *running = true;
@@ -913,7 +913,7 @@ impl B {
             | B::StopAttacking { running: r, .. }
             | B::RandomStroll(r, _)
             | B::SetEntityLookTargetSometimes { running: r, .. }
-            | B::SetWalkTargetFromLookTarget(r)
+            | B::SetWalkTargetFromLookTarget(r, _)
             | B::SetWalkTargetFromAttackTarget(r)
             | B::MeleeAttack(r) => *r = false,
             B::Swim { t, .. } => {
@@ -1003,7 +1003,7 @@ impl B {
             | B::StopAttacking { running: r, .. }
             | B::RandomStroll(r, _)
             | B::SetEntityLookTargetSometimes { running: r, .. }
-            | B::SetWalkTargetFromLookTarget(r)
+            | B::SetWalkTargetFromLookTarget(r, _)
             | B::SetWalkTargetFromAttackTarget(r)
             | B::MeleeAttack(r) => *r = false,
             B::Swim { t, .. } | B::DoNothing(t) | B::ShootWhenStuck(t) | B::Slide(t) => {
@@ -1471,8 +1471,10 @@ fn creaking_packages(seed: i64) -> Vec<Entry> {
             run_one(
                 seed,
                 vec![
-                    (B::RandomStroll(false, 0.3), 2),
-                    (B::SetWalkTargetFromLookTarget(false), 2),
+                    // CreakingAi.initIdleActivity: the stroll and the
+                    // look-target walk both run at 0.2 (1.21.4's 0.3).
+                    (B::RandomStroll(false, 0.2), 2),
+                    (B::SetWalkTargetFromLookTarget(false, 0.2), 2),
                     (B::DoNothing(timed(30, 60)), 1),
                 ],
             ),

@@ -915,7 +915,8 @@ pub(super) fn mob_meta(
             }
             defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
-        // Creaking.CAN_MOVE, IS_ACTIVE and IS_TEARING_DOWN.
+        // Creaking.CAN_MOVE and IS_ACTIVE (1.21.3 has only these two
+        // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18).
         "minecraft:creaking" => {
             if e.flag2 {
                 meta.push((16, serializer::BOOLEAN, Value::Bool(false)));
@@ -925,10 +926,6 @@ pub(super) fn mob_meta(
                 meta.push((17, serializer::BOOLEAN, Value::Bool(true)));
             }
             defaults.push((17, serializer::BOOLEAN, Value::Bool(false)));
-            if horizon_client::mobs::creaking::tearing_down(m) {
-                meta.push((18, serializer::BOOLEAN, Value::Bool(true)));
-            }
-            defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
         // Allay.DATA_DANCING and DATA_CAN_DUPLICATE (the held item is its
         // main hand equipment).

@@ -894,12 +894,12 @@ fn vanilla_setup(
         | Anim::ZombieVillager
         | Anim::ZombifiedPiglin
         | Anim::Humanoid { zombie_arms: true } => {
-            // DrownedRenderer.getArmPose: an aggressive drowned raises the
+            // DrownedModel.getArmPose: an aggressive drowned raises the
             // trident in its main arm.
             let throwing = m.kind.anim == Anim::Drowned
                 && m.ai.aggressive
                 && m.extra.main_hand.as_deref() == Some("minecraft:trident");
-            // HumanoidMobRenderer.getArmPose: the arm holding a spear (at rest too).
+            // HumanoidModel.getArmPose: the arm holding a spear (at rest too).
             let spear = m
                 .extra
                 .main_hand
@@ -949,7 +949,7 @@ fn vanilla_setup(
             };
             let using_main = m.extra.using_item > 0 && !m.extra.using_off_hand;
             let using_off = m.extra.using_item > 0 && m.extra.using_off_hand;
-            // AvatarRenderer.getArmPose: an arm holding a spear (at rest too).
+            // PlayerRenderer.getArmPose: an arm holding a spear (at rest too).
             let spear_in = |hand: &Option<std::sync::Arc<str>>| {
                 hand.as_deref()
                     .filter(|_| player)

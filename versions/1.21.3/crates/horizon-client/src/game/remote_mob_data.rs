@@ -5,8 +5,8 @@
 use super::Game;
 use horizon_client::mobs::render::{PROFESSIONS, VILLAGER_TYPES};
 use horizon_client::mobs::{
-    Mob, Species, Who, armadillo, bat, bee, camel, creaking, equine, finalize, illusioner, panda,
-    phantom, raider, sniffer, species::can_be_a_baby, sync, tame, zombie_villager,
+    Mob, Species, Who, armadillo, bat, bee, camel, equine, finalize, illusioner, panda, phantom,
+    raider, sniffer, species::can_be_a_baby, sync, tame, zombie_villager,
 };
 use horizon_client::particles::{ParticleOptions, ParticleType};
 use horizon_protocol::entity_data::{Particle, ParticleData, Value};
@@ -226,10 +226,10 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             (Species::GlowSquid, 18, Value::Int(ticks)) => {
                 horizon_client::mobs::aquatic::set_dark_ticks(m, *ticks);
             }
-            // Creaking.CAN_MOVE, IS_ACTIVE and IS_TEARING_DOWN.
+            // Creaking.CAN_MOVE and IS_ACTIVE (1.21.3 has only these two
+            // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18).
             (Species::Creaking, 16, Value::Bool(can_move)) => m.extra.flag2 = !*can_move,
             (Species::Creaking, 17, Value::Bool(active)) => m.extra.flag = *active,
-            (Species::Creaking, 18, Value::Bool(true)) => creaking::set_tearing_down(m),
             // Allay.DATA_DANCING and DATA_CAN_DUPLICATE (a cooldown running
             // is any non-zero `egg_time`).
             (Species::Allay, 16, Value::Bool(dancing)) => m.extra.flag = *dancing,

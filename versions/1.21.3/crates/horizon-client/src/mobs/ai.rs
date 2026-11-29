@@ -673,11 +673,10 @@ pub fn tick(
     if m.species() == Species::Rabbit {
         super::rabbit::base_tick(m);
     }
-    if !m.alive() && m.death_time >= super::creaking::death_limit(m) {
-        // Creaking.tickDeath: a heart's creaking crumbles away.
-        if super::creaking::is_creaking(m) && super::creaking::tearing_down(m) {
-            super::creaking::tear_down(m, events);
-        }
+    // LivingEntity.tickDeath: a dead mob is removed after 20 ticks. 1.21.3
+    // has no twitch death: a heart's creaking is torn down by the heart, not
+    // by dying.
+    if !m.alive() && m.death_time >= 20 {
         return false;
     }
     // LivingEntity.tick: updatingUsingItem, the stab of a spear in use.
@@ -2426,18 +2425,11 @@ pub fn voice_sounds(m: &Mob) -> [&'static str; 3] {
             "entity.shulker.hurt_closed",
             m.kind.sounds[2],
         ],
-        // Creaking.getHurtSound: bound to a heart it sways, unbound it hands
-        // the blow to `Monster.getHurtSound`. `Monster`'s own sounds are the
-        // hostile pair, which the giant keeps too.
-        Species::Creaking => [
-            m.kind.sounds[0],
-            if super::creaking::heart_bound(m) {
-                "entity.creaking.sway"
-            } else {
-                "entity.hostile.hurt"
-            },
-            m.kind.sounds[2],
-        ],
+        // Creaking.getHurtSound: the sway, bound or not (1.21.4 answers the
+        // sway only for a heart-bound creaking, and a monster's hurt
+        // otherwise). `Monster`'s own sounds are the hostile pair, which the
+        // giant keeps too.
+        Species::Creaking => [m.kind.sounds[0], "entity.creaking.sway", m.kind.sounds[2]],
         Species::Giant => [
             m.kind.sounds[0],
             "entity.hostile.hurt",

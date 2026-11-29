@@ -100,13 +100,14 @@ fn block_pos(m: &Mob) -> [i32; 3] {
     ]
 }
 /// `Shulker.getProgressDeltaAabb`: the shell's box of side `size` from `pos`
-/// (the bottom centre), grown `from`..`to` along `direction`.
+/// (the corner its caller moved it to), grown `from`..`to` along
+/// `direction`. 1.21.3 builds the base from the corner (1.21.4 centres it);
+/// the callers move it by half the width, so the two agree at scale 1.0.
 fn progress_aabb(direction: u8, from: f64, to: f64, pos: Vec3, size: f32) -> Aabb {
     let s = face_step(direction).map(f64::from);
     let size = f64::from(size);
     let (max, min) = (from.max(to), from.min(to));
-    let half = size * 0.5;
-    Aabb::new(Vec3::new(-half, 0.0, -half), Vec3::new(half, size, half))
+    Aabb::new(Vec3::new(0.0, 0.0, 0.0), Vec3::new(size, size, size))
         .expand_towards(Vec3::new(
             s[0] * max * size,
             s[1] * max * size,
@@ -126,11 +127,13 @@ fn progress_aabb(direction: u8, from: f64, to: f64, pos: Vec3, size: f32) -> Aab
 /// entity's dimensions (its eye height), not this box.
 pub fn bounds_at(m: &Mob, position: Vec3) -> Aabb {
     let lift = f64::from(physical_peek(m.anim.v[PEEK]));
+    // `makeBoundingBox` moves the corner box by the position minus half the
+    // width (the raw type width 1.0, so always exactly 0.5).
     progress_aabb(
         opposite(m.extra.variant3),
         -1.0,
         lift,
-        position,
+        Vec3::new(position.x - 0.5, position.y, position.z - 0.5),
         m.model_scale(),
     )
 }
@@ -277,11 +280,8 @@ fn attachment_box(p: [i32; 3], face: u8, size: f32) -> Aabb {
         opposite(face),
         -1.0,
         1.0,
-        Vec3::new(
-            f64::from(p[0]) + 0.5,
-            f64::from(p[1]),
-            f64::from(p[2]) + 0.5,
-        ),
+        // `canStayAt` moves the corner box by the block position itself.
+        Vec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])),
         size,
     )
     .deflate(Vec3::new(1.0e-6, 1.0e-6, 1.0e-6))
@@ -465,7 +465,15 @@ fn peek_push(m: &Mob, old: f32, new: f32) -> Option<([f64; 3], Aabb)> {
         return None;
     }
     let delta = s.map(|step| f64::from(push * step as f32));
-    let area = progress_aabb(dir, f64::from(old_p), f64::from(new_p), m.position, size);
+    // `onPeekAmountChange` moves the corner box by the position minus half
+    // the width.
+    let area = progress_aabb(
+        dir,
+        f64::from(old_p),
+        f64::from(new_p),
+        Vec3::new(m.position.x - 0.5, m.position.y, m.position.z - 0.5),
+        size,
+    );
     Some((delta, area))
 }
 /// `Shulker.onPeekAmountChange`: an opening shell pushes out of its way

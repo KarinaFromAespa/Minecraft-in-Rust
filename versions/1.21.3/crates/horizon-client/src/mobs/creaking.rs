@@ -2,49 +2,43 @@
 //! up when one looks from within 12 blocks, then hunt the nearest visible
 //! player and hit every 40 ticks (the brain, `CreakingAi`, is in
 //! `monster_brain`). One bound to a creaking heart takes no damage (it only
-//! sways and hurts the heart's resin spreader), dies when the heart no
-//! longer protects it and falls apart with the heart.
+//! sways and calls the heart, which answers with trails), is removed when
+//! the heart no longer protects it and falls apart with the heart.
 use super::{
-    Damage, DamageKind, Mob, MobEvent, MobWorld, Species, Who,
+    Damage, Mob, MobEvent, MobWorld, Species, Who,
     anim::{Poses, State},
     keyframes::Animation,
     monster_brain,
-    path::PathType,
 };
 use crate::containers::BlockEntity;
-use horizon_core::{geometry::Vec3, random::RandomSource};
+use horizon_core::geometry::Vec3;
 use std::collections::HashMap;
 
 /// `Extra.ints` slots.
 const INVULNERABLE: usize = 0;
 const ATTACKING: usize = 1;
-const STUCK: usize = 2;
-const TEARING_DOWN: usize = 3;
-const EYES: usize = 4;
-const NEXT_FLICKER: usize = 5;
 /// `Extra.counter` bits: hurt while protected, and by a player.
 const HURT: i32 = 1;
 const HURT_BY_PLAYER: i32 = 2;
 
 /// `Creaking.ACTIVATION_RANGE_SQ`.
 const ACTIVATION_RANGE_SQ: f64 = 144.0;
-/// `Creaking.INVULNERABILITY_ANIMATION_DURATION` and the attack animation.
+/// The invulnerability flash's length, and the attack animation's: 1.21.3's
+/// `doHurtTarget` sets the attack ticks with a literal 20 (1.21.4's named
+/// `ATTACK_ANIMATION_DURATION` is 15).
 const INVULNERABILITY_TICKS: i32 = 8;
-const ATTACK_TICKS: i32 = 15;
-/// `Creaking.TWITCH_DEATH_DURATION`.
-const TWITCH_TICKS: i32 = 45;
+const ATTACK_TICKS: i32 = 20;
 
 /// `Creaking`'s constructor: no goals (the brain thinks), a navigation that
-/// floats.
+/// floats and never passes doors (`CreakingTransient`'s path navigation sets
+/// no `canPassDoors`; 1.21.4's does).
 pub fn register(m: &mut Mob) {
     m.ai.nav.can_float = true;
+    m.ai.nav.can_pass_doors = false;
 }
 /// Bound to a heart (`getHomePos() != null`).
 pub fn heart_bound(m: &Mob) -> bool {
     is_creaking(m) && m.extra.home.is_some()
-}
-pub fn tearing_down(m: &Mob) -> bool {
-    is_creaking(m) && m.extra.ints[TEARING_DOWN] != 0
 }
 /// `Creaking.canMove`: false while a player looks at it.
 pub fn can_move(m: &Mob) -> bool {
@@ -54,34 +48,16 @@ pub fn can_move(m: &Mob) -> bool {
 pub fn is_active(m: &Mob) -> bool {
     m.extra.flag
 }
-/// `Creaking.setTransient`: bind to the heart at `pos` and avoid damage.
+/// `Creaking.setTransient` (`CreakingTransient.bindToCreakingHeart`): bind
+/// to the heart at `pos`. 1.21.3 sets only the home (1.21.4's `setTransient`
+/// also sets pathfinding maluses).
 pub fn set_transient(m: &mut Mob, pos: [i32; 3]) {
     m.extra.home = Some(pos);
-    m.set_malus(PathType::Damaging, 8.0);
-    m.set_malus(PathType::PowderSnow, 8.0);
-    m.set_malus(PathType::Lava, 8.0);
-    m.set_malus(PathType::Fire, 0.0);
-    m.set_malus(PathType::FireInNeighbor, 0.0);
 }
-/// `Creaking.setTearingDown`: the heart was broken by someone.
-pub fn set_tearing_down(m: &mut Mob) {
-    m.extra.ints[TEARING_DOWN] = 1;
-}
-/// `Creaking.hasGlowingEyes` / `isActive`: the eyes layer shows.
+/// The eyes layer shows while the creaking is active (`CreakingModel`'s head
+/// parts read `isActive`; 1.21.4's read `eyesGlowing`).
 pub fn eyes_glowing(m: &Mob) -> bool {
-    if tearing_down(m) {
-        m.extra.ints[EYES] != 0
-    } else {
-        is_active(m)
-    }
-}
-/// Ticks of death animation before the mob is removed (`tickDeath`).
-pub fn death_limit(m: &Mob) -> i32 {
-    if heart_bound(m) && tearing_down(m) {
-        TWITCH_TICKS + 1
-    } else {
-        20
-    }
+    is_active(m)
 }
 /// `Creaking.tearDown`: crumbles away.
 pub fn tear_down(m: &mut Mob, events: &mut Vec<MobEvent>) {
@@ -102,34 +78,20 @@ pub fn tear_down(m: &mut Mob, events: &mut Vec<MobEvent>) {
     m.voice("entity.creaking.death", events);
     m.removed = true;
 }
-/// `Creaking.hurtServer` for a heart-bound creaking: no damage, only the
-/// invulnerability animation and the heart's reaction. Returns whether the
-/// normal damage path should run.
+/// `CreakingTransient.hurtServer` for a heart-bound creaking: no damage,
+/// only the invulnerability animation and the heart's reaction. Returns
+/// whether the normal damage path should run. There is no direct-entity or
+/// blame gate, and no fire gate (1.21.4's `blameSourceForDamage` check and
+/// `isHeartBound` fire immunity are 1.21.4-only); a dead or invulnerable
+/// creaking is refused upstream, in `Mob::refuses_damage`.
 pub fn accepts_damage(m: &mut Mob, source: &Damage) -> bool {
     if !heart_bound(m) || source.kind.bypasses_invulnerability() {
         return true;
     }
-    if source.is_fire() || !m.alive() || m.extra.ints[INVULNERABLE] > 0 {
+    if m.extra.ints[INVULNERABLE] > 0 {
         return false;
     }
     let by_player = source.attacker == Some(Who::Player);
-    // The direct entity must be living or a projectile (or a player must be to blame).
-    let direct = matches!(
-        source.kind,
-        DamageKind::PlayerAttack
-            | DamageKind::MaceSmash
-            | DamageKind::Spear
-            | DamageKind::MobAttack
-            | DamageKind::Arrow
-            | DamageKind::Thrown
-            | DamageKind::Fireball
-            | DamageKind::WitherSkull
-            | DamageKind::WindCharge
-            | DamageKind::Thorns
-    );
-    if !direct && !by_player {
-        return false;
-    }
     m.extra.ints[INVULNERABLE] = INVULNERABILITY_TICKS;
     m.extra.counter |= HURT | if by_player { HURT_BY_PLAYER } else { 0 };
     false
@@ -193,16 +155,15 @@ fn protected(m: &Mob, w: &MobWorld) -> bool {
 }
 /// `Creaking.tick` and the start of `aiStep`: protection, timers, freezing.
 pub fn update(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
-    // Creaking.tick: without its heart's protection it dies.
+    // `CreakingTransient.tick`: without its heart's protection it is removed
+    // at once (`setRemoved(DISCARDED)`), not left to die.
     if heart_bound(m) && m.alive() && !protected(m, w) {
-        m.health = 0.0;
+        m.removed = true;
     }
     // hurtServer set the invulnerability clock since the last tick: entity
-    // event 66.
+    // event 66. (Neither version's `hurtServer` posts a game event here.)
     if m.extra.ints[INVULNERABLE] == INVULNERABILITY_TICKS {
         broadcast(m, 66, events);
-        // hurtServer: `gameEvent(ENTITY_ACTION)` right after the entity event.
-        entity_action(m, events);
     }
     animate(m);
     if m.extra.counter & HURT != 0 {
@@ -236,8 +197,10 @@ pub fn update(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
         m.extra.flag2 = !now;
     }
 }
-/// The clocks and keyframe states `Creaking.aiStep`, `setupAnimationStates`
-/// and `checkEyeBlink` run (the server's and a client's).
+/// The clocks and keyframe states `Creaking.aiStep` and
+/// `setupAnimationStates` run (the server's and a client's). 1.21.3 has no
+/// death animation state (`CreakingAnimation` is walk, attack and
+/// invulnerable only) and no eye blink.
 pub fn animate(m: &mut Mob) {
     for slot in [INVULNERABLE, ATTACKING] {
         if m.extra.ints[slot] > 0 {
@@ -247,19 +210,6 @@ pub fn animate(m: &mut Mob) {
     let age = m.age as f32;
     m.anim.states[0].animate_when(m.extra.ints[ATTACKING] > 0, age);
     m.anim.states[1].animate_when(m.extra.ints[INVULNERABLE] > 0, age);
-    m.anim.states[2].animate_when(tearing_down(m), age);
-    // checkEyeBlink: the eyes of a creaking falling apart flicker.
-    if m.death_time > m.extra.ints[NEXT_FLICKER] {
-        let glowing = m.extra.ints[EYES] != 0;
-        let (lo, hi) = if glowing {
-            (2, 8)
-        } else {
-            (m.death_time / 4, m.death_time / 2)
-        };
-        let span = (hi - lo + 1).max(1);
-        m.extra.ints[NEXT_FLICKER] = m.death_time + lo + m.random.next_int_bound(span).unwrap_or(0);
-        m.extra.ints[EYES] = i32::from(!glowing);
-    }
 }
 /// `Mob.stopInPlace`.
 pub fn stop_in_place(m: &mut Mob) {
@@ -287,9 +237,9 @@ fn activate(m: &mut Mob, events: &mut Vec<MobEvent>) {
     m.voice("entity.creaking.activate", events);
     m.extra.flag = true;
 }
-/// `Creaking.deactivate`.
+/// `Creaking.deactivate` (inlined in 1.21.3's `checkCanMove`): the sound and
+/// the flag, but no attack-target erase (1.21.4's `deactivate()` erases it).
 fn deactivate(m: &mut Mob, events: &mut Vec<MobEvent>) {
-    monster_brain::set_attack_target(m, None);
     entity_action(m, events);
     m.voice("entity.creaking.deactivate", events);
     m.extra.flag = false;
@@ -329,6 +279,9 @@ fn normalize(v: [f64; 3]) -> [f64; 3] {
     }
 }
 /// `Creaking.checkCanMove`: false while looked at; also wakes and calms it.
+/// 1.21.3 filters the nearby players on `isCreative()` only (1.21.4 uses
+/// `canAttack` and `!isAlliedTo`), and deactivates only when the nearby list
+/// is empty: players near but not looking leave it active.
 fn check_can_move(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) -> bool {
     let players = monster_brain::nearest_players(m);
     let active = is_active(m);
@@ -338,11 +291,9 @@ fn check_can_move(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) -> bool
         }
         return true;
     }
-    let mut potential = false;
     if let Some(p) = w.player.as_ref().filter(|_| players.contains(&Who::Player)) {
-        // canAttack (not creative, spectator or dead) and not allied.
-        if p.alive && !p.creative && !p.spectator {
-            potential = true;
+        // Creative players never wake it.
+        if !p.creative {
             // GAZE_DISGUISE_EQUIPMENT hides the player once the creaking is awake.
             let disguised = p.head.as_deref() == Some("minecraft:carved_pumpkin");
             if (!active || !disguised) && looked_at_by(m, w) {
@@ -356,48 +307,21 @@ fn check_can_move(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) -> bool
             }
         }
     }
-    if !potential && active {
-        deactivate(m, events);
-    }
     true
 }
-/// `Creaking.playerIsStuckInYou`: the player's eyes inside it for more than 4 ticks.
-pub fn player_is_stuck(m: &mut Mob, eye: Option<[f64; 3]>) -> bool {
-    let Some(eye) = eye else {
-        m.extra.ints[STUCK] = 0;
-        return false;
-    };
-    let b = m.bounds();
-    let (lo, hi) = (b.min_position(), b.max_position());
-    // AABB.contains: the far faces are outside.
-    let inside = eye[0] >= lo.x
-        && eye[0] < hi.x
-        && eye[1] >= lo.y
-        && eye[1] < hi.y
-        && eye[2] >= lo.z
-        && eye[2] < hi.z;
-    if inside {
-        m.extra.ints[STUCK] += 1;
-        m.extra.ints[STUCK] > 4
-    } else {
-        m.extra.ints[STUCK] = 0;
-        false
-    }
-}
-/// `CreakingModel.setupAnim`.
+/// `CreakingModel.setupAnim`: 1.21.3 resets every part and never sets the
+/// head rotation (1.21.4 sets it from the render state); the walk runs at
+/// 5.5, 3.0, and there is no death animation to apply.
 pub fn anim(m: &Mob, s: &State, p: &mut Poses, animations: &HashMap<String, Animation>) {
-    p.xrot("head", s.x_rot.to_radians());
-    p.yrot("head", s.y_rot.to_radians());
     let get = |n: &str| animations.get(&format!("CreakingAnimation.CREAKING_{n}"));
     if can_move(m)
         && let Some(walk) = get("WALK")
     {
-        walk.apply_walk(s.pos, s.speed, 1.0, 1.0, p);
+        walk.apply_walk(s.pos, s.speed, 5.5, 3.0, p);
     }
     for (state, name) in [
         (&m.anim.states[0], "ATTACK"),
         (&m.anim.states[1], "INVULNERABLE"),
-        (&m.anim.states[2], "DEATH"),
     ] {
         if let (Some(ms), Some(a)) = (state.millis(s.age), get(name)) {
             a.apply(ms, 1.0, p);
@@ -453,6 +377,7 @@ mod portal_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mobs::DamageKind;
     use crate::mobs::sensor_scan_tests::kind;
     use std::sync::Arc;
 
@@ -502,17 +427,17 @@ mod tests {
             .collect()
     }
 
+    /// `Creaking.getHurtSound` sways unconditionally in 1.21.3 (1.21.4
+    /// answers the sway only for a heart-bound creaking, and a monster's
+    /// hurt otherwise).
     #[test]
-    fn a_creaking_with_no_heart_hurts_like_a_monster() {
-        // Creaking.hurtServer: without a home the blow goes to
-        // Monster.hurtServer, whose getHurtSound is the hostile hurt — not
-        // the generic one.
+    fn a_creaking_with_no_heart_sways_when_hurt() {
         let mut m = creaking();
         assert!(m.damage(1.0, Damage::player([0.0, 0.0, 1.0])));
         assert_eq!(
             hurt_sounds(&m),
-            ["entity.hostile.hurt"],
-            "an unbound creaking is hurt like a monster"
+            ["entity.creaking.sway"],
+            "an unbound creaking sways like any other creaking"
         );
     }
 

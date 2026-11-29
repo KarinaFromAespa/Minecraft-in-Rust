@@ -173,8 +173,9 @@ fn output_signal(heart: &mut CreakingHeart, pos: [i32; 3], host: &impl HeartHost
     let scaled = distance_to_creaking(heart, pos, host).clamp(0.0, 32.0) / 32.0;
     15 - (scaled * 15.0).floor() as i32
 }
-/// `removeProtector`: the creaking falls apart (`tearDown`), or with a
-/// damage source (`by_player`) twitches to death.
+/// `removeProtector`: the creaking falls apart (`tearDown`). There is a
+/// single path in 1.21.3 (1.21.4's `by_player` branch twitches it to death
+/// instead); the parameter is dropped by the item-31 rewrite.
 pub fn remove_protector(
     heart: &mut CreakingHeart,
     host: &mut impl HeartHost,
@@ -184,16 +185,10 @@ pub fn remove_protector(
     let Some(id) = protector(heart, host) else {
         return;
     };
+    let _ = by_player;
     if let Some(m) = host.mob_mut(id) {
         let mut events = Vec::new();
-        if by_player {
-            // creakingDeathEffects, setTearingDown, setHealth(0).
-            creaking::set_tearing_down(m);
-            m.health = 0.0;
-            m.voice("entity.creaking.twitch", &mut events);
-        } else {
-            creaking::tear_down(m, &mut events);
-        }
+        creaking::tear_down(m, &mut events);
         out.extend(events.into_iter().map(HeartEvent::Mob));
     }
     heart.creaking = None;
@@ -621,13 +616,7 @@ pub fn server_tick_update(
         }
     } else if let Some(id) = protector(heart, host) {
         let persistent = host.mob(id).is_some_and(|m| m.persistent);
-        // playerIsStuckInYou reads the creaking's NEAREST_PLAYERS.
-        let stuck = host.mob_mut(id).is_some_and(|m| {
-            let listed = super::monster_brain::nearest_players(m).contains(&super::Who::Player);
-            let eye = w.player.as_ref().filter(|_| listed).map(|p| p.eye);
-            creaking::player_is_stuck(m, eye)
-        });
-        if !active && !persistent || distance_to_creaking(heart, pos, host) > TOO_FAR || stuck {
+        if !active && !persistent || distance_to_creaking(heart, pos, host) > TOO_FAR {
             remove_protector(heart, host, false, out);
         }
     }

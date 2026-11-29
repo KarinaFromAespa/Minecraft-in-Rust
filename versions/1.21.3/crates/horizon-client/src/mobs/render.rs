@@ -1113,7 +1113,7 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         * glam::Mat4::from_scale(glam::Vec3::splat(m.model_scale()))
         * pufferfish_bob(m, alpha)
         * rotation;
-    if m.death_time > 0 && !super::creaking::tearing_down(m) {
+    if m.death_time > 0 {
         let f = ((m.death_time as f32 + alpha - 1.0) / 20.0 * 1.6)
             .sqrt()
             .min(1.0);
@@ -1263,10 +1263,9 @@ fn body_overlay(m: &Mob, alpha: f32) -> u32 {
     };
     crate::overlay::living(white, red_overlay(m))
 }
-/// LivingEntityRenderState.hasRedOverlay: hurt or dying (not a creaking
-/// tearing down).
+/// LivingEntityRenderState.hasRedOverlay: hurt or dying.
 fn red_overlay(m: &Mob) -> bool {
-    m.hurt_time > 0 || (m.death_time > 0 && !super::creaking::tearing_down(m))
+    m.hurt_time > 0 || m.death_time > 0
 }
 fn species_scale(m: &Mob, alpha: f32) -> glam::Mat4 {
     if avatar(m) {

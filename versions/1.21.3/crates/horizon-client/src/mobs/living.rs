@@ -1888,8 +1888,6 @@ impl Mob {
         self.previous_limb_speed = self.limb_speed;
         if self.alive() {
             let (target, factor) = match self.species() {
-                // Creaking.updateWalkAnimation walks the model faster.
-                super::Species::Creaking => ((distance * 25.0).min(3.0), 0.4),
                 super::Species::Frog => (super::frog::walk_target(self, distance), 0.4),
                 s if super::camel::is_camel(s) => super::camel::walk_target(self, distance),
                 _ => ((distance * 4.0).min(1.0), 0.4),
