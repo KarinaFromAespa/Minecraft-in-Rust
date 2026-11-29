@@ -1405,7 +1405,7 @@ pub fn from_nbt(m: &mut Mob, tag: &horizon_world::nbt::Tag) {
 #[cfg(test)]
 mod fuse_tests {
     use super::*;
-    use crate::mobs::{Damage, DamageKind, Mob, Species};
+    use crate::mobs::{Mob, Species};
     use horizon_core::geometry::Vec3;
     use std::sync::Arc;
 
