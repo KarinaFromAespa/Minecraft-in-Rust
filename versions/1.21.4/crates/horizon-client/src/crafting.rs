@@ -414,7 +414,7 @@ impl Recipe {
 #[derive(Clone, Debug)]
 pub enum Special {
     /// A patterned banner and a blank one of the same colour copy the patterns.
-    BannerDuplicate { banner: Ingredient, result: String },
+    BannerDuplicate { banner: Ingredient },
     /// A banner decorates an undecorated shield.
     ShieldDecoration {
         banner: Ingredient,
@@ -429,6 +429,11 @@ pub enum Special {
         min: usize,
         max: usize,
         add_count: bool,
+        /// True when this transmute models a vanilla `CustomRecipe` rather
+        /// than a `TransmuteRecipe` (map cloning in 1.21.4): it crafts like
+        /// a transmute, but `Recipe.display()` is the empty default and the
+        /// book lists no entry for it.
+        custom: bool,
         result: Template,
     },
     /// `DyeRecipe`: dyed armour.
@@ -506,6 +511,10 @@ impl Special {
             stacks: Vec::new(),
         };
         match self {
+            // A transmute that models a vanilla `CustomRecipe` (map cloning
+            // in 1.21.4) has no display; a genuine one shows one per
+            // material count (`TransmuteRecipe.display`).
+            Self::Transmute { custom: true, .. } => Vec::new(),
             Self::Transmute {
                 input,
                 material,
@@ -513,6 +522,7 @@ impl Special {
                 max,
                 add_count,
                 result,
+                ..
             } => (*min..=*max)
                 .map(|n| {
                     let mut ingredients = vec![input.clone()];
@@ -538,69 +548,8 @@ impl Special {
                     shown(Display::Shapeless(ingredients), first_of(&all, made), all)
                 })
                 .collect(),
-            Self::Dye {
-                target,
-                dye,
-                result,
-            } => {
-                // DyedSlotDemo: the targets cycle fastest, 16 stacks at most.
-                let (targets, dyes) = (&target.order, &dye.order);
-                let all: Vec<ItemStack> = (0..targets.len() * dyes.len())
-                    .map(|i| {
-                        let mut made = result.create();
-                        made.item = Arc::from(targets[i % targets.len()].as_str());
-                        let name = dyes[i / targets.len()].trim_start_matches("minecraft:");
-                        let color = crate::block_entity_render::DYES
-                            .iter()
-                            .find(|(c, _)| name.strip_suffix("_dye") == Some(c))
-                            .map_or(crate::block_entity_render::DYES[0].1, |d| d.1);
-                        made.data_mut().dyed_color = Some(color as i32);
-                        made
-                    })
-                    .take(16)
-                    .collect();
-                let first = result.create();
-                vec![shown(
-                    Display::Shapeless(vec![target.clone(), dye.clone()]),
-                    first_of(&all, first),
-                    all,
-                )]
-            }
-            Self::Imbue {
-                source,
-                material,
-                result,
-            } => {
-                let cells = (0..9)
-                    .map(|i| Some(if i == 4 { source } else { material }.clone()))
-                    .collect();
-                // Any potion's tipped arrow.
-                let potions = |item: ItemStack| -> Vec<ItemStack> {
-                    crate::brewing::POTIONS
-                        .iter()
-                        .map(|p| item.clone().with_potion(&format!("minecraft:{}", p.id)))
-                        .collect()
-                };
-                let all = potions(result.create());
-                // The source ingredient is shown as a lingering potion of each kind.
-                let lingering = source
-                    .order
-                    .iter()
-                    .flat_map(|item| potions(ItemStack::new(item, 1)))
-                    .collect();
-                vec![BookDisplay {
-                    stacks: vec![(4, lingering)],
-                    ..shown(
-                        Display::Shaped {
-                            width: 3,
-                            height: 3,
-                            cells,
-                        },
-                        first_of(&all, result.create()),
-                        all,
-                    )
-                }]
-            }
+            Self::Dye { .. } => Vec::new(),
+            Self::Imbue { .. } => Vec::new(),
             _ => Vec::new(),
         }
     }
@@ -754,6 +703,7 @@ impl Special {
                 max,
                 add_count,
                 result,
+                ..
             } => {
                 let n = stacks.len();
                 if n < min + 1 || n > max + 1 {
@@ -997,13 +947,13 @@ impl Special {
         use crate::banner;
         let stacks = input.stacks();
         let made = match self {
-            Self::BannerDuplicate { result, .. } => {
+            Self::BannerDuplicate { .. } => {
                 let source = stacks
                     .iter()
                     .find(|s| (1..=banner::MAX_LAYERS).contains(&banner::layers(s).len()))?;
-                // TransmuteRecipe.createWithOriginalComponents: the source's components.
+                // BannerDuplicateRecipe.assemble: a copy of the patterned
+                // banner itself, count 1 — no result item id is stamped on.
                 ItemStack {
-                    item: Arc::from(result.as_str()),
                     count: 1,
                     ..(**source).clone()
                 }
@@ -1662,12 +1612,6 @@ impl Recipes {
                 "minecraft:crafting_special_bannerduplicate" => special((|| {
                     Some(Special::BannerDuplicate {
                         banner: ing_or("banner", "#minecraft:banners")?,
-                        // Vanilla copies the patterned banner itself; no
-                        // single item id says that, so the first banner
-                        // of the tag stands in (white_banner).
-                        result: horizon_world::loot::recipe_result_id(&v["result"])
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| "minecraft:white_banner".to_owned()),
                     })
                 })()),
                 "minecraft:crafting_special_shielddecoration" => special((|| {
@@ -1687,6 +1631,7 @@ impl Recipes {
                         min,
                         max,
                         add_count: v["add_material_count_to_result"].as_bool().unwrap_or(false),
+                        custom: false,
                         result: result()?,
                     })
                 })()),
@@ -1795,6 +1740,7 @@ impl Recipes {
                         min: 1,
                         max: 8,
                         add_count: true,
+                        custom: true,
                         result: result_or("minecraft:filled_map", 1),
                     })
                 })()),
@@ -2727,7 +2673,6 @@ mod tests {
     fn banner_duplicate_copies_the_patterns_of_the_same_colour() {
         let recipe = Special::BannerDuplicate {
             banner: ingredient(&["minecraft:white_banner"]),
-            result: "minecraft:white_banner".into(),
         };
         let source = patterned("minecraft:white_banner");
         let blank = ItemStack::new("minecraft:white_banner", 1);
@@ -2739,6 +2684,18 @@ mod tests {
         // Another colour is not in the recipe's ingredient.
         let other = ItemStack::new("minecraft:red_banner", 1);
         assert!(run(&recipe, &[source, other]).is_none());
+    }
+    #[test]
+    fn banner_duplicate_keeps_a_coloured_banner_coloured() {
+        let recipe = Special::BannerDuplicate {
+            banner: ingredient(&["minecraft:red_banner"]),
+        };
+        let source = patterned("minecraft:red_banner");
+        let blank = ItemStack::new("minecraft:red_banner", 1);
+        let out = run(&recipe, &[source, blank]).expect("copy");
+        assert_eq!(out.item.as_ref(), "minecraft:red_banner");
+        assert_eq!(out.count, 1);
+        assert_eq!(out.data().unwrap().banner_patterns.len(), 1);
     }
     #[test]
     fn shield_decoration_needs_a_bare_shield() {
@@ -2812,6 +2769,11 @@ mod tests {
             )
             .unwrap();
         }
+        fs::write(
+            root.join("data/minecraft/recipe/dye_shulker_box.json"),
+            r#"{"type":"minecraft:crafting_transmute","category":"misc","input":"minecraft:shulker_box","material":"minecraft:red_dye","material_count":1,"result":{"id":"minecraft:red_shulker_box"}}"#,
+        )
+        .unwrap();
         let mut tags = HashMap::new();
         for (tag, member) in [
             ("minecraft:dyeable", "minecraft:leather_chestplate"),
@@ -2829,7 +2791,7 @@ mod tests {
         }
         let items = Items::for_tests(tags);
         let recipes = Recipes::load(&root, &items, &PackOverlay::NONE).unwrap();
-        assert_eq!(recipes.crafting.len(), 11);
+        assert_eq!(recipes.crafting.len(), 12);
         for (name, _) in specials {
             assert!(
                 recipes
@@ -2866,6 +2828,17 @@ mod tests {
             ),
             "tipped_arrow makes 8, got {tipped:?}",
         );
+        // Vanilla lists none of the 11 specials in the book; the genuine
+        // transmute (dyeing a shulker box) still shows one display.
+        for (name, r) in &recipes.crafting {
+            if let Recipe::Special(s) = r {
+                if name == "dye_shulker_box" {
+                    assert!(!s.book_displays().is_empty(), "genuine transmute shows");
+                } else {
+                    assert!(s.book_displays().is_empty(), "{name} is not in the book");
+                }
+            }
+        }
         let _ = fs::remove_dir_all(&root);
     }
 }

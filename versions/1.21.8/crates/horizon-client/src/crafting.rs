@@ -414,7 +414,7 @@ impl Recipe {
 #[derive(Clone, Debug)]
 pub enum Special {
     /// A patterned banner and a blank one of the same colour copy the patterns.
-    BannerDuplicate { banner: Ingredient, result: String },
+    BannerDuplicate { banner: Ingredient },
     /// A banner decorates an undecorated shield.
     ShieldDecoration {
         banner: Ingredient,
@@ -429,6 +429,11 @@ pub enum Special {
         min: usize,
         max: usize,
         add_count: bool,
+        /// True when this transmute models a vanilla `CustomRecipe` rather
+        /// than a `TransmuteRecipe` (map cloning in 1.21.8): it crafts like
+        /// a transmute, but `Recipe.display()` is the empty default and the
+        /// book lists no entry for it.
+        custom: bool,
         result: Template,
     },
     /// `DyeRecipe`: dyed armour.
@@ -506,6 +511,10 @@ impl Special {
             stacks: Vec::new(),
         };
         match self {
+            // A transmute that models a vanilla `CustomRecipe` (map cloning
+            // in 1.21.8) has no display; a genuine one shows one per
+            // material count (`TransmuteRecipe.display`).
+            Self::Transmute { custom: true, .. } => Vec::new(),
             Self::Transmute {
                 input,
                 material,
@@ -513,6 +522,7 @@ impl Special {
                 max,
                 add_count,
                 result,
+                ..
             } => (*min..=*max)
                 .map(|n| {
                     let mut ingredients = vec![input.clone()];
@@ -538,69 +548,8 @@ impl Special {
                     shown(Display::Shapeless(ingredients), first_of(&all, made), all)
                 })
                 .collect(),
-            Self::Dye {
-                target,
-                dye,
-                result,
-            } => {
-                // DyedSlotDemo: the targets cycle fastest, 16 stacks at most.
-                let (targets, dyes) = (&target.order, &dye.order);
-                let all: Vec<ItemStack> = (0..targets.len() * dyes.len())
-                    .map(|i| {
-                        let mut made = result.create();
-                        made.item = Arc::from(targets[i % targets.len()].as_str());
-                        let name = dyes[i / targets.len()].trim_start_matches("minecraft:");
-                        let color = crate::block_entity_render::DYES
-                            .iter()
-                            .find(|(c, _)| name.strip_suffix("_dye") == Some(c))
-                            .map_or(crate::block_entity_render::DYES[0].1, |d| d.1);
-                        made.data_mut().dyed_color = Some(color as i32);
-                        made
-                    })
-                    .take(16)
-                    .collect();
-                let first = result.create();
-                vec![shown(
-                    Display::Shapeless(vec![target.clone(), dye.clone()]),
-                    first_of(&all, first),
-                    all,
-                )]
-            }
-            Self::Imbue {
-                source,
-                material,
-                result,
-            } => {
-                let cells = (0..9)
-                    .map(|i| Some(if i == 4 { source } else { material }.clone()))
-                    .collect();
-                // Any potion's tipped arrow.
-                let potions = |item: ItemStack| -> Vec<ItemStack> {
-                    crate::brewing::POTIONS
-                        .iter()
-                        .map(|p| item.clone().with_potion(&format!("minecraft:{}", p.id)))
-                        .collect()
-                };
-                let all = potions(result.create());
-                // The source ingredient is shown as a lingering potion of each kind.
-                let lingering = source
-                    .order
-                    .iter()
-                    .flat_map(|item| potions(ItemStack::new(item, 1)))
-                    .collect();
-                vec![BookDisplay {
-                    stacks: vec![(4, lingering)],
-                    ..shown(
-                        Display::Shaped {
-                            width: 3,
-                            height: 3,
-                            cells,
-                        },
-                        first_of(&all, result.create()),
-                        all,
-                    )
-                }]
-            }
+            Self::Dye { .. } => Vec::new(),
+            Self::Imbue { .. } => Vec::new(),
             _ => Vec::new(),
         }
     }
@@ -754,6 +703,7 @@ impl Special {
                 max,
                 add_count,
                 result,
+                ..
             } => {
                 let n = stacks.len();
                 if n < min + 1 || n > max + 1 {
@@ -997,13 +947,13 @@ impl Special {
         use crate::banner;
         let stacks = input.stacks();
         let made = match self {
-            Self::BannerDuplicate { result, .. } => {
+            Self::BannerDuplicate { .. } => {
                 let source = stacks
                     .iter()
                     .find(|s| (1..=banner::MAX_LAYERS).contains(&banner::layers(s).len()))?;
-                // TransmuteRecipe.createWithOriginalComponents: the source's components.
+                // BannerDuplicateRecipe.assemble: a copy of the patterned
+                // banner itself, count 1 — no result item id is stamped on.
                 ItemStack {
-                    item: Arc::from(result.as_str()),
                     count: 1,
                     ..(**source).clone()
                 }
@@ -1571,6 +1521,34 @@ impl Recipes {
             let ing = |k: &str| Ingredient::parse(&v[k], items);
             let result = || Template::parse(&v["result"]);
             let special = |recipe: Option<Special>| recipe.map(Recipe::Special);
+            // A 1.21.8 special recipe's JSON carries only `type` +
+            // `category`: vanilla hardcodes the inputs in the recipe
+            // class (the `*Recipe` classes in the 1.21.8 server jar).
+            // Where the JSON names a field, the data-driven value
+            // stands; where it does not, the fallback is vanilla
+            // 1.21.8's hardcoded input, so a version whose JSON is
+            // data-driven keeps its own values.
+            let ing_or = |k: &str, fallback: &str| {
+                ing(k).or_else(|| Ingredient::parse(&Value::String(fallback.to_owned()), items))
+            };
+            let result_or = |id: &str, count: u32| {
+                result().filter(|t| t.item.is_some()).unwrap_or(Template {
+                    item: Some(Arc::from(id)),
+                    count,
+                    damage: 0,
+                    extra: None,
+                    components: None,
+                })
+            };
+            // 1.21.8 has no `#minecraft:dyes` tag: the sixteen dyes.
+            let dyes = || {
+                Some(Ingredient::of(
+                    DYE_FIREWORK_COLORS
+                        .iter()
+                        .map(|(name, _)| format!("minecraft:{name}_dye"))
+                        .collect(),
+                ))
+            };
             let parsed: Option<Recipe> = match v["type"].as_str().unwrap_or("") {
                 "minecraft:crafting_shaped" => {
                     let pattern: Vec<Vec<char>> = v["pattern"]
@@ -1621,24 +1599,30 @@ impl Recipes {
                         _ => None,
                     }
                 }
-                "minecraft:crafting_special_bannerduplicate" => special(
-                    ing("banner")
-                        .zip(horizon_world::loot::recipe_result_id(&v["result"]))
-                        .map(|(banner, id)| Special::BannerDuplicate {
-                            banner,
-                            result: id.to_owned(),
-                        }),
-                ),
-                "minecraft:crafting_special_shielddecoration" => special(
-                    ing("banner")
-                        .zip(ing("target"))
-                        .zip(horizon_world::loot::recipe_result_id(&v["result"]))
-                        .map(|((banner, target), id)| Special::ShieldDecoration {
-                            banner,
-                            target,
-                            result: id.to_owned(),
-                        }),
-                ),
+                "minecraft:crafting_special_armordye" => special((|| {
+                    // 1.21.8 has no `crafting_dye` file: ArmorDyeRecipe
+                    // tests `#minecraft:dyeable` and DyeItem directly.
+                    Some(Special::Dye {
+                        target: ing_or("target", "#minecraft:dyeable")?,
+                        dye: ing("dye").or_else(dyes)?,
+                        // No fixed result item: the dyed target itself.
+                        result: result()?,
+                    })
+                })()),
+                "minecraft:crafting_special_bannerduplicate" => special((|| {
+                    Some(Special::BannerDuplicate {
+                        banner: ing_or("banner", "#minecraft:banners")?,
+                    })
+                })()),
+                "minecraft:crafting_special_shielddecoration" => special((|| {
+                    Some(Special::ShieldDecoration {
+                        banner: ing_or("banner", "#minecraft:banners")?,
+                        target: ing_or("target", "minecraft:shield")?,
+                        result: horizon_world::loot::recipe_result_id(&v["result"])
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| "minecraft:shield".to_owned()),
+                    })
+                })()),
                 "minecraft:crafting_transmute" => special((|| {
                     let (min, max) = transmute_material_bounds(v.get("material_count"));
                     Some(Special::Transmute {
@@ -1647,6 +1631,7 @@ impl Recipes {
                         min,
                         max,
                         add_count: v["add_material_count_to_result"].as_bool().unwrap_or(false),
+                        custom: false,
                         result: result()?,
                     })
                 })()),
@@ -1664,62 +1649,106 @@ impl Recipes {
                         result: result()?,
                     })
                 })()),
+                "minecraft:crafting_special_tippedarrow" => special((|| {
+                    // 1.21.8's TippedArrowRecipe: 8 arrows around one
+                    // lingering potion, 8 tipped arrows out; 26.2 made
+                    // it the `crafting_imbue` this arm mirrors.
+                    Some(Special::Imbue {
+                        source: ing_or("source", "minecraft:lingering_potion")?,
+                        material: ing_or("material", "minecraft:arrow")?,
+                        result: result_or("minecraft:tipped_arrow", 8),
+                    })
+                })()),
                 "minecraft:crafting_special_bookcloning" => special((|| {
                     let (min, max) = bounds(v.get("allowed_generations"), (0, 1), (0, 2));
                     Some(Special::BookCloning {
-                        source: ing("source")?,
-                        material: ing("material")?,
+                        source: ing_or("source", "minecraft:written_book")?,
+                        material: ing_or("material", "#minecraft:book_cloning_target")?,
                         min: min as i32,
                         max: max as i32,
-                        result: result()?,
+                        result: result_or("minecraft:written_book", 1),
                     })
                 })()),
                 "minecraft:crafting_special_firework_rocket" => special((|| {
                     Some(Special::FireworkRocket {
-                        shell: ing("shell")?,
-                        fuel: ing("fuel")?,
-                        star: ing("star")?,
-                        result: result()?,
+                        shell: ing_or("shell", "minecraft:paper")?,
+                        fuel: ing_or("fuel", "minecraft:gunpowder")?,
+                        star: ing_or("star", "minecraft:firework_star")?,
+                        // Vanilla assembles 3 rockets, not 1.
+                        result: result_or("minecraft:firework_rocket", 3),
                     })
                 })()),
                 "minecraft:crafting_special_firework_star" => special((|| {
                     let mut shapes = Vec::new();
-                    for (shape, value) in v["shapes"].as_object()? {
-                        shapes.push((
-                            FireworkShape::from_name(shape),
-                            Ingredient::parse(value, items)?,
-                        ));
+                    match v["shapes"].as_object() {
+                        Some(obj) => {
+                            for (shape, value) in obj {
+                                shapes.push((
+                                    FireworkShape::from_name(shape),
+                                    Ingredient::parse(value, items)?,
+                                ));
+                            }
+                        }
+                        // 1.21.8: vanilla's SHAPE_BY_ITEM, hardcoded in
+                        // FireworkStarRecipe's static block.
+                        None => {
+                            for (shape, spec) in [
+                                ("large_ball", "minecraft:fire_charge"),
+                                ("burst", "minecraft:feather"),
+                                ("star", "minecraft:gold_nugget"),
+                                ("creeper", "#minecraft:skulls"),
+                            ] {
+                                shapes.push((
+                                    FireworkShape::from_name(shape),
+                                    Ingredient::parse(&Value::String(spec.to_owned()), items)?,
+                                ));
+                            }
+                        }
                     }
                     Some(Special::FireworkStar {
-                        dye: ing("dye")?,
-                        fuel: ing("fuel")?,
-                        trail: ing("trail")?,
-                        twinkle: ing("twinkle")?,
+                        dye: ing("dye").or_else(dyes)?,
+                        fuel: ing_or("fuel", "minecraft:gunpowder")?,
+                        trail: ing_or("trail", "minecraft:diamond")?,
+                        twinkle: ing_or("twinkle", "minecraft:glowstone_dust")?,
                         shapes,
-                        result: result()?,
+                        result: result_or("minecraft:firework_star", 1),
                     })
                 })()),
                 "minecraft:crafting_special_firework_star_fade" => special((|| {
                     Some(Special::FireworkStarFade {
-                        dye: ing("dye")?,
-                        target: ing("target")?,
-                        result: result()?,
+                        dye: ing("dye").or_else(dyes)?,
+                        target: ing_or("target", "minecraft:firework_star")?,
+                        result: result_or("minecraft:firework_star", 1),
                     })
                 })()),
                 "minecraft:crafting_special_mapextending" => special((|| {
                     Some(Special::MapExtending {
-                        map: ing("map")?,
-                        material: ing("material")?,
-                        result: result()?,
+                        map: ing_or("map", "minecraft:filled_map")?,
+                        material: ing_or("material", "minecraft:paper")?,
+                        result: result_or("minecraft:filled_map", 1),
+                    })
+                })()),
+                "minecraft:crafting_special_mapcloning" => special((|| {
+                    // 1.21.8's MapCloningRecipe is a CustomRecipe (one
+                    // filled map, 1..8 empty maps, copies = empties + 1);
+                    // 26.2 made it the transmute this arm constructs.
+                    Some(Special::Transmute {
+                        input: ing_or("input", "minecraft:filled_map")?,
+                        material: ing_or("material", "minecraft:map")?,
+                        min: 1,
+                        max: 8,
+                        add_count: true,
+                        custom: true,
+                        result: result_or("minecraft:filled_map", 1),
                     })
                 })()),
                 "minecraft:crafting_decorated_pot" => special((|| {
                     Some(Special::DecoratedPot {
-                        back: ing("back")?,
-                        left: ing("left")?,
-                        right: ing("right")?,
-                        front: ing("front")?,
-                        result: result()?,
+                        back: ing_or("back", "#minecraft:decorated_pot_ingredients")?,
+                        left: ing_or("left", "#minecraft:decorated_pot_ingredients")?,
+                        right: ing_or("right", "#minecraft:decorated_pot_ingredients")?,
+                        front: ing_or("front", "#minecraft:decorated_pot_ingredients")?,
+                        result: result_or("minecraft:decorated_pot", 1),
                     })
                 })()),
                 "minecraft:crafting_special_repairitem" => special(Some(Special::RepairItem)),
@@ -2642,7 +2671,6 @@ mod tests {
     fn banner_duplicate_copies_the_patterns_of_the_same_colour() {
         let recipe = Special::BannerDuplicate {
             banner: ingredient(&["minecraft:white_banner"]),
-            result: "minecraft:white_banner".into(),
         };
         let source = patterned("minecraft:white_banner");
         let blank = ItemStack::new("minecraft:white_banner", 1);
@@ -2654,6 +2682,133 @@ mod tests {
         // Another colour is not in the recipe's ingredient.
         let other = ItemStack::new("minecraft:red_banner", 1);
         assert!(run(&recipe, &[source, other]).is_none());
+    }
+    #[test]
+    fn banner_duplicate_keeps_a_coloured_banner_coloured() {
+        let recipe = Special::BannerDuplicate {
+            banner: ingredient(&["minecraft:red_banner"]),
+        };
+        let source = patterned("minecraft:red_banner");
+        let blank = ItemStack::new("minecraft:red_banner", 1);
+        let out = run(&recipe, &[source, blank]).expect("copy");
+        assert_eq!(out.item.as_ref(), "minecraft:red_banner");
+        assert_eq!(out.count, 1);
+        assert_eq!(out.data().unwrap().banner_patterns.len(), 1);
+    }
+
+    /// A 1.21.8 special recipe's JSON carries only `type` + `category`:
+    /// vanilla hardcodes the inputs in the recipe class, so the loader
+    /// falls back to them instead of dropping the recipe. The book lists
+    /// none of the 11 specials; a genuine transmute still shows.
+    #[test]
+    fn special_recipes_load_from_type_and_category_only_jsons() {
+        let root = std::env::temp_dir().join(format!("horizon-specials-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
+        let specials = [
+            ("armor_dye", "minecraft:crafting_special_armordye"),
+            (
+                "banner_duplicate",
+                "minecraft:crafting_special_bannerduplicate",
+            ),
+            ("book_cloning", "minecraft:crafting_special_bookcloning"),
+            ("decorated_pot", "minecraft:crafting_decorated_pot"),
+            (
+                "firework_rocket",
+                "minecraft:crafting_special_firework_rocket",
+            ),
+            ("firework_star", "minecraft:crafting_special_firework_star"),
+            (
+                "firework_star_fade",
+                "minecraft:crafting_special_firework_star_fade",
+            ),
+            ("map_cloning", "minecraft:crafting_special_mapcloning"),
+            ("map_extending", "minecraft:crafting_special_mapextending"),
+            (
+                "shield_decoration",
+                "minecraft:crafting_special_shielddecoration",
+            ),
+            ("tipped_arrow", "minecraft:crafting_special_tippedarrow"),
+        ];
+        for (name, kind) in specials {
+            fs::write(
+                root.join(format!("data/minecraft/recipe/{name}.json")),
+                format!(r#"{{"type":"{kind}","category":"misc"}}"#),
+            )
+            .unwrap();
+        }
+        fs::write(
+            root.join("data/minecraft/recipe/dye_shulker_box.json"),
+            r#"{"type":"minecraft:crafting_transmute","category":"misc","input":"minecraft:shulker_box","material":"minecraft:red_dye","material_count":1,"result":{"id":"minecraft:red_shulker_box"}}"#,
+        )
+        .unwrap();
+        let mut tags = HashMap::new();
+        for (tag, member) in [
+            ("minecraft:dyeable", "minecraft:leather_chestplate"),
+            ("minecraft:banners", "minecraft:white_banner"),
+            ("minecraft:skulls", "minecraft:skeleton_skull"),
+            ("minecraft:book_cloning_target", "minecraft:writable_book"),
+            ("minecraft:decorated_pot_ingredients", "minecraft:brick"),
+        ] {
+            tags.insert(
+                tag.to_owned(),
+                [member]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect::<HashSet<_>>(),
+            );
+        }
+        let items = Items::for_tests(tags);
+        let recipes = Recipes::load(&root, &items, &PackOverlay::NONE).unwrap();
+        assert_eq!(recipes.crafting.len(), 12);
+        for (name, _) in specials {
+            assert!(
+                recipes
+                    .crafting
+                    .iter()
+                    .any(|(id, r)| id == name && matches!(r, Recipe::Special(_))),
+                "{name} loads",
+            );
+        }
+        // Book cloning takes `#minecraft:book_cloning_target` (a writable
+        // book); tipped arrows make 8.
+        let stack = |n: &str| ItemStack::new(n, 1);
+        let book = recipes
+            .crafting
+            .iter()
+            .find_map(|(id, r)| (id == "book_cloning").then_some(r));
+        if let Some(Recipe::Special(Special::BookCloning { material, .. })) = book {
+            assert!(material.test(&stack("minecraft:writable_book")));
+            assert!(!material.test(&stack("minecraft:stone")));
+        } else {
+            panic!("book_cloning is not a BookCloning special");
+        }
+        let tipped = recipes
+            .crafting
+            .iter()
+            .find_map(|(id, r)| (id == "tipped_arrow").then_some(r));
+        assert!(
+            matches!(
+                tipped,
+                Some(Recipe::Special(Special::Imbue {
+                    result: Template { count: 8, .. },
+                    ..
+                }))
+            ),
+            "tipped_arrow makes 8, got {tipped:?}",
+        );
+        // Vanilla lists none of the 11 specials in the book; the genuine
+        // transmute (dyeing a shulker box) still shows one display.
+        for (name, r) in &recipes.crafting {
+            if let Recipe::Special(s) = r {
+                if name == "dye_shulker_box" {
+                    assert!(!s.book_displays().is_empty(), "genuine transmute shows");
+                } else {
+                    assert!(s.book_displays().is_empty(), "{name} is not in the book");
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&root);
     }
     #[test]
     fn shield_decoration_needs_a_bare_shield() {
