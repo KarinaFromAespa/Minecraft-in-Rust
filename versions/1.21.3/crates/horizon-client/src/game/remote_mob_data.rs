@@ -267,10 +267,18 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             // Bee.DATA_FLAGS_ID and DATA_ANGER_END_TIME (after Animal's).
             (Species::Bee, 18, Value::Byte(flags)) => bee::set_synced(m, Some(*flags as u8), None),
             (Species::Bee, 19, Value::Long(end)) => bee::set_synced(m, None, Some(*end)),
-            // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (small 0
-            // to large 2), Pufferfish.PUFF_STATE and
+            // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (the
+            // variant name string in 1.21.3 — 1.21.4 made it an id),
+            // Pufferfish.PUFF_STATE and
             // TropicalFish.DATA_ID_TYPE_VARIANT.
-            (Species::Salmon, 17, Value::Int(v)) => m.extra.variant = (*v).clamp(0, 2) as u8,
+            (Species::Salmon, 17, Value::String(name)) => {
+                // `Salmon.Variant.byName` defaults unknown names to MEDIUM.
+                m.extra.variant = match name.as_str() {
+                    "small" => 0,
+                    "large" => 2,
+                    _ => 1,
+                };
+            }
             (Species::Pufferfish, 17, Value::Int(state)) => m.extra.size = (*state).clamp(0, 2),
             (Species::TropicalFish, 17, Value::Int(v)) => tropical_fish(m, *v),
             // Ghast.DATA_IS_CHARGING and WitherBoss.DATA_ID_INV.
@@ -513,6 +521,7 @@ mod tests {
             "minecraft:axolotl" => Species::Axolotl,
             "minecraft:dolphin" => Species::Dolphin,
             "minecraft:cod" => Species::Cod,
+            "minecraft:salmon" => Species::Salmon,
             "minecraft:pillager" => Species::Pillager,
             "minecraft:vindicator" => Species::Vindicator,
             "minecraft:evoker" => Species::Evoker,
@@ -597,6 +606,18 @@ mod tests {
                 );
                 assert_eq!((mob.air, mob.ticks_frozen), (air, frozen), "{kind}");
             }
+        }
+    }
+
+    /// `Salmon.DATA_TYPE` is the variant name string in 1.21.3 (1.21.4
+    /// made it an id): a 1.21.3 server sends `"small"` / `"medium"` /
+    /// `"large"` at 17, and unknown names default to medium.
+    #[test]
+    fn a_salmon_variant_arrives_as_a_name_string() {
+        let mut mob = fixture_mob("minecraft:salmon");
+        for (name, variant) in [("large", 2u8), ("small", 0), ("medium", 1), ("bogus", 1)] {
+            apply(&mut mob, &[(17, s::STRING, Value::String(name.into()))]);
+            assert_eq!(mob.extra.variant, variant, "variant {name:?}");
         }
     }
 

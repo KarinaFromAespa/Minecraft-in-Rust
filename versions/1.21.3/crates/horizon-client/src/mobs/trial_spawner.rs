@@ -394,15 +394,20 @@ pub trait TrialSpawnerExt: Sized {
     fn update_tag(&self, state: TrialState) -> Tag;
     /// `activeConfig`.
     fn active_config(&self) -> &TrialConfig;
-    /// `overrideEntityToSpawn` (a spawn egg's `setEntityId`): the data resets
-    /// and both configs spawn only `id` (`withSpawning`), saved inline as
-    /// `Holder.direct`. The caller then sets the state to `inactive`.
-    fn override_entity(&mut self, id: &str);
-    /// `overrideEntityToSpawn(TypedEntityData)` (an op's spawn egg with entity
-    /// data, `FullConfig.overrideEntityData`): as [`Self::override_entity`],
-    /// but each config's spawn data is `id` with `data` merged over it
-    /// (`TypedEntityData.loadInto`).
-    fn override_entity_data(&mut self, id: &str, data: &Compound);
+    /// `TrialSpawnerBlockEntity.setEntityId` (a spawn egg's `setEntityId`,
+    /// 1.21.3): only the next spawn data's entity tag gets its `"id"`
+    /// rewritten — the configs, the totals and the state are untouched
+    /// (1.21.4's `overrideEntityToSpawn` reset the data and rewrote both
+    /// configs instead). A freshly picked next spawn data IS the config's
+    /// potential in vanilla (the weighted list hands out the stored
+    /// object), so that potential is re-typed too; an already pending next
+    /// spawn data is rewritten as is.
+    fn override_entity(
+        &mut self,
+        id: &str,
+        random: &mut impl RandomSource,
+        events: &mut Vec<TrialEvent>,
+    );
     /// `resetStatistics`.
     fn reset_statistics(&mut self);
     /// `reset`.
@@ -617,24 +622,47 @@ impl TrialSpawnerExt for TrialSpawner {
         self.next_spawn_data = None;
         self.reset_statistics();
     }
-    fn override_entity(&mut self, id: &str) {
-        self.reset();
-        for slot in [&mut self.normal, &mut self.ominous] {
-            let mut entity = Compound::new();
-            entity.insert("id".into(), Tag::String(id.into()));
-            slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
-            slot.saved = Some(slot.config.encode());
+    fn override_entity(
+        &mut self,
+        id: &str,
+        random: &mut impl RandomSource,
+        events: &mut Vec<TrialEvent>,
+    ) {
+        // `TrialSpawnerBlockEntity.setEntityId` (1.21.3): only the next spawn
+        // data's entity tag gets its "id" rewritten; the configs, the totals
+        // and the state are untouched (1.21.4's `overrideEntityToSpawn`
+        // reset the data and rewrote both configs instead). A freshly
+        // picked next spawn data IS the config's potential in vanilla (the
+        // weighted list hands out the stored object), so that potential is
+        // re-typed too; an already pending next spawn data is rewritten as
+        // is. A spawn egg never passes entity data to a trial spawner in
+        // 1.21.3 (`SpawnEggItem.useOn` calls only `setEntityId`), so there
+        // is no data variant here.
+        if let Some(next) = self.next_spawn_data.as_mut() {
+            next.entity.insert("id".into(), Tag::String(id.into()));
+            return;
         }
-    }
-    fn override_entity_data(&mut self, id: &str, data: &Compound) {
-        self.reset();
-        for slot in [&mut self.normal, &mut self.ominous] {
-            let mut entity = Compound::new();
-            entity.insert("id".into(), Tag::String(id.into()));
-            crate::data_cmd::merge_compound(&mut entity, data);
-            slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
-            slot.saved = Some(slot.config.encode());
-        }
+        let picked = {
+            let slot = if self.is_ominous {
+                &mut self.ominous
+            } else {
+                &mut self.normal
+            };
+            let potentials = &mut slot.config.spawn_potentials;
+            spawner::weighted_index(potentials.iter().map(|(_, w)| *w), random).map(|i| {
+                potentials[i]
+                    .0
+                    .entity
+                    .insert("id".into(), Tag::String(id.into()));
+                potentials[i].0.clone()
+            })
+        };
+        self.next_spawn_data = Some(picked.unwrap_or_else(|| {
+            let mut data = SpawnData::default();
+            data.entity.insert("id".into(), Tag::String(id.into()));
+            data
+        }));
+        events.push(TrialEvent::BlockUpdated);
     }
     fn next_or_create(
         &mut self,
@@ -1171,7 +1199,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spawn_egg_overrides_both_configs_inline() {
+    fn a_spawn_egg_rewrites_only_the_next_spawn_data() {
         let breeze = TrialConfig {
             total_mobs: 2.0,
             ..TrialConfig::default()
@@ -1179,26 +1207,63 @@ mod tests {
         let registry = |_: &str| Some(breeze.clone());
         let mut s = TrialSpawner::load_with(
             &tag(
-                r#"{normal_config:"minecraft:trial_chamber/breeze/normal",spawn_data:{entity:{}},total_mobs_spawned:3}"#,
+                r#"{normal_config:"minecraft:trial_chamber/breeze/normal",spawn_data:{entity:{id:"minecraft:breeze"}},total_mobs_spawned:3}"#,
             ),
             &registry,
         );
-        s.override_entity("minecraft:zombie");
-        assert_eq!(s.next_spawn_data, None);
-        assert_eq!(s.total_mobs_spawned, 0);
-        for slot in [&s.normal, &s.ominous] {
-            assert_eq!(slot.config.spawn_potentials.len(), 1);
-            assert_eq!(
-                slot.config.spawn_potentials[0].0.id().as_deref(),
-                Some("minecraft:zombie")
-            );
-            let saved = slot.saved.as_ref().expect("saved inline");
-            assert_eq!(TrialConfig::decode(saved).as_ref(), Some(&slot.config));
-        }
+        let mut random = horizon_core::random::LegacyRandom::new(0);
+        let mut events = Vec::new();
+        s.override_entity("minecraft:zombie", &mut random, &mut events);
+        // 1.21.3 `setEntityId`: only the pending next spawn data is
+        // re-typed; the configs, the totals and the state are untouched
+        // (1.21.4's `overrideEntityToSpawn` reset the data and rewrote
+        // both configs instead).
         assert_eq!(
-            s.normal.saved.as_ref().and_then(|t| t.get("total_mobs")),
-            Some(&Tag::Float(2.0f32.to_bits()))
+            s.next_spawn_data.as_ref().and_then(|d| d.id()).as_deref(),
+            Some("minecraft:zombie")
         );
+        assert_eq!(s.total_mobs_spawned, 3);
+        assert_eq!(s.normal.config.total_mobs, 2.0);
+        assert!(s.normal.config.spawn_potentials.is_empty());
+        assert!(s.ominous.config.spawn_potentials.is_empty());
+        assert_eq!(
+            s.normal.saved,
+            Some(Tag::String("minecraft:trial_chamber/breeze/normal".into()))
+        );
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn a_spawn_egg_on_a_fresh_spawner_retypes_the_picked_potential() {
+        let mut breeze = TrialConfig {
+            total_mobs: 2.0,
+            ..TrialConfig::default()
+        };
+        let mut entity = Compound::new();
+        entity.insert("id".into(), Tag::String("minecraft:breeze".into()));
+        breeze.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
+        let registry = |_: &str| Some(breeze.clone());
+        let mut s = TrialSpawner::load_with(
+            &tag(r#"{normal_config:"minecraft:trial_chamber/breeze/normal"}"#),
+            &registry,
+        );
+        assert_eq!(s.next_spawn_data, None);
+        let mut random = horizon_core::random::LegacyRandom::new(0);
+        let mut events = Vec::new();
+        s.override_entity("minecraft:zombie", &mut random, &mut events);
+        // The pick is the config's potential itself in vanilla (the
+        // weighted list hands out the stored object), so the egg re-types
+        // it: later picks spawn the egg's mob too.
+        assert_eq!(
+            s.next_spawn_data.as_ref().and_then(|d| d.id()).as_deref(),
+            Some("minecraft:zombie")
+        );
+        assert_eq!(
+            s.normal.config.spawn_potentials[0].0.id().as_deref(),
+            Some("minecraft:zombie")
+        );
+        assert_eq!(s.total_mobs_spawned, 0);
+        assert_eq!(events, vec![TrialEvent::BlockUpdated]);
     }
 
     #[test]

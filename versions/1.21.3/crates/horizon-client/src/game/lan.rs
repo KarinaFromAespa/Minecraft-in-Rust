@@ -419,13 +419,18 @@ fn mob_variant_meta(
             }
             defaults.push((19, serializer::LONG, Value::Long(-1)));
         }
-        // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (small 0,
-        // medium 1, large 2; medium is the data's default, so always sent),
-        // Pufferfish.PUFF_STATE and TropicalFish.DATA_ID_TYPE_VARIANT: the
-        // pattern's packed id (size, then index << 8), base colour << 16 and
-        // pattern colour << 24.
+        // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (the variant
+        // name string in 1.21.3 — 1.21.4 made it an id; medium is the data's
+        // default, so always sent), Pufferfish.PUFF_STATE and
+        // TropicalFish.DATA_ID_TYPE_VARIANT: the pattern's packed id (size,
+        // then index << 8), base colour << 16 and pattern colour << 24.
         "minecraft:salmon" => {
-            meta.push((17, serializer::INT, Value::Int(i32::from(e.variant.min(2)))));
+            let name = match e.variant.min(2) {
+                0 => "small",
+                2 => "large",
+                _ => "medium",
+            };
+            meta.push((17, serializer::STRING, Value::String(name.to_string())));
         }
         "minecraft:pufferfish" => {
             if e.size > 0 {
@@ -3552,7 +3557,10 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EventTimings, OFFHAND_SLOT, equipment_slot_name, living_flags, mob_freeze_meta};
+    use super::{
+        EventTimings, OFFHAND_SLOT, equipment_slot_name, living_flags, mob_freeze_meta,
+        mob_variant_meta,
+    };
 
     #[test]
     fn a_burst_of_short_events_still_has_a_slow_tick_note() {
@@ -4025,6 +4033,25 @@ mod tests {
         assert!(defaults.contains(&(1, serializer::INT, Value::Int(6000))));
         axolotl.air = 6000;
         assert!(freeze_meta(&axolotl).0.iter().all(|e| e.0 != 1));
+    }
+
+    /// `Salmon.DATA_TYPE` is the variant name string in 1.21.3 (1.21.4
+    /// made it an id), always sent: a 1.21.3 client expects a String at 17.
+    #[test]
+    fn a_salmon_variant_is_sent_as_a_name_string() {
+        let Some(mut salmon) = mob_of("minecraft:salmon") else {
+            return;
+        };
+        let hub = meta_hub("SalmonMetaTest");
+        for (variant, name) in [(0u8, "small"), (1, "medium"), (2, "large")] {
+            salmon.extra.variant = variant;
+            let mut meta = Vec::new();
+            mob_variant_meta(&salmon, &hub, &mut meta, &mut Vec::new());
+            assert!(
+                meta.contains(&(17, serializer::STRING, Value::String(name.into()))),
+                "variant {variant} sends {name:?}: {meta:?}"
+            );
+        }
     }
 
     /// Raider.IS_CELEBRATING goes out through the tracker's own metadata

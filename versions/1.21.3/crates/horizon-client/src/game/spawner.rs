@@ -10,7 +10,7 @@ use horizon_client::{
         Mob, Who,
         spawner::{SpawnDataExt, Spawner, SpawnerAdded, SpawnerEvent, SpawnerExt, SpawnerSpawn},
         spawning,
-        trial_spawner::{TrialSpawnerExt, TrialState},
+        trial_spawner::{TrialEvent, TrialSpawnerExt},
     },
     particles::{ParticleOptions, ParticleType},
 };
@@ -443,16 +443,27 @@ impl Game<'_> {
             return Some(false);
         }
         if trial {
-            // TrialSpawnerBlockEntity.setEntityId and setEntityData:
-            // overrideEntityToSpawn, which ends in setState(INACTIVE).
+            // `TrialSpawnerBlockEntity.setEntityId` (1.21.3): only the next
+            // spawn data's entity tag gets its "id" rewritten — no reset,
+            // no config rewrite, no state change (1.21.4's
+            // `overrideEntityToSpawn` did all three). A spawn egg never
+            // passes entity data to a trial spawner in 1.21.3
+            // (`SpawnEggItem.useOn` calls only `setEntityId`), so `data`
+            // is ignored here.
+            let mut random = std::mem::replace(
+                &mut self.world.random,
+                horizon_core::random::LegacyRandom::new(0),
+            );
+            let mut events = Vec::new();
             if let Some(BlockEntity::TrialSpawner(t)) = self.world.block_entities.get_mut(&key) {
-                match data {
-                    Some(data) => t.override_entity_data(kind, data),
-                    None => t.override_entity(kind),
+                t.override_entity(kind, &mut random, &mut events);
+            }
+            self.world.random = random;
+            for event in events {
+                if let TrialEvent::BlockUpdated = event {
+                    self.mark_block_entity_updated(key);
                 }
             }
-            let ominous = self.trial_spawner_block(key).is_some_and(|(_, o)| o);
-            let _ = self.set_trial_spawner_state(key, TrialState::Inactive, ominous);
         } else {
             let mut events = Vec::new();
             let mut random = std::mem::replace(

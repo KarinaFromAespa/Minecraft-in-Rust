@@ -143,6 +143,18 @@ impl Game<'_> {
         if species == Species::Drowned && &*current == "minecraft:nautilus_shell" {
             return false;
         }
+        // `Drowned.canReplaceCurrentItem` in 1.21.3 (before the 1.21.4
+        // preferred-weapon rework): a trident in hand is only swapped for
+        // a less damaged trident, and a trident is always taken when the
+        // drowned holds anything else.
+        if species == Species::Drowned {
+            if &*current == "minecraft:trident" {
+                return &*stack.item == "minecraft:trident" && stack.damage < worn_stack.damage;
+            }
+            if &*stack.item == "minecraft:trident" {
+                return true;
+            }
+        }
         let new = self.stack_facts(m, stack, slot);
         let worn = self.stack_facts(m, &worn_stack, slot);
         let preferred = equip::preferred_weapon_tag(species).map(|tag| {

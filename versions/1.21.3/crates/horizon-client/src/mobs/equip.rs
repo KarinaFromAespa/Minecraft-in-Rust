@@ -169,12 +169,15 @@ pub fn can_replace_equal_item(new: &Facts, current: &Facts) -> bool {
 
 /// `Mob.getPreferredWeaponType` of the species that have one; the wither
 /// skeleton overrides it back to null.
+/// The tag `Mob.getPreferredWeaponType` reads for `species` in 1.21.4.
+/// 1.21.3 has no preferred-weapon hook and no such tag files: the drowned
+/// trident preference is hard-coded in `Drowned.canReplaceCurrentItem`
+/// instead (see `game/mob_looting.rs`).
 pub fn preferred_weapon_tag(species: Species) -> Option<&'static str> {
     match species {
         Species::Skeleton | Species::Stray | Species::Bogged | Species::Parched => {
             Some("minecraft:skeleton_preferred_weapons")
         }
-        Species::Drowned => Some("minecraft:drowned_preferred_weapons"),
         _ => None,
     }
 }

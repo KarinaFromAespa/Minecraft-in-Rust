@@ -3477,8 +3477,9 @@ impl Mob {
                 | Species::Fox
                 | Species::Panda
         );
-        // Salmon.defineSynchedData: DATA_TYPE starts at Variant.DEFAULT (MEDIUM,
-        // id 1), so a salmon finalizeSpawn never sized keeps the type's box.
+        // Salmon.defineSynchedData: DATA_TYPE starts at Variant.DEFAULT
+        // (MEDIUM, the "medium" string — 1.21.3 has no variant id), so a
+        // salmon finalizeSpawn never sized keeps the type's box.
         if mob.species() == Species::Salmon {
             mob.extra.variant = 1;
         }
