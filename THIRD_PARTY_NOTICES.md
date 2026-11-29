@@ -319,13 +319,6 @@ results the Java SE API specifies for `StrictMath`. `fdlibm.rs` ports `e_log.c`,
 `s_cbrt.c` and `e_hypot.c`, and, with fused multiply-adds, `s_sin.c`, `s_cos.c`, `k_sin.c`,
 `k_cos.c` and `e_rem_pio2.c`; `trig.rs` ports `s_atan.c` and `e_atan2.c`.
 
-`strict_trig.rs` adapts original netlib `s_sin.c`, `s_cos.c`, `s_tan.c`,
-`k_sin.c`, `k_cos.c`, `k_tan.c`, `e_rem_pio2.c` and `k_rem_pio2.c`.
-The full large-argument reduction kernel specializes its original `prec=2`
-double-precision path; the unfused arithmetic order is preserved. The tangent
-kernel carries Sun's 2004 notice; the other trigonometric sources carry Sun's
-1993 notice.
-
 The original Sun notice is preserved in each adapted source:
 
 ```
