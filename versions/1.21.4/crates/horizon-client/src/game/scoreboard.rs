@@ -85,8 +85,23 @@ fn tame_owner(m: &horizon_client::mobs::Mob) -> Option<[i32; 4]> {
     m.extra.tame.then_some(m.extra.owner).flatten()
 }
 
+/// The scoreboard's `{data}` compound: the 1.21.4 file when it exists, else
+/// the older Horizon layout. The 1.21.4 file wins when both exist, so a world
+/// saved here never reads the older layout's stale copy again.
+fn read_scoreboard_data(vanilla: &std::path::Path, legacy: &std::path::Path) -> Option<Tag> {
+    let path = if vanilla.exists() { vanilla } else { legacy };
+    save::read_dat(path).and_then(|root| root.get("data").cloned())
+}
+
 impl Game<'_> {
+    /// `ScoreboardSaveData.FILE_ID` ("scoreboard") under the overworld's
+    /// `DimensionDataStorage` data folder: `data/scoreboard.dat`.
     fn scoreboard_path(&self) -> std::path::PathBuf {
+        self.world_root.join("data").join("scoreboard.dat")
+    }
+    /// The older Horizon layout (`data/minecraft/scoreboard.dat`), read only
+    /// when the 1.21.4 file is absent.
+    fn legacy_scoreboard_path(&self) -> std::path::PathBuf {
         self.world_root.join("data/minecraft/scoreboard.dat")
     }
     /// `ServerLevel.getWorldBorder`'s file: each dimension's own
@@ -123,16 +138,17 @@ impl Game<'_> {
             log::warn!("the world border of {} was not written: {e}", self.dim.id());
         }
     }
-    /// `ScoreboardSaveData` read from `data/minecraft/scoreboard.dat`.
+    /// `ScoreboardSaveData` read from `data/scoreboard.dat`, the older Horizon
+    /// layout (`data/minecraft/scoreboard.dat`) as fallback.
     pub(super) fn load_scoreboard(&mut self) {
         if self.score.loaded || self.remote.is_some() {
             return;
         }
         self.score.loaded = true;
-        if let Some(root) = save::read_dat(&self.scoreboard_path())
-            && let Some(data) = root.get("data")
+        if let Some(data) =
+            read_scoreboard_data(&self.scoreboard_path(), &self.legacy_scoreboard_path())
         {
-            self.score.board = Scoreboard::unpack(data);
+            self.score.board = Scoreboard::unpack(&data);
         }
         self.score.storage =
             horizon_client::command_storage::CommandStorage::load(&self.world_root);
@@ -915,6 +931,59 @@ fn hidden_tab_skips_players_except_for_visibility_narration() {
         let shown = tab_list::visible(true, true, false, count, false);
         assert!(tab_players_needed(shown, false));
     }
+}
+
+#[test]
+fn scoreboard_read_prefers_the_1_21_4_location() {
+    let dir = std::env::temp_dir().join(format!("hz-scoreboard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let objective = Tag::compound([
+        ("Name", Tag::String("kills".into())),
+        ("CriteriaName", Tag::String("dummy".into())),
+    ]);
+    let vanilla_data =
+        Tag::compound([("Objectives", Tag::List(vec![objective.clone()]))]);
+    let legacy_objective = Tag::compound([
+        ("Name", Tag::String("deaths".into())),
+        ("CriteriaName", Tag::String("dummy".into())),
+    ]);
+    let legacy_data =
+        Tag::compound([("Objectives", Tag::List(vec![legacy_objective]))]);
+    let vanilla = dir.join("data/scoreboard.dat");
+    let legacy = dir.join("data/minecraft/scoreboard.dat");
+    // Nothing on disk: no data.
+    assert_eq!(read_scoreboard_data(&vanilla, &legacy), None);
+    // The older Horizon layout only: it is read.
+    std::fs::create_dir_all(dir.join("data/minecraft")).unwrap();
+    save::write_dat(
+        &legacy,
+        Tag::compound([
+            ("data", legacy_data.clone()),
+            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        read_scoreboard_data(&vanilla, &legacy),
+        Some(legacy_data.clone())
+    );
+    // Both layouts: the 1.21.4 file wins, and it unpacks as vanilla.
+    save::write_dat(
+        &vanilla,
+        Tag::compound([
+            ("data", vanilla_data.clone()),
+            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(
+        read_scoreboard_data(&vanilla, &legacy),
+        Some(vanilla_data.clone())
+    );
+    let board = Scoreboard::unpack(&vanilla_data);
+    assert_eq!(board.objectives.len(), 1);
+    assert_eq!(board.objectives[0].name, "kills");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The host and guests that have entered the world, rebuilt from live state.

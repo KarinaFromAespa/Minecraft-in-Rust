@@ -7935,3 +7935,75 @@ onHit plays level event 2007/sound 1054 for instant-effect potions
 else 2002/1053. No code changes in this batch; local proof: jar
 bytecode checks only (no Rust code touched), horizon-client lib
 tests to CI. Rank 4 now 35/39; total 541/548.
+
+Batch 124 (2026-11-29, rank 4 G7): 542 CARRY-OVER, 543 PORTED, 544
+CARRY-OVER. 542 CARRY-OVER: Unbreakable. Vanilla 1.21.4's Unbreakable
+is a record with a single showInTooltip boolean: CODEC is
+Codec.BOOL.optionalFieldOf("show_in_tooltip", true) ({} decodes to
+shown), STREAM_CODEC is ByteBufCodecs.BOOL, addToTooltip emits the
+"item.unbreakable" line only when showInTooltip (1.21.5 turned the
+component into a bare Unit with no flag at all). The Rust implements
+the 1.21.4 flag-carrying form: the component is unmodelled so it
+lands in ItemData.other as a raw Tag with the flag preserved;
+TooltipDisplay::shows hides its line only on an explicit
+show_in_tooltip Byte(0) (missing key or 1 stays shown, matching the
+optionalFieldOf(true) default); unbreakable_line shows the line when
+the component is present and shown; the v1_21_4 converter reads the
+trailing wire bool for TOOLTIP_FLAGS kinds (unbreakable among them)
+and synthesizes the hidden entry in the pinned tooltip_display
+(covered by the unbreakable_hidden converter vectors); durability
+never damages an unbreakable stack (checked before enchantment RNG
+or hooks in item_durability.rs; enchant_effects.rs and shield.rs
+likewise; an unbreakable stack never shows the damage bar). 543
+PORTED: SavedData$Factory. Vanilla 1.21.4's DimensionDataStorage
+takes a Factory (constructor Supplier, deserializer
+BiFunction<CompoundTag, HolderLookup.Provider, T>, DataFixTypes),
+readTagFromDisk applies the factory's DataFixTypes DFU and returns
+the "data" compound, files are dataFolder/<name>.dat with a {data,
+DataVersion} wrapper, and the data folder is
+getDimensionPath(dimension).resolve("data") (1.21.5 replaced the
+Factory with the Codec-based SavedDataType record). The Rust's
+saved-data mechanism already uses that shape -- but the scoreboard
+and command storage, the factory's users, were read/written only at
+the 26.x namespaced layout: the scoreboard at
+data/minecraft/scoreboard.dat while vanilla 1.21.4's
+ScoreboardSaveData.FILE_ID is "scoreboard" under the overworld
+DimensionDataStorage (data/scoreboard.dat), and command storage at
+data/<namespace>/command_storage.dat while vanilla's CommandStorage
+file id is "command_storage_" + namespace
+(data/command_storage_<namespace>.dat). A vanilla-written 1.21.4
+world therefore opened with an empty scoreboard and empty command
+storage, and a Rust-written world was unreadable by vanilla. Fixed:
+scoreboard.rs now reads data/scoreboard.dat with the older layout as
+fallback (the 1.21.4 file wins when both exist, so a saved world
+never reads a stale legacy copy) and saves there;
+command_storage.rs now reads
+data/command_storage_<namespace>.dat with the legacy layout as
+fallback per namespace and saves there. The NBT shapes already
+matched (Scoreboard pack/unpack uses vanilla's
+Objectives/PlayerScores/Teams/DisplaySlots keys;
+CommandStorage$Container uses "contents"), so the fix is path-only.
+Pinned by scoreboard_read_prefers_the_1_21_4_location and the
+extended stores_per_namespace_and_persists test (vanilla paths
+asserted, legacy fallback, 1.21.4 file wins). The
+stopwatches/world-border files under data/minecraft/ are
+Horizon-owned, not vanilla 1.21.4 SavedData users -- untouched. 544
+CARRY-OVER: ForcedChunksSavedData. Vanilla 1.21.4's extends SavedData
+with FILE_ID "chunks" and TAG_FORCED "Forced"; factory() is
+(constructor, load, SAVED_DATA_FORCED_CHUNKS); load reads
+getLongArray("Forced") into the chunk set and save writes the set's
+toLongArray() under "Forced", stored at <dimension>/data/chunks.dat
+(1.21.5 removed it -- forced chunks moved to TicketStorage, only
+ForcedChunkToTicketFix remains). The Rust implements exactly that
+form: load_forced_chunks reads data/chunks.dat's data.Forced long
+array as ChunkPos.asLong values ((x << 32) | z),
+save_forced_chunks writes them back sorted, with an explicit comment
+that there is no TicketStorage/chunk_tickets.dat in 1.21.4 and
+load_portal_tickets returns nothing; world_loading.rs loads them
+into streaming.forced on world open, saving.rs persists them, and a
+round-trip test pins the behaviour. Local proof: cargo check clean;
+command_storage lib test green locally; the scoreboard test lives in
+game/ so it goes to CI with the rest of horizon-client. Rank 4 now
+38/39; total 544/548. The triage batch order is complete: batches
+84-124 closed. Remaining open: 359 (gametest subsystem port, owns
+rank-4 item 511 too) and deferred Realms 362 + 497.
