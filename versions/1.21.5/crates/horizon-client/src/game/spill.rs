@@ -393,7 +393,7 @@ pub(super) fn put_saved_entity(
 
 impl GameLevel<'_> {
     /// `Block.popResource(level, pos, stack)` with the broken block's copied components.
-    fn pop_resource(&mut self, pos: [i32; 3], mut stack: ItemStack) {
+    pub(super) fn pop_resource(&mut self, pos: [i32; 3], mut stack: ItemStack) {
         self.pending.attach(pos, &mut stack);
         let at = pop_position(&mut self.world.random, pos);
         self.spill.spawns.push(Spawn {
@@ -1053,6 +1053,197 @@ mod crafter_drop_name_tests {
         assert!(
             unexpected.is_empty(),
             "actual vanilla crafter drop retained source name: {unexpected:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod sweet_berry_pick_tests {
+    use super::super::native_machines::tests::server_game;
+    use super::*;
+    use horizon_core::geometry::{Direction, Vec3};
+    use horizon_world::level::{InteractionResult, PlayerContext, UseBranch};
+
+    /// `SweetBerryBushBlock.useWithoutItem` on a ripe bush: the berries drop
+    /// as item entities and the bush stays, reset to age 1.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES and scratch homes/cwd"]
+    fn right_clicking_a_ripe_sweet_berry_bush_drops_berries_and_keeps_the_bush() {
+        let mut game = server_game();
+        let ripe = {
+            let registry = &game.pack.assets.registry;
+            let bush = registry
+                .default_state("minecraft:sweet_berry_bush")
+                .unwrap();
+            let mut ripe = registry.state(bush).unwrap().clone();
+            ripe.properties.insert("age".into(), "3".into());
+            registry.id(&ripe).unwrap()
+        };
+        game.world.set(8, 64, 10, ripe).unwrap();
+        game.dropped.clear();
+        let start = game.dropped.len();
+        let (result, branch) = game.with_level(|b, level, ticks| {
+            b.use_item_on_branch(
+                level,
+                ticks,
+                BlockPos::new(8, 64, 10),
+                Direction::North,
+                Vec3::new(8.5, 64.5, 10.0),
+                PlayerContext {
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    may_build: true,
+                    can_eat: true,
+                    game_master: false,
+                },
+                None,
+            )
+        });
+        assert_eq!(result, InteractionResult::Success);
+        assert_eq!(
+            branch,
+            UseBranch::WithoutItem,
+            "an empty hand reaches useWithoutItem"
+        );
+        let berries: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:sweet_berries")
+            .collect();
+        assert_eq!(berries.len(), 1, "one berry drop");
+        assert!(
+            (2..=3).contains(&berries[0].stack.count),
+            "a mature bush drops 2-3 berries, got {}",
+            berries[0].stack.count
+        );
+        assert_eq!(berries[0].pickup_delay, 10, "popResource pickup delay");
+        let state = game
+            .pack
+            .assets
+            .registry
+            .state(game.world.block(8, 64, 10))
+            .unwrap();
+        assert_eq!(
+            state.properties.get("age").map(String::as_str),
+            Some("1"),
+            "the bush stays, reset to age 1"
+        );
+    }
+}
+
+#[cfg(test)]
+mod cave_vine_pick_tests {
+    use super::super::native_machines::tests::server_game;
+    use super::*;
+    use horizon_core::geometry::{Direction, Vec3};
+    use horizon_world::level::{InteractionResult, PlayerContext, UseBranch};
+
+    /// `CaveVines.use` on a vine with berries: the glow berry drops as an
+    /// item entity and the vine stays, berries cleared.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES and scratch homes/cwd"]
+    fn right_clicking_a_berry_vine_drops_one_glow_berry_and_clears_it() {
+        let mut game = server_game();
+        let ripe = {
+            let registry = &game.pack.assets.registry;
+            let vine = registry.default_state("minecraft:cave_vines").unwrap();
+            let mut ripe = registry.state(vine).unwrap().clone();
+            ripe.properties.insert("berries".into(), "true".into());
+            registry.id(&ripe).unwrap()
+        };
+        game.world.set(8, 64, 10, ripe).unwrap();
+        game.dropped.clear();
+        let start = game.dropped.len();
+        let (result, branch) = game.with_level(|b, level, ticks| {
+            b.use_item_on_branch(
+                level,
+                ticks,
+                BlockPos::new(8, 64, 10),
+                Direction::North,
+                Vec3::new(8.5, 64.5, 10.0),
+                PlayerContext {
+                    yaw: 0.0,
+                    pitch: 0.0,
+                    may_build: true,
+                    can_eat: true,
+                    game_master: false,
+                },
+                None,
+            )
+        });
+        assert_eq!(result, InteractionResult::Success);
+        assert_eq!(
+            branch,
+            UseBranch::WithoutItem,
+            "an empty hand reaches useWithoutItem"
+        );
+        let berries: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:glow_berries")
+            .collect();
+        assert_eq!(berries.len(), 1, "one glow berry drop");
+        assert_eq!(
+            berries[0].stack.count, 1,
+            "a vine drops exactly one glow berry"
+        );
+        assert_eq!(berries[0].pickup_delay, 10, "popResource pickup delay");
+        let state = game
+            .pack
+            .assets
+            .registry
+            .state(game.world.block(8, 64, 10))
+            .unwrap();
+        assert_eq!(
+            state.properties.get("berries").map(String::as_str),
+            Some("false"),
+            "the vine stays, berries cleared"
+        );
+    }
+}
+
+#[cfg(test)]
+mod pumpkin_carve_tests {
+    use super::super::native_machines::tests::server_game;
+    use horizon_client::items::ItemStack;
+
+    /// `PumpkinBlock.useItemOn` with shears: the pumpkin becomes a carved
+    /// pumpkin facing the clicked side and 4 seeds pop out directly (the
+    /// carve/pumpkin table arrived in 1.21.9).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES and scratch homes/cwd"]
+    fn carving_a_pumpkin_drops_four_seeds() {
+        let mut game = server_game();
+        let pumpkin = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:pumpkin")
+            .unwrap();
+        game.world.set(8, 64, 10, pumpkin).unwrap();
+        game.dropped.clear();
+        let start = game.dropped.len();
+        let shears = ItemStack::new("minecraft:shears", 1);
+        let carved = game.use_pumpkin([8, 64, 10], [0, 0, -1], Some(&shears));
+        assert!(carved.unwrap(), "shears carve the pumpkin");
+        let seeds: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:pumpkin_seeds")
+            .collect();
+        assert_eq!(seeds.len(), 1, "one seed drop");
+        assert_eq!(seeds[0].stack.count, 4, "carving drops 4 seeds");
+        let state = game
+            .pack
+            .assets
+            .registry
+            .state(game.world.block(8, 64, 10))
+            .unwrap();
+        assert_eq!(
+            state.name, "minecraft:carved_pumpkin",
+            "the block is carved"
+        );
+        assert_eq!(
+            state.properties.get("facing").map(String::as_str),
+            Some("north"),
+            "the carved face points at the clicked side"
         );
     }
 }
