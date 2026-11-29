@@ -2093,7 +2093,7 @@ pub enum Preparer {
 }
 
 /// The version's horizon-prepare binary, when it ships one.
-fn preparer_binary(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn preparer_binary(dir: &Path) -> Option<PathBuf> {
     let binary = dir.join(if cfg!(windows) {
         "horizon-prepare.exe"
     } else {
@@ -2601,9 +2601,13 @@ pub fn preparer(
         cmd.arg("--minecraft-dir").arg(&minecraft);
         return Ok((Preparer::Process(cmd), minecraft));
     }
-    let python = python().ok_or(
-        "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.",
-    )?;
+    let python = python().ok_or_else(|| {
+        if crate::seed::is_seeded_version(tag) {
+            "This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.".to_string()
+        } else {
+            "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.".to_string()
+        }
+    })?;
     let mut cmd = Command::new(python);
     with_java(&mut cmd, &java_home);
     cmd.current_dir(&dir)
@@ -2661,6 +2665,18 @@ pub fn sounds(tag: &str, minecraft: &Path, log: &dyn Fn(String)) {
     if let Err(e) = result {
         log(format!("No sound (the game will be silent): {e}"));
     }
+}
+
+/// Fills the menu icons a version's own preparer does not know about: the missing
+/// `gui/sprites` files, from the 26.3 client jar, exactly as the launcher's own
+/// preparer does inside its own prepare. The fill is the same for every version and
+/// idempotent (a version whose preparer already filled them is a fast no-op scan),
+/// so it runs after every prepare, whichever preparer ran. Offline it is a soft
+/// no-op — the menus stay as the version ships them — never a failed preparation.
+pub fn fill_menu_sprites(tag: &str, log: &dyn Fn(String)) -> Result<usize, String> {
+    let dir = version_dir(tag);
+    let root = resources(tag);
+    prepare::fallback_menu_sprites(&dir, &root, &|line| log(line.to_string()))
 }
 
 /// Runs `Preparer::InProcess` on this thread, each progress line to `log`. A panic is an
@@ -4292,6 +4308,12 @@ pub enum Msg {
     Native(Result<String, String>),
     /// An imported game build is installed (`build_import::import`): its version, or why not.
     Imported(Result<String, String>),
+    /// Which programme versions are complete (`port_versions::completed_versions`):
+    /// the completed ones, newest first, and the ones whose pin could not be read.
+    PortVersions(crate::port_versions::Completion),
+    /// A programme version was added (`seed::ensure_version_seed`): the version, or the
+    /// version and why not.
+    PortVersionAdded(Result<String, (String, String)>),
     /// A Java instance's game is ready to start (`java_game`, wrapped): the instance's id and
     /// game folder, and the command or why not.
     /// A Java instance's game ready to start, and its variables for the post-exit command.
