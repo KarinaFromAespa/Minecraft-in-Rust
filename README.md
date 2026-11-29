@@ -121,3 +121,9 @@ directory carries a machine-readable `status.json`
 published trees are dispatched to GitHub Actions (`port-verify`
 workflow). See `VERSIONS.md` for the per-version state, the roadmap §5
 for sequencing and §6 for the remaining owner decisions.
+
+## Licence
+
+Sunrise's code is under the [PolyForm Shield licence with the Sunrise Additional Terms](https://github.com/sunrise-org/sunrise/blob/main/LICENSE): use it for anything, servers, hosting and mods included, and fork or port it freely as long as the fork stays free and open ([what that means](https://github.com/sunrise-org/sunrise/blob/main/LICENSING.md)). Code that came from Horizon is also available under its original [MIT licence](https://github.com/sunrise-org/sunrise/blob/main/LICENSES/MIT-Horizon.txt); dependencies keep their own licences ([notices](https://github.com/sunrise-org/sunrise/blob/main/THIRD_PARTY_NOTICES.md)). Sunrise is a fork of Horizon, which is made by [Ludovic Marie](https://lu4ovic.com) ([@ludovic111](https://github.com/ludovic111)) and [its contributors](https://github.com/horizon-rust/horizon/graphs/contributors).
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).
