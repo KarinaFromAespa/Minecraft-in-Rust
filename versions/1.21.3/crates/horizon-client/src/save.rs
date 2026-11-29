@@ -3542,14 +3542,13 @@ pub(crate) fn read_doubles<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]
 }
 
 /// Default game rules of a new 26.3 world (`data/minecraft/game_rules.dat`).
-const GAME_RULES: [(&str, i32); 58] = [
+const GAME_RULES: [(&str, i32); 55] = [
     ("spawn_wandering_traders", 1),
     ("block_drops", 1),
     ("reduced_debug_info", 0),
     ("show_death_messages", 1),
     ("spawner_blocks_work", 1),
     ("spawn_monsters", 1),
-    ("tnt_explodes", 1),
     ("player_movement_check", 1),
     ("immediate_respawn", 0),
     ("block_explosion_drop_decay", 1),
@@ -3560,7 +3559,6 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("send_command_feedback", 1),
     ("global_sound_events", 1),
     ("elytra_movement_check", 1),
-    ("fire_spread_radius_around_player", 128),
     ("freeze_damage", 1),
     ("mob_explosion_drop_decay", 1),
     ("natural_health_regeneration", 1),
@@ -3602,11 +3600,10 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("ender_pearls_vanish_on_death", 1),
 ];
 /// Integer-valued rules; the others are booleans stored as bytes.
-const INT_RULES: [&str; 11] = [
+const INT_RULES: [&str; 10] = [
     "max_snow_accumulation_height",
     "random_tick_speed",
     "max_entity_cramming",
-    "fire_spread_radius_around_player",
     "players_nether_portal_default_delay",
     "max_command_sequence_length",
     "players_nether_portal_creative_delay",
