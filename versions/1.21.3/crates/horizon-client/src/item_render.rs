@@ -689,8 +689,7 @@ fn load_definitions(root: &Path) -> BTreeMap<String, ClientItem> {
         return out;
     };
     for ns in namespaces.flatten() {
-        let Ok(folder) =
-            horizon_world::json_folder::read(&ns.path().join("models").join("item"))
+        let Ok(folder) = horizon_world::json_folder::read(&ns.path().join("models").join("item"))
         else {
             continue;
         };
@@ -1306,7 +1305,8 @@ mod tests {
                 "minecraft:item/diamond",
                 "horizon:item/one",
                 "horizon:item/one",
-                "horizon:item/three",
+                // Both overrides hold at 3; the last one in file order wins.
+                "horizon:item/one",
             ]
         );
     }
@@ -1444,7 +1444,7 @@ mod tests {
         Ok(())
     }
 
-    /// Definitions live at any depth (`items/<dir>/<name>.json`), as
+    /// Definitions live at any depth (`models/item/<dir>/<name>.json`), as
     /// ModelEngine's `modelengine:postman/head` does.
     #[test]
     fn item_definitions_load_from_nested_folders() -> crate::Result<()> {
@@ -1452,7 +1452,7 @@ mod tests {
             "horizon-item-definitions-nested-{}",
             std::process::id()
         ));
-        let definitions = root.join("assets/horizon/items");
+        let definitions = root.join("assets/horizon/models/item");
         fs::create_dir_all(definitions.join("postman"))?;
         let empty = r#"{"model":{"type":"minecraft:empty"}}"#;
         fs::write(definitions.join("top.json"), empty)?;
@@ -1469,7 +1469,7 @@ mod tests {
     #[test]
     fn a_server_keeps_prototypes_without_definitions() -> crate::Result<()> {
         let root = std::env::temp_dir().join(format!("horizon-item-server-{}", std::process::id()));
-        let definitions = root.join("assets/horizon/items");
+        let definitions = root.join("assets/horizon/models/item");
         fs::create_dir_all(&definitions)?;
         fs::write(
             definitions.join("top.json"),
