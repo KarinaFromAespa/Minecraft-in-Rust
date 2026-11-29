@@ -1,1 +1,583 @@
-{"batch":0,"items":{},"note":"Initial ledger: 115 items (rank 3: 90, rank 4: 23, rank 5: 2) from pins/1.21.3/diff-1.21.4-1.21.3/report.json (ids 199-313). Triage pending. Jars verified: ~/workspace/mcir-work/1.21.3/jars/ — client-named 8,726 classes, server-game-named 6,382; client/server sha1 match versions/1.21.3/research-lock.json.","rank":"3-5","release":"1.21.3"}
+{
+  "batch": 0,
+  "items": {
+    "199": {
+      "module": "crates/horizon-client/src/title.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 5/6 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: ExperimentsScreen$ScrollArea; 8 named, 6/8 live in title.rs. ExperimentsScreen$ScrollArea is 1.21.4-only (absent from both 1.21.3 jars); contentHeight/getScrollbarPosition NOT in title.rs \u2014 flag for batch. [G4]"
+    },
+    "200": {
+      "module": "crates/horizon-client-render/src/gfx/core_sky.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 7 named, 3/7 live in core_sky.rs. buildEndSky/buildStars/renderSunMoonAndStars/renderSunriseAndSunset NOT in core_sky.rs \u2014 flag for batch. [G4]"
+    },
+    "201": {
+      "module": "crates/horizon-assets/src/bake.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in bake.rs. calculateFacing NOT in bake.rs \u2014 flag for batch. [G4]"
+    },
+    "202": {
+      "module": "crates/horizon-client/src/realms.rs",
+      "verdict": "deferred",
+      "evidence": "TRIAGE: DEFER \u2014 DEFER \u2014 Realms scope call (owner decision 2026-11-28 for 1.21.4, same rule). 18/18 classes present in the 1.21.3 jars; realms.rs is real wired code, but Realms only runs with a signed-in Microsoft account."
+    },
+    "203": {
+      "module": "crates/horizon-client/src/game/fishing.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/3 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: FishingRodCast; 3 named, 3/3 live in fishing.rs. FishingRodCast is 1.21.4-only (absent from both 1.21.3 jars); 1.21.3 hook is FishingHook. [G5]"
+    },
+    "204": {
+      "module": "crates/horizon-client/src/game/books.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in books.rs. onDrag NOT in books.rs \u2014 flag for batch. [G5]"
+    },
+    "205": {
+      "module": "crates/horizon-client-render/src/screen_effects.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 2 named, 2/2 live in screen_effects.rs [G8]"
+    },
+    "206": {
+      "module": "crates/horizon-world/src/level/sculk.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 2 named, 2/2 live in sculk.rs [G5]"
+    },
+    "207": {
+      "module": "crates/horizon-client/src/game/item_use.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in item_use.rs [G5]"
+    },
+    "208": {
+      "module": "crates/horizon-protocol/src/item/hash/exact.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in exact.rs. Named `flags` is the 1.21.4 list form of CustomModelData; 1.21.3's component is a single int (PORT-NOTES re-pin) \u2014 batch verifies exact.rs uses the int form. [G7]"
+    },
+    "209": {
+      "module": "crates/horizon-client/src/game/commands.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in commands.rs [G5]"
+    },
+    "210": {
+      "module": "crates/horizon-client/src/game/native_biome_colors.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in native_biome_colors.rs [G5]"
+    },
+    "211": {
+      "module": "crates/horizon-client-render/src/post_chain.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 4/4 classes present in the 1.21.3 jars; 1 named, 1/1 live in post_chain.rs [G4]"
+    },
+    "212": {
+      "module": "crates/horizon-client/src/menu/place.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in place.rs [G5]"
+    },
+    "213": {
+      "module": "crates/horizon-client/src/game/names.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in names.rs [G5]"
+    },
+    "214": {
+      "module": "crates/horizon-assets/src/item_bake.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/2 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: ItemStackRenderState$LayerRenderState; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port). ItemStackRenderState$LayerRenderState is 1.21.4-only (absent from both 1.21.3 jars); ItemTransforms present. [G8]"
+    },
+    "215": {
+      "module": "crates/horizon-client/src/game/inventory_slots.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in inventory_slots.rs [G6]"
+    },
+    "216": {
+      "module": "crates/horizon-client-render/src/gfx/entity_batch.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4]"
+    },
+    "217": {
+      "module": "crates/horizon-client/src/game/minecarts.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in minecarts.rs [G6]"
+    },
+    "218": {
+      "module": "crates/horizon-client-render/src/gfx/panorama.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in panorama.rs [G8]"
+    },
+    "219": {
+      "module": "crates/horizon-client/src/shadows.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4]"
+    },
+    "220": {
+      "module": "crates/horizon-client/src/mobs/body_anim.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in body_anim.rs [G6]"
+    },
+    "221": {
+      "module": "crates/horizon-client/src/mobs/witch.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in witch.rs [G6]"
+    },
+    "222": {
+      "module": "crates/horizon-client/src/game/commands/test_locate.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in test_locate.rs [G6]"
+    },
+    "223": {
+      "module": "crates/horizon-client/src/menu/equippable.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G8]"
+    },
+    "224": {
+      "module": "crates/horizon-client-core/src/particle_type.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port). BreakingItemParticle providers present in 1.21.3; the 1.21.4-only ItemParticleProvider half is item 269 (ACCEPT). [G8]"
+    },
+    "225": {
+      "module": "crates/horizon-client-render/src/ui.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in ui.rs [G6]"
+    },
+    "226": {
+      "module": "crates/horizon-client/src/game/pad_menu.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in pad_menu.rs [G6]"
+    },
+    "227": {
+      "module": "crates/horizon-client/src/game/wind.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in wind.rs [G6]"
+    },
+    "228": {
+      "module": "crates/horizon-client/src/projectiles.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in projectiles.rs [G7]"
+    },
+    "229": {
+      "module": "crates/horizon-client/src/title/experiments.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in experiments.rs [G7]"
+    },
+    "230": {
+      "module": "crates/horizon-client-render/src/fog.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in fog.rs [G7]"
+    },
+    "231": {
+      "module": "crates/horizon-client/src/game/remote_chunks.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in remote_chunks.rs [G7]"
+    },
+    "232": {
+      "module": "crates/horizon-client/src/mobs/doors.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in doors.rs [G7]"
+    },
+    "233": {
+      "module": "crates/horizon-client/src/mobs/undead.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in undead.rs [G7]"
+    },
+    "234": {
+      "module": "crates/horizon-client-render/src/models/catalog.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G8]"
+    },
+    "235": {
+      "module": "crates/horizon-client/src/game/ominous_item_spawner.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G8]"
+    },
+    "236": {
+      "module": "crates/horizon-client/src/game/tutorial.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G8]"
+    },
+    "237": {
+      "module": "crates/horizon-client/src/title/create_world.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "238": {
+      "module": "crates/horizon-client-render/src/options_ui.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "239": {
+      "module": "crates/horizon-client/src/mobs/illusioner.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "240": {
+      "module": "crates/horizon-client-render/src/trims.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 all 5 classes 1.21.4-only. 1.21.3's form is EquipmentModel (item 291, CLOSE); trims.rs mentions EquipmentClientInfo only in a doc comment."
+    },
+    "241": {
+      "module": "crates/horizon-client-render/src/font.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "242": {
+      "module": "crates/horizon-client-render/src/pack_screen.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "243": {
+      "module": "crates/horizon-client/src/multiplayer.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 4/4 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "244": {
+      "module": "crates/horizon-world/src/level/hooks.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "245": {
+      "module": "crates/horizon-client/src/game/advancements_screen.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "246": {
+      "module": "crates/horizon-client/src/game/fireworks.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "247": {
+      "module": "crates/horizon-client/src/game/gamemode_switcher.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G9]"
+    },
+    "248": {
+      "module": "crates/horizon-client/src/game/mount_menu.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "249": {
+      "module": "crates/horizon-client/src/game/stats_screen.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "250": {
+      "module": "crates/horizon-client/src/mobs/panda.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "251": {
+      "module": "crates/horizon-client/src/title/flat.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "252": {
+      "module": "crates/horizon-port-pack/src/upgrade/settings.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "253": {
+      "module": "crates/horizon-client-render/src/block_entities.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "254": {
+      "module": "crates/horizon-client/src/game/dispenser.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G10]"
+    },
+    "255": {
+      "module": "crates/horizon-client/src/mobs/frog.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "256": {
+      "module": "crates/horizon-command/src/codec.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G7]"
+    },
+    "257": {
+      "module": "widely named: client/gui/components/toasts",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "258": {
+      "module": "widely named: client/resources/server",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "259": {
+      "module": "crates/horizon-bots/src/main.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "260": {
+      "module": "crates/horizon-client-core/src/lang.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "261": {
+      "module": "crates/horizon-client-input/src/gamepad.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "262": {
+      "module": "crates/horizon-client-render/src/command_block.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "263": {
+      "module": "crates/horizon-client-render/src/gfx/translucency.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+    },
+    "264": {
+      "module": "crates/horizon-client-render/src/widgets.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "265": {
+      "module": "crates/horizon-client/src/arrows.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "266": {
+      "module": "crates/horizon-client/src/game/chiseled_bookshelf.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "267": {
+      "module": "crates/horizon-client/src/game/debug_lines.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "268": {
+      "module": "crates/horizon-client/src/game/item_draw.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 UseDuration is 1.21.4-only; 1.21.3 has no such class (duration is Item.getUseDuration, an int). item_draw.rs mentions it only in comments."
+    },
+    "269": {
+      "module": "crates/horizon-client/src/game/item_particles.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 BreakingItemParticle$ItemParticleProvider is 1.21.4-only; 1.21.3's providers are Provider/Cobweb/Slime/Snowball (item 224, CLOSE). item_particles.rs mentions it only in a doc comment."
+    },
+    "270": {
+      "module": "crates/horizon-client/src/game/locator_bar.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "271": {
+      "module": "crates/horizon-client/src/game/maps.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "272": {
+      "module": "crates/horizon-client/src/game/native_hooks.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 HangingSignRenderer$AttachmentType is 1.21.4-only; 1.21.3 has no such enum. native_hooks.rs mentions AttachmentType only in a doc comment (native API, not this class)."
+    },
+    "273": {
+      "module": "crates/horizon-client/src/game/resource_loader.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 BannerModel is 1.21.4-only; 1.21.3 has BannerRenderer and no BannerModel class. resource_loader.rs mentions it only in a comment."
+    },
+    "274": {
+      "module": "crates/horizon-client/src/game/sign_edit.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "275": {
+      "module": "crates/horizon-client/src/game/social.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+    },
+    "276": {
+      "module": "crates/horizon-client/src/item_render.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 ItemClusterRenderState is 1.21.4-only (render-state refactor); no 1.21.3 equivalent class. item_render.rs mentions it only in doc comments."
+    },
+    "277": {
+      "module": "crates/horizon-client/src/item_render/glint_atlas.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "278": {
+      "module": "crates/horizon-client/src/lan/advancements.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "279": {
+      "module": "crates/horizon-client/src/mobs/model_layers.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "280": {
+      "module": "crates/horizon-client/src/stand_up.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "281": {
+      "module": "crates/horizon-items/src/flowers.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "282": {
+      "module": "crates/horizon-world/src/level/feature_world.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+    },
+    "283": {
+      "module": "crates/horizon-world/src/worldgen/feature_catalog.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port). PaleMossDecorator is PRESENT in 1.21.3 \u2014 pale moss predates 1.21.4; not resin/eyeblossom content. [G13]"
+    },
+    "284": {
+      "module": "crates/horizon-world/src/worldgen/vegetation.rs",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 ACCEPT \u2014 MultifaceSpreadeableBlock is 1.21.4-only; 1.21.3's form is MultifaceBlock/MultifaceSpreader (both present). vegetation.rs mentions it only in a comment."
+    },
+    "285": {
+      "module": "widely named: client/gui/components/tabs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+    },
+    "286": {
+      "module": "widely named: client/gui/screens/social",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+    },
+    "287": {
+      "module": "widely named: world/entity/vehicle",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+    },
+    "288": {
+      "module": "crates/horizon-client-render/src/effects.rs",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+    },
+    "289": {
+      "module": "New in client/renderer/block/model: 7 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 7/7 classes present in the 1.21.3 jars, 0/7 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. Old item-model system: BakedOverrides/ItemOverride present in 1.21.3, absent from 1.21.4 (model refactor). [G1]"
+    },
+    "290": {
+      "module": "New in client/renderer/item: 6 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemProperties/ItemPropertyFunction present in 1.21.3, absent from 1.21.4. [G1]"
+    },
+    "291": {
+      "module": "New in world/item/equipment: 6 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. EquipmentModel (6 classes) present in 1.21.3, absent from 1.21.4 \u2014 1.21.4 renamed it EquipmentClientInfo (item 240, ACCEPT). [G2]"
+    },
+    "292": {
+      "module": "New in client/resources/metadata/animation: 5 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AnimationMetadataSection serializers present in 1.21.3, absent from 1.21.4. [G2]"
+    },
+    "293": {
+      "module": "New in client/resources/model: 5 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BuiltInModel/EquipmentModelSet/SpecialModels present in 1.21.3, absent from 1.21.4. [G1]"
+    },
+    "294": {
+      "module": "New in client/renderer/texture: 3 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HttpTexture/PreloadedTexture present in 1.21.3, absent from 1.21.4. [G2]"
+    },
+    "295": {
+      "module": "New in network: 3 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. MonitorFrameDecoder/NoOpFrameDecoder/NoOpFrameEncoder \u2014 1.21.3 network form, absent from 1.21.4. [G2]"
+    },
+    "296": {
+      "module": "New in world/entity/monster/creaking: 3 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CreakingTransient + path/navigation present in 1.21.3, absent from 1.21.4 \u2014 the entity that only 1.21.3 has (id 30). [G2]"
+    },
+    "297": {
+      "module": "New in client/color/item: 2 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemColor/ItemColors present in 1.21.3, absent from 1.21.4. [G1]"
+    },
+    "298": {
+      "module": "New in client/renderer/entity/state: 2 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OminousItemSpawnerRenderState/PlayerRenderState$HandState present in 1.21.3, absent from 1.21.4. [G1]"
+    },
+    "299": {
+      "module": "New in client/renderer: 2 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BlockEntityWithoutLevelRenderer/ItemModelShaper present in 1.21.3, absent from 1.21.4. [G1]"
+    },
+    "300": {
+      "module": "New in data/loot/packs: 2 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDrop loot providers present in 1.21.3, absent from 1.21.4. [G2]"
+    },
+    "301": {
+      "module": "New in world/level/block: 2 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryLeavesBlock + CreakingHeartBlock$CreakingHeartState present in 1.21.3, absent from 1.21.4 \u2014 the heart's 9-state form (javap: DISABLED/DORMANT/ACTIVE x AXIS). [G2]"
+    },
+    "302": {
+      "module": "New in client/gui/components: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AbstractScrollWidget present in 1.21.3, absent from 1.21.4. (realms.rs appears only in its widely-named files list; the class is not Realms.) [G3]"
+    },
+    "303": {
+      "module": "New in client/model: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. VillagerHeadModel present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "304": {
+      "module": "New in client/particle: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryParticle present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "305": {
+      "module": "New in client/renderer/blockentity: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HangingSignRenderer$HangingSignModel present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "306": {
+      "module": "New in client/resources/metadata/texture: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TextureMetadataSectionSerializer present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "307": {
+      "module": "New in core/particles: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TargetColorParticleOption present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "308": {
+      "module": "New in data/worldgen: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDropBiomes present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "309": {
+      "module": "New in world/item/crafting: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. PlacementInfo$SlotInfo present in 1.21.3, absent from 1.21.4. [G3]"
+    },
+    "310": {
+      "module": "New in world/level/biome: 1 classes (0 already named in Horizon)",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OverworldBiomeBuilder$Modifier present in 1.21.3, absent from 1.21.4. [G2]"
+    },
+    "311": {
+      "module": "New entity_type: 1 entries",
+      "verdict": "open",
+      "evidence": "TRIAGE: CLOSE \u2014 minecraft:creaking_transient \u2014 EntityType.CREAKING_TRANSIENT present in the 1.21.3 server jar (javap), absent from 1.21.4. Batch verifies the Rust entity table carries id 30. [G2]"
+    },
+    "312": {
+      "module": "18 new vanilla classes in 8 packages Horizon doesn't port",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 18 new classes in 8 datagen packages (data/models 5, data/tags 4, data/advancements/packs 2, data/models/model 2, data/recipes/packs 2, data/models/blockstates 1, data/registries 1, server/packs/metadata 1) \u2014 datagen packages the report classes as unported; no Horizon references."
+    },
+    "313": {
+      "module": "324 changed or removed vanilla classes Horizon doesn't port, in 83 packages",
+      "verdict": "accepted",
+      "evidence": "TRIAGE: ACCEPT \u2014 324 changed/removed classes in 83 packages the report classes as unported (largest: client/renderer/special 22, client/renderer/entity 20, data/models/blockstates 20, client/renderer/entity/state 17). Acceptance rests on the report's accounting; the 1.21.4-only classes inside it are already covered individually by the rank-3 removed=True checks."
+    }
+  },
+  "note": "Triage complete 2026-11-29: 105 CLOSE / 9 ACCEPT / 1 DEFER (rank 3: 82/7/1, rank 4: 23/0/0, rank 5: 0/2/0). Counts from rank345-progress.json joined with report.json ranks.",
+  "rank": "3-5",
+  "release": "1.21.3"
+}
