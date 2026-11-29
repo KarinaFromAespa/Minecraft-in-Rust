@@ -1683,7 +1683,8 @@ mod tests {
         // The local stack still carries the text (the placement prediction
         // reads it), but the wire form is a plain sign: no components.
         assert_eq!(
-            sign.data().and_then(|d| d.other("minecraft:sign_text_front")),
+            sign.data()
+                .and_then(|d| d.other("minecraft:sign_text_front")),
             Some(&front)
         );
         let wire = crate::lan::guest::stack_to_network(

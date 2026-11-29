@@ -8081,9 +8081,7 @@ mod tests {
         // registry is rank-2 batch-25 scope, so the round trip is checked
         // against the level's own rule set.
         let mut expected = rules.by_name();
-        expected.retain(|name, _| {
-            super::GAME_RULES.iter().any(|(n, _)| *n == name.as_str())
-        });
+        expected.retain(|name, _| super::GAME_RULES.iter().any(|(n, _)| *n == name.as_str()));
         assert_eq!(read.game_rules, expected);
         assert_eq!(read.game_rule("advance_time"), 0);
         let _ = std::fs::remove_dir_all(dir);
