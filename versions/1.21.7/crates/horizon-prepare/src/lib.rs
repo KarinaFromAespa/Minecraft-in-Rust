@@ -1461,13 +1461,17 @@ const PISTON_META_MANIFEST_URL: &str =
 /// ships them). Deliberately outside `OUTPUT_VERSION`: what it fills depends on unpinned
 /// inputs (the sibling jar, the client jar), which the output digest cannot represent, so an
 /// existing preparation needs one re-prepare to pick the sprites up.
-fn fallback_menu_sprites(repo: &Path, root: &Path, log: Log) -> Result<usize, String> {
+///
+/// Public so the launcher can run the same fill after preparing any version: the menu
+/// sprites are the same fill for every version, and only this tree's preparer carries it.
+/// Idempotent: a second run fills 0.
+pub fn fallback_menu_sprites(repo: &Path, root: &Path, log: Log) -> Result<usize, String> {
     fallback_menu_sprites_from(repo, root, PISTON_META_MANIFEST_URL, log)
 }
 
 /// `fallback_menu_sprites` with its download source as an argument, so tests can point
 /// it at a local server.
-fn fallback_menu_sprites_from(
+pub fn fallback_menu_sprites_from(
     repo: &Path,
     root: &Path,
     manifest_url: &str,
