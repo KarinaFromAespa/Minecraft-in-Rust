@@ -749,45 +749,45 @@ mod tests {
     /// the record keeps what the build was made from, and a release cannot be renamed.
     #[test]
     fn an_imports_name_is_what_lists_show() {
-        let dir = dir("rename").join("imported-2026-11-29-a9659bf");
-        fs::create_dir_all(&dir).unwrap();
+        let import_dir = dir("rename").join("imported-2026-11-29-a9659bf");
+        fs::create_dir_all(&import_dir).unwrap();
         fs::write(
-            dir.join(RECORD),
+            import_dir.join(RECORD),
             r#"{"base":"26.2","file":"horizon-client.exe","sha256":"a9659bf"}"#,
         )
         .unwrap();
         let tag = "imported-2026-11-29-a9659bf";
         assert_eq!(
-            label_in(tag, &dir).as_deref(),
+            label_in(tag, &import_dir).as_deref(),
             Some("Imported · 2026-11-29")
         );
-        assert_eq!(about_in(&dir).unwrap().name, None);
-        rename_in(&dir, "  26.2 build-1, trades fix  ").unwrap();
+        assert_eq!(about_in(&import_dir).unwrap().name, None);
+        rename_in(&import_dir, "  26.2 build-1, trades fix  ").unwrap();
         assert_eq!(
-            label_in(tag, &dir).as_deref(),
+            label_in(tag, &import_dir).as_deref(),
             Some("26.2 build-1, trades fix")
         );
         assert_eq!(
-            about_in(&dir).unwrap().name.as_deref(),
+            about_in(&import_dir).unwrap().name.as_deref(),
             Some("26.2 build-1, trades fix")
         );
         // The rename touches only the name: base, file and sha stay.
         let record: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(dir.join(RECORD)).unwrap()).unwrap();
+            serde_json::from_str(&fs::read_to_string(import_dir.join(RECORD)).unwrap()).unwrap();
         assert_eq!(record["base"], "26.2");
         assert_eq!(record["file"], "horizon-client.exe");
         assert_eq!(record["sha256"], "a9659bf");
         // An empty name clears it, so the date reads again.
-        rename_in(&dir, "   ").unwrap();
+        rename_in(&import_dir, "   ").unwrap();
         assert_eq!(
-            label_in(tag, &dir).as_deref(),
+            label_in(tag, &import_dir).as_deref(),
             Some("Imported · 2026-11-29")
         );
-        assert_eq!(about_in(&dir).unwrap().name, None);
+        assert_eq!(about_in(&import_dir).unwrap().name, None);
         // No record, no rename; and a release is not an import.
         assert!(rename_in(&dir("rename-missing"), "x").is_err());
         assert!(rename("26.2", "x").is_err());
-        assert_eq!(label_in("26.2", &dir), None);
+        assert_eq!(label_in("26.2", &import_dir), None);
         let _ = fs::remove_dir_all(dir("rename"));
         let _ = fs::remove_dir_all(dir("rename-missing"));
     }
