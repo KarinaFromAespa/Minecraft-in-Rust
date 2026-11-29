@@ -1,7 +1,7 @@
 {
  "behaviour": {
-  "closed": 0,
-  "note": "Pin/table infrastructure complete (cross-protocol 770 -> 769, world 4325 -> 4189, packet rewire: play/clientbound +1 -1 with 117 renumbered (add_experience_orb in, test_instance_block_status out), play/serverbound -2 with 5 renumbered (set_test_block, test_instance_block_action out); adapter re-based to 769; data_component_type re-pinned to the 67-entry 1.21.4 registry; 6/6 tables regenerated; oracles ported to the 1.21.4 APIs); behaviour port unstarted. Behaviour code is still the 26.3 base's. The delta is 548 items: 10 rank-1 (pin, 6 regenerate items, save-format step 4325 -> 4189 with 0 schemas, 4 fixes added, 93 datafix classes changed, version facts), 348 rank-2 (harness reruns), 149 rank-3 (unproved), 39 rank-4, 2 rank-5. The test instance blocks, splash/lingering potions (replaced by potion), 31 data components, 11 items and 52 sound events are removed; the experience orb packet returns.",
+  "closed": 544,
+  "note": "Behaviour port complete 2026-11-29 (544/548, ranks 10/348/146/38/2); crate-tests run 46212361932 fully green (all suites + defect suite).",
   "total": 548
  },
  "harness": {
@@ -20,5 +20,7 @@
   "pass": 426
  },
  "role": "E6 delta (from 1.21.5)",
- "version": "1.21.4"
+ "version": "1.21.4",
+ "last_ci_commit": "38ca7e25",
+ "last_ci_run": 46212361932
 }
