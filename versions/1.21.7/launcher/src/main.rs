@@ -1448,6 +1448,15 @@ impl Launcher {
                 Msg::Imported(result) => {
                     self.importing_build = false;
                     self.installed = backend::installed();
+                    // The Versions page shows an import's error itself; anywhere
+                    // else the outcome only appears in the drop's note, so a
+                    // drop's outcome — and a picker import started off that
+                    // page — replaces the note there.
+                    if self.importing.take_build_from_drop() || self.page != Page::Versions {
+                        self.importing.set_note(Some(result.clone().map(|tag| {
+                            trf("Imported {tag}.", &[("tag", &tag)])
+                        })));
+                    }
                     match result {
                         // `build_import::import` saved the selection; this keeps the window's copy.
                         Ok(tag) => self.settings.selected = Some(tag),

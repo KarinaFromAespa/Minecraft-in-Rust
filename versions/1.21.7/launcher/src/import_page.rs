@@ -14,11 +14,25 @@ pub(super) struct Importing {
     busy: usize,
     /// What the last drop did, or why not.
     note: Option<Result<String, String>>,
+    /// A build import started by a drop is running: when it ends, its
+    /// outcome replaces the "Importing…" note where the drop happened.
+    build_from_drop: bool,
 }
 
 impl Importing {
     pub(super) fn location_busy(&self) -> bool {
         self.busy > 0
+    }
+
+    /// A build import started by a drop is running: take the flag when its
+    /// outcome is reported, so the note is replaced once.
+    pub(super) fn take_build_from_drop(&mut self) -> bool {
+        std::mem::take(&mut self.build_from_drop)
+    }
+
+    /// What the last import did, or why not: shown in a corner over the page.
+    pub(super) fn set_note(&mut self, note: Option<Result<String, String>>) {
+        self.note = note;
     }
 }
 
@@ -44,6 +58,7 @@ impl Launcher {
                         .to_owned()));
                         continue;
                     }
+                    self.importing.build_from_drop = true;
                     self.start_build_import(file, cx);
                     self.importing.note = Some(Ok(tr("Importing…").to_owned()));
                 }

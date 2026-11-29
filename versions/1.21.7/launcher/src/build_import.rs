@@ -254,6 +254,15 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
         selected.as_deref(),
         &version,
     )?;
+    // A base with no game files to play on imports a build that can never
+    // start: the only sign is the "Not prepared" line in Manage versions,
+    // while the import itself looks fine.
+    if !backend::import_base_prepared(&base) {
+        return Err(trf(
+            "{base} is not prepared yet. Prepare it first (Versions page → Prepare), then import this build again.",
+            &[("base", &base)],
+        ));
+    }
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let tag = install_in(&backend::version_dir(""), &base, &program, &file, &date)?;
     // The same program imported before, on the game files of another version (or asked for
