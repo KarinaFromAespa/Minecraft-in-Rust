@@ -429,9 +429,9 @@ pub struct Banner {
 /// `CreakingHeartBlockEntity` (the logic is in `game/creaking.rs`).
 #[derive(Clone, Debug, Default)]
 pub struct CreakingHeart {
-    /// The protector: its entity id once resolved, and its UUID (the saved form).
-    pub creaking: Option<(Option<u32>, [i32; 4])>,
-    pub ticks_existed: i64,
+    /// The protector's entity id (1.21.3 keeps only the id: the link is not
+    /// saved, so there is no UUID to resolve and no age to track).
+    pub creaking: Option<u32>,
     pub ticker: i32,
     /// Ticks left of the hurt effect (`emitter`) and where it heads.
     pub emitter: i32,

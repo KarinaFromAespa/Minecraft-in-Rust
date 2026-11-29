@@ -1331,11 +1331,10 @@ pub fn entity_tag(entity: &BlockEntity, trial_active: bool) -> Option<Tag> {
             }
             Some(Tag::compound(entries))
         }
-        // CreakingHeartBlockEntity.getUpdateTag: saveCustomOnly, the protector.
-        BlockEntity::CreakingHeart(h) => Some(Tag::compound(
-            h.creaking
-                .map(|(_, uuid)| ("creaking", crate::save::uuid_tag(uuid))),
-        )),
+        // CreakingHeartBlockEntity.getUpdateTag: saveCustomOnly, which the
+        // 1.21.3 heart does not override, so the tag is empty (1.21.4's
+        // saves the protector's UUID).
+        BlockEntity::CreakingHeart(_) => Some(Tag::compound(Vec::<(&str, Tag)>::new())),
         // No getUpdatePacket: these, chests, hives, command blocks and the rest.
         BlockEntity::Jukebox(_) | BlockEntity::Lectern(_) => None,
         // CampfireBlockEntity.getUpdateTag: the items alone.
@@ -2351,7 +2350,7 @@ mod tests {
         };
         assert_eq!(g, exact);
         let heart = CreakingHeart {
-            creaking: Some((Some(7), [1, 2, 3, 4])),
+            creaking: Some(7),
             ..Default::default()
         };
         let BlockEntity::CreakingHeart(h) = load(
@@ -2360,7 +2359,8 @@ mod tests {
         ) else {
             panic!("not a creaking heart");
         };
-        assert_eq!(h.creaking, Some((None, [1, 2, 3, 4])));
+        // 1.21.3 saves no protector link: it does not survive a round trip.
+        assert_eq!(h.creaking, None);
         // Without a protector the tag is empty.
         let lone = entity_tag(&BlockEntity::CreakingHeart(Box::default()), false);
         assert_eq!(

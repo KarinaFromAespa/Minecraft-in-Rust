@@ -743,11 +743,10 @@ pub fn encode_block_entity(
                 entries.push(("CustomName", string(name)));
             }
         }
-        BlockEntity::CreakingHeart(h) => {
-            if let Some((_, uuid)) = h.creaking {
-                entries.push(("creaking", uuid_tag(uuid)));
-            }
-        }
+        // CreakingHeartBlockEntity has no save override in 1.21.3: it saves
+        // nothing beyond the block entity's own id and position (1.21.4's
+        // saves the protector's UUID under `creaking`).
+        BlockEntity::CreakingHeart(_) => {}
         BlockEntity::Skull(s) => {
             if let Some(profile) = &s.profile {
                 entries.push(("profile", profile.clone()));
@@ -970,11 +969,11 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
         ));
     }
     if id == "minecraft:creaking_heart" {
-        let heart = crate::containers::CreakingHeart {
-            creaking: uuid_from_tag(tag.get("creaking")).map(|uuid| (None, uuid)),
-            ..Default::default()
-        };
-        return Some((pos, BlockEntity::CreakingHeart(Box::new(heart))));
+        // 1.21.3 saves no protector link: a heart loads unlinked.
+        return Some((
+            pos,
+            BlockEntity::CreakingHeart(Box::new(crate::containers::CreakingHeart::default())),
+        ));
     }
     if id == "minecraft:lectern" {
         // `LecternBlockEntity.loadAdditional`: the page is `Mth.clamp(Page, 0,
@@ -7265,10 +7264,10 @@ mod tests {
         assert_eq!(made.len(), 10_000);
     }
     #[test]
-    fn creaking_heart_keeps_its_protector_uuid() {
+    fn creaking_heart_saves_no_protector_link() {
         use crate::containers::{BlockEntity, CreakingHeart};
         let heart = CreakingHeart {
-            creaking: Some((Some(7), [1, 2, 3, 4])),
+            creaking: Some(7),
             ..Default::default()
         };
         let tag = encode_block_entity(
@@ -7278,16 +7277,16 @@ mod tests {
         );
         assert_eq!(
             tag.get("creaking"),
-            Some(&Tag::IntArray(vec![1, 2, 3, 4])),
-            "vanilla stores the protector's UUID under `creaking`"
+            None,
+            "1.21.3 saves no protector link under `creaking`"
         );
         let (pos, entity) = decode_block_entity(&tag).expect("heart decodes");
         assert_eq!(pos, (3, 70, -5));
         let BlockEntity::CreakingHeart(h) = entity else {
             panic!("a creaking heart");
         };
-        // The entity id is resolved again once the creaking is loaded.
-        assert_eq!(h.creaking, Some((None, [1, 2, 3, 4])));
+        // The link is not saved, so it does not survive a round trip.
+        assert_eq!(h.creaking, None);
         let lonely = encode_block_entity(
             (0, 0, 0),
             &BlockEntity::CreakingHeart(Box::default()),

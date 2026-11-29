@@ -476,14 +476,6 @@ impl HeartHost for Host<'_> {
             .chain(self.added.iter_mut())
             .find(|m| m.id == id)
     }
-    fn mob_for_uuid(&self, uuid: [i32; 4]) -> Option<u32> {
-        self.mob(uuid[3] as u32)
-            .filter(|m| !m.removed)
-            .map(|m| m.id)
-    }
-    fn uuid_for(&mut self, id: u32) -> [i32; 4] {
-        [0, 0, 0, id as i32]
-    }
     fn creaking_type(&self) -> Option<Arc<MobType>> {
         self.types
             .types
@@ -586,14 +578,13 @@ fn print_heart(
         .unwrap_or_default();
     let _ = writeln!(
         out,
-        "{t} heart {},{},{}\t{state}\t{} {} {} {} {}\tlrng {:x}",
+        "{t} heart {},{},{}\t{state}\t{} {} {}\tlrng {:x}",
         at[0],
         at[1],
         at[2],
         heart.ticker,
         heart.emitter,
         heart.output_signal,
-        heart.ticks_existed,
         if heart.creaking.is_some() {
             "linked"
         } else {

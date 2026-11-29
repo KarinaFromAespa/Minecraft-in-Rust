@@ -483,12 +483,6 @@ pub fn canonical(tag: &Tag) -> Option<Tag> {
             };
             f.put("SpawnPotentials", potentials);
         }
-        "minecraft:creaking_heart" => {
-            f.keep(
-                "creaking",
-                |t| matches!(t, Tag::IntArray(v) if v.len() == 4),
-            );
-        }
         "minecraft:piston" => {
             f.put(
                 "blockState",

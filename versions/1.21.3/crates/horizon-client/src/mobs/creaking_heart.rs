@@ -1,10 +1,9 @@
 //! The creaking heart's block entity (`CreakingHeartBlockEntity`): at night
 //! an awake heart in a pale oak trunk spawns a creaking that protects it
-//! (`SpawnUtil.trySpawnMob`), lets it go by day, when it strays or when a
-//! player is stuck in it, and when that creaking is hurt by a player emits
-//! trails and spreads resin over the logs. The game and the mob AI probe
-//! both tick hearts through this module; the host applies the block changes
-//! and plays what it reports.
+//! (`SpawnUtil.trySpawnMob`), lets it go by day or when it strays too far,
+//! and when that creaking is hurt emits trails from the heart. The game and
+//! the mob AI probe both tick hearts through this module; the host applies
+//! the block changes and plays what it reports.
 use super::{Mob, MobEvent, MobType, MobWorld, creaking};
 use crate::{collisions::SceneCollisions, containers::CreakingHeart};
 use horizon_core::{
@@ -28,7 +27,6 @@ const DIRECTIONS: [[i32; 3]; 6] = [
     [-1, 0, 0],
     [1, 0, 0],
 ];
-const FACE_NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 
 /// What a heart's tick did, for its host to apply.
 #[derive(Clone, Debug)]
@@ -55,9 +53,6 @@ pub enum HeartEvent {
 pub trait HeartHost {
     fn mob(&self, id: u32) -> Option<&Mob>;
     fn mob_mut(&mut self, id: u32) -> Option<&mut Mob>;
-    /// The loaded mob with this UUID.
-    fn mob_for_uuid(&self, uuid: [i32; 4]) -> Option<u32>;
-    fn uuid_for(&mut self, id: u32) -> [i32; 4];
     /// The creaking's entity type.
     fn creaking_type(&self) -> Option<Arc<MobType>>;
     /// A new mob of the type (the next entity id, its random seeded).
@@ -99,17 +94,14 @@ impl Blocks<'_, '_> {
         st.properties.insert(key.to_owned(), value.to_owned());
         self.w.registry.resolve(&st).ok()
     }
-    fn is_pale_oak_log(&self, p: [i32; 3]) -> bool {
-        let s = self.get(p);
-        self.w.has_tag("minecraft:pale_oak_logs", self.name(s))
-    }
 }
 
-/// `EnvironmentAttributes.CREAKING_ACTIVE`: the overworld's night, from
-/// 12600 to 23400.
-pub fn creaking_active(w: &MobWorld) -> bool {
+/// `CreakingHeartBlockEntity.canSummonCreaking`: the dimension has a day
+/// cycle, no fixed time, and it is night (`Level.isNight`: `skyDarken >= 4`).
+pub fn can_summon_creaking(w: &MobWorld) -> bool {
     w.dimension_type.has_timeline("minecraft:day")
-        && (12600..23401).contains(&w.day_time.rem_euclid(24000))
+        && !w.dimension_type.has_fixed_time
+        && !w.daylight
 }
 /// `CreakingHeartBlock.hasRequiredLogs`: pale oak logs on both ends of the
 /// heart's axis, along the same axis.
@@ -132,26 +124,13 @@ fn has_required_logs(b: &Blocks, state: BlockStateId, pos: [i32; 3]) -> bool {
     })
 }
 
-/// `getCreakingProtector`: the protector's entity, resolving a UUID read
-/// from a save (forgotten 30 ticks after the heart came back unresolved).
-pub fn protector(heart: &mut CreakingHeart, host: &impl HeartHost) -> Option<u32> {
-    let (id, uuid) = heart.creaking?;
-    if let Some(id) = id {
-        if host.mob(id).is_some_and(|m| !m.removed) {
-            return Some(id);
-        }
-        // setCreakingInfo(uuid)
-        heart.creaking = Some((None, uuid));
-        heart.ticks_existed = 0;
-    }
-    if let Some(id) = host.mob_for_uuid(uuid) {
-        heart.creaking = Some((Some(id), uuid));
-        return Some(id);
-    }
-    if heart.ticks_existed >= 30 {
-        heart.creaking = None;
-    }
-    None
+/// `getCreakingProtector`: the protector's entity id, if it is still there.
+/// 1.21.3 keeps only the id (the 1.21.4 UUID round-trip through saves is
+/// gone: the link is not saved, so there is nothing to resolve). A removed
+/// protector reads as none here; the update clears the link itself.
+pub fn protector(heart: &CreakingHeart, host: &impl HeartHost) -> Option<u32> {
+    let id = heart.creaking?;
+    host.mob(id).is_some_and(|m| !m.removed).then_some(id)
 }
 fn distance_to_creaking(heart: &mut CreakingHeart, pos: [i32; 3], host: &impl HeartHost) -> f64 {
     protector(heart, host)
@@ -173,19 +152,15 @@ fn output_signal(heart: &mut CreakingHeart, pos: [i32; 3], host: &impl HeartHost
     let scaled = distance_to_creaking(heart, pos, host).clamp(0.0, 32.0) / 32.0;
     15 - (scaled * 15.0).floor() as i32
 }
-/// `removeProtector`: the creaking falls apart (`tearDown`). There is a
-/// single path in 1.21.3 (1.21.4's `by_player` branch twitches it to death
-/// instead); the parameter is dropped by the item-31 rewrite.
+/// `removeProtector`: the creaking falls apart (`tearDown`).
 pub fn remove_protector(
     heart: &mut CreakingHeart,
     host: &mut impl HeartHost,
-    by_player: bool,
     out: &mut Vec<HeartEvent>,
 ) {
-    let Some(id) = protector(heart, host) else {
+    let Some(id) = heart.creaking else {
         return;
     };
-    let _ = by_player;
     if let Some(m) = host.mob_mut(id) {
         let mut events = Vec::new();
         creaking::tear_down(m, &mut events);
@@ -233,85 +208,13 @@ fn emit_particles(
         });
     }
 }
-/// `Util.shuffledCopy(Direction.values(), random)`.
-fn shuffled_directions(lr: &mut LegacyRandom) -> [usize; 6] {
-    let mut order = [0, 1, 2, 3, 4, 5];
-    for i in (2..=6).rev() {
-        let j = lr.next_int_bound(i as i32).unwrap_or(0) as usize;
-        order.swap(i - 1, j);
-    }
-    order
-}
-fn offset(p: [i32; 3], d: usize) -> [i32; 3] {
-    [
-        p[0] + DIRECTIONS[d][0],
-        p[1] + DIRECTIONS[d][1],
-        p[2] + DIRECTIONS[d][2],
-    ]
-}
-/// `spreadResin`: a resin clump on the first log face found within two steps
-/// of pale oak logs (`BlockPos.breadthFirstTraversal(pos, 2, 64, ...)`).
-fn spread_resin(
-    b: &mut Blocks,
-    pos: [i32; 3],
-    lr: &mut LegacyRandom,
-    out: &mut Vec<HeartEvent>,
-) -> Option<[i32; 3]> {
-    let mut visited: Vec<[i32; 3]> = Vec::new();
-    let mut queue: std::collections::VecDeque<([i32; 3], i32)> = Default::default();
-    queue.push_back((pos, 0));
-    let mut count = 0;
-    while let Some((current, depth)) = queue.pop_front() {
-        if visited.contains(&current) {
-            continue;
-        }
-        visited.push(current);
-        // The node visitor.
-        if b.is_pale_oak_log(current) {
-            for d in shuffled_directions(lr) {
-                let n = offset(current, d);
-                let mut neighbour = b.get(n);
-                let opposite = d ^ 1;
-                let facts = b.w.facts.get(neighbour);
-                if b.w.facts.is_air(neighbour) {
-                    neighbour = b.w.registry.default_state("minecraft:resin_clump")?;
-                } else if &*facts.name == "minecraft:water"
-                    && facts.fluid_level == 8
-                    && !facts.fluid_falling
-                {
-                    let clump = b.w.registry.default_state("minecraft:resin_clump")?;
-                    neighbour = b.with_prop(clump, "waterlogged", "true")?;
-                }
-                if b.name(neighbour) == "minecraft:resin_clump"
-                    && b.prop(neighbour, FACE_NAMES[opposite]).as_deref() != Some("true")
-                {
-                    let placed = b.with_prop(neighbour, FACE_NAMES[opposite], "true")?;
-                    b.set(n, placed, out);
-                    return Some(n);
-                }
-            }
-        }
-        count += 1;
-        if count >= 64 {
-            return None;
-        }
-        if depth < 2 {
-            // The neighbour provider: adjacent pale oak logs.
-            for d in shuffled_directions(lr) {
-                let n = offset(current, d);
-                if b.is_pale_oak_log(n) {
-                    queue.push_back((n, depth + 1));
-                }
-            }
-        }
-    }
-    None
-}
-/// `creakingHurt`: a player hurt the protector.
+/// `creakingHurt`: a player hurt the protector — trails from the heart, and
+/// the hurt sound's trail for the next 100 ticks. 1.21.3 spreads no resin
+/// (1.21.4's `spreadResin` calls are 1.21.4-only), and reads no block state,
+/// so there is no mob world to build for it.
 pub fn creaking_hurt(
     heart: &mut CreakingHeart,
     pos: [i32; 3],
-    w: &MobWorld,
     lr: &mut LegacyRandom,
     host: &mut impl HeartHost,
     out: &mut Vec<HeartEvent>,
@@ -323,19 +226,6 @@ pub fn creaking_hurt(
         return;
     }
     emit_particles(heart, pos, 20, false, lr, host, out);
-    let mut b = Blocks {
-        w,
-        changed: Vec::new(),
-    };
-    let state = b.get(pos);
-    if b.prop(state, "creaking_heart_state").as_deref() == Some("awake") {
-        let clumps = lr.next_int_between_inclusive(2, 3).unwrap_or(2);
-        for _ in 0..clumps {
-            if let Some(at) = spread_resin(&mut b, pos, lr, out) {
-                out.push(HeartEvent::Sound("block.resin.place", centre(at), 1.0, 1.0));
-            }
-        }
-    }
     heart.emitter = 100;
     heart.emitter_target = host.mob(id).map(Mob::center);
 }
@@ -440,6 +330,18 @@ fn spawn_protector(
             m.voice("entity.creaking.ambient", &mut events);
         }
         creaking::set_transient(&mut m, pos);
+        // spawnProtector: the place event, then the spawn broadcast (60).
+        events.push(MobEvent::GameEvent {
+            event: "minecraft:entity_place",
+            at: [x, y, z],
+            source: id,
+            state: BlockStateId(0),
+        });
+        events.push(MobEvent::EntityEvent {
+            mob: id,
+            event: 60,
+            at: [x, y, z],
+        });
         // spawnProtector's caller: the creaking's spawn sound.
         m.voice("entity.creaking.spawn", &mut events);
         host.add_mob(m);
@@ -491,7 +393,7 @@ fn liquid_in(w: &MobWorld, b: Aabb) -> bool {
 /// and the protector checks), the only part of [`server_tick`] that reads the
 /// level's other mobs: about once a second, so a host may build them only then.
 pub fn tick_updates(heart: &CreakingHeart) -> bool {
-    heart.ticker < 0
+    heart.ticker <= 0
 }
 
 /// `CreakingHeartBlockEntity.serverTick` (hearts that are not uprooted).
@@ -517,7 +419,6 @@ pub fn server_tick_start(
     host: &mut impl HeartHost,
     out: &mut Vec<HeartEvent>,
 ) -> bool {
-    heart.ticks_existed += 1;
     let signal = output_signal(heart, pos, host);
     if heart.output_signal != signal {
         heart.output_signal = signal;
@@ -557,13 +458,32 @@ pub fn server_tick_start(
         }
         heart.emitter -= 1;
     }
-    let ticker = heart.ticker;
+    // `--ticker < 0`, then reset to 20: the update lands every 21 ticks.
     heart.ticker -= 1;
-    ticker < 0
+    heart.ticker < 0
+}
+
+/// `setCreakingState`: the block state, only when it changes (a set block
+/// with the same state would still notify neighbours).
+fn set_state(
+    b: &mut Blocks,
+    pos: [i32; 3],
+    state: BlockStateId,
+    wanted: &str,
+    out: &mut Vec<HeartEvent>,
+) {
+    if b.prop(state, "creaking_heart_state").as_deref() != Some(wanted)
+        && let Some(next) = b.with_prop(state, "creaking_heart_state", wanted)
+    {
+        b.set(pos, next, out);
+    }
 }
 
 /// The rest of [`server_tick`], once [`server_tick_start`] says so:
-/// `updateCreakingState` and the protector checks.
+/// `updateCreakingState` and the protector checks, in the order 1.21.3's
+/// `serverTick` runs them. The state names are the Rust's own
+/// (`creaking_heart_state`: uprooted/dormant/awake for vanilla's
+/// `creaking` disabled/dormant/active).
 pub fn server_tick_update(
     heart: &mut CreakingHeart,
     pos: [i32; 3],
@@ -572,52 +492,59 @@ pub fn server_tick_update(
     host: &mut impl HeartHost,
     out: &mut Vec<HeartEvent>,
 ) {
-    heart.ticker = lr.next_int_bound(5).unwrap_or(0) + 20;
+    heart.ticker = 20;
     let mut b = Blocks {
         w,
         changed: Vec::new(),
     };
     let state = b.get(pos);
-    // updateCreakingState
-    let active = creaking_active(w);
-    let wanted = if !has_required_logs(&b, state, pos) && heart.creaking.is_none() {
-        "uprooted"
-    } else if active {
-        "awake"
-    } else {
-        "dormant"
-    };
-    let mut updated = state;
-    if b.prop(state, "creaking_heart_state").as_deref() != Some(wanted)
-        && let Some(next) = b.with_prop(state, "creaking_heart_state", wanted)
-    {
-        updated = next;
-        b.set(pos, next, out);
-        if wanted == "uprooted" {
+    let can_summon = can_summon_creaking(w);
+    let has_logs = has_required_logs(&b, state, pos);
+    // The protector, if it is still there.
+    let mut creaking = heart.creaking;
+    if let Some(id) = creaking {
+        if !can_summon || distance_to_creaking(heart, pos, host) > TOO_FAR {
+            remove_protector(heart, host, out);
             return;
         }
+        if host.mob(id).is_some_and(|m| m.removed) {
+            heart.creaking = None;
+            creaking = None;
+        }
+        if !has_logs && creaking.is_none() {
+            set_state(&mut b, pos, state, "uprooted", out);
+        }
+        return;
     }
-    if heart.creaking.is_none() {
-        let awake = b.prop(updated, "creaking_heart_state").as_deref() == Some("awake");
-        if awake && host.spawning_monsters() {
-            // getNearestPlayer(pos, 32, false): no spectators.
-            let (x, y, z) = (f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
-            let near = w.player.as_ref().is_some_and(|p| {
-                !p.spectator
-                    && (p.position.x - x).powi(2)
-                        + (p.position.y - y).powi(2)
-                        + (p.position.z - z).powi(2)
-                        < 32.0 * 32.0
-            });
-            if near && let Some(id) = spawn_protector(pos, w, lr, host, out) {
-                let uuid = host.uuid_for(id);
-                heart.creaking = Some((Some(id), uuid));
-            }
+    if !has_logs {
+        set_state(&mut b, pos, state, "uprooted", out);
+        return;
+    }
+    if !can_summon {
+        if b.prop(state, "creaking_heart_state").as_deref() == Some("awake") {
+            set_state(&mut b, pos, state, "dormant", out);
         }
-    } else if let Some(id) = protector(heart, host) {
-        let persistent = host.mob(id).is_some_and(|m| m.persistent);
-        if !active && !persistent || distance_to_creaking(heart, pos, host) > TOO_FAR {
-            remove_protector(heart, host, false, out);
-        }
+        return;
+    }
+    if b.prop(state, "creaking_heart_state").as_deref() == Some("dormant") {
+        // Waking up takes a tick: the creaking spawns on the next update.
+        set_state(&mut b, pos, state, "awake", out);
+        return;
+    }
+    if b.prop(state, "creaking_heart_state").as_deref() != Some("awake") {
+        return;
+    }
+    if !host.spawning_monsters() {
+        return;
+    }
+    // getNearestPlayer(pos, 32, false): no spectators.
+    let (x, y, z) = (f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+    let near = w.player.as_ref().is_some_and(|p| {
+        !p.spectator
+            && (p.position.x - x).powi(2) + (p.position.y - y).powi(2) + (p.position.z - z).powi(2)
+                < 32.0 * 32.0
+    });
+    if near && let Some(id) = spawn_protector(pos, w, lr, host, out) {
+        heart.creaking = Some(id);
     }
 }

@@ -146,8 +146,7 @@ fn protected(m: &Mob, w: &MobWorld) -> bool {
     };
     match w.world.block_entities.get(&(home[0], home[1], home[2])) {
         Some(BlockEntity::CreakingHeart(h)) => match h.creaking {
-            Some((Some(id), _)) => id == m.id,
-            Some((None, _)) => true,
+            Some(id) => id == m.id,
             None => false,
         },
         _ => false,
