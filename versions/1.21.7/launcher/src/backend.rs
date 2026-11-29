@@ -1383,10 +1383,19 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-fn game_version_at(dir: &Path) -> String {
+/// The Minecraft version a folder's research-lock.json pins: None when the
+/// folder carries no lock, so a base's version cannot be told.
+pub fn pinned_game_version(tag: &str) -> Option<String> {
+    pinned_game_version_at(&version_dir(tag))
+}
+
+fn pinned_game_version_at(dir: &Path) -> Option<String> {
     read_json(&dir.join("research-lock.json"))
         .and_then(|v| v["minecraft"]["version"].as_str().map(String::from))
-        .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
+}
+
+fn game_version_at(dir: &Path) -> String {
+    pinned_game_version_at(dir).unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
 }
 
 pub fn resources(tag: &str) -> PathBuf {
@@ -2512,7 +2521,6 @@ pub fn preparer(
         .join("versions")
         .join(&version)
         .join(format!("{version}.json"));
-    let binary = preparer_binary(&dir);
     // The Java the version pins, found as horizon-prepare finds it, so a missing one is
     // reported (or downloaded) before the server jar is downloaded. Versions from before
     // java_major ran Java 25.
@@ -2576,8 +2584,15 @@ pub fn preparer(
     }
     // A version folder whose preparer sources are the launcher's own runs in-process: the
     // launcher's linked preparer IS that version's preparer, binary or not. (The local
-    // version ships the sources and no binary of its own.)
-    if prepare::sources_sha256(&dir.join(PREPARER_CRATE)).as_deref()
+    // version ships the sources and no binary of its own.) An imported build's preparer
+    // is its base's: the base's folder is kept current by seed refresh, the import's
+    // copy can go stale. The preparer still operates on the import folder as root.
+    let base = imported_base(tag);
+    let preparer_dir = base
+        .as_ref()
+        .map(|b| version_dir(b))
+        .unwrap_or_else(|| dir.clone());
+    if prepare::sources_sha256(&preparer_dir.join(PREPARER_CRATE)).as_deref()
         == Some(prepare::SOURCES_SHA256)
     {
         let options = prepare::Options {
@@ -2591,7 +2606,7 @@ pub fn preparer(
         };
         return Ok((Preparer::InProcess(options), minecraft));
     }
-    if let Some(binary) = binary {
+    if let Some(binary) = preparer_binary(&preparer_dir) {
         let mut cmd = Command::new(binary);
         with_java(&mut cmd, &java_home);
         cmd.current_dir(&dir).arg("--root").arg(&dir);
@@ -2601,22 +2616,44 @@ pub fn preparer(
         cmd.arg("--minecraft-dir").arg(&minecraft);
         return Ok((Preparer::Process(cmd), minecraft));
     }
-    let python = python().ok_or_else(|| {
-        if crate::seed::is_seeded_version(tag) {
-            "This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.".to_string()
-        } else {
-            "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.".to_string()
+    // The Python script of versions made before the preparer: it runs in the version's
+    // own folder, so an imported build never runs its base's script (it would prepare
+    // the base, not the import). A folder without the script never reaches Python:
+    // the error below names the missing preparer instead of the missing file.
+    if dir.join("tools/prepare_native_client.py").is_file() {
+        let python = python().ok_or_else(|| {
+            if crate::seed::is_seeded_version(tag) {
+                crate::i18n::tr("This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.").to_string()
+            } else {
+                crate::i18n::tr("This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.").to_string()
+            }
+        })?;
+        let mut cmd = Command::new(python);
+        with_java(&mut cmd, &java_home);
+        cmd.current_dir(&dir)
+            .args(["-u", "tools/prepare_native_client.py"]);
+        if !reused {
+            cmd.args(["--prepare", "--server-jar"]).arg(&jar);
         }
-    })?;
-    let mut cmd = Command::new(python);
-    with_java(&mut cmd, &java_home);
-    cmd.current_dir(&dir)
-        .args(["-u", "tools/prepare_native_client.py"]);
-    if !reused {
-        cmd.args(["--prepare", "--server-jar"]).arg(&jar);
+        cmd.arg("--minecraft-dir").arg(&minecraft);
+        return Ok((Preparer::Process(cmd), minecraft));
     }
-    cmd.arg("--minecraft-dir").arg(&minecraft);
-    Ok((Preparer::Process(cmd), minecraft))
+    if let Some(base) = base {
+        return Err(crate::i18n::trf(
+            "This imported build plays with the game files of {base}, and that version has no preparer. Add {base} again from the Versions page, then import the build again.",
+            &[("base", &base)],
+        ));
+    }
+    if crate::seed::is_seeded_version(tag) {
+        return Err(crate::i18n::tr("This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.").to_string());
+    }
+    Err(crate::i18n::tr("This version's folder has no preparer to run: neither its preparer sources nor tools/prepare_native_client.py is there.").to_string())
+}
+
+/// The base an imported build plays with, from its `imported.json`: None for
+/// any other version.
+fn imported_base(tag: &str) -> Option<String> {
+    crate::build_import::about(tag).map(|a| a.base)
 }
 
 /// Copies the pinned version's sounds from the player's own launcher install into the version's

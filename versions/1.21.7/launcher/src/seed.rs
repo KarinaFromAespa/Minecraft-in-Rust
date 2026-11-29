@@ -42,16 +42,17 @@ pub fn ensure_local_version() -> Result<bool, String> {
 // ----- Version seeds: every completed version, fetched from the repo ---------------------
 
 /// A version's seed files, as the local seed's `build.rs` assembles them for its own
-/// tree: the research lock, the exporters' Java sources, the preparer's sources, and
-/// jsr305. No game jars, no mappings, no prepared resources: nothing Mojang-derived.
-/// The files are the programme's own source, fetched from its public repo. The same
-/// relative paths for every version; the per-directory listings add the rest.
+/// tree: the research lock, the exporters' Java sources, and the preparer's sources.
+/// jsr305 is not in this list: it rides along only when the version's tree carries it
+/// (see `fetch_version_seed`). No game jars, no mappings, no prepared resources:
+/// nothing Mojang-derived. The files are the programme's own source, fetched from its
+/// public repo. The same relative paths for every version; the per-directory listings
+/// add the rest.
 /// (The local seed's embedded files keep their own name, `SEED_FILES`, from `build.rs`.)
 const SEED_PATHS: &[&str] = &[
     "research-lock.json",
     "crates/horizon-prepare/Cargo.toml",
     "crates/horizon-prepare/build.rs",
-    "tools/jsr305-3.0.2.jar",
 ];
 
 /// A directory's files in the repo, by name, from the GitHub contents API (one call):
@@ -88,6 +89,13 @@ fn raw_url(version: &str, rel: &str) -> String {
     )
 }
 
+/// jsr305 in a version's seed: the jar at the path the exporter compile reads it
+/// from when the version's tree carries it, nothing when it answers 404 (the
+/// 26.x trees and 1.21.11 don't need it).
+fn jsr305_seed_entry(fetched: Option<Vec<u8>>) -> Option<(String, Vec<u8>)> {
+    fetched.map(|bytes| ("tools/jsr305-3.0.2.jar".to_string(), bytes))
+}
+
 /// A version's seed files, fetched from the repo, sorted by path (the order the
 /// staleness hash is computed over, as `build.rs` does for the local seed).
 pub fn fetch_version_seed(version: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
@@ -117,6 +125,20 @@ pub fn fetch_version_seed(version: &str) -> Result<Vec<(String, Vec<u8>)>, Strin
         get(&format!(
             "mods/horizon/src/test/java/dev/horizonlab/parity/{name}"
         ))?;
+    }
+    // jsr305 rides along only when the version's tree carries it: the E6 trees
+    // have it for the exporters' compile, the 26.x trees and 1.21.11 don't need
+    // it. A 404 is "not needed"; any other fetch failure is fatal, so a version
+    // that genuinely needs it still fails loudly instead of seeding without it.
+    // After the last `get`: the closure borrows `files`, so nothing else pushes
+    // to it while it lives.
+    match backend::fetch_small(&raw_url(version, "tools/jsr305-3.0.2.jar")) {
+        Ok(fetched) => {
+            if let Some(entry) = jsr305_seed_entry(fetched) {
+                files.push(entry);
+            }
+        }
+        Err(e) => return Err(format!("tools/jsr305-3.0.2.jar for {version}: {e}")),
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(files)
@@ -453,6 +475,19 @@ mod version_seed_tests {
             vec!["lib.rs", "main.rs"]
         );
         assert!(parse_dir_listing(&serde_json::json!({"not": "a list"}), ".rs").is_none());
+    }
+
+    /// jsr305 rides along only when the version's tree carries it: a 404 (the
+    /// 26.x trees, 1.21.11) seeds without it, a tree that carries it (the E6
+    /// trees, 1.21.7) seeds with it, at the path the exporter compile reads.
+    #[test]
+    fn jsr305_rides_along_only_when_the_tree_carries_it() {
+        assert_eq!(jsr305_seed_entry(None), None);
+        let jar = b"fake jsr305".to_vec();
+        assert_eq!(
+            jsr305_seed_entry(Some(jar.clone())),
+            Some(("tools/jsr305-3.0.2.jar".to_string(), jar))
+        );
     }
 
     #[test]
