@@ -1659,11 +1659,15 @@ fn ageable_step(
                 if m.species() == Species::Villager {
                     super::villager_brain::age_boundary_reached(m, w, level_random, events);
                 }
-                // Turtle.ageBoundaryReached: a grown turtle drops a scute.
-                if m.species() == Species::Turtle {
-                    events.push(MobEvent::GiftLoot {
+                // Turtle.ageBoundaryReached: a grown turtle drops a scute
+                // straight from `spawnAtLocation` — there is no turtle_grow
+                // loot table in 1.21.6 — and only with mob loot on
+                // (`GameRules.RULE_DOMOBLOOT`).
+                if m.species() == Species::Turtle && w.mob_drops {
+                    events.push(MobEvent::DropItem {
                         mob: m.id,
-                        table: "minecraft:gameplay/turtle_grow",
+                        item: "minecraft:turtle_scute".into(),
+                        count: 1,
                         at: [m.position.x, m.position.y, m.position.z],
                     });
                 }
@@ -4890,10 +4894,11 @@ mod age_up_tests {
                                         .iter()
                                         .filter(|event| matches!(
                                             event,
-                                            MobEvent::GiftLoot {
-                                                table: "minecraft:gameplay/turtle_grow",
+                                            MobEvent::DropItem {
+                                                item,
+                                                count: 1,
                                                 ..
-                                            }
+                                            } if &**item == "minecraft:turtle_scute"
                                         ))
                                         .count(),
                                     1,
