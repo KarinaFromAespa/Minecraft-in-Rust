@@ -555,6 +555,68 @@ was wrong, fixed. `cargo check -j 1 -p horizon-client --lib --bins
 --tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
 crate-tests 46258664141 SUCCESS on exact head 9688debe. Rank 2: 61/189.
 
+Batch 5 (2026-11-29): items 11, 26, 27, 31 — 3 ported, 1
+carry-over. Two read-only review agents analysed them; every claim
+below was re-verified against the 1.21.3 jars before applying, with
+one vocabulary correction overriding both agents:
+`creaking_heart_state` (values uprooted/awake/dormant) is the Rust's
+own synthetic property, and the registry adapter maps vanilla's
+`creaking=disabled/dormant/active` to it — so `game/creaking.rs:244`
+keeps `("creaking_heart_state", "awake")` and the spawn stays
+`minecraft:creaking`, not `minecraft:creaking_transient`. Item 11
+(creaking.rs + ai.rs + living.rs + monster_brain.rs + render.rs +
+lan.rs + remote_mob_data.rs, ported): 1.21.3 splits the creaking
+across `Creaking` + `CreakingTransient` with 2 synched fields (no
+tearing-down field), attack animation 20 ticks (a literal, not
+1.21.4's 15), no twitch death, idle speeds 0.2, `getHurtSound`
+always the sway, `checkCanMove` filtering on `isCreative()` only,
+`setupAnim` walking at 5.5/3.0 with no head rotation and no DEATH
+animation, and no `setCanPassDoors` (the base `setCanFloat(true)`
+is carry-over). An unprotected creaking is discarded at once
+(`removed = true`, not left to die); `set_transient` sets only the
+home; `deactivate` no longer clears the attack target;
+`accepts_damage` drops the direct-kinds/blame gate and the
+fire/!alive early-returns (dead/invulnerable is refused upstream
+by `Mob::refuses_damage`); the living walk-animation arm, the
+tearing-down sync (index 18), the eye-blink flicker and
+`player_is_stuck` are gone. The heart's two call sites of the
+removed helpers moved to the single tear-down path in the same
+commit. Known gaps, not invented: kill-score threading in
+`tearDown` (no award machinery exists in the tree) and the
+`mobs.rs:4129` knockback gate, which cites a `Creaking.knockback`
+neither version overrides. Item 26 (anim.rs, carry-over): 1.21.3
+computes arm poses model-side, 1.21.4 renderer-side; the Rust
+already does the 1.21.3 shape (drowned trident throw and skeleton
+bow match the 1.21.3 model methods), so only the doc citations
+changed. Donkey/mule body scale is prepare-provided and unverified
+(no `.local/`). Item 27 (shulker.rs, ported): 1.21.3 builds the
+progress box from the corner and the callers move it by half the
+width (always exactly 0.5, the raw type width is 1.0); identical to
+the centred 1.21.4 form at scale 1.0. Item 31 (creaking_heart.rs +
+game/creaking.rs + save.rs + block_entity_nbt.rs + lan/chunks.rs +
+block_entity.rs + mob_ai_probe.rs, ported): `canSummonCreaking`
+is a day cycle with no fixed time and night (`skyDarken >= 4`),
+not the dayTime 12600..23400 window; the protector link is an
+entity id only (no UUID round-trip, no grace period, not saved —
+verified from the 1.21.3 named jar that the heart has no save
+override and `getUpdateTag` is an empty compound, so save.rs no
+longer writes or reads the `creaking` UUID and the update tag is
+empty); `removeProtector` is a single `tearDown` path;
+`creakingHurt` emits trails only, no resin; the update follows
+1.21.3's `serverTick` branch order (release past 34 blocks, forget
+a removed protector, dormant wakes a tick before spawning); the
+ticker is a fixed 20 with the update every 21 ticks (the Rust was
+off by one at 22); `spawnProtector` posts the place event and the
+spawn broadcast (60); a broken natural heart drops no experience
+(1.21.4's `tryAwardExperience` is 1.21.4-only). Approximation: a
+protector removed by other means while over 34 away is forgotten
+rather than released, differing only in whether DISABLED is set on
+that same tick. Two commits (5a `45f237c7`, 5b `a167bc1b`).
+`cargo check -j 1 -p horizon-client --lib --bins --tests --examples`
+green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
+crate-tests dispatched on exact head `a167bc1b`. Rank 2: 65/189.
+
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
