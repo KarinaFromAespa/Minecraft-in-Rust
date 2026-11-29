@@ -1,25 +1,25 @@
 # Licensing FAQ
 
-Sunrise's code is under the licence in [LICENSE](LICENSE): the PolyForm Shield License 1.0.0 with the Sunrise
+Minecraft in Rust's code is under the licence in [LICENSE](LICENSE): the PolyForm Shield License 1.0.0 with the Minecraft in Rust
 Additional Terms 1.0 above it. This page explains it in plain words; it isn't part of the licence, and where they
 differ, the licence decides.
 
 ## What it covers
 
-Everything in Sunrise up to commit `de8b4e2526` came from Horizon and ari's fork and is MIT (third-party parts keep
-their own licences, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)): anyone may take it, for any purpose.
-Sunrise's licence covers what was added after that, except code imported from other projects, which
+Everything in Minecraft in Rust that came from Horizon is MIT (third-party parts keep their own licences, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)): anyone may take it, for any purpose. Minecraft in Rust's
+licence covers what was added after that, except code imported from other projects, which
 [LICENSES/IMPORTS](LICENSES/IMPORTS) lists with its own licence.
 
 ## Always fine, paid or not
 
-- **Playing**, and everything a player does with Sunrise.
+- **Playing**, and everything a player does with Minecraft in Rust.
 - **Servers**: running, hosting or renting them out, changed for your own operation or not, and selling things on
   them.
 - **Mods**, plugins, resource packs, data packs, shaders and tools, under any licence, including paid ones. Whether
-  you may sell a mod is up to Mojang's EULA and usage guidelines, which Sunrise's licence neither adds to nor
+  you may sell a mod is up to Mojang's EULA and usage guidelines, which Minecraft in Rust's licence neither adds to nor
   overrides.
-- **Videos, streams, guides, reviews and links** about Sunrise or a fork.
+- **Videos, streams, guides, reviews and links** about Minecraft in Rust or a fork.
 - **Stores, code hosts and mirrors** carrying unchanged copies, as long as they don't charge for the copies.
 - **Dedicated server software**, changed or not, handed to others for free with its source and its own identity.
   Selling it, as a binary or otherwise, isn't allowed; charging to run or host a server is.
@@ -39,25 +39,23 @@ a fork tuned for older hardware), as long as:
   screens) and unlocks nothing. Where the money goes is up to you.
 - **Platforms are fine**: putting a fork on Modrinth, CurseForge, itch, a store or a code host is fine. The
   platform's own ads and sign-in don't count against you, as long as you take no share of that ad money.
-- **It's marked unofficial**: say it's based on Sunrise and link to it. A name containing "Sunrise" is fine with
-  "unofficial" beside it. Don't use Sunrise's logo or its sign-in, update, telemetry or signing services.
+- **It's marked unofficial**: say it's based on Minecraft in Rust and link to it. A name containing "Minecraft in Rust" is fine with
+  "unofficial" beside it. Don't use Minecraft in Rust's logo or its sign-in, update, telemetry or signing services.
 
-[LICENSE](LICENSE) has the exact conditions. Sunrise itself follows the same rules.
+[LICENSE](LICENSE) has the exact conditions. Minecraft in Rust itself follows the same rules.
 
 ## What isn't allowed
 
-Taking Sunrise's code into a product that competes with it and is closed, sold, ad-supported or monetized in any
+Taking Minecraft in Rust's code into a product that competes with it and is closed, sold, ad-supported or monetized in any
 of the ways above, including putting it into a monetized client or launcher. This holds whatever licence that
 product uses.
 
 ## What else to know
 
 - **Contributing:** there is no CLA. Contributors keep their copyright, their code comes in under the same licence
-  it goes out under, and commits are signed off under the Developer Certificate of Origin
-  ([CONTRIBUTING.md](CONTRIBUTING.md#licence-and-dco)). Nobody, Sunrise included, can put your code under other terms.
-  Every author stays free to license their own contributions elsewhere too.
+  it goes out under. Every author stays free to license their own contributions elsewhere too.
 - **Later versions:** the project may publish later versions of the Additional Terms, which can only make the
   wording clearer or add permissions, and can never allow a closed or monetized competing product or give
   anyone special rights; you may use any later version.
-- **When you share Sunrise**, pass on the licence (or its URL) and the `Required Notice:` line at the top of
+- **When you share Minecraft in Rust**, pass on the licence (or its URL) and the `Required Notice:` line at the top of
   [LICENSE](LICENSE).
