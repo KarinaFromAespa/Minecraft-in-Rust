@@ -30,6 +30,13 @@ impl Importing {
         std::mem::take(&mut self.build_from_drop)
     }
 
+    /// Whether a build import started by a drop is running, without taking
+    /// the flag: each stage replaces the note while the import runs, and only
+    /// the outcome takes the flag.
+    pub(super) fn build_from_drop(&self) -> bool {
+        self.build_from_drop
+    }
+
     /// What the last import did, or why not: shown in a corner over the page.
     pub(super) fn set_note(&mut self, note: Option<Result<String, String>>) {
         self.note = note;

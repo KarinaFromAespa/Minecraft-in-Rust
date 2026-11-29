@@ -233,6 +233,22 @@ impl Launcher {
                         })
                 }));
         }
+        if self.importing_build {
+            // An import runs: seeding, preparing, then copying the build. Play
+            // waits for it — the stage names what is happening, as the
+            // preparing block above does. No cancel: stopping midway would
+            // leave a half-seeded or half-prepared version behind.
+            return div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    action("play", Action::Main, &t)
+                        .min_w(px(260.))
+                        .cursor_default()
+                        .child(label(self.importing_stage_label())),
+                );
+        }
         // A version with no game program of its own (the launcher's own local version, before
         // a build is imported onto it): Play asks for one instead of preparing files no
         // program would ever run. Java instances bring their own game.

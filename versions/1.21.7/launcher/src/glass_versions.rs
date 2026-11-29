@@ -136,7 +136,10 @@ impl Launcher {
                 .gap(px(10.))
                 .w(px(180.))
                 .child(progress_bar(None, &t))
-                .child(ui::text(13., FontWeight::NORMAL, ink::QUIET).child(tr("Importing…")))
+                .child(
+                    ui::text(13., FontWeight::NORMAL, ink::QUIET)
+                        .child(self.importing_stage_label()),
+                )
                 .into_any_element()
         } else {
             ui::quiet("import-build", tr("Import a game build…"), 36., &t)

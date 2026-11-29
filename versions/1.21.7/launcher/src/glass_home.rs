@@ -302,15 +302,25 @@ impl Launcher {
                 let running = self.installing.as_ref().filter(|(t, _)| t == v);
                 running.map(|(_, p)| Some(*p)).or(queued.then_some(None))
             });
-        let busy = match (installing, self.preparing, &self.starting_client) {
-            (Some(p), _, _) => Some((tr("Updating"), Some(p))),
-            (_, _, _) if own.is_some() => Some((tr("Installing"), own.flatten())),
-            (_, true, _) => Some((
-                tr("Preparing"),
-                horizon_launcher::mojang::progress().map(|(d, n)| d as f32 / n.max(1) as f32),
-            )),
-            (_, _, Some(_)) => Some((tr("Starting"), None)),
-            _ => None,
+        let busy = if self.importing_build {
+            // An import runs: seeding, preparing, then copying the build. It
+            // takes the button, whatever else is running, because it is what
+            // the player just asked for — and preparing takes minutes.
+            Some((self.importing_stage_bare_label(), None))
+        } else {
+            match (installing, self.preparing, &self.starting_client) {
+                (Some(p), _, _) => Some((tr("Updating").to_string(), Some(p))),
+                (_, _, _) if own.is_some() => {
+                    Some((tr("Installing").to_string(), own.flatten()))
+                }
+                (_, true, _) => Some((
+                    tr("Preparing").to_string(),
+                    horizon_launcher::mojang::progress()
+                        .map(|(d, n)| d as f32 / n.max(1) as f32),
+                )),
+                (_, _, Some(_)) => Some((tr("Starting").to_string(), None)),
+                _ => None,
+            }
         };
         let open = self.home_menu == HomeMenu::Play;
         // What is drawn on the accent takes its own ink (white on the default violet), in the
@@ -374,7 +384,7 @@ impl Launcher {
                 .child(label)
         };
         let group = match busy {
-            Some((label, progress)) => base
+            Some((ref label, progress)) => base
                 .bg(accent.opacity(0.35))
                 .child(
                     div()

@@ -9,7 +9,7 @@
 //! release's, so no update replaces it, prunes it or moves the selection off it.
 
 use crate::backend::{self, CLIENT};
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::native_mods::{self, Target};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -55,6 +55,35 @@ pub fn about(version: &str) -> Option<About> {
         base: field("base")?,
         file: field("file")?,
     })
+}
+
+/// Which stage an import is in: adding the build's version (seeding it), preparing
+/// that version's game files, or copying the build itself. The import reports each
+/// stage as it starts, so the button can name what is happening instead of sitting
+/// on one label while seeding and preparing take minutes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImportStage {
+    /// The build's version is being added (seeded): its files fetched, its
+    /// preparer built.
+    Seeding(String),
+    /// The base version's game files are being prepared.
+    Preparing(String),
+    /// The build itself is being copied into the launcher.
+    Importing,
+}
+
+impl ImportStage {
+    /// The stage's name, bare: the button adds its own "…" (`"{label}…"`), as
+    /// the other busy labels do, and other surfaces add theirs.
+    pub fn label(&self) -> String {
+        match self {
+            ImportStage::Seeding(version) => {
+                trf("Adding {version}", &[("version", version.as_str())])
+            }
+            ImportStage::Preparing(base) => trf("Preparing {base}", &[("base", base.as_str())]),
+            ImportStage::Importing => tr("Importing").to_string(),
+        }
+    }
 }
 
 /// A version Horizon published and signed: a release or a Nightly.
@@ -224,10 +253,29 @@ fn run_with_timeout(
     }
 }
 
+/// Whether the import adds `version` itself before importing: no installed base
+/// holds it, this launcher adds it, and no other base was asked for outright
+/// (`--version` naming the version itself still seeds it). Out of range there is
+/// nothing to add, so the refusal stands.
+fn auto_seed(version: &str, requested: Option<&str>, bases: &[(String, Option<String>)]) -> bool {
+    crate::port_versions::is_in_range(version)
+        && requested.is_none_or(|r| r == version)
+        && !bases.iter().any(|(_, v)| v.as_deref() == Some(version))
+}
+
 /// Installs the game program at `path` (or the one inside an archive there) as a new version on
 /// the game files of `requested` (default: [`base_for`]), prepared from another version where it
 /// can be, and selects it. Importing the same program again selects the version it made before.
-pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
+///
+/// The build's version is auto-resolved: when no installed base holds it, the import adds the
+/// version itself (seed, then prepare) instead of refusing — the player never adds a version or
+/// prepares one first. `on_stage` is called as each stage starts, so the button can name what
+/// is happening while seeding and preparing take minutes.
+pub fn import(
+    path: &Path,
+    requested: Option<&str>,
+    on_stage: &dyn Fn(ImportStage),
+) -> Result<String, String> {
     let file = path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -248,6 +296,17 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
     // there first (the window does this at startup; the CLI may never have run it).
     crate::seed::ensure_local_version()?;
     let selected = backend::Settings::load().selected;
+    // No installed base holds the build's version: the import adds it itself — its seed,
+    // then its preparer build — instead of refusing. The player never adds a version first.
+    if auto_seed(&version, requested, &usable_bases(&backend::installed())) {
+        on_stage(ImportStage::Seeding(version.clone()));
+        crate::seed::ensure_version_seed(&version, &|_| {}).map_err(|e| {
+            trf(
+                "Adding {version} failed: {error}",
+                &[("version", version.as_str()), ("error", e.as_str())],
+            )
+        })?;
+    }
     let base = base_for(
         &usable_bases(&backend::installed()),
         requested,
@@ -255,14 +314,26 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
         &version,
     )?;
     // A base with no game files to play on imports a build that can never
-    // start: the only sign is the "Not prepared" line in Manage versions,
-    // while the import itself looks fine.
+    // start: prepare it as part of the import instead of refusing — the
+    // player never prepares one first either.
     if !backend::import_base_prepared(&base) {
-        return Err(trf(
-            "{base} is not prepared yet. Prepare it first (Versions page → Prepare), then import this build again.",
-            &[("base", &base)],
-        ));
+        on_stage(ImportStage::Preparing(base.clone()));
+        backend::prepare_version(&base, &|_| {}).map_err(|e| {
+            trf(
+                "Preparing {base} failed: {error}",
+                &[("base", base.as_str()), ("error", e.as_str())],
+            )
+        })?;
+        // A preparation that ran but left the base unprepared (a broken
+        // manifest no sibling can rescue): the refusal stands.
+        if !backend::import_base_prepared(&base) {
+            return Err(trf(
+                "{base} is not prepared yet. Prepare it first (Versions page → Prepare), then import this build again.",
+                &[("base", &base)],
+            ));
+        }
     }
+    on_stage(ImportStage::Importing);
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let tag = install_in(&backend::version_dir(""), &base, &program, &file, &date)?;
     // The same program imported before, on the game files of another version (or asked for
@@ -864,5 +935,34 @@ mod tests {
             Some("26.2".to_string())
         );
         assert_eq!(probe_program_version(b"#!/bin/sh\n"), None);
+    }
+
+    /// The stages name themselves, bare: the button adds its own "…".
+    #[test]
+    fn import_stages_name_the_stage() {
+        assert_eq!(
+            ImportStage::Seeding("26.2".to_string()).label(),
+            "Adding 26.2"
+        );
+        assert_eq!(
+            ImportStage::Preparing("26.2".to_string()).label(),
+            "Preparing 26.2"
+        );
+        assert_eq!(ImportStage::Importing.label(), "Importing");
+    }
+
+    /// The import adds the build's version itself when no installed base holds
+    /// it — never when one does, never out of the launcher's range, and never
+    /// when another base was asked for outright.
+    #[test]
+    fn the_import_adds_a_missing_version_itself() {
+        let bases = vec![("v0.2.95".to_string(), Some("1.21.7".to_string()))];
+        assert!(auto_seed("26.2", None, &bases));
+        assert!(auto_seed("1.21.11", None, &bases));
+        assert!(auto_seed("26.2", Some("26.2"), &bases));
+        assert!(!auto_seed("26.2", Some("1.21.7"), &bases));
+        assert!(!auto_seed("1.21.7", None, &bases), "a base holds it");
+        assert!(!auto_seed("26.3", None, &bases), "out of range");
+        assert!(!auto_seed("1.21.11", Some("26.2"), &bases));
     }
 }
