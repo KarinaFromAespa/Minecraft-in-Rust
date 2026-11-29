@@ -3538,11 +3538,6 @@ impl Game<'_> {
                 | MobEvent::SchoolSize { .. }
                 | MobEvent::PufferfishSting { .. } => {}
                 MobEvent::LeashBreak { mob, drop, sound } => self.break_leash(mob, drop, sound),
-                MobEvent::NotifyLeashHolder { holder } => {
-                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == holder) {
-                        horizon_client::mobs::happy_ghast::notify_leash_holder(m);
-                    }
-                }
                 MobEvent::Vibration {
                     from,
                     to,
@@ -7074,12 +7069,7 @@ impl Game<'_> {
                 }
                 ocelot_trust = Some(trusts);
             }
-            // HappyGhast.canFallInLove: never, so only a ghastling takes food.
-            _ if is_food
-                && m.kind.flags.animal
-                && species != Species::Parrot
-                && (species != Species::HappyGhast || m.is_baby()) =>
-            {
+            _ if is_food && m.kind.flags.animal && species != Species::Parrot => {
                 // Animal.mobInteract: breed adults, speed up babies, then
                 // playEatingSound (silent unless the species overrides it).
                 match feed_animal(m, &mut self.world.random, Some(acting)) {

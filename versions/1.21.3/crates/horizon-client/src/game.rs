@@ -175,7 +175,7 @@ mod functions;
 mod game_mode;
 mod game_tests;
 mod gamemode_switcher;
-mod ghasts;
+mod entity_collisions;
 mod glowing;
 mod golems;
 mod growth;
@@ -4743,11 +4743,6 @@ impl Game<'_> {
                     kind: "portal_spawn",
                     ..
                 } => self.portal_spawn([pos.x, pos.y, pos.z]),
-                LevelEvent::BlockEvent {
-                    pos,
-                    state,
-                    kind: "spawn_ghastling",
-                } => self.spawn_ghastling([pos.x, pos.y, pos.z], state),
                 LevelEvent::GameEvent { pos, event, state } => {
                     self.sculk_level_event(pos, event, state)
                 }

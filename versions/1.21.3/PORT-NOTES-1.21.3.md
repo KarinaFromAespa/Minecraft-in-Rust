@@ -391,6 +391,39 @@ one.
 Deferred by the owner ("leave the play test for later") — recorded
 as deferred, never claimed.
 
+## Behaviour port — rank 2
+
+Batch 1 (2026-11-29): happy-ghast purge, own batch, closes no
+numbered item (no rank-2 item mentions happy-ghast — unmeasured
+work, not a delta item). Jar-verified: 0 HappyGhast classes in
+either 1.21.3 jar; regular Ghast exists. Deleted
+`game/ghasts.rs` + `mobs/happy_ghast.rs` and removed `mod ghasts;`
++ `pub mod happy_ghast;` + all ~210 `happy_ghast`/`HappyGhast`
+references (43 .rs files), following 1.21.4's purge (rank 1
+`bc520a4f` + rank 2 batch 2 `39eec4e9`). The three generic
+entity-collision helpers that lived in ghasts.rs
+(`player_entity_collisions`, `item_entity_collisions`,
+`stand_entity_collisions`) were restored as the new
+`game/entity_collisions.rs` (1.21.4's batch-3 follow-up
+`178c25c3`, happy-ghast-free form); `mod entity_collisions;`
+takes ghasts' slot in game.rs. Follow-ups the 1.21.4 purge
+diff dropped: `Remote.ghast_dismount` field + both struct
+literals + the `place_ghast_under` take() block in remote.rs,
+the `spawn_ghastling` level-event arm in game.rs, the
+`ghastling.spawn` sound fixture in sound_tests.rs (now
+`entity.pig.ambient`, as in 1.21.4), the `CullGrow::of` height
+parameter (now 2-arg, as in 1.21.4) and the dead `B::reset`
+method in animal_brain.rs. Kept as in 1.21.4: the "happy ghast"
+comment/doc mentions, the `tools/` + `mods/` references, and
+the `spawn_ghastling` level-event kind string in
+horizon-world's timeline.rs. `cargo check -j 1 -p
+horizon-client --lib --bins --tests` green, 0 errors, 0
+warnings; world_probe example green; edited leaf files
+rustfmt-clean. (Clippy `-D warnings` still fails on the
+pre-existing `clippy::chunks_exact_to_as_chunks` unknown-lint
+in horizon-core's density/interpolation.rs, untouched here.)
+Rank 2: 0/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
