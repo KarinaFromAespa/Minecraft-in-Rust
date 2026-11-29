@@ -261,8 +261,8 @@ impl Game<'_> {
     }
     /// `reloadResourcePacks`' failure (`Minecraft.rollbackResourcePacks`): with
     /// a pack selected, all selected packs are dropped and the reload runs
-    /// again, with the load-failure toast; with none left to drop, the pack
-    /// screen again, with the error.
+    /// again, with the load-failure toast once that retry completes; with
+    /// none left to drop, the pack screen again, with the error.
     fn selection_reload_failed(&mut self, error: &str) {
         log::warn!("Horizon: resource reload failed: {error}");
         let all = packs::discover(&self.vanilla_root(), &packs_dir());
@@ -270,22 +270,23 @@ impl Game<'_> {
             // clearResourcePacksOnError.
             log::info!("Caught error loading resourcepacks, removing all selected resourcepacks");
             self.settings.resource_packs.clear();
+            // `Options.incompatibleResourcePacks` is cleared with the
+            // selection; the saved file keeps the stored key otherwise.
+            self.settings.file.set(
+                "incompatibleResourcePacks",
+                horizon_client::options_file::V::List(Vec::new()),
+            );
             self.settings.save(&Self::options_path());
             if self.spawn_pack_reload(ReloadKind::Selection).is_ok() {
-                // addResourcePackLoadFailToast(null), SystemToast.addOrUpdate.
-                let title = lang::tr("resourcePack.load_fail", &[]);
-                match &mut self.server_packs.load_fail {
-                    Some(toast) => toast.reset(title, None),
-                    None => {
-                        if self.toast_allowed("system", "pack_load_failure") {
-                            self.server_packs.load_fail =
-                                Some(horizon_client::toasts::SystemToast::new(title, None));
-                        }
-                    }
-                }
+                // The toast shows when the retry reload completes
+                // (`thenRun`), not when it starts, and not at all if the
+                // retry fails.
+                self.pack_recovery_toast = true;
                 return;
             }
         }
+        // No retry in flight: no toast will follow this failure.
+        self.pack_recovery_toast = false;
         if self.screen != super::Screen::Options {
             self.open_options_at(
                 self.title.is_some(),
@@ -293,6 +294,19 @@ impl Game<'_> {
             );
         }
         self.ui.options.resource_error = Some(error.to_string());
+    }
+    /// `addResourcePackLoadFailToast(null)`, `SystemToast.addOrUpdate`.
+    fn show_pack_load_fail_toast(&mut self) {
+        let title = lang::tr("resourcePack.load_fail", &[]);
+        match &mut self.server_packs.load_fail {
+            Some(toast) => toast.reset(title, None),
+            None => {
+                if self.toast_allowed("system", "pack_load_failure") {
+                    self.server_packs.load_fail =
+                        Some(horizon_client::toasts::SystemToast::new(title, None));
+                }
+            }
+        }
     }
     /// Stages the selection with the server's active packs on top on a
     /// worker (`createReload`'s background executor); the frame draws its
@@ -342,8 +356,15 @@ impl Game<'_> {
         match kind {
             ReloadKind::Selection => {
                 self.mods_reloaded(result.is_ok());
-                if let Err(e) = result {
-                    self.selection_reload_failed(&e);
+                match result {
+                    Ok(()) => {
+                        // The retry reload `clearResourcePacksOnError`
+                        // started has completed: the load-failure toast now.
+                        if std::mem::take(&mut self.pack_recovery_toast) {
+                            self.show_pack_load_fail_toast();
+                        }
+                    }
+                    Err(e) => self.selection_reload_failed(&e),
                 }
             }
             ReloadKind::Server => {

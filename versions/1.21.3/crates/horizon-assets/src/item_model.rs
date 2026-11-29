@@ -679,7 +679,7 @@ impl ItemModels {
             patch: &stack.patch,
         }
     }
-    /// `ItemModelResolver.updateForTopItem`.
+    /// Resolves a stack's item-model layers for the hand.
     pub fn resolve(&self, stack: &StackView, ctx: &Context, env: &dyn ItemEnv) -> ResolvedItem {
         let mut out = ResolvedItem::default();
         if stack.count > 0 && stack.item != "minecraft:air" {
@@ -687,7 +687,7 @@ impl ItemModels {
         }
         out
     }
-    /// `ItemModelResolver.appendItemLayers`.
+    /// Appends the stack's item-model layers to the resolved item.
     pub fn append_layers(
         &self,
         out: &mut ResolvedItem,
@@ -713,11 +713,11 @@ impl ItemModels {
             None => state.missing(out, &Mat4::IDENTITY),
         }
     }
-    /// `ItemModelResolver.shouldPlaySwapAnimation`.
+    /// Whether swapping to this stack plays the hand-swap animation.
     pub fn hand_animation_on_swap(&self, stack: &StackView) -> bool {
         self.properties(stack).0
     }
-    /// `ItemModelResolver.swapAnimationScale`.
+    /// The hand-swap animation's scale for this stack.
     pub fn swap_animation_scale(&self, stack: &StackView) -> f32 {
         self.properties(stack).2
     }

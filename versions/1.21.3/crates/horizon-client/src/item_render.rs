@@ -1191,7 +1191,7 @@ impl ItemSink for WorldSink<'_> {
 pub fn item_spin(age_in_ticks: f32, bob_offset: f32) -> f32 {
     age_in_ticks / 20.0 + bob_offset
 }
-/// `ItemClusterRenderState.getRenderedAmount`.
+/// `ItemEntityRenderer.getRenderedAmount`.
 pub fn rendered_amount(count: u32) -> u32 {
     match count {
         0..=1 => 1,
@@ -1201,8 +1201,8 @@ pub fn rendered_amount(count: u32) -> u32 {
         _ => 5,
     }
 }
-/// `ItemEntityRenderer.submitMultipleFromCount`: the poses of each copy of
-/// a stack (`seed` is `ItemClusterRenderState.getSeedForItemStack`).
+/// `ItemEntityRenderer.renderMultipleFromCount`: the poses of each copy of
+/// a stack (`seed` is `ItemEntityRenderer.getSeedForItemStack`).
 pub fn cluster_poses(state: &ItemRenderState, pose: Mat4, amount: u32, seed: i64) -> Vec<Mat4> {
     if amount == 0 {
         return Vec::new();

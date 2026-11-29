@@ -2142,6 +2142,9 @@ struct Game<'a> {
     /// A pack reload staged on a worker (`LoadingOverlay`): the frame draws
     /// its progress until `drive_pack_reload` applies it.
     pack_reload: Option<packs::PackReload>,
+    /// The staged selection reload is `clearResourcePacksOnError`'s retry:
+    /// its success shows the load-failure toast (`thenRun`), not its start.
+    pack_recovery_toast: bool,
     /// A server's resource packs (game/server_packs.rs).
     server_packs: server_packs::ServerPackState,
     /// The link a chat click asks to open (`ConfirmLinkScreen`).
@@ -11790,6 +11793,7 @@ impl<'a> Game<'a> {
             frame_attempted: render_settings::FrameAttempt::default(),
             pack_folder: None,
             pack_reload: None,
+            pack_recovery_toast: false,
             server_packs: Default::default(),
             link_prompt: None,
             command_prompt: None,

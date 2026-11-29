@@ -128,7 +128,7 @@ impl Game<'_> {
     }
 
     /// `BlockState.getCloneItemStack` of the block at `pos`, then, with
-    /// `include_data`, `ServerGamePacketListenerImpl.addBlockDataToItem`.
+    /// `include_data`, `Minecraft.addCustomNbtData`.
     pub(super) fn picked_stack(&self, pos: [i32; 3], include_data: bool) -> Option<ItemStack> {
         let key = (pos[0], pos[1], pos[2]);
         let state = self.world.block(pos[0], pos[1], pos[2]);
