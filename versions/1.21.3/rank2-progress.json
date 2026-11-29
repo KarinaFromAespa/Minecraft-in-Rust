@@ -1,10 +1,15 @@
 {
- "batch": 10,
+ "batch": 11,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
    "verdict": "no-change",
    "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 12 vanilla classes, 10 named methods, all unchanged."
+  },
+  "17": {
+   "module": "crates/horizon-client/src/game.rs",
+   "verdict": "ported",
+   "evidence": "getSituationalMusic: the Rust used the 26.3 environment-attribute model (Layer::parse read attributes/minecraft:audio/background_music), but 1.21.3 biome JSONs have no attributes key — effects.music is a single Music object and there is no music_volume, so MusicTables loaded empty layers and no biome music ever played (verified in both jars' desert.json; MusicInfo does not exist in the 1.21.3 client jar). Restored the 1.21.3 order in Situation::music (screen, MENU, END_BOSS/END, UNDER_WATER gated on not-already-playing and the biome in plays_underwater_music, CREATIVE excluding the Nether, the biome's music, GAME fallback); Layer::parse now falls back to effects.music/effects.music_volume, keeping the attributes form for data packs the port-pack upgrade already moved. Two new music tests pin the order and the fallback; the situational-music fixture takes the new fields (extra input columns, default off). pickBlock: the entity branch now requires creative — 1.21.3 returns unless instabuild (bytecode offset 151 ifeq), while the 1.21.4 delegation has no creative gate. clearResourcePacksOnError: the load-fail toast now shows when the retry reload completes (thenRun in 1.21.3, thenRunAsync in 1.21.4), via a pack_recovery_toast flag consumed in drive_pack_reload; incompatibleResourcePacks is cleared with the selection before saving. Doc comments corrected from 1.21.4 class names to the 1.21.3 ones (ItemEntityRenderer.getRenderedAmount/renderMultipleFromCount/getSeedForItemStack, Minecraft.addCustomNbtData; ItemModelResolver citations in item_model.rs dropped — no such resolver exists in 1.21.3). runTick/tick/TextureManager/ItemEntityRenderer/ShulkerBoxBlock/TitleScreen/Biomes/BarrelBlock/SpawnerBlock: no change (verified by normalized javap; the apparent diffs were constant-pool artifacts). Note: pale_garden entries in horizon-shaders/src/biomes.rs are 1.21.4 carry-over dead data, flagged for the owning item, not this one; the situational-music parity test is pinned to the 26.3 oracle and cannot run against 1.21.3 data."
   },
   "32": {
    "module": "crates/horizon-client/src/mobs/illager.rs",
@@ -445,9 +450,39 @@
    "module": "crates/horizon-client/src/game/recipe_book.rs",
    "verdict": "ported",
    "evidence": "RecipeBookComponent all methods opcode-identical. RecipeBookPage.render differs by one op: 1.21.3 draws the page number with drawString(..., -1, false) \u2014 no drop shadow; 1.21.4's five-argument drawString adds one (both 5-arg overloads delegate with shadow=true). The Rust drew it with shadow: true; fixed to false, with a test rendering a 2-page screen and asserting the page text has no shadow."
+  },
+  "22": {
+   "module": "crates/horizon-client/src/animate_tick.rs",
+   "verdict": "ported",
+   "evidence": "CreakingHeartBlock.animateTick: the Rust form matched 1.21.3 (canSummonCreaking is isNaturalNight under another name; != DISABLED is the uprooted exclusion), but the pale_oak_logs tag it reads exists in 1.21.3 only in the Winter Drop datapack, and horizon-prepare built block-tags.json from base data only, so the tag was all-false and the idle sound could never play (same gap broke heart_has_required_logs server-side). Prepare now merges the Winter Drop block tags into block-tags.json (values unioned, replace:true replaces; server/client jars verified byte-identical for all 24 tags, none with replace), with two new merge_tags tests. updateState: Rust woke an uprooted heart to awake at night (the 1.21.4 form); 1.21.3 returns DORMANT at any time and wakes only in the block entity serverTick (verified by javap). Dropped the night branch; the pinning test now expects dormant at night. HangingMossBlock.animateTick: 1.21.3 checks the exact PALE_OAK_LOG block, Rust checked the tag (1.21.4 form, also absent from prepared data); now an exact pale_oak_log name check. EyeblossomBlock does not exist in 1.21.3 (class not found in either jar); removed the OpenEyeblossom animate variant and its arms as 1.21.4-only carry-over. onExplosionHit/playerWillDestroy: no change (batch 5 already ported; 1.21.4-only tryAwardExperience absent). The client creaking_active day-time window (12600-23400) vs vanilla skyDarken >= 4 is a shared approximation with the 1.21.4 tree, not a 1.21.3 divergence; left alone."
+  },
+  "47": {
+   "module": "crates/horizon-client/src/motion.rs",
+   "verdict": "ported",
+   "evidence": "Player.onClimbable is 1.21.4-only (absent from 1.21.3's Player; LivingEntity.onClimbable is bytecode-identical in both, trapdoorUsableAsLadder included): 1.21.4 returns false while flying, 1.21.3 routes a flying player on a ladder through the climb clamp. Removed the flying early-return from climbable() so it always delegates to the LivingEntity form; spectators stay excluded inside climbing::on_climbable. Player.tick: 1.21.4 adds || isPassenger() to setOnGround(false) at the head; 1.21.3 has only isSpectator(). Removed the three on_ground-clearing lines from passenger_pose_tick (swimming/fall_flying/pose handling kept: those come from rideTick/updateSwimming/updatePlayerPose)."
+  },
+  "58": {
+   "module": "crates/horizon-client/src/game/commands/place.rs",
+   "verdict": "no-change",
+   "evidence": "Structure.generate gains two leading params in 1.21.4 (structure holder + dimension key), used only for a JFR profiling call; Rust has no holder/dimension params and no JFR structure profiling. PlaceCommand.placeStructure is otherwise identical between the jars. No change."
+  },
+  "67": {
+   "module": "crates/horizon-client/src/game/commands/world_cmds.rs",
+   "verdict": "ported",
+   "evidence": "attribute <target> <attribute> base reset is 1.21.4-only: AttributeMap.resetBaseValue exists only in 1.21.4 (verified absent from the 1.21.3 jar), AttributeCommand has no reset node or reset literal in 1.21.3, and 1.21.3's en_us lacks commands.attribute.base_value.reset.success (1.21.4 has it). Removed the tree node (tree_world.rs), the four attribute.base.reset arms (player, finalize mob, mob apply, generic map), and the QUIET entry in admin.rs. The underlying reset_base methods stay: probe fixtures under crates/horizon-world/examples/probe/ use them. Tests reworked to base set 0 (same resulting state): the direct_guest_attributes reset assertion, the H082 existing-operations list (base reset dropped), and the persist.rs knockback mirror rows (base reset -> base set 0, knockback_resistance default 0.0). Modifier-id suggester: no change (no suggester mechanism in Rust). ParticleCommand.sendParticles: no change (1.21.4 adds a longDistance boolean passed as constant false; Rust LevelParticles has exactly the one 1.21.3 boolean, override_limiter)."
+  },
+  "75": {
+   "module": "crates/horizon-client/src/game/sculk.rs",
+   "verdict": "no-change",
+   "evidence": "Sculk shrieker warden path matches 1.21.3: try_summon_warden already does 20 attempts with no pre-spawn AABB check and no ambient-sound call. Only the doc comment cited the 1.21.4 9-argument SpawnUtil.trySpawnMob form (trailing boolean); fixed to the 1.21.3 8-argument form (verified by javap on both jars). SculkShriekerBlock.getRenderShape is MODEL in both versions. Note: mobs/creaking_heart.rs spawn_protector still implements the 1.21.4 form (pre-check + ambient sound), but creaking hearts do not exist in 1.21.3 vanilla at all, so that belongs with added-classes work, not this item."
+  },
+  "76": {
+   "module": "crates/horizon-client/src/menu.rs",
+   "verdict": "ported",
+   "evidence": "StonecutterMenu.clickMenuButton: 1.21.4 adds an early return false when re-clicking the already-selected recipe; 1.21.3 re-selects and returns true (verified by javap on both client jars). Rust implemented the 1.21.4 form; deleted the re-click early return. The existing stonecutter shift-click test selects a fresh recipe and still passes. Brewing-stand FuelSlot/PotionSlot getNoItemIcon: no change (1.21.4-only icons; Rust has none)."
   }
  },
- "note": "Batch 10 (2026-11-30): 6 items - 4 ported (37, 42, 43, 51), 2 no-change (28, 39). Rank 2: 89/189.",
+ "note": "Batch 11 (2026-11-30): 7 items - 5 ported (17, 22, 47, 67, 76), 2 no-change (58, 75). Rank 2: 96/189.",
  "rank": 2,
  "release": "1.21.3"
 }

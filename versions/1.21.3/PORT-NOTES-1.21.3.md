@@ -844,6 +844,42 @@ wrote to `assets/<ns>/items/` and the custom-model-data test expected
 first-match selection); fixed in follow-up commit 04bbe6a1 and re-run
 46303770921 SUCCESS on exact head 04bbe6a1. Rank 2: 83/189.
 
+Batch 10 (2026-11-30): items 28, 37, 39, 42, 43, 51 — 4 ported, 2
+no-change. 28 no-change: Placement/Ingredient/StackedContents match
+1.21.3 (slotInfo, items list, getMinIngredientCount); doc fixed to
+slotInfo. 37 ported: place() drops the 1.21.4 parseEntityType type-id
+guard — 1.21.3 loadInto merges foreign-type data; OP_ONLY confirmed
+as the 1.21.3 onlyOpCanSetNbt set (CommandBlock, Lectern, Sign,
+Spawner, TrialSpawner). 39 no-change: 0.5f power, water colour
+-13083194, getOwner keeps the cached owner. 42 ported: the op warning
+is 1.21.4-only, removed from tooltips with its helpers; hidden
+tooltips now return no lines. 43 ported: hasSingleResultItem counts
+the result count (11 vanilla collections diverge). 51 ported: the
+page number has no drop shadow in 1.21.3. CI crate-tests 46313485974
+SUCCESS on exact head 6f13aeed. Rank 2: 89/189.
+
+Batch 11 (2026-11-30): items 17, 22, 47, 58, 67, 75, 76 — 5 ported, 2
+no-change. 17 ported: getSituationalMusic restored to the 1.21.3 order —
+the Rust used the 26.3 attribute model, so with no `attributes` key in
+1.21.3 biome data no biome music ever played; pickBlock's entity branch
+now requires creative (1.21.3 returns unless instabuild); the
+load-failure toast now shows when clearResourcePacksOnError's retry
+reload completes, and incompatibleResourcePacks is cleared with the
+selection. 22 ported: prepare merges the Winter Drop block tags into
+block-tags.json (values unioned), so pale_oak_logs resolves and the
+creaking heart's idle sound can play; uprooted hearts stay dormant
+(the 1.21.4 night wake removed); hanging moss checks the exact
+pale_oak_log; the eyeblossom animate variant is gone (no such class in
+1.21.3). 47 ported: a flying player on a ladder stays climbable
+(Player.onClimbable is 1.21.4-only); passengers no longer clear
+on_ground (the 1.21.4 isPassenger() gate). 58 no-change: the extra
+Structure.generate params are a JFR profiling call only. 67 ported:
+`attribute base reset` removed (AttributeMap.resetBaseValue is
+1.21.4-only); tests reworked to `base set 0`. 75 no-change: the shrieker
+warden path matches 1.21.3; the SpawnUtil citation fixed to the 8-arg
+form. 76 ported: the stonecutter re-click re-selects instead of
+returning false. Rank 2: 96/189.
+
 
 ## Status
 
