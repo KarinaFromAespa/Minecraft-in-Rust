@@ -182,6 +182,7 @@ fn probe_program_version(program: &[u8]) -> Option<String> {
         let mut cmd = crate::process::command(&path);
         cmd.arg("--launch-api")
             .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null())
             .current_dir(std::env::temp_dir());
         run_with_timeout(cmd, 60)
