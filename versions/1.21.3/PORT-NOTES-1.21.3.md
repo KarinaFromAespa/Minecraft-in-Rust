@@ -486,7 +486,12 @@ legacy-skin conversion, same failure outcome). `cargo check -j 1
 -p horizon-client --lib --bins --tests` green, 0 errors, 0
 warnings; edited files rustfmt-clean (hud.rs is a module root, so
 its --check was inspected first — diffs only at the edited sites).
-Rank 2: 53/189.
+CI crate-tests 46246946228 on exact head 98b0960a FAILED on 3 tests
+that pinned the 1.21.4 form (two banner cache tests on the four-layer
+split, one shadow test on the custom shadow colour); fixed in
+follow-up commit 21da6d25 (fixture to the single banner model, tests
+to the 1.21.3 shadow rule) and re-run 46249882332 SUCCESS on exact
+head 21da6d25. Rank 2: 53/189.
 
 ## Status
 
