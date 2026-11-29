@@ -1,5 +1,5 @@
 {
- "batch": 5,
+ "batch": 6,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -325,9 +325,34 @@
    "module": "crates/horizon-client/src/mobs/creaking_heart.rs",
    "verdict": "ported",
    "evidence": "Jar-verified constants: PLAYER_DETECTION_RANGE 32, CREAKING_ROAMING_RADIUS 32, DISTANCE_CREAKING_TOO_FAR 34, SPAWN_RANGE_XZ 16, SPAWN_RANGE_Y 8, ATTEMPTS_PER_SPAWN 5, UPDATE_TICKS 20, HURT_CALL_TOTAL_TICKS 100, NUMBER_OF_HURT_CALLS 10, HURT_CALL_INTERVAL 10, HURT_CALL_PARTICLE_TICKS 50; no UPDATE_TICKS_VARIANCE, no TICKS_GRACE_PERIOD, no resin MAX_DEPTH/MAX_COUNT. Ticker is --ticker < 0 then reset to 20 (update every 21 ticks; the Rust tested the pre-decrement value, updating every 22 - fixed to a post-decrement test and tick_updates to ticker <= 0). serverTick branch structure decoded from bytecode: with a protector, release past 34 blocks or when summoning stops, forget a removed protector, set DISABLED only when the protector is gone and the logs are; without one, set DISABLED when the logs are gone, go dormant when summoning stops (only from awake), wake a tick before spawning, then spawn only when awake, difficulty is not PEACEFUL, doMobSpawning is on and a player is within 32. canSummonCreaking = dimensionType.natural() && level.isNight() (skyDarken >= 4), replacing the dayTime 12600..23400 window. creakingHurt: null/client check, emitParticles(20, false), emitter 100, emitterTarget = creaking bbox centre - no resin spread in 1.21.3 (spreadResin/shuffled_directions/offset/FACE_NAMES deleted). spawnProtector: EntityType.CREAKING_TRANSIENT via trySpawnMob(5, 16, 8, ON_TOP_OF_COLLIDER_NO_LEAVES), gameEvent(ENTITY_PLACE), broadcastEntityEvent(60), bindToCreakingHeart. removeProtector(source): single tearDown path, no by_player param. New finding: 1.21.3 playerWillDestroy has NO tryAwardExperience call (1.21.4 has it) - the XP drop (20 + rand(5) orbs for a natural heart broken by a player) is 1.21.4-only and was removed from creaking_heart_broken along with its natural property read. Storage is now Option<u32> (no UUID round-trip, no ticks_existed grace); verified from the 1.21.3 named jar that the heart has no save override (fields are creaking/ticker/emitter/emitterTarget/outputSignal only) and getUpdateTag is an empty compound - so save.rs no longer writes or reads the creaking UUID, block_entity_nbt.rs no longer keeps it, and the update tag is empty. Approximation: a protector removed by other means while > 34 away is forgotten rather than released - outcome differs only in whether DISABLED is set on that same tick."
+  },
+  "72": {
+   "module": "crates/horizon-client/src/mobs.rs",
+   "verdict": "ported",
+   "evidence": "Salmon.DATA_TYPE is the variant name string in 1.21.3 (EntityDataAccessor<String>, defineSynchedData defaults \"medium\"; 1.21.4 made it an Integer id with BY_ID and a TAG_TYPE field). remote_mob_data.rs now maps \"small\"->0 / \"large\"->2 / anything-else->1 (vanilla Variant.byName defaults to MEDIUM); lan.rs sends (17, STRING, \"small\"|\"medium\"|\"large\"). NBT save/load and the bucket tag are identical across versions, no change there. New tests: a_salmon_variant_arrives_as_a_name_string (decode) and a_salmon_variant_is_sent_as_a_name_string (encode)."
+  },
+  "73": {
+   "module": "crates/horizon-client/src/mobs/fox.rs",
+   "verdict": "carry-over",
+   "evidence": "FoxFollowParentGoal ctor is (Fox, Fox, double) in 1.21.3 vs (Fox, double) in 1.21.4, but the first arg is dead (both pass the second Fox to FollowParentGoal and store it); canUse/canContinueToUse/start bytecode identical. FoxRenderState extends LivingEntityRenderState in 1.21.3 vs HoldingEntityRenderState in 1.21.4 (absent from the 1.21.3 client jar); the Rust models no fox held item, matching 1.21.3 by omission. No change. Note: neither tree gates the FollowParent add on isDefending (vanilla does); pre-existing, out of scope."
+  },
+  "81": {
+   "module": "crates/horizon-client/src/game/mob_looting.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 Drowned.canReplaceCurrentItem (javap -c verified): nautilus shell -> false; trident held -> swap only for a less-damaged trident; trident offered -> always take; else the Zombie/Mob comparison. 1.21.4 dropped the trident branch for getPreferredWeaponType + the drowned_preferred_weapons tag, which do not exist in 1.21.3 (no getPreferredWeaponType on Mob, no *_preferred_weapons.json in the jar). can_replace now has the 1.21.3 trident branch, and preferred_weapon_tag returns None for Drowned. No test pins the drowned tag; the new branch is a direct transcription of the bytecode. Follow-up (not this item): the skeleton preferred-weapons tag is the same 1.21.4-only form."
+  },
+  "83": {
+   "module": "crates/horizon-client/src/game/spawner.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 TrialSpawnerBlockEntity.setEntityId only rewrites the next spawn data's entity \"id\" (TrialSpawnerData.setEntityId -> getOrCreateNextSpawnData().getEntityToSpawn().putString(\"id\", key)); 1.21.4's overrideEntityToSpawn (reset + both configs single-potential + INACTIVE) is 1.21.4-only. override_entity now takes a random + events and rewrites only the next spawn data's id (a freshly picked next data IS the config's potential in vanilla - the weighted list hands out the stored object via Wrapper.data() - so that potential is re-typed too); use_spawn_egg_on_spawner drops the set_trial_spawner_state(INACTIVE) call and ignores egg data (SpawnEggItem.useOn calls only setEntityId in 1.21.3). override_entity_data removed. Tests rewritten: a_spawn_egg_rewrites_only_the_next_spawn_data + a_spawn_egg_on_a_fresh_spawner_retypes_the_picked_potential. Already correct: onlyOpCanSetNbt (OP_ONLY lists trial_spawner)."
+  },
+  "84": {
+   "module": "crates/horizon-client/src/mobs/creaking_heart.rs",
+   "verdict": "carry-over",
+   "evidence": "BlockPos.breadthFirstTraversal takes Predicate<BlockPos> in 1.21.3 vs Function<BlockPos, TraversalNodeStatus> in 1.21.4 (TraversalNodeStatus absent from the 1.21.3 jar); its only 1.21.4 caller is CreakingHeartBlockEntity.spreadResin, also 1.21.4-only (1.21.3 creakingHurt has no resin loop). The 1.21.3 tree already models this by omission (no spread_resin / breadth_first anywhere). No change."
   }
  },
- "note": "Batch 5 (2026-11-29): 4 items - 3 ported (11 creaking, 27 shulker, 31 heart), 1 carry-over (26 anim). Rank 2: 65/189.",
+ "note": "Batch 6 (2026-11-29): 5 items - 3 ported (72 salmon, 81 drowned, 83 trial spawner), 2 carry-over (73 fox, 84 creaking heart). Rank 2: 70/189.",
  "rank": 2,
  "release": "1.21.3"
 }

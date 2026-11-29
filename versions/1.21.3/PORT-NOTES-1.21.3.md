@@ -616,6 +616,55 @@ that same tick. Two commits (5a `45f237c7`, 5b `a167bc1b`).
 green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
 crate-tests dispatched on exact head `a167bc1b`. Rank 2: 65/189.
 
+Batch 6 (2026-11-29): items 72, 73, 81, 83, 84 — 3 ported, 2
+carry-over. A read-only review agent analysed them; every claim
+below was re-verified against the 1.21.3 jars before applying, with
+one correction from the deeper check: the trial spawner's
+`getOrCreateNextSpawnData` hands out the config's potential itself
+(`WeightedEntry.Wrapper.data()`), so a spawn egg re-types that
+potential too — the review agent's "touching nothing else" would
+have left later picks on the old id. Item 72 (mobs.rs +
+remote_mob_data.rs + lan.rs, ported): `Salmon.DATA_TYPE` is the
+variant name string in 1.21.3 (`EntityDataAccessor<String>`,
+`defineSynchedData` defaults `"medium"`; 1.21.4 made it an Integer
+id with `BY_ID`); the decode maps `"small"`/`"large"`/anything-else
+to 0/2/1 (vanilla `Variant.byName` defaults to MEDIUM) and the LAN
+host sends `(17, STRING, name)`. NBT save/load and the bucket tag
+are identical across versions. New tests pin both directions. Item
+73 (fox.rs, carry-over): the 1.21.3 `FoxFollowParentGoal` ctor takes
+`(Fox, Fox, double)` vs `(Fox, double)` in 1.21.4, but the first arg
+is dead (both pass the second Fox to `FollowParentGoal`); the
+`FoxRenderState` held-item superclass is 1.21.4-only and the Rust
+models no fox held item. Note: neither tree gates the `FollowParent`
+add on `isDefending` (vanilla does); pre-existing, out of scope.
+Item 81 (mob_looting.rs + equip.rs, ported): 1.21.3
+`Drowned.canReplaceCurrentItem` (bytecode-verified) keeps its
+trident branch — nautilus never leaves, a held trident swaps only
+for a less-damaged trident, an offered trident is always taken —
+while 1.21.4 replaced it with `getPreferredWeaponType` and the
+`drowned_preferred_weapons` tag, neither of which exists in 1.21.3
+(no such method on `Mob`, no such tag file in the jar);
+`preferred_weapon_tag` now returns `None` for Drowned. No new test
+(the branch is a direct transcription of the bytecode; `can_replace`
+needs a full `Game`). Follow-up: the skeleton preferred-weapons tag
+is the same 1.21.4-only form. Item 83 (spawner.rs +
+trial_spawner.rs, ported): 1.21.3 `TrialSpawnerBlockEntity.setEntityId`
+only rewrites the next spawn data's entity `"id"`
+(`TrialSpawnerData.setEntityId`); 1.21.4's `overrideEntityToSpawn`
+(reset + both configs single-potential + `INACTIVE`) is 1.21.4-only.
+`override_entity` now takes a random + events and rewrites only
+the next spawn data's id, re-typing the picked potential as vanilla
+does; the spawn-egg call drops the `INACTIVE` state change and
+ignores egg data (`SpawnEggItem.useOn` calls only `setEntityId` in
+1.21.3); `override_entity_data` is gone. Tests rewritten to the
+1.21.3 form (pending-data rewrite + fresh-pick potential rewrite).
+Item 84 (creaking_heart.rs, carry-over): the 1.21.4
+`breadthFirstTraversal` form (`TraversalNodeStatus`) and
+`spreadResin` do not exist in 1.21.3; the tree already models that
+by omission. `cargo check -j 1 -p horizon-client --lib --bins
+--tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
+crate-tests dispatched on exact head `7e6e0289`. Rank 2: 70/189.
+
 
 ## Status
 
