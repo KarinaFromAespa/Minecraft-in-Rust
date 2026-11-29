@@ -7864,3 +7864,74 @@ got 7) and was reverted, with the converter tests green again
 green locally; horizon-protocol v1_21_4 + nesting tests green
 locally; horizon-client lib tests to CI. Rank 4 now 31/39; total
 537/548.
+
+Batch 123 (2026-11-29, rank 4 G7): 538/539/540/541 CARRY-OVER. 538
+CARRY-OVER: ResourceLocation$Serializer. Vanilla 1.21.4's Gson
+serializer is just convertToString(element, "location") then
+ResourceLocation.parse, and serialize is new
+JsonPrimitive(location.toString()); 1.21.5 dropped the class for
+Codec-based JSON. The Rust's Identifier::parse matches vanilla parse
+exactly, verified from the bytecode: bySeparator splits on the first
+':' (no separator, or a leading ':', both default the namespace to
+minecraft), createUntrusted asserts isValidNamespace/isValidPath, and
+both validators are char-loops only (an empty path passes vacuously,
+so parse("minecraft:") succeeds), with validPathChar = [a-z0-9_.-/]
+and validNamespaceChar = [a-z0-9_.-]. The Rust has the same char
+sets, the same empty-namespace defaulting and empty-path acceptance,
+and Display writes namespace:path; JSON sites use Identifier::parse
+and fail the load on invalid input, matching vanilla's
+JsonParseException propagation. 539 CARRY-OVER: CatVariantTags.
+Vanilla 1.21.4 has DEFAULT_SPAWNS (10 variants: tabby, black, red,
+siamese, british_shorthair, calico, persian, ragdoll, white, jellie)
+and FULL_MOON_SPAWNS (#default_spawns + all_black); Cat.finalizeSpawn
+picks the full-moon tag when getMoonBrightness() > 0.9f else the
+default tag and takes a uniform random element, then overrides to
+ALL_BLACK inside a #cats_spawn_as_black structure. Moon brightness is
+MOON_BRIGHTNESS_PER_PHASE[moonPhase] = [1.0, 0.75, 0.5, 0.25, 0.0,
+0.25, 0.5, 0.75], so > 0.9 holds exactly at phase 0 (1.21.5 reads the
+same rule from the all_black variant's spawn_conditions via
+MoonBrightnessCheck). The Rust matches at both finalize sites:
+tame::cat_variant picks a uniform index in 0..10, or 0..11 on a full
+moon, over CAT_VARIANTS in the same order as the tag data;
+spawning::finalize uses biome.full_moon (day_time/24000 mod 8 == 0)
+and finalize.rs uses moon_phase == 0 with the same 10/11 pick and an
+explicit comment deriving the equivalence; cat_spawner.rs implements
+the CatSpawner tick (1200-tick delay, village beds / swamp hut
+conditions) and the all_black override (variant 10). 540 CARRY-OVER:
+StringReaderTerms$TerminalCharacter. Vanilla 1.21.4's
+StringReaderTerms is an interface with word(String) and
+character(char) factories; TerminalCharacter.parse, verified from the
+bytecode, does skipWhitespace(), mark(), then canRead() + read() ==
+value -> true, else errorCollector.store(mark, the char as the
+possible value, literalIncorrect().create(value)) -> false (1.21.5
+replaced the single-char record with TerminalCharacters, a CharList
+with an abstract isAccepted). The Rust's Term::Char(c) is the same
+shape step for step: skip_whitespace, mark the cursor, read one char
+and return true on a match, else store the char as a suggested value
+with a ready argument.literal.incorrect error and return false. 541
+CARRY-OVER: ThrownPotion. Vanilla 1.21.4 has one ThrownPotion type
+with isLingering() read from the item; 1.21.5 split it into
+AbstractThrownPotion + ThrownSplashPotion + ThrownLingeringPotion
+with separate splash_potion/lingering_potion entity types. The Rust
+already implements the one-type form (potions.rs ThrownPotion, splash
+vs lingering by item), verified against the jar's bytecode:
+applySplash inflates the 0.25-wide box by (4.0, 2.0, 4.0), requires
+distanceToSqr < 16.0, intensity 1.0 on a direct hit else 1.0 -
+sqrt(d2)/4.0, instant effects via applyInstantenousEffect and timed
+effects via mapDuration(intensity*duration + 0.5) with the
+endsWithin(20) gate (Rust: d > 20); makeAreaOfEffectCloud sets radius
+3.0, radiusOnUse -0.5, waitTime 10, radiusPerTick -radius/duration
+(Rust: radius 3.0, wait 10, duration 600, radius_per_tick -3.0/600.0,
+radius_on_use -0.5 via CloudSettings::lingering); applyWater uses the
+same (4,2,4) box and < 16.0 distance, hurts water-sensitive mobs for
+1.0 indirectMagic, extinguishes burning entities, and rehydrates
+axolotls; onHitBlock douses exactly the front cell, the hit block,
+and the four horizontal neighbours of the front cell, and dowseFire
+per cell destroys #fire blocks without drops, extinguishes lit
+candles, or douses lit campfires with level event 1009 (Rust
+splash_water.rs matches all of it, with the water check via the
+minecraft:douses_fire potion tag whose only vanilla member is water);
+onHit plays level event 2007/sound 1054 for instant-effect potions
+else 2002/1053. No code changes in this batch; local proof: jar
+bytecode checks only (no Rust code touched), horizon-client lib
+tests to CI. Rank 4 now 35/39; total 541/548.
