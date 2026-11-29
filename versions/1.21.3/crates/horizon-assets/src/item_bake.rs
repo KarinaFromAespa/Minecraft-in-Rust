@@ -9,7 +9,7 @@ use crate::{
     model::{Direction, DisplayTransform, GuiLight, ItemTransform, Material},
     resolve::{ModelLibrary, ResolvedCuboidModel},
 };
-use std::{collections::BTreeSet, f32::consts::PI};
+use std::f32::consts::PI;
 
 pub const MISSING_SPRITE: &str = "minecraft:missingno";
 
@@ -214,12 +214,20 @@ impl Side {
             Self::Right => Direction::West,
         }
     }
+    /// `SpanFacing.isHorizontal`: the up/down facings run along x, the
+    /// left/right facings along y.
+    fn is_horizontal(self) -> bool {
+        matches!(self, Self::Up | Self::Down)
+    }
 }
 
-/// `ItemModelGenerator.bakeExtrudedSprite` for one layer: the front and back
-/// faces and one thin face per opaque/transparent pixel edge. The native
-/// client collects the sides in a hash set, so their order is unspecified;
-/// they are emitted sorted by pixel here.
+/// `ItemModelGenerator.generateBlockModel` for one layer: the front and
+/// back faces (`processFrames`), then one thin face per span of pixels
+/// sharing an opaque/transparent edge (`getSpans` merges every pixel with
+/// the same facing and anchor into one min/max span, gaps included;
+/// `createSideElements` turns each span into a thin element). The UVs are
+/// the span's exact pixel bounds, with no inset. Spans collect across
+/// animation frames, as vanilla builds one span list for the whole sprite.
 fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<Vec<ModelQuad>> {
     let from = [0.0, 0.0, 7.5];
     let to = [16.0, 16.0, 8.5];
@@ -242,7 +250,17 @@ fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<V
         )?,
     ];
     let (width, height) = (mask.width as i64, mask.height as i64);
-    let mut faces = BTreeSet::new();
+    let x_scale = 16.0 / mask.width as f32;
+    let y_scale = 16.0 / mask.height as f32;
+    // A span: one facing, the coordinate along the edge (min..=max) and the
+    // anchor coordinate across it.
+    struct Span {
+        facing: Side,
+        min: i64,
+        max: i64,
+        anchor: i64,
+    }
+    let mut spans: Vec<Span> = Vec::new();
     for frame in 0..mask.frames.len() {
         for y in 0..height {
             for x in 0..width {
@@ -251,56 +269,80 @@ fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<V
                 }
                 for side in [Side::Up, Side::Down, Side::Left, Side::Right] {
                     let (sx, sy) = side.step();
-                    if mask.transparent(frame, x - sx, y - sy) {
-                        faces.insert((y, x, side));
+                    if !mask.transparent(frame, x - sx, y - sy) {
+                        continue;
+                    }
+                    let (anchor, along) = if side.is_horizontal() { (y, x) } else { (x, y) };
+                    match spans
+                        .iter_mut()
+                        .find(|s| s.facing == side && s.anchor == anchor)
+                    {
+                        Some(span) => {
+                            span.min = span.min.min(along);
+                            span.max = span.max.max(along);
+                        }
+                        None => spans.push(Span {
+                            facing: side,
+                            min: along,
+                            max: along,
+                            anchor,
+                        }),
                     }
                 }
             }
         }
     }
-    let x_scale = 16.0 / mask.width as f32;
-    let y_scale = 16.0 / mask.height as f32;
-    for (y, x, side) in faces {
-        let (x, y) = (x as f32, y as f32);
-        let u0 = x + 0.1;
-        let u1 = x + 1.0 - 0.1;
-        let (v0, v1) = if matches!(side, Side::Up | Side::Down) {
-            (y + 0.1, y + 1.0 - 0.1)
-        } else {
-            (y + 1.0 - 0.1, y + 0.1)
-        };
-        let (mut start_x, mut start_y, mut end_x, mut end_y) = (x, y, x, y);
-        match side {
-            Side::Up => end_x += 1.0,
-            Side::Down => {
-                end_x += 1.0;
-                start_y += 1.0;
-                end_y += 1.0;
-            }
-            Side::Left => end_y += 1.0,
-            Side::Right => {
-                start_x += 1.0;
-                end_x += 1.0;
-                end_y += 1.0;
-            }
-        }
-        start_x *= x_scale;
-        end_x *= x_scale;
-        start_y *= y_scale;
-        end_y *= y_scale;
-        start_y = 16.0 - start_y;
-        end_y = 16.0 - end_y;
-        let (from, to) = match side {
-            Side::Up => ([start_x, start_y, 7.5], [end_x, start_y, 8.5]),
-            Side::Down => ([start_x, end_y, 7.5], [end_x, end_y, 8.5]),
-            Side::Left => ([start_x, start_y, 7.5], [start_x, end_y, 8.5]),
-            Side::Right => ([end_x, start_y, 7.5], [end_x, end_y, 8.5]),
+    for span in spans {
+        let (min, max, anchor) = (span.min as f32, span.max as f32, span.anchor as f32);
+        // `createSideElements`: the element's y coordinates are flipped
+        // (16 - y) while the UV v coordinates are not.
+        let (from, to, uv) = match span.facing {
+            Side::Up => (
+                [min * x_scale, 16.0 - anchor * y_scale, 7.5],
+                [(max + 1.0) * x_scale, 16.0 - anchor * y_scale, 8.5],
+                [
+                    min * x_scale,
+                    anchor * y_scale,
+                    (max + 1.0) * x_scale,
+                    (anchor + 1.0) * y_scale,
+                ],
+            ),
+            Side::Down => (
+                [min * x_scale, 16.0 - (anchor + 1.0) * y_scale, 7.5],
+                [(max + 1.0) * x_scale, 16.0 - (anchor + 1.0) * y_scale, 8.5],
+                [
+                    min * x_scale,
+                    anchor * y_scale,
+                    (max + 1.0) * x_scale,
+                    (anchor + 1.0) * y_scale,
+                ],
+            ),
+            Side::Left => (
+                [anchor * x_scale, 16.0 - min * y_scale, 7.5],
+                [anchor * x_scale, 16.0 - (max + 1.0) * y_scale, 8.5],
+                [
+                    anchor * x_scale,
+                    (max + 1.0) * y_scale,
+                    (anchor + 1.0) * x_scale,
+                    min * y_scale,
+                ],
+            ),
+            Side::Right => (
+                [(anchor + 1.0) * x_scale, 16.0 - min * y_scale, 7.5],
+                [(anchor + 1.0) * x_scale, 16.0 - (max + 1.0) * y_scale, 8.5],
+                [
+                    anchor * x_scale,
+                    (max + 1.0) * y_scale,
+                    (anchor + 1.0) * x_scale,
+                    min * y_scale,
+                ],
+            ),
         };
         quads.push(bake_flat_face(
             from,
             to,
-            [u0 * x_scale, v0 * y_scale, u1 * x_scale, v1 * y_scale],
-            side.direction(),
+            uv,
+            span.facing.direction(),
             material.clone(),
             layer,
         )?);

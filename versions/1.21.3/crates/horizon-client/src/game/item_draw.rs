@@ -35,9 +35,6 @@ impl ItemEnv for Env<'_, '_> {
             .native_item_model_property(property, stack, &mut value);
         value
     }
-    fn enchantment_in_tag(&self, enchantment: &str, tag: &str) -> bool {
-        self.game.stations().enchantments.in_tag(tag, enchantment)
-    }
     fn potion_effect_color(&self, contents: &Value) -> Option<i32> {
         // `PotionContents.getColorOr`: the effect mix when any effect is visible.
         let id = contents["potion"].as_str();
@@ -74,12 +71,6 @@ impl ItemEnv for Env<'_, '_> {
         }
         total as f32
     }
-    fn has_shift_down(&self) -> bool {
-        self.game.has_shift_down()
-    }
-    fn local_time(&self, pattern: &str, _locale: &str, _time_zone: Option<&str>) -> String {
-        local_time(pattern)
-    }
     fn random_float(&self) -> f32 {
         if self.game.clock.still() {
             // The same draw for a frame of the same world tick.
@@ -91,61 +82,6 @@ impl ItemEnv for Env<'_, '_> {
         (nanos % 1_000_000) as f32 / 1_000_000.0
     }
 }
-/// The days since 1970-01-01 as a civil (year, month, day) date.
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-/// `DateTimeFormatter.ofPattern(pattern).format(now)` for the month, day,
-/// year and time letters item models use, in the system time zone
-/// (`LocalTime` without a `time_zone`).
-pub(super) fn local_time(pattern: &str) -> String {
-    let now = chrono::Local::now();
-    let secs = now.timestamp() + i64::from(now.offset().local_minus_utc());
-    let (y, mo, d) = civil(secs.div_euclid(86_400));
-    let s = secs.rem_euclid(86_400);
-    let (h, mi, se) = (s / 3600, s / 60 % 60, s % 60);
-    let mut out = String::new();
-    let chars: Vec<char> = pattern.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        let mut n = 1;
-        while i + n < chars.len() && chars[i + n] == c {
-            n += 1;
-        }
-        let num = |v: i64| format!("{v:0n$}");
-        match c {
-            'M' => out += &num(i64::from(mo)),
-            'd' => out += &num(i64::from(d)),
-            'y' | 'u' => out += &if n == 2 { num(y % 100) } else { num(y) },
-            'H' => out += &num(h),
-            'm' => out += &num(mi),
-            's' => out += &num(se),
-            '\'' => {
-                // Quoted literal text.
-                let end = chars[i + 1..].iter().position(|&x| x == '\'');
-                if let Some(e) = end {
-                    out.extend(&chars[i + 1..i + 1 + e]);
-                    i += e + 2;
-                    continue;
-                }
-                n = 1;
-            }
-            other => out.extend(std::iter::repeat_n(other, n)),
-        }
-        i += n;
-    }
-    out
-}
-
 /// Banner and shield pattern textures from the banner pattern registry.
 pub(super) struct Host<'a> {
     banners: &'a horizon_client::banner::Banners,
@@ -268,6 +204,8 @@ impl Game<'_> {
                 pos: [s.x.floor() as i32, s.y.floor() as i32, s.z.floor() as i32],
             }),
             runs_normally: true,
+            // `dimensionType().natural()`: only the overworld, in vanilla.
+            natural: dimension == "minecraft:overworld",
         }
     }
     /// The local player as `ItemOwner`; `stack` is the stack drawn, to tell
@@ -772,13 +710,6 @@ mod tests {
         );
         assert!((lo.y - 65.0).abs() < 1e-6);
         assert!((hi.y - 66.25).abs() < 1e-6);
-    }
-
-    #[test]
-    fn civil_dates_follow_the_gregorian_calendar() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(19_716), (2023, 12, 25));
-        assert_eq!(civil(11_016), (2000, 2, 29));
     }
 
     #[test]

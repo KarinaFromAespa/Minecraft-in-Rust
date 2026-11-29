@@ -53,6 +53,34 @@ fn overrides_decode_from_the_old_predicate_form() {
     )
     .unwrap();
     assert!(plain.overrides.is_empty());
+    // `GsonHelper` reads the model id: a number model stringifies
+    // (`42` -> `minecraft:42`), as vanilla's `ItemOverride$Deserializer`
+    // does. A threshold, by contrast, must be a JSON number:
+    // `convertToFloat(JsonElement, String)` rejects strings, even numeric
+    // ones, so a string threshold fails the decode on both sides.
+    let gson = ClientItem::decode_with_base(
+        &serde_json::from_str(
+            r#"{"overrides": [{"predicate": {"minecraft:damaged": 1}, "model": 42}]}"#,
+        )
+        .unwrap(),
+        "minecraft:item/stick",
+    )
+    .unwrap();
+    assert_eq!(gson.overrides.len(), 1);
+    assert_eq!(gson.overrides[0].model, "minecraft:42");
+    assert_eq!(
+        gson.overrides[0].predicates,
+        vec![("minecraft:damaged".to_owned(), 1.0)]
+    );
+    assert!(
+        ClientItem::decode(
+            &serde_json::from_str(
+                r#"{"overrides": [{"predicate": {"minecraft:damaged": "0.5"}, "model": "item/x"}]}"#,
+            )
+            .unwrap()
+        )
+        .is_err()
+    );
     // A missing model, a missing predicate, a non-numeric threshold and a
     // bad predicate id all fail the decode.
     for json in [
@@ -69,7 +97,7 @@ fn overrides_decode_from_the_old_predicate_form() {
 }
 
 #[test]
-fn first_matching_override_wins_and_an_unregistered_property_never_matches() {
+fn last_matching_override_wins_and_an_unregistered_property_never_matches() {
     let definition = ClientItem::decode_with_base(
         &serde_json::from_str(
             r#"{"overrides": [
@@ -115,12 +143,12 @@ fn first_matching_override_wins_and_an_unregistered_property_never_matches() {
     // Undamaged: no predicate holds, not even the unregistered one at 0
     // (an unregistered property evaluates to negative infinity).
     assert_eq!(chosen(&stack), "minecraft:item/diamond_sword");
-    // Damaged: the first matching override wins, though both damaged
+    // Damaged: the last matching override wins, though both damaged
     // overrides hold.
     stack
         .patch
         .insert("minecraft:damage".into(), Some(json!(5)));
-    assert_eq!(chosen(&stack), "minecraft:item/damaged");
+    assert_eq!(chosen(&stack), "minecraft:item/half");
 }
 
 #[test]

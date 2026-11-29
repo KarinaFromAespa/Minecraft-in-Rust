@@ -679,15 +679,19 @@ pub struct ItemRenderer {
     glint_atlas: Mutex<HashMap<String, Rect>>,
 }
 
-/// Every `items/**/*.json` client item definition, by identifier. Through
-/// `json_folder`: from the prepared data file when the root has one.
+/// Every `models/item/*.json` client item definition, by item id. Through
+/// `json_folder`: from the prepared data file when the root has one. The
+/// file's own model id is `item/<name>`; the definition is keyed by the item
+/// id, as the stack's `minecraft:item_model` component names it.
 fn load_definitions(root: &Path) -> BTreeMap<String, ClientItem> {
     let mut out = BTreeMap::new();
     let Ok(namespaces) = fs::read_dir(root.join("assets")) else {
         return out;
     };
     for ns in namespaces.flatten() {
-        let Ok(folder) = horizon_world::json_folder::read(&ns.path().join("items")) else {
+        let Ok(folder) =
+            horizon_world::json_folder::read(&ns.path().join("models").join("item"))
+        else {
             continue;
         };
         let namespace = ns.file_name().to_string_lossy().into_owned();
@@ -695,7 +699,8 @@ fn load_definitions(root: &Path) -> BTreeMap<String, ClientItem> {
             let Some(text) = file.bytes().ok().and_then(|b| std::str::from_utf8(b).ok()) else {
                 continue;
             };
-            match ClientItem::from_json(text) {
+            let base = format!("{namespace}:item/{}", file.name);
+            match ClientItem::from_json_with_base(text, &base) {
                 Ok(item) => {
                     out.insert(format!("{namespace}:{}", file.name), item);
                 }
@@ -1089,7 +1094,6 @@ fn custom_model_data_json(tag: &Tag) -> Value {
 /// The resolver's view of a client stack: its item, count and component patch.
 pub fn stack_view(stack: &crate::items::ItemStack) -> StackView {
     let mut view = StackView::new(&stack.item, stack.count as i32);
-    view.bundle_selected = stack.data().map_or(-1, |d| d.bundle_selected.0);
     if let Some(Tag::Compound(c)) = crate::item_data::components_tag(stack.damage, stack.data()) {
         for (k, v) in &c {
             let key = k.to_string_lossy();
@@ -1244,62 +1248,67 @@ mod tests {
     use super::*;
 
     #[test]
-    fn custom_model_flags_select_their_model_after_stack_nbt_decoding() {
+    fn custom_model_data_int_selects_its_override_after_stack_nbt_decoding() {
+        // 1.21.3's `CustomModelData` is a single int (`CODEC`/`STREAM_CODEC`),
+        // not the 1.21.4 floats/flags/strings/colors record, and the
+        // `custom_model_data` property reads it unclamped.
         let mut actual = Vec::new();
-        for flags in [
-            Tag::List(vec![Tag::Byte(1), Tag::Byte(0)]),
-            Tag::ByteArray(vec![1, 0]),
-        ] {
+        for value in [0, 1, 2, 3] {
             let mut stack = crate::items::ItemStack::new("minecraft:diamond", 1);
-            let component = Tag::compound([
-                ("flags", flags),
-                ("floats", Tag::List(vec![Tag::Float(1.25f32.to_bits())])),
-                ("colors", Tag::List(vec![Tag::Int(0x12_34_56)])),
-                ("strings", Tag::List(vec![Tag::String("keep".into())])),
-            ]);
             (stack.damage, stack.extra) = crate::item_data::decode_components(Some(
-                &Tag::compound([("minecraft:custom_model_data", component)]),
+                &Tag::compound([("minecraft:custom_model_data", Tag::Int(value))]),
             ));
             let view = stack_view(&stack);
-            for index in 0..3 {
-                let mut models = ItemModels::default();
-                models.prototypes.insert(
-                    "minecraft:diamond".into(),
-                    BTreeMap::from([(
-                        "minecraft:item_model".into(),
-                        serde_json::json!("minecraft:diamond"),
-                    )]),
-                );
-                models.definitions.insert("minecraft:diamond".into(), ClientItem::decode(&serde_json::json!({
-                    "model": {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": index,
-                        "on_true": {"type": "minecraft:model", "model": "horizon:item/yes"},
-                        "on_false": {"type": "minecraft:model", "model": "horizon:item/no"}}
-                })).unwrap());
-                let resolved = models.resolve(
-                    &view,
-                    &Context {
-                        display: DisplayContext::Gui,
-                        owner: None,
-                        level: None,
-                        seed: 0,
-                    },
-                    &horizon_assets::item_model::NoEnv,
-                );
-                assert_eq!(resolved.layers.len(), 1);
-                actual.push(
-                    resolved.layers[0].content
-                        == LayerContent::Model {
-                            model: "horizon:item/yes".into(),
-                        },
-                );
-            }
-            // Non-boolean fields must retain their codec's numeric/string values.
-            let component = view.patch["minecraft:custom_model_data"].as_ref().unwrap();
-            assert_eq!(component["floats"], serde_json::json!([1.25]));
-            assert_eq!(component["colors"], serde_json::json!([0x12_34_56]));
-            assert_eq!(component["strings"], serde_json::json!(["keep"]));
+            assert_eq!(
+                view.patch["minecraft:custom_model_data"].as_ref().unwrap(),
+                &serde_json::json!(value)
+            );
+            let mut models = ItemModels::default();
+            models.prototypes.insert(
+                "minecraft:diamond".into(),
+                BTreeMap::from([(
+                    "minecraft:item_model".into(),
+                    serde_json::json!("minecraft:diamond"),
+                )]),
+            );
+            models.definitions.insert(
+                "minecraft:diamond".into(),
+                ClientItem::decode_with_base(
+                    &serde_json::json!({
+                        "overrides": [
+                            {"predicate": {"minecraft:custom_model_data": 3}, "model": "horizon:item/three"},
+                            {"predicate": {"minecraft:custom_model_data": 1}, "model": "horizon:item/one"}
+                        ]
+                    }),
+                    "minecraft:item/diamond",
+                )
+                .unwrap(),
+            );
+            let resolved = models.resolve(
+                &view,
+                &Context {
+                    display: DisplayContext::Gui,
+                    owner: None,
+                    level: None,
+                    seed: 0,
+                },
+                &horizon_assets::item_model::NoEnv,
+            );
+            assert_eq!(resolved.layers.len(), 1);
+            let LayerContent::Model { model } = &resolved.layers[0].content else {
+                panic!("expected model leaf")
+            };
+            actual.push(model.clone());
         }
-        assert_eq!(actual, [true, false, false, true, false, false]);
+        assert_eq!(
+            actual,
+            [
+                "minecraft:item/diamond",
+                "horizon:item/one",
+                "horizon:item/one",
+                "horizon:item/three",
+            ]
+        );
     }
 
     #[test]
@@ -1512,8 +1521,9 @@ mod tests {
         let mut models = ItemModels::default();
         models.definitions.insert(
             "horizon:fixture".into(),
-            ClientItem::from_json(
-                r#"{"model":{"type":"minecraft:model","model":"horizon:item/fixture"}}"#,
+            ClientItem::from_json_with_base(
+                r#"{"parent": "item/generated"}"#,
+                "horizon:item/fixture",
             )
             .unwrap(),
         );

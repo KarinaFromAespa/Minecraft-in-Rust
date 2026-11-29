@@ -195,6 +195,16 @@ fn int(v: &Value) -> Result<i32> {
         _ => Err(err("expected int")),
     }
 }
+/// `GsonHelper.getAsString`: any JSON primitive stringifies (a number
+/// model id parses as `minecraft:42`); objects and arrays fail.
+fn gson_string(v: &Value) -> Result<String> {
+    match v {
+        Value::String(s) => Ok(s.clone()),
+        Value::Number(n) => Ok(n.to_string()),
+        Value::Bool(b) => Ok(b.to_string()),
+        _ => Err(err("expected string")),
+    }
+}
 fn string(v: &Value) -> Result<String> {
     v.as_str()
         .map(str::to_owned)
@@ -265,8 +275,12 @@ pub struct ClientItem {
 impl ClientItem {
     pub const DEFAULT_PROPERTIES: (bool, bool, f32) = (true, false, 1.0);
     pub fn from_json(text: &str) -> Result<Self> {
+        Self::from_json_with_base(text, "minecraft:item/missing")
+    }
+    /// Decode a `models/item/*.json` file's text, whose own model id is `base`.
+    pub fn from_json_with_base(text: &str, base: &str) -> Result<Self> {
         let value: Value = serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(text))?;
-        Self::decode(&value)
+        Self::decode_with_base(&value, base)
     }
     /// Decode a `models/item/*.json` file whose id is `base`: only
     /// `overrides` is read here; `parent`, `textures`, `display` and
@@ -284,7 +298,7 @@ impl ClientItem {
                         .map(|(k, v)| Ok((identifier(k)?, float(v)?)))
                         .collect::<Result<Vec<_>>>()?;
                     Ok(ItemOverride {
-                        model: ident(required(o, "model")?)?,
+                        model: identifier(&gson_string(required(o, "model")?)?)?,
                         predicates,
                     })
                 })
@@ -772,9 +786,10 @@ impl Resolve<'_> {
             transform: *transform,
         });
     }
-    /// `BakedOverrides.findOverride`: the first override whose every
+    /// `BakedOverrides.findOverride`: the last override whose every
     /// predicate holds (the evaluated property is at least the threshold),
-    /// else the base model. Properties are evaluated once each, as vanilla
+    /// in file order (the baked array is built from the end of the JSON
+    /// list), else the base model. Properties are evaluated once each, as vanilla
     /// evaluates the distinct properties up front; an unregistered property
     /// evaluates to negative infinity and can never match. The layer is the
     /// chosen block model, with the display transform the baked model
@@ -796,8 +811,10 @@ impl Resolve<'_> {
                 }
             }
             if holds {
+                // `BakedOverrides` builds its array from the end of the JSON
+                // list, so `findOverride` returns the LAST matching override
+                // in file order, not the first.
                 chosen = &override_.model;
-                break;
             }
         }
         let foil = if self.has_foil() {

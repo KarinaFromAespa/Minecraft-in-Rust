@@ -1,11 +1,18 @@
 //! Resolve item stacks into render layers for the differential harness
 //! `tools/test_item_model_parity.py`.
+//!
+//! The 1.21.3 item system: an item definition is its block model file under
+//! `assets/minecraft/models/item/*.json` (parent, textures, elements, plus an
+//! optional `overrides` list of `{predicate, model}` entries). The definition's
+//! base model id is `minecraft:item/<stem>`; an override's model id is baked
+//! like any other model id. There is no `assets/minecraft/items/` directory
+//! and no `type`/`condition`/`select` node tree in 1.21.3.
 use horizon_assets::{
     animation::AnimationMetadata,
     item_bake::{BakedItemModel, SpriteLookup, SpriteMask, bake_item_model},
     item_model::*,
     math::Mat4,
-    model::{CuboidModel, Direction},
+    model::CuboidModel,
     palette::{PalettedPermutations, apply_palette},
     resolve::{MISSING_MODEL, ModelLibrary},
 };
@@ -130,8 +137,6 @@ impl Sprites {
 
 struct Env {
     grass: Vec<i32>,
-    local_time: String,
-    bundle_weight: bool,
     prototypes: BTreeMap<String, Components>,
 }
 impl ItemEnv for Env {
@@ -142,9 +147,6 @@ impl ItemEnv for Env {
         let index = (y << 8 | x) as usize;
         self.grass.get(index).copied().unwrap_or(-65281)
     }
-    fn local_time(&self, _: &str, _: &str, _: Option<&str>) -> String {
-        self.local_time.clone()
-    }
     fn bundle_fullness(&self, stack: &StackView, components: &Components) -> f32 {
         // Sum of count / max stack size over the contents, as a double fraction.
         let Some(items) = components
@@ -153,7 +155,7 @@ impl ItemEnv for Env {
         else {
             return 0.0;
         };
-        let _ = (stack, self.bundle_weight);
+        let _ = stack;
         let mut total = 0.0f64;
         for item in items {
             let id = item["id"].as_str().unwrap_or("");
@@ -186,13 +188,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({"row":"components","names":DATA_COMPONENT_TYPES.to_vec()})
     )?;
-    let items_dir = root.join("assets/minecraft/items");
+    // Item definitions are the block model files under models/item/; the base
+    // model id is `minecraft:item/<stem>`.
+    let items_dir = root.join("assets/minecraft/models/item");
     let mut files: Vec<_> = fs::read_dir(&items_dir)?.collect::<Result<_, _>>()?;
     files.sort_by_key(|f| f.file_name());
     for file in files {
         let name = file.file_name().to_string_lossy().into_owned();
-        let id = format!("minecraft:{}", name.trim_end_matches(".json"));
-        let ok = match ClientItem::from_json(&fs::read_to_string(file.path())?) {
+        let stem = name.trim_end_matches(".json");
+        let id = format!("minecraft:{stem}");
+        let base = format!("minecraft:item/{stem}");
+        let ok = match ClientItem::from_json_with_base(&fs::read_to_string(file.path())?, &base) {
             Ok(item) => {
                 models.definitions.insert(id, item);
                 true
@@ -201,14 +207,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         writeln!(output, "{}", json!({"row":"decode","name":name,"ok":ok}))?;
     }
+    // Synthetic definitions from the harness: their JSON is their block model
+    // file, under the same base id. Their geometry is stashed for the library
+    // build below, which walks the jar's models/ after this loop.
+    let mut synthetic_cuboids: Vec<(String, CuboidModel)> = Vec::new();
     for line in BufReader::new(File::open(format!("{}.definitions", args[3]))?).lines() {
         let row: Value = serde_json::from_str(&line?)?;
         let name = row["name"].as_str().unwrap();
-        let ok = match ClientItem::from_json(row["json"].as_str().unwrap()) {
+        let (namespace, stem) = name.split_once(':').unwrap_or(("minecraft", name));
+        let base = format!("{namespace}:item/{stem}");
+        let json = row["json"].as_str().unwrap();
+        let ok = match ClientItem::from_json_with_base(json, &base) {
             Ok(item) => {
                 models
                     .definitions
                     .insert(horizon_assets::item_model::identifier(name)?, item);
+                if let Ok(cuboid) = CuboidModel::from_json(json) {
+                    synthetic_cuboids.push((base, cuboid));
+                }
                 true
             }
             Err(_) => false,
@@ -236,6 +252,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    for (base, cuboid) in synthetic_cuboids {
+        cuboids.insert(base, cuboid);
+    }
     let library = ModelLibrary::with_item_generator(cuboids)?;
     let sprites = Sprites {
         root: root.clone(),
@@ -262,10 +281,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
             .collect()
     };
-    let mut env = Env {
+    let env = Env {
         grass,
-        local_time: String::new(),
-        bundle_weight: true,
         prototypes: models.prototypes.clone(),
     };
     let mut baked_cache: BTreeMap<String, BakedItemModel> = BTreeMap::new();
@@ -295,8 +312,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
             }
         }
-        stack.bundle_selected = row["bundle_selected"].as_i64().unwrap_or(-1) as i32;
-        env.local_time = row["local_time"].as_str().unwrap_or("").to_owned();
         let context = DisplayContext::by_name(row["context"].as_str().unwrap()).unwrap();
         let owner = row["owner"].as_object().map(|o| {
             let derived = &row["derived"];
@@ -312,6 +327,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         let level = row["dimension"].as_str().map(|d| LevelState {
             dimension: d.to_owned(),
+            natural: d == "minecraft:overworld",
             ..Default::default()
         });
         let ctx = Context {
@@ -347,10 +363,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "has_transform":baked.transform(context).is_some(),
             });
             if kind == "model" {
+                // The oracle reads `getQuads(null, null, ...)`: only the
+                // unculled quads. A missing model has every face culled,
+                // so it reports no quads at all.
                 value["quads"] = Value::Array(
                     baked
                         .quads
                         .iter()
+                        .filter(|q| q.cull.is_none())
                         .map(|q| {
                             json!({
                                 "positions":q.positions.map(|v| v.map(bits)),
@@ -358,7 +378,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 "facing":q.facing.name(),
                                 "tint":q.tint_index,
                                 "sprite":q.material.sprite,
-                                "shade":q.shade_direction_override.map(Direction::name),
+                                "shade":q.shade,
                                 "light":q.light_emission,
                             })
                         })

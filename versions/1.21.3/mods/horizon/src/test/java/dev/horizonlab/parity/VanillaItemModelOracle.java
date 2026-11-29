@@ -2,9 +2,7 @@ package dev.horizonlab.parity;
 
 import com.google.gson.*;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
-import com.mojang.serialization.MapCodec;
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.file.*;
@@ -12,18 +10,14 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.*;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.model.geom.EntityModelSet;
-import net.minecraft.client.renderer.item.*;
-import net.minecraft.client.renderer.item.properties.select.SelectItemModelProperty;
-import net.minecraft.client.renderer.special.SpecialModelRenderer;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.renderer.block.model.BlockModel;
+import net.minecraft.client.renderer.block.model.ItemOverride;
+import net.minecraft.client.renderer.block.model.ItemTransform;
+import net.minecraft.client.renderer.block.model.ItemTransforms;
 import net.minecraft.client.renderer.texture.*;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.model.*;
-import net.minecraft.client.resources.model.cuboid.*;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.client.resources.model.sprite.SpriteGetter;
-import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponentType;
@@ -33,23 +27,29 @@ import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.RegistryOps;
 import com.google.gson.JsonParser;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.ItemOwner;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.level.GrassColor;
 import net.minecraft.world.level.Level;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3fc;
 
 /**
- * Drives the pinned client's own item pipeline headlessly: the ClientItem codec,
- * ModelDiscovery, ModelBakery with real baked item models, ItemModelResolver
- * semantics and ItemStackRenderState layers. Sprites are real PNGs in a unit
- * atlas; the player skin cache and GPU are never touched.
+ * Drives the pinned 1.21.3 client's own item pipeline headlessly: the item JSONs
+ * ({@code models/item/*.json}) decoded by {@code BlockModel} deserialization,
+ * {@code ModelDiscovery} + {@code ModelBakery} against real PNG sprites, and
+ * {@code ItemModelShaper} semantics ({@code ItemModel} + {@code BakedOverrides})
+ * with {@code ItemColors} tints. Sprites are real PNGs in a unit atlas; the
+ * player skin cache and GPU are never touched.
+ *
+ * <p>There is no {@code ItemStackRenderState} in 1.21.3: the layer is the one
+ * model {@code ItemRenderer.resolveModelOverride} picks (the first override
+ * whose predicates hold, else the base), with its own quads, display
+ * transform, particle sprite and block-light flag.
  */
 public final class VanillaItemModelOracle {
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
@@ -63,11 +63,12 @@ public final class VanillaItemModelOracle {
     static Path root;
     static HolderLookup.Provider registries;
     static RegistryOps<JsonElement> ops;
-    static String frozenTime = "";
-    static final ResourceLocation BLOCKS = TextureAtlas.LOCATION_BLOCKS, ITEMS = TextureAtlas.LOCATION_ITEMS;
+    static final ResourceLocation BLOCKS = TextureAtlas.LOCATION_BLOCKS;
+    // 1.21.3 has no TextureAtlas.LOCATION_ITEMS: the items atlas id is a literal.
+    static final ResourceLocation ITEMS = ResourceLocation.withDefaultNamespace("textures/atlas/items.png");
 
     static final class Sprite extends TextureAtlasSprite {
-        Sprite(ResourceLocation atlas, SpriteContents contents) { super(atlas, contents, contents.width(), contents.height(), 0, 0, 0); }
+        Sprite(ResourceLocation atlas, SpriteContents contents) { super(atlas, contents, contents.width(), contents.height(), 0, 0); }
     }
 
     /** Sprites loaded on demand from the extracted jar. */
@@ -87,35 +88,35 @@ public final class VanillaItemModelOracle {
             if (!Files.isRegularFile(png)) {
                 // Armour trim textures come from the atlas's paletted_permutations source.
                 var generated = generatedSprites(atlas).get(id);
-                return generated == null ? null : new Sprite(atlas, generated.get(null));
+                return generated == null ? null : new Sprite(atlas, generated.apply(null));
             }
             NativeImage image;
             try (var in = Files.newInputStream(png)) { image = NativeImage.read(in); }
+            var size = new net.minecraft.client.resources.metadata.animation.FrameSize(image.getWidth(), image.getHeight());
             var mcmeta = png.resolveSibling(png.getFileName() + ".mcmeta");
-            Optional<AnimationMetadataSection> animation = Optional.empty();
             if (Files.isRegularFile(mcmeta)) {
                 var json = JsonParser.parseString(Files.readString(mcmeta)).getAsJsonObject();
-                if (json.has("animation"))
-                    animation = Optional.of(AnimationMetadataSection.CODEC.parse(JsonOps.INSTANCE, json.get("animation")).getOrThrow());
+                if (json.has("animation")) {
+                    var animation = AnimationMetadataSection.SERIALIZER.fromJson(json.getAsJsonObject("animation"));
+                    size = animation.calculateFrameSize(image.getWidth(), image.getHeight());
+                }
             }
-            var size = animation.map(a -> a.calculateFrameSize(image.getWidth(), image.getHeight()))
-                .orElse(new net.minecraft.client.resources.metadata.animation.FrameSize(image.getWidth(), image.getHeight()));
-            return new Sprite(atlas, new SpriteContents(id, size, image, animation, List.of(), Optional.empty()));
+            return new Sprite(atlas, new SpriteContents(id, size, image, net.minecraft.server.packs.resources.ResourceMetadata.EMPTY));
         } catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
-    static final Map<ResourceLocation, Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.DiscardableLoader>> GENERATED = new HashMap<>();
+    static final Map<ResourceLocation, Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.SpriteSupplier>> GENERATED = new HashMap<>();
     /** The atlas's paletted_permutations sprites, run by vanilla's own source over the extracted resources. */
-    static Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.DiscardableLoader> generatedSprites(ResourceLocation atlas) {
+    static Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.SpriteSupplier> generatedSprites(ResourceLocation atlas) {
         return GENERATED.computeIfAbsent(atlas, a -> {
-            Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.DiscardableLoader> out = new HashMap<>();
+            Map<ResourceLocation, net.minecraft.client.renderer.texture.atlas.SpriteSource.SpriteSupplier> out = new HashMap<>();
             var file = "/assets/" + a.getNamespace() + "/atlases/" + a.getPath().replaceFirst("^textures/atlas/", "").replaceFirst("\\.png$", "") + ".json";
             try (var in = VanillaItemModelOracle.class.getResourceAsStream(file)) {
                 if (in == null) return out;
                 var json = JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
                 var sources = net.minecraft.client.renderer.texture.atlas.SpriteSources.FILE_CODEC.parse(JsonOps.INSTANCE, json).getOrThrow();
                 var output = new net.minecraft.client.renderer.texture.atlas.SpriteSource.Output() {
-                    @Override public void add(ResourceLocation id, net.minecraft.client.renderer.texture.atlas.SpriteSource.DiscardableLoader sprite) { out.put(id, sprite); }
+                    @Override public void add(ResourceLocation id, net.minecraft.client.renderer.texture.atlas.SpriteSource.SpriteSupplier sprite) { out.put(id, sprite); }
                     @Override public void removeAll(java.util.function.Predicate<ResourceLocation> predicate) { out.keySet().removeIf(predicate); }
                 };
                 for (var source : sources)
@@ -133,164 +134,67 @@ public final class VanillaItemModelOracle {
         }
         @Override public java.util.Set<String> getNamespaces() { return java.util.Set.of("minecraft"); }
         @Override public List<net.minecraft.server.packs.resources.Resource> getResourceStack(ResourceLocation id) { return getResource(id).stream().toList(); }
-        @Override public Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> listResources(String directory, net.minecraft.server.packs.resources.ResourceManager.Selector selector) { throw new UnsupportedOperationException(); }
-        @Override public Map<ResourceLocation, List<net.minecraft.server.packs.resources.Resource>> listResourceStacks(String directory, net.minecraft.server.packs.resources.ResourceManager.Selector selector) { throw new UnsupportedOperationException(); }
+        @Override public Map<ResourceLocation, net.minecraft.server.packs.resources.Resource> listResources(String directory, java.util.function.Predicate<ResourceLocation> selector) { throw new UnsupportedOperationException(); }
+        @Override public Map<ResourceLocation, List<net.minecraft.server.packs.resources.Resource>> listResourceStacks(String directory, java.util.function.Predicate<ResourceLocation> selector) { throw new UnsupportedOperationException(); }
         @Override public java.util.stream.Stream<net.minecraft.server.packs.PackResources> listPacks() { return java.util.stream.Stream.empty(); }
     };
 
-    // --- Tagging of special renderers so the layer carries its codec form. ---
-    static final class Tagged implements SpecialModelRenderer.Unbaked<Object> {
-        final SpecialModelRenderer.Unbaked<?> delegate;
-        Tagged(SpecialModelRenderer.Unbaked<?> delegate) { this.delegate = delegate; }
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        public MapCodec<? extends SpecialModelRenderer.Unbaked<Object>> type() { return (MapCodec) delegate.type(); }
-        public SpecialModelRenderer<Object> bake(SpecialModelRenderer.BakingContext context) {
-            var baked = delegate.bake(context);
-            if (baked == null) return null;
-            @SuppressWarnings({"unchecked", "rawtypes"}) JsonElement config = SpecialModelRenderers.CODEC.encodeStart(JsonOps.INSTANCE, (SpecialModelRenderer.Unbaked) delegate).getOrThrow();
-            return new TaggedRenderer(baked, config);
-        }
-    }
-    static final class TaggedRenderer implements SpecialModelRenderer<Object> {
-        final SpecialModelRenderer<?> delegate; final JsonElement config;
-        TaggedRenderer(SpecialModelRenderer<?> delegate, JsonElement config) { this.delegate = delegate; this.config = config; }
-        public void submit(Object argument, com.mojang.blaze3d.vertex.PoseStack poseStack, net.minecraft.client.renderer.SubmitNodeCollector collector, int light, int overlay, boolean foil, int outline) {}
-        public void getExtents(java.util.function.Consumer<Vector3fc> output) { delegate.getExtents(output); }
-        public Object extractArgument(ItemStack stack) { return new Argument(argument(config.getAsJsonObject().get("type").getAsString(), stack)); }
-    }
-    record Argument(JsonElement json) {}
-    static JsonElement encode(DataComponentType<?> type, ItemStack stack) {
-        var value = stack.get((DataComponentType) type);
-        if (value == null) return JsonNull.INSTANCE;
-        @SuppressWarnings({"unchecked", "rawtypes"}) var result = ((Codec) type.codecOrThrow()).encodeStart(ops, value).getOrThrow();
-        return (JsonElement) result;
-    }
-    static JsonElement argument(String type, ItemStack stack) {
-        return switch (type) {
-            case "minecraft:banner" -> encode(DataComponents.BANNER_PATTERNS, stack);
-            case "minecraft:decorated_pot" -> encode(DataComponents.POT_DECORATIONS, stack);
-            case "minecraft:player_head" -> encode(DataComponents.PROFILE, stack);
-            case "minecraft:shield" -> {
-                var o = new JsonObject();
-                var patterns = encode(DataComponents.BANNER_PATTERNS, stack);
-                if (!patterns.isJsonNull()) o.add("minecraft:banner_patterns", patterns);
-                var color = encode(DataComponents.BASE_COLOR, stack);
-                if (!color.isJsonNull()) o.add("minecraft:base_color", color);
-                yield o;
-            }
-            default -> JsonNull.INSTANCE;
-        };
-    }
-    /** Stands in for LocalTime so a case can script the formatted time. */
-    record FrozenTime(Codec<String> valueCodec) implements SelectItemModelProperty<String> {
-        public String get(ItemStack s, ClientLevel l, net.minecraft.world.entity.LivingEntity o, int seed, ItemDisplayContext d) { return frozenTime; }
-        @SuppressWarnings({"unchecked", "rawtypes"})
-        public SelectItemModelProperty.Type type() { return net.minecraft.client.renderer.item.properties.select.LocalTime.TYPE; }
-    }
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    static ItemModel.Unbaked tag(ItemModel.Unbaked u) {
-        if (u instanceof SpecialModelWrapper.Unbaked s)
-            return new SpecialModelWrapper.Unbaked(s.base(), s.transformation(), new Tagged(s.specialModel()));
-        if (u instanceof CompositeModel.Unbaked c)
-            return new CompositeModel.Unbaked(c.models().stream().map(VanillaItemModelOracle::tag).collect(Collectors.toList()), c.transformation());
-        if (u instanceof ConditionalItemModel.Unbaked c)
-            return new ConditionalItemModel.Unbaked(c.transformation(), c.property(), tag(c.onTrue()), tag(c.onFalse()));
-        if (u instanceof SelectItemModel.Unbaked s) {
-            var sw = (SelectItemModel.UnbakedSwitch) s.unbakedSwitch();
-            var cases = new ArrayList<SelectItemModel.SwitchCase>();
-            for (var c : (List<SelectItemModel.SwitchCase>) sw.cases()) cases.add(new SelectItemModel.SwitchCase(c.values(), tag(c.model())));
-            Object property = sw.property();
-            if (property instanceof net.minecraft.client.renderer.item.properties.select.LocalTime) property = new FrozenTime(Codec.STRING);
-            return new SelectItemModel.Unbaked(s.transformation(), new SelectItemModel.UnbakedSwitch((SelectItemModelProperty) property, cases), s.fallback().map(VanillaItemModelOracle::tag));
-        }
-        if (u instanceof RangeSelectItemModel.Unbaked r) {
-            var entries = new ArrayList<RangeSelectItemModel.Entry>();
-            for (var e : r.entries()) entries.add(new RangeSelectItemModel.Entry(e.threshold(), tag(e.model())));
-            return new RangeSelectItemModel.Unbaked(r.transformation(), r.property(), r.scale(), entries, r.fallback().map(VanillaItemModelOracle::tag));
-        }
-        return u;
-    }
-
     // --- Scripted owner ---
     static final class Actor extends ArmorStand {
-        boolean using; int remaining; ItemStack stack = ItemStack.EMPTY; HumanoidArm arm = HumanoidArm.RIGHT; EntityType<?> kind = EntityTypes.PLAYER;
+        boolean using; int remaining; ItemStack stack = ItemStack.EMPTY; HumanoidArm arm = HumanoidArm.RIGHT;
         Actor() { super(null, null); }
         @Override public boolean isUsingItem() { return using; }
         @Override public ItemStack getUseItem() { return using ? stack : ItemStack.EMPTY; }
         @Override public int getUseItemRemainingTicks() { return remaining; }
         @Override public HumanoidArm getMainArm() { return arm; }
-        @Override public net.minecraft.core.Holder.Reference<EntityType<?>> typeHolder() { return kind.builtInRegistryHolder(); }
     }
     static Object unsafe; static Method allocate;
     @SuppressWarnings("unchecked") static <T> T make(Class<T> type) throws Exception { return (T) allocate.invoke(unsafe, type); }
 
-    static final class Resolver extends ItemModelResolver {
-        Map<ResourceLocation, ItemModel> models; Map<ResourceLocation, ClientItem.Properties> properties; ItemModel missing;
-        Resolver() { super(null); }
-        @Override public void appendItemLayers(ItemStackRenderState output, ItemStack item, ItemDisplayContext context, Level level, ItemOwner owner, int seed) {
-            ResourceLocation id = item.get(DataComponents.ITEM_MODEL);
-            if (id != null) {
-                output.setOversizedInGui(properties.getOrDefault(id, ClientItem.Properties.DEFAULT).oversizedInGui());
-                models.getOrDefault(id, missing).update(output, item, this, context, level instanceof ClientLevel c ? c : null, owner, seed);
-            }
-        }
-        // ModelManager.getItemProperties, from the same baked properties.
-        @Override public boolean shouldPlaySwapAnimation(ItemStack stack) {
-            ResourceLocation id = stack.get(DataComponents.ITEM_MODEL);
-            return id == null || properties.getOrDefault(id, ClientItem.Properties.DEFAULT).handAnimationOnSwap();
-        }
-        @Override public float swapAnimationScale(ItemStack stack) {
-            ResourceLocation id = stack.get(DataComponents.ITEM_MODEL);
-            return id == null ? 1.0F : properties.getOrDefault(id, ClientItem.Properties.DEFAULT).swapAnimationScale();
-        }
-    }
-
     static Object field(Object target, Class<?> type, String name) throws Exception {
         var f = type.getDeclaredField(name); f.setAccessible(true); return f.get(target);
     }
+    /** One baked quad, decoded from the block vertex format (8 ints: xyz, colour, uv, light). */
     static Object quad(BakedQuad q) {
         var positions = new long[4][3]; var uvs = new long[4][2];
+        var vertices = q.getVertices();
+        // The baked vertex UVs are in atlas space; the Rust side stores
+        // them sprite-local (0..1), so remap through the sprite's rect.
+        // The remap is a float round-trip of the atlas mapping, so the
+        // driver compares UVs to 1e-6 rather than bit-exact.
+        var sprite = q.getSprite();
+        double u0 = sprite.getU0(), u1 = sprite.getU1(), v0 = sprite.getV0(), v1 = sprite.getV1();
         for (int i = 0; i < 4; i++) {
-            var p = q.position(i); positions[i] = new long[]{bits(p.x()), bits(p.y()), bits(p.z())};
-            long packed = q.packedUV(i); uvs[i] = new long[]{packed >>> 32, packed & 0xffffffffL};
+            for (int c = 0; c < 3; c++) positions[i][c] = Integer.toUnsignedLong(vertices[i * 8 + c]);
+            for (int c = 0; c < 2; c++) uvs[i][c] = Integer.toUnsignedLong(vertices[i * 8 + 4 + c]);
+            uvs[i][0] = bits((float) ((Float.intBitsToFloat((int) uvs[i][0]) - u0) / (u1 - u0)));
+            uvs[i][1] = bits((float) ((Float.intBitsToFloat((int) uvs[i][1]) - v0) / (v1 - v0)));
         }
-        var info = q.materialInfo();
-        return map("positions", positions, "uv", uvs, "facing", q.direction().getName(), "tint", info.tintIndex(),
-            "sprite", info.sprite().contents().name().toString(),
-            "shade", info.shadeDirectionOverride() == null ? null : info.shadeDirectionOverride().getName(), "light", info.lightEmission());
+        return map("positions", positions, "uv", uvs, "facing", q.getDirection().getName(), "tint", q.getTintIndex(),
+            "sprite", q.getSprite().contents().name().toString(),
+            // `BlockElement.shade` (default true) reaches the baked quad as
+            // its `shade` flag; 1.21.3 has no `shade_direction_override`
+            // element field, so the bool is the whole shade contract here.
+            "shade", q.isShade(), "light", q.getLightEmission());
     }
     static Object matrix(Matrix4f m) {
         var rows = new long[16];
         for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) rows[r * 4 + c] = bits(m.getRowColumn(r, c));
         return rows;
     }
-    static Object layer(ItemStackRenderState state, Object layer, ItemDisplayContext context) throws Exception {
-        var type = layer.getClass();
-        var out = new TreeMap<String, Object>();
-        var special = (SpecialModelRenderer<?>) field(layer, type, "specialRenderer");
-        var tints = (it.unimi.dsi.fastutil.ints.IntList) field(layer, type, "tintLayers");
-        out.put("tints", tints == null ? new int[0] : tints.toIntArray());
-        out.put("foil", ((ItemStackRenderState.FoilType) field(layer, type, "foilType")).name().toLowerCase(Locale.ROOT));
-        var pose = new com.mojang.blaze3d.vertex.PoseStack.Pose();
-        var apply = type.getDeclaredMethod("applyTransform", com.mojang.blaze3d.vertex.PoseStack.Pose.class);
-        apply.setAccessible(true); apply.invoke(layer, pose);
-        out.put("matrix", matrix(pose.pose()));
-        out.put("uses_block_light", field(layer, type, "usesBlockLight"));
-        var particle = (net.minecraft.client.resources.model.sprite.Material.Baked) field(layer, type, "particleMaterial");
-        out.put("particle", particle == null ? null : particle.sprite().contents().name().toString());
-        var transform = (net.minecraft.client.resources.model.cuboid.ItemTransform) field(layer, type, "itemTransform");
-        out.put("has_transform", transform != net.minecraft.client.resources.model.cuboid.ItemTransform.NO_TRANSFORM);
-        if (special instanceof TaggedRenderer tagged) {
-            out.put("kind", "special");
-            out.put("special", tagged.config);
-            var argument = field(layer, type, "argumentForSpecialRendering");
-            out.put("argument", argument instanceof Argument a ? a.json() : JsonNull.INSTANCE);
-        } else {
-            var quads = (net.minecraft.client.resources.model.geometry.ItemQuads) field(layer, type, "quads");
-            out.put("quads", quads.all().stream().map(VanillaItemModelOracle::quad).toList());
-            out.put("kind", "model");
-        }
-        return out;
+    /** {@code ItemTransform.apply} on an identity pose, then the -0.5 centring. */
+    static Matrix4f transformMatrix(ItemTransform transform, boolean leftHand) {
+        var pose = new Matrix4f();
+        if (transform == null || transform == ItemTransform.NO_TRANSFORM) return pose.translate(-0.5f, -0.5f, -0.5f);
+        float tx = leftHand ? -transform.translation.x() : transform.translation.x();
+        float ry = leftHand ? -transform.rotation.y() : transform.rotation.y();
+        float rz = leftHand ? -transform.rotation.z() : transform.rotation.z();
+        pose.translate(tx, transform.translation.y(), transform.translation.z());
+        pose.mul(new Matrix4f().rotation(new Quaternionf().rotationXYZ(
+                (float) Math.toRadians(transform.rotation.x()), (float) Math.toRadians(ry), (float) Math.toRadians(rz))));
+        pose.scale(transform.scale.x(), transform.scale.y(), transform.scale.z());
+        pose.translate(-0.5f, -0.5f, -0.5f);
+        return pose;
     }
 
     static Map<String, JsonObject> prototypes = new HashMap<>();
@@ -307,86 +211,100 @@ public final class VanillaItemModelOracle {
             net.minecraft.tags.TagLoader.loadTagsForExistingRegistries(data, layers.getLayer(net.minecraft.server.RegistryLayer.STATIC))
                 .forEach(net.minecraft.core.Registry.PendingTags::apply);
         }
-        ItemModels.bootstrap();
-        SpecialModelRenderers.bootstrap();
-        net.minecraft.client.color.item.ItemTintSources.bootstrap();
-        net.minecraft.client.renderer.item.properties.select.SelectItemModelProperties.bootstrap();
-        net.minecraft.client.renderer.item.properties.conditional.ConditionalItemModelProperties.bootstrap();
-        net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties.bootstrap();
-        net.minecraft.client.renderer.texture.atlas.SpriteSources.bootstrap();
+        net.minecraft.client.renderer.texture.atlas.SpriteSources.class.getName(); // static init registers the source types
         var u = Class.forName("sun.misc.Unsafe");
         var uf = u.getDeclaredField("theUnsafe"); uf.setAccessible(true); unsafe = uf.get(null);
         allocate = u.getMethod("allocateInstance", Class.class);
         root = Path.of(args[0]);
-        registries = VanillaRegistries.createWorldLookup();
+        registries = VanillaRegistries.createLookup();
         ops = RegistryOps.create(JsonOps.INSTANCE, registries);
-        // Default components come from the prepared export of the vanilla reports.
-        var defaults = JsonParser.parseString(Files.readString(Path.of(args[3]))).getAsJsonObject();
-        for (var item : BuiltInRegistries.ITEM) {
-            var json = defaults.get(BuiltInRegistries.ITEM.getKey(item).toString());
-            var map = json == null ? net.minecraft.core.component.DataComponentMap.EMPTY
-                : net.minecraft.core.component.DataComponentMap.CODEC.parse(ops, json).getOrThrow();
-            item.builtInRegistryHolder().bindComponents(map);
-        }
+        // 1.21.3 items carry their default components in the Item ctor
+        // (buildAndValidateComponents, including the item_model default), so
+        // no binding from the prepared export is needed; args[3] is accepted
+        // for the harness contract and ignored here.
 
         // Grass colour map for the grass tint.
         try (var in = Files.newInputStream(root.resolve("assets/minecraft/textures/colormap/grass.png")); var image = NativeImage.read(in)) {
             GrassColor.init(image.getPixels());
         }
 
-        // Every model file.
+        // Every model file, as vanilla's BlockModel deserialization reads it.
         var models = new HashMap<ResourceLocation, UnbakedModel>();
+        var parsedOk = new HashMap<ResourceLocation, Boolean>();
         try (Stream<Path> files = Files.walk(root.resolve("assets/minecraft/models"))) {
             for (var file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".json"))::iterator) {
                 var relative = root.resolve("assets/minecraft/models").relativize(file).toString().replace('\\', '/');
+                var id = ResourceLocation.withDefaultNamespace(relative.substring(0, relative.length() - 5));
                 try (var reader = Files.newBufferedReader(file)) {
-                    models.put(ResourceLocation.withDefaultNamespace(relative.substring(0, relative.length() - 5)), CuboidModel.fromStream(reader));
-                } catch (RuntimeException ignored) {}
+                    models.put(id, BlockModel.fromStream(reader));
+                    parsedOk.put(id, true);
+                } catch (RuntimeException ignored) {
+                    parsedOk.put(id, false);
+                }
             }
         }
-        // Every item definition.
+        var missingModel = MissingBlockModel.missingModel();
         var output = Files.newBufferedWriter(Path.of(args[2]));
         output.write(JSON.toJson(map("row", "components", "names",
             BuiltInRegistries.DATA_COMPONENT_TYPE.keySet().stream().map(ResourceLocation::toString).sorted().toList()))); output.newLine();
-        var items = new TreeMap<ResourceLocation, ClientItem>();
-        try (Stream<Path> files = Files.list(root.resolve("assets/minecraft/items"))) {
+        // Every item definition: its file is its block model.
+        var definitions = new TreeSet<ResourceLocation>();
+        try (Stream<Path> files = Files.list(root.resolve("assets/minecraft/models/item"))) {
             for (var file : (Iterable<Path>) files.sorted()::iterator) {
                 var name = file.getFileName().toString();
                 var id = ResourceLocation.withDefaultNamespace(name.substring(0, name.length() - 5));
-                String text = Files.readString(file);
-                boolean ok = decode(id, text, items);
+                definitions.add(id);
+                boolean ok = parsedOk.getOrDefault(ResourceLocation.parse("minecraft:item/" + id.getPath()), false);
                 output.write(JSON.toJson(map("row", "decode", "name", name, "ok", ok))); output.newLine();
             }
         }
-        // Synthetic definitions from the harness.
+        // Synthetic definitions from the harness: their JSON is their block model file.
+        var synthetic = new HashMap<ResourceLocation, ResourceLocation>();
         try (var lines = Files.lines(Path.of(args[1] + ".definitions"))) {
             for (var line : (Iterable<String>) lines::iterator) {
                 var row = JsonParser.parseString(line).getAsJsonObject();
                 var id = ResourceLocation.parse(row.get("name").getAsString());
-                boolean ok = decode(id, row.get("json").getAsString(), items);
+                var modelId = ResourceLocation.parse(id.getNamespace() + ":item/" + id.getPath());
+                boolean ok;
+                try {
+                    models.put(modelId, BlockModel.fromStream(new StringReader(row.get("json").getAsString())));
+                    ok = true;
+                } catch (RuntimeException e) {
+                    ok = false;
+                }
+                definitions.add(id);
+                synthetic.put(id, modelId);
                 output.write(JSON.toJson(map("row", "decode", "name", row.get("name").getAsString(), "ok", ok))); output.newLine();
             }
         }
 
-        var missingModel = MissingCuboidModel.missingModel();
         var discovery = new ModelDiscovery(models, missingModel);
-        discovery.addSpecialModel(ItemModelGenerator.GENERATED_ITEM_MODEL_ID, new ItemModelGenerator());
-        items.values().forEach(info -> discovery.addRoot(info.model()));
-        var resolved = discovery.resolve();
+        discovery.registerStandardModels(new BlockStateModelLoader.LoadedModels(Map.of()));
+        // Synthetic ids are not registered items, so vanilla's mandatory set
+        // never covers them: register their top models the same way it would.
+        var register = ModelDiscovery.class.getDeclaredMethod("registerTopModel", ModelResourceLocation.class, UnbakedModel.class);
+        register.setAccessible(true);
+        for (var id : synthetic.keySet())
+            register.invoke(discovery, ModelResourceLocation.inventory(id), new ItemModel(synthetic.get(id)));
+        discovery.discoverDependencies();
+        var blockAtlas = new Regions(false);
+        var itemAtlas = new Regions(true);
         var missingSprite = new Sprite(BLOCKS, MissingTextureAtlasSprite.create());
-        var blockAtlas = new SpriteLoader.Preparations(16, 16, 0, missingSprite, new Regions(false), CompletableFuture.completedFuture(null));
-        var itemAtlas = new SpriteLoader.Preparations(16, 16, 0, missingSprite, new Regions(true), CompletableFuture.completedFuture(null));
-        var materials = new net.minecraft.client.resources.model.sprite.MaterialBaker(blockAtlas, itemAtlas);
-        var dummy = new Sprite(ITEMS, new SpriteContents(ResourceLocation.parse("minecraft:dummy"), new net.minecraft.client.resources.metadata.animation.FrameSize(16, 16), new NativeImage(16, 16, true)));
-        SpriteGetter sprites = id -> dummy;
-        var bakery = new ModelBakery(EntityModelSet.vanilla(), sprites, null, Map.of(), tagged(items), resolved, discovery.missingModel());
-        var baked = bakery.bakeModels(materials, Runnable::run).join();
-        var resolver = new Resolver();
-        resolver.models = baked.itemStackModels(); resolver.properties = baked.itemProperties(); resolver.missing = baked.missingModels().item();
-        for (var id : items.keySet()) if (!resolver.models.containsKey(id)) {
+        java.util.function.Function<Material, TextureAtlasSprite> spriteFor = material -> {
+            var sprite = itemAtlas.get(material.texture());
+            if (sprite == null) sprite = blockAtlas.get(material.texture());
+            return sprite == null ? missingSprite : sprite;
+        };
+        var bakery = new ModelBakery(discovery.getTopModels(), discovery.getReferencedModels(), missingModel);
+        bakery.bakeModels((location, material) -> spriteFor.apply(material));
+        var baked = bakery.getBakedTopLevelModels();
+        // BlockModel.bake never calls back into the ModelBaker, so a dummy
+        // baker is enough for the missing model.
+        var missingBaked = missingModel.bake((id, state) -> null, spriteFor, BlockModelRotation.X0_Y0);
+        var itemColors = net.minecraft.client.color.item.ItemColors.createDefault(net.minecraft.client.color.block.BlockColors.createDefault());
+        for (var id : definitions) if (!baked.containsKey(ModelResourceLocation.inventory(id))) {
             output.write(JSON.toJson(map("row", "unbaked", "name", id.toString()))); output.newLine();
         }
-        var state = new ItemStackRenderState();
 
         try (var lines = Files.lines(Path.of(args[1]))) {
             for (var line : (Iterable<String>) lines::iterator) {
@@ -399,14 +317,7 @@ public final class VanillaItemModelOracle {
                     stackJson.addProperty("count", row.get("count").getAsInt());
                     if (row.has("components")) stackJson.add("components", row.get("components"));
                     var stack = ItemStack.CODEC.parse(ops, stackJson).getOrThrow();
-                    if (row.has("bundle_selected") && row.get("bundle_selected").getAsInt() >= 0) {
-                        var contents = stack.get(DataComponents.BUNDLE_CONTENTS);
-                        var mutable = contents.asMutable();
-                        mutable.toggleSelectedItem(row.get("bundle_selected").getAsInt());
-                        stack.set(DataComponents.BUNDLE_CONTENTS, mutable.toImmutable());
-                    }
                     var context = ItemDisplayContext.CODEC.parse(JsonOps.INSTANCE, row.get("context")).getOrThrow();
-                    frozenTime = row.has("local_time") ? row.get("local_time").getAsString() : "";
                     Actor actor = null;
                     if (row.has("owner") && !row.get("owner").isJsonNull()) {
                         var o = row.getAsJsonObject("owner");
@@ -415,7 +326,6 @@ public final class VanillaItemModelOracle {
                         actor.remaining = o.get("remaining").getAsInt();
                         actor.stack = stack;
                         actor.arm = o.get("main_arm").getAsString().equals("left") ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
-                        actor.kind = BuiltInRegistries.ENTITY_TYPE.getValue(ResourceLocation.parse(o.get("entity_type").getAsString()));
                         var derived = new TreeMap<String, Object>();
                         derived.put("use_duration", stack.getUseDuration(actor));
                         try { derived.put("charge_duration", CrossbowItem.getChargeDuration(stack, actor)); } catch (RuntimeException e) { derived.put("charge_duration", 0); }
@@ -430,15 +340,38 @@ public final class VanillaItemModelOracle {
                         u.getMethod("putObject", Object.class, long.class, Object.class).invoke(unsafe, clientLevel, offset, dim);
                         level = clientLevel;
                     }
-                    resolver.updateForTopItem(state, stack, context, level, actor, row.has("seed") ? row.get("seed").getAsInt() : 0);
-                    var layersField = ItemStackRenderState.class.getDeclaredField("layers"); layersField.setAccessible(true);
-                    var countField = ItemStackRenderState.class.getDeclaredField("activeLayerCount"); countField.setAccessible(true);
-                    var layers = (Object[]) layersField.get(state); int count = countField.getInt(state);
-                    var list = new ArrayList<Object>();
-                    for (int i = 0; i < count; i++) list.add(layer(state, layers[i], context));
-                    result.put("layers", list);
-                    result.put("oversized", state.isOversizedInGui());
-                    result.put("swap", map("play", resolver.shouldPlaySwapAnimation(stack), "scale", bits(resolver.swapAnimationScale(stack))));
+                    // ItemRenderer.resolveModelOverride: the first override whose
+                    // predicates hold, else the base model.
+                    ResourceLocation modelId = stack.get(DataComponents.ITEM_MODEL);
+                    var layers = new ArrayList<Object>();
+                    if (modelId != null) {
+                        var base = baked.getOrDefault(ModelResourceLocation.inventory(modelId), missingBaked);
+                        ClientLevel clientLevel = level instanceof ClientLevel c ? c : null;
+                        var found = base.overrides().findOverride(stack, clientLevel, actor, row.has("seed") ? row.get("seed").getAsInt() : 0);
+                        var model = found != null ? found : base;
+                        var quads = model.getQuads(null, null, RandomSource.create(0));
+                        var maxTint = quads.stream().mapToInt(BakedQuad::getTintIndex).max().orElse(-1);
+                        var tints = new int[Math.max(0, maxTint + 1)];
+                        for (int i = 0; i < tints.length; i++) tints[i] = itemColors.getColor(stack, i);
+                        var transforms = model.getTransforms();
+                        var transform = transforms.getTransform(context);
+                        var layer = new TreeMap<String, Object>();
+                        layer.put("kind", "model");
+                        layer.put("tints", tints);
+                        layer.put("foil", !stack.hasFoil() ? "none"
+                                : (stack.is(net.minecraft.tags.ItemTags.COMPASSES) || stack.is(Items.CLOCK)) ? "special" : "standard");
+                        layer.put("matrix", matrix(transformMatrix(transform, context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND || context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND)));
+                        layer.put("uses_block_light", model.usesBlockLight());
+                        layer.put("particle", model.getParticleIcon().contents().name().toString());
+                        layer.put("has_transform", transforms.hasTransform(context));
+                        layer.put("quads", quads.stream().map(VanillaItemModelOracle::quad).toList());
+                        layers.add(layer);
+                    }
+                    result.put("layers", layers);
+                    // 1.21.3 has no oversized_in_gui, hand_animation_on_swap or
+                    // swap_animation_scale in the JSON: always false, true, 1.0.
+                    result.put("oversized", false);
+                    result.put("swap", map("play", true, "scale", bits(1.0f)));
                 } catch (Throwable e) {
                     Throwable cause = e; while (cause.getCause() != null) cause = cause.getCause();
                     result.put("error", cause.toString());
@@ -447,18 +380,5 @@ public final class VanillaItemModelOracle {
             }
         }
         output.close();
-    }
-
-    static Map<ResourceLocation, ClientItem> tagged(Map<ResourceLocation, ClientItem> items) {
-        var out = new TreeMap<ResourceLocation, ClientItem>();
-        items.forEach((id, item) -> out.put(id, new ClientItem(tag(item.model()), item.properties(), item.registrySwapper())));
-        return out;
-    }
-    static boolean decode(ResourceLocation id, String text, Map<ResourceLocation, ClientItem> items) {
-        try {
-            var parsed = ClientItem.CODEC.parse(ops, JsonParser.parseReader(new StringReader(text))).result();
-            parsed.ifPresent(item -> items.put(id, item));
-            return parsed.isPresent();
-        } catch (Exception e) { return false; }
     }
 }
