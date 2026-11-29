@@ -365,6 +365,45 @@ fn zip_names(archive: &Jar) -> Result<Vec<String>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Merge one tag bundle into another the way vanilla loads a datapack's tags
+/// over base data: a tag the base lacks is added whole; a tag both define has
+/// its `values` unioned (base first), unless the overlay sets `replace: true`,
+/// in which case it replaces the base tag outright.
+fn merge_tags(base: &mut Value, overlay: &Value) -> Result<(), String> {
+    let Some(overlays) = overlay.as_object() else {
+        return Err("tag bundle is not an object".into());
+    };
+    for (key, overlay_text) in overlays {
+        let Some(overlay_text) = overlay_text.as_str() else {
+            return Err(format!("tag {key} is not text"));
+        };
+        let Some(base_text) = base.get(key).and_then(Value::as_str) else {
+            base.insert(key, Value::str(overlay_text));
+            continue;
+        };
+        let mut merged = pyjson::loads(base_text).map_err(|e| format!("{key}: {e}"))?;
+        let overlay_tag = pyjson::loads(overlay_text).map_err(|e| format!("{key}: {e}"))?;
+        if overlay_tag
+            .get("replace")
+            .is_some_and(|v| *v == Value::Bool(true))
+        {
+            base.insert(key, Value::str(overlay_text));
+            continue;
+        }
+        let Some(values) = merged.get("values").and_then(Value::as_array) else {
+            return Err(format!("{key}: no values array"));
+        };
+        let mut all = values.to_vec();
+        let Some(extra) = overlay_tag.get("values").and_then(Value::as_array) else {
+            return Err(format!("{key}: overlay has no values array"));
+        };
+        all.extend(extra.iter().cloned());
+        merged.insert("values", Value::Array(all));
+        base.insert(key, Value::str(pyjson::dumps(&merged, &pyjson::DEFAULT)));
+    }
+    Ok(())
+}
+
 /// `{"minecraft:<path>": text}` for every `<prefix><path>.json`, sorted by member name
 /// (the comprehension the Python preparer used for tags, worldgen and damage resources).
 fn json_resources(archive: &mut Jar, prefix: &str) -> Result<Value, String> {
@@ -802,10 +841,22 @@ fn steps(
 
     run.stage();
     let block_tags = "data/minecraft/tags/block/";
-    let tags = json_resources(&mut open_zip(&run.server)?, block_tags)?;
+    let mut tags = json_resources(&mut open_zip(&run.server)?, block_tags)?;
     if tags != json_resources(&mut open_zip(&run.client)?, block_tags)? {
         return Err("Reference block tags disagree".into());
     }
+    // 1.21.3 keeps the Winter Drop's block tags in its built-in datapack, not
+    // in base data (1.21.4 moved them there): `minecraft:pale_oak_logs` and
+    // the pale-oak additions to the wooden tags exist only under
+    // `data/minecraft/datapacks/winter_drop/`. The pack is on by default, so
+    // its tags are part of vanilla 1.21.3's data; without them the creaking
+    // heart can never be surrounded by logs and its idle sound never plays.
+    let winter_drop = "data/minecraft/datapacks/winter_drop/data/minecraft/tags/block/";
+    let drop_tags = json_resources(&mut open_zip(&run.server)?, winter_drop)?;
+    if drop_tags != json_resources(&mut open_zip(&run.client)?, winter_drop)? {
+        return Err("Reference Winter Drop block tags disagree".into());
+    }
+    merge_tags(&mut tags, &drop_tags)?;
     write_json(&root.join("block-tags.json"), &tags)?;
     let tags = &tags;
 
@@ -2028,5 +2079,49 @@ mod tests {
         assert!(member_path("assets/a.png", "bad").is_ok());
         assert!(member_path("../a", "bad").is_err());
         assert!(member_path("/a", "bad").is_err());
+    }
+
+    #[test]
+    fn winter_drop_tags_merge_over_base_tags() {
+        let mut base = Value::Object(vec![(
+            "minecraft:planks".to_string(),
+            Value::str(r#"{"values": ["minecraft:oak_planks"]}"#),
+        )]);
+        let overlay = Value::Object(vec![
+            (
+                "minecraft:pale_oak_logs".to_string(),
+                Value::str(r#"{"values": ["minecraft:pale_oak_log", "minecraft:pale_oak_wood"]}"#),
+            ),
+            (
+                "minecraft:planks".to_string(),
+                Value::str(r#"{"values": ["minecraft:pale_oak_planks"]}"#),
+            ),
+        ]);
+        merge_tags(&mut base, &overlay).unwrap();
+        assert_eq!(
+            base.get("minecraft:pale_oak_logs").unwrap().as_str().unwrap(),
+            r#"{"values": ["minecraft:pale_oak_log", "minecraft:pale_oak_wood"]}"#
+        );
+        assert_eq!(
+            base.get("minecraft:planks").unwrap().as_str().unwrap(),
+            r#"{"values": ["minecraft:oak_planks", "minecraft:pale_oak_planks"]}"#
+        );
+    }
+
+    #[test]
+    fn a_replace_tag_replaces_the_base_tag() {
+        let mut base = Value::Object(vec![(
+            "minecraft:planks".to_string(),
+            Value::str(r#"{"values": ["minecraft:oak_planks"]}"#),
+        )]);
+        let overlay = Value::Object(vec![(
+            "minecraft:planks".to_string(),
+            Value::str(r#"{"replace": true, "values": ["minecraft:pale_oak_planks"]}"#),
+        )]);
+        merge_tags(&mut base, &overlay).unwrap();
+        assert_eq!(
+            base.get("minecraft:planks").unwrap().as_str().unwrap(),
+            r#"{"replace": true, "values": ["minecraft:pale_oak_planks"]}"#
+        );
     }
 }

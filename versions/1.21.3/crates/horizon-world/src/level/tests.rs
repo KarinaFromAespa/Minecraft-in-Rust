@@ -2752,7 +2752,7 @@ fn clicked_bucket_pours_beside_a_refusing_block() {
 }
 
 #[test]
-fn creaking_heart_follows_its_logs_and_the_night() {
+fn creaking_heart_state_follows_its_logs() {
     let mut w = world!();
     let heart_at = BlockPos::new(0, 10, 0);
     let log = |w: &World, axis: &str| w.id("pale_oak_log", &[("axis", axis)]);
@@ -2776,7 +2776,9 @@ fn creaking_heart_follows_its_logs_and_the_night() {
         w.tick();
     }
     assert_eq!(w.prop(heart_at, "creaking_heart_state"), "dormant");
-    // Night: the same trunk wakes a fresh heart up.
+    // Night: the same trunk leaves a fresh heart dormant; only the block
+    // entity's server tick wakes it to active (1.21.3 updateState never
+    // returns ACTIVE, unlike 1.21.4).
     w.level.day_time = 14000;
     w.put(heart_at, heart);
     w.put(above, w.b().air());
@@ -2784,7 +2786,7 @@ fn creaking_heart_follows_its_logs_and_the_night() {
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "awake");
+    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "dormant");
     // Placed without logs it stays uprooted.
     w.put(above, w.b().air());
     w.put(heart_at, heart);

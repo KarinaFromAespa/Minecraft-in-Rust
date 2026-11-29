@@ -1356,7 +1356,7 @@ impl Game<'_> {
         self.audio.play(sound, Some(at), 5.0, 1.0);
     }
     /// `SpawnUtil.trySpawnMob(WARDEN, TRIGGERED, level, pos, 20, 5, 6,
-    /// ON_TOP_OF_COLLIDER, false)`: every candidate spot creates a warden
+    /// ON_TOP_OF_COLLIDER)`: every candidate spot creates a warden
     /// (`EntityType.create` draws its yaw from the level random and
     /// `finalizeSpawn` plays its agitated sound), which is discarded when
     /// `checkSpawnObstruction` fails.
