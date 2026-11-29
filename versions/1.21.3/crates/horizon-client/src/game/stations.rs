@@ -2200,6 +2200,12 @@ impl Game<'_> {
         let color = self.rarity_color(stack);
         let advanced = !nested && self.options_advanced_tooltips();
         let display = horizon_client::item_tooltip::TooltipDisplay::for_stack(stack);
+        // `ItemStack.getTooltipLines`: a hidden tooltip is no lines at all
+        // unless the flag is creative. (1.21.4 adds the op warning here and
+        // at the end; 1.21.3 has no op warning in tooltips.)
+        if !nested && !creative && display.hides_tooltip() {
+            return Vec::new();
+        }
         let mut lines = Vec::new();
         if !nested && display.name_visible(self.screen == Screen::Creative) {
             let name =
@@ -2566,36 +2572,6 @@ impl Game<'_> {
                     text.replacen("%s", &count.to_string(), 1),
                     dark_gray,
                 );
-            }
-        }
-        // ItemStack.OP_NBT_WARNING: `BlockItem` and `SpawnEggItem`
-        // `.shouldPrintOpWarning` for a player with game master permission;
-        // a nested projectile has no player. The first line is bold.
-        if !nested
-            && self.ui.registries.permission >= 2
-            && (item_info.is_some_and(|i| i.block.is_some())
-                && block_entity_item::op_warning(stack)
-                || block_entity_item::spawn_egg_op_warning(stack))
-        {
-            for (i, (key, fallback)) in [
-                ("item.op_warning.line1", "Warning:"),
-                (
-                    "item.op_warning.line2",
-                    "Use of this item might lead to command execution.",
-                ),
-                (
-                    "item.op_warning.line3",
-                    "Do not use unless you know the exact contents!",
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let text = horizon_client::text::Text::legacy(&self.translate(key, fallback));
-                lines.push((
-                    if i == 0 { text.bold() } else { text },
-                    rgba(255, 85, 85, 255),
-                ));
             }
         }
         // Native mods last, once getTooltipLines has built every line; a

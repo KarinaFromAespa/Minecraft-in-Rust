@@ -12,8 +12,9 @@ use horizon_world::nbt::{Compound, JavaString, Tag};
 
 pub const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
 
-/// `BlockEntityTypes.OP_ONLY_CUSTOM_DATA`: the types whose data only a player
-/// who can use game master blocks places (`BlockEntityType.onlyOpCanSetNbt`).
+/// `BlockEntity.onlyOpCanSetNbt`: the types whose data only a player who can
+/// use game master blocks places — command block, lectern, sign (hanging
+/// signs inherit it), mob spawner and trial spawner.
 pub const OP_ONLY: [&str; 6] = [
     "minecraft:command_block",
     "minecraft:lectern",
@@ -40,12 +41,6 @@ pub fn carries_record(stack: &crate::items::ItemStack) -> bool {
         .is_some_and(|data| data.get("RecordItem").is_some())
 }
 
-/// `BlockItem.shouldPrintOpWarning` for a player with game master permission:
-/// the item carries data of an op-only type.
-pub fn op_warning(stack: &crate::items::ItemStack) -> bool {
-    data(stack).is_some_and(|(id, _)| OP_ONLY.contains(&id.as_str()))
-}
-
 /// `EntityTypes.OP_ONLY_CUSTOM_DATA`: the entity types whose data only a player
 /// who can use game master blocks sets (`EntityType.onlyOpCanSetNbt`).
 fn egg_op_only(id: &str) -> bool {
@@ -55,19 +50,6 @@ fn egg_op_only(id: &str) -> bool {
             | "minecraft:command_block_minecart"
             | "minecraft:spawner_minecart"
     )
-}
-
-/// `SpawnEggItem.shouldPrintOpWarning` for a player with game master
-/// permission: a spawn egg carries data of an op-only entity type.
-pub fn spawn_egg_op_warning(stack: &crate::items::ItemStack) -> bool {
-    stack.item.ends_with("_spawn_egg")
-        && matches!(
-            stack
-                .data()
-                .and_then(|d| d.other("minecraft:entity_data"))
-                .and_then(|data| data.get("id")),
-            Some(Tag::String(id)) if egg_op_only(&id.to_string_lossy())
-        )
 }
 
 /// `SpawnEggItem.useOn` on a spawner: the type it sets (`getType`: the egg's
@@ -369,8 +351,11 @@ pub fn pick(saved: &Tag) -> Compound {
 
 /// The block entity saved as `saved` after an item with component patch
 /// `components` is placed as it: `BlockItem.updateCustomBlockEntityTag` (the
-/// item's data of the same type, op-only types only when `game_master`, the
-/// player can use game master blocks), then `applyComponentsFromItemStack`.
+/// item's data, whatever type it names — `CustomData.loadInto` merges it into
+/// the placed entity and only the keys the entity understands stick; the
+/// type check is 1.21.4's `parseEntityType`), op-only types only when
+/// `game_master` (the player can use game master blocks), then
+/// `applyComponentsFromItemStack`.
 pub fn place(saved: &Tag, components: &Compound, game_master: bool) -> Tag {
     let Some(id) = block_entity_nbt::id(saved) else {
         return saved.clone();
@@ -380,9 +365,6 @@ pub fn place(saved: &Tag, components: &Compound, game_master: bool) -> Tag {
     };
     // TypedEntityData.loadInto: saveCustomOnly, merge, loadCustomOnly when changed.
     if let Some(Tag::Compound(data)) = components.get(&JavaString::from(BLOCK_ENTITY_DATA))
-        && data
-            .get(&JavaString::from("id"))
-            .is_some_and(|t| matches!(t, Tag::String(s) if s.to_string_lossy() == id))
         && (game_master || !OP_ONLY.contains(&id.as_str()))
     {
         let custom = custom_only(saved);
@@ -529,7 +511,15 @@ mod tests {
         else {
             unreachable!()
         };
-        assert_eq!(place(&fresh, &other_type, false), fresh);
+        // 1.21.3 merges data of another type (`CustomData.loadInto` never
+        // checks the id it names); refusing it is 1.21.4's `parseEntityType`.
+        assert_eq!(
+            place(&fresh, &other_type, false),
+            snbt(
+                "{id:\"example:heater\",x:4,y:65,z:8,fuel:888,\
+                 nested:{retained:17,changed:0},components:{}}"
+            )
+        );
         assert_eq!(place(&fresh, &pick(&placed), false), placed);
     }
 
@@ -576,9 +566,26 @@ mod tests {
             place(&fresh, &patch, true).get("Command"),
             Some(&Tag::String("say hi".into()))
         );
-        // Data of another type is ignored.
+        // Data of another type still merges (`CustomData.loadInto` never
+        // checks the id); the chest just understands none of the command
+        // block's own keys, so it stays a chest.
         let chest = saved("{id:\"minecraft:chest\",x:0,y:0,z:0}");
         assert_eq!(place(&chest, &patch, true), chest);
+        // ...but a key the placed entity does understand lands all the
+        // same: a furnace keeps the foreign data's `RecipesUsed`, which no
+        // implicit component overwrites.
+        let Tag::Compound(foreign) = snbt(
+            "{\"minecraft:block_entity_data\":{id:\"minecraft:chest\",\
+             RecipesUsed:{\"minecraft:cooked_beef\":3}}}",
+        ) else {
+            unreachable!()
+        };
+        let furnace = saved("{id:\"minecraft:furnace\",x:0,y:0,z:0}");
+        let placed = place(&furnace, &foreign, false);
+        assert_eq!(
+            placed.get("RecipesUsed"),
+            Some(&Tag::compound([("minecraft:cooked_beef", Tag::Int(3))]))
+        );
     }
 
     #[test]
@@ -671,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn item_data_names_its_spawn_and_op_only_types() {
+    fn item_data_names_its_spawner_entity() {
         let item = |text: &str| {
             let components = snbt(&format!("{{\"minecraft:block_entity_data\":{text}}}"));
             let (damage, extra) = crate::item_data::decode_components(Some(&components));
@@ -687,10 +694,8 @@ mod tests {
             spawner_entity(&spawner).as_deref(),
             Some("minecraft:zombie")
         );
-        assert!(op_warning(&spawner));
         let chest = item("{id:\"minecraft:chest\",LootTable:\"x\"}");
         assert_eq!(spawner_entity(&chest), None);
-        assert!(!op_warning(&chest));
     }
 
     /// `JukeboxBlock.setPlacedBy` looks for a `RecordItem` in the placed

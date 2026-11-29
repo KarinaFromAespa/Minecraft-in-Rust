@@ -232,8 +232,9 @@ impl Ingredient {
     }
 }
 /// `PlacementInfo`: the ingredients to find and, per recipe slot, the index
-/// of its ingredient (`slotsToIngredientIndex`, -1 for an empty slot). Empty
-/// when the recipe is impossible to place.
+/// of its ingredient (`slotInfo`: `Some` of the ingredient index, `None` for
+/// an empty slot — `SlotInfo` holds that one int). Empty when the recipe is
+/// impossible to place.
 #[derive(Clone, Debug, Default)]
 pub struct Placement {
     pub ingredients: Vec<Ingredient>,

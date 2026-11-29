@@ -312,7 +312,9 @@ pub fn draw(s: &Screen) -> Vec<Drawn> {
             IDENTITY,
         );
     }
-    // RecipeBookPage.extractRenderState.
+    // RecipeBookPage.extractRenderState. 1.21.3 draws the page number
+    // without a drop shadow (`drawString(..., -1, false)`); 1.21.4's
+    // five-argument `drawString` adds one.
     if s.pages > 1 {
         let text = (s.translate)("gui.recipebook.page")
             .replacen("%s", &(s.page + 1).to_string(), 1)
@@ -324,7 +326,7 @@ pub fn draw(s: &Screen) -> Vec<Drawn> {
                 x: xo - w / 2 + 73,
                 y: yo + 141,
                 color: -1,
-                shadow: true,
+                shadow: false,
             },
             IDENTITY,
         );
@@ -348,7 +350,7 @@ pub fn draw(s: &Screen) -> Vec<Drawn> {
         put(sprite_call(sprite, x, y, 25, 25), pose);
         let stack = display_stack(&b.entries, s.index);
         let mut offset = 4;
-        if many && same_result_display(&b.entries) {
+        if many && has_single_result_item(&b.entries) {
             put(
                 Call::Item {
                     call: ItemCall::Item,
@@ -492,13 +494,19 @@ pub fn display_stack(entries: &[Vec<ItemStack>], index: usize) -> ItemStack {
         _ => ItemStack::new("minecraft:air", 0),
     }
 }
-/// `RecipeButton.allRecipesHaveSameResultDisplay`.
-fn same_result_display(entries: &[Vec<ItemStack>]) -> bool {
+/// `RecipeCollection.hasSingleResultItem`: every entry's result display
+/// is the same. A shaped or shapeless recipe's result display is an
+/// `ItemStackSlotDisplay`, which holds the whole stack, so the count counts:
+/// sticks from planks (4) and from bamboo (1) are NOT one result, nor bone
+/// meal 3 and 9, nor the dyes that come in 1s and 2s. 1.21.4's
+/// `RecipeButton.allRecipesHaveSameResultDisplay` compares the resolved
+/// stacks item-and-components only and would call all of those single.
+fn has_single_result_item(entries: &[Vec<ItemStack>]) -> bool {
     let mut items = entries.iter().flatten();
     let Some(first) = items.next() else {
         return true;
     };
-    items.all(|s| first.same_item_same_components(s))
+    items.all(|s| s.count == first.count && first.same_item_same_components(s))
 }
 
 /// `EditBox.extractWidgetRenderState` for the recipe book's search box.
@@ -731,4 +739,111 @@ pub fn overlay_cells(book: &Book, entry: &Entry) -> Vec<(i32, i32, Vec<ItemStack
     }
     out.retain(|c| !c.2.is_empty());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stacks(items: &[(&str, u32)]) -> Vec<Vec<ItemStack>> {
+        items
+            .iter()
+            .map(|&(item, count)| vec![ItemStack::new(item, count)])
+            .collect()
+    }
+
+    #[test]
+    fn a_count_difference_is_not_one_result() {
+        // Sticks: 4 from planks, 1 from bamboo; bone meal 3 and 9; red dye
+        // 1 and 2. Vanilla 1.21.3 compares the whole result stack, so the
+        // count counts; 1.21.4's item-and-components check would call these
+        // one result.
+        assert!(!has_single_result_item(&stacks(&[
+            ("minecraft:stick", 4),
+            ("minecraft:stick", 1),
+        ])));
+        assert!(!has_single_result_item(&stacks(&[
+            ("minecraft:bone_meal", 3),
+            ("minecraft:bone_meal", 9),
+        ])));
+        assert!(!has_single_result_item(&stacks(&[
+            ("minecraft:red_dye", 1),
+            ("minecraft:red_dye", 2),
+        ])));
+    }
+
+    #[test]
+    fn identical_results_are_one_result() {
+        assert!(has_single_result_item(&stacks(&[
+            ("minecraft:torch", 4),
+            ("minecraft:torch", 4),
+        ])));
+        assert!(has_single_result_item(&stacks(&[("minecraft:torch", 4,)])));
+        assert!(has_single_result_item(&[]));
+    }
+
+    #[test]
+    fn a_component_difference_is_not_one_result() {
+        let mut named = ItemStack::new("minecraft:torch", 4);
+        named.data_mut().custom_name = Some(horizon_world::nbt::Tag::String("x".into()));
+        assert!(!has_single_result_item(&[
+            vec![ItemStack::new("minecraft:torch", 4)],
+            vec![named],
+        ]));
+    }
+
+    #[test]
+    fn the_page_number_has_no_drop_shadow() {
+        // `RecipeBookPage.render` draws the page number with
+        // `drawString(..., -1, false)`; 1.21.4's five-argument `drawString`
+        // draws it with a shadow.
+        let search = Search {
+            value: String::new(),
+            cursor: 0,
+            highlight: 0,
+            display: 0,
+            focused: false,
+            blink_ms: 0,
+        };
+        let screen = Screen {
+            book: BookType::Crafting,
+            width: 400,
+            height: 300,
+            narrow: false,
+            mouse: (0, 0),
+            index: 0,
+            filtering: false,
+            search: &search,
+            tabs: &[],
+            buttons: &[],
+            page: 0,
+            pages: 2,
+            overlay: None,
+            ghost: None,
+            translate: &|key| {
+                if key == "gui.recipebook.page" {
+                    "Page %s of %s".to_owned()
+                } else {
+                    key.to_owned()
+                }
+            },
+            text_width: &|text| text.chars().count() as i32 * 6,
+        };
+        let drawn = draw(&screen);
+        let (_, yo) = screen.origin();
+        let page_text = drawn.iter().find_map(|d| match &d.call {
+            Call::Text {
+                runs, y, shadow, ..
+            } if *y == yo + 141 => Some((
+                runs.iter().map(|r| r.text.clone()).collect::<String>(),
+                *shadow,
+            )),
+            _ => None,
+        });
+        assert_eq!(
+            page_text,
+            Some(("Page 1 of 2".to_owned(), false)),
+            "the page number is drawn once, without a shadow: {drawn:?}"
+        );
+    }
 }

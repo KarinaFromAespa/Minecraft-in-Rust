@@ -1,5 +1,5 @@
 {
- "batch": 9,
+ "batch": 10,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -415,9 +415,39 @@
    "module": "crates/horizon-assets/src/item_model.rs",
    "verdict": "ported",
    "evidence": "The 1.21.4 item-model overhaul does not exist in 1.21.3 at all (the 1.21.3 client jar holds only ItemPropertyFunction/ClampedItemPropertyFunction/CompassItemPropertyFunction/ItemProperties under client/renderer/item; the 22 new-system classes are absent, present in 1.21.4; ComponentMatches exists in neither jar). item_model.rs rewritten to the old override system: ClientItem decodes parent/textures/overrides only; BakedOverrides picks the LAST matching override (the baked array is built from the end of the JSON list); the twenty properties are transcribed from javap (damage/damaged gated on max_damage > 0, custom_model_data an unclamped int, clock wobble factor 0.9 and compass 0.8, trim indices 0.1-1.0, 81 spawn-egg colours, potion fallback -13083194); ItemEnv drops the 1.21.4-only methods and keeps the native mod property hook as the fallback for unknown predicates; tints come from the item via ItemColors, not the model JSON. item_render loads assets/<ns>/models/item/*.json; the generated-model extruder merges pixel runs into ItemModelGenerator spans with exact UVs. The item-model and stack-foil harnesses are rewritten against the 1.21.3 jars; the item-model smoke run is green (13 cases, 1876 definitions, 0 mismatches). Known gap: bake_face does not apply FaceBakery\u2019s uvShrinkRatio (the harness shrinks the Rust side for the unit atlas); the stack-foil harness cannot run until client_probe builds again (mob_ai_probe broken since batch 5b, item 30\u2019s batch)."
+  },
+  "28": {
+   "module": "crates/horizon-client/src/crafting.rs",
+   "verdict": "no-change",
+   "evidence": "PlacementInfo/Ingredient/StackedContents/RecipePicker opcode-identical in the core between the 1.21.3 and 1.21.4 jars (1.21.4 client jar used for common classes; the 1.21.4 server-game jar lacks them). 1.21.3's slotInfo (Optional<SlotInfo>) is semantically the 1.21.4 IntList (-1 = empty); Rust Placement.slots matches it, Ingredient.test matches the items-loop, upper_bound matches getMinIngredientCount in result. Doc comment corrected from slotsToIngredientIndex to the 1.21.3 slotInfo form."
+  },
+  "37": {
+   "module": "crates/horizon-client/src/block_entity_item.rs",
+   "verdict": "ported",
+   "evidence": "place() dropped the 1.21.4-only parseEntityType type-id guard: 1.21.3 CustomData.loadInto merges the item's data into whatever block entity is placed, id unchecked (verified by javap; only the keys the entity understands stick). Tests pin it: foreign-type data merges (fuel 888 into the example heater), a command-block CustomName lands on a chest. OP_ONLY confirmed as the 1.21.3 set by a full javap scan of the block-entity package: onlyOpCanSetNbt is overridden by CommandBlock, Lectern, Sign (hanging inherits), Spawner and TrialSpawner entities. op_warning/spawn_egg_op_warning removed (BlockItem/SpawnEggItem.shouldPrintOpWarning is 1.21.4-only; see item 42)."
+  },
+  "39": {
+   "module": "crates/horizon-client/src/game/potions.rs",
+   "verdict": "no-change",
+   "evidence": "ThrowablePotionItem.use: 1.21.4 PROJECTILE_SHOOT_POWER is 0.5f (static init), the 1.21.3 literal; identical. ThrownExperienceBottle.onHit: 1.21.4's literal -13083194 is PotionContents.getColor(WATER) (getColor(Iterable) = getColorOptional.orElse(-13083194)); identical. AreaEffectCloud.getOwner: 1.21.4 re-resolves when the owner isRemoved, 1.21.3 returns the cached owner; the Rust cloud keeps its spawn-time owner and never re-resolves, which is the 1.21.3 form. (Clouds loaded from NBT carry owner None \u2014 pre-existing, not this delta.)"
+  },
+  "42": {
+   "module": "crates/horizon-client/src/game/stations.rs",
+   "verdict": "ported",
+   "evidence": "ItemStack.getTooltipLines: 1.21.4 adds the op-warning block (Item.shouldPrintOpWarning, OP_NBT_WARNING) at the head and tail; 1.21.3 has neither \u2014 Item.shouldPrintOpWarning does not exist in 1.21.3 and the lang keys are absent. Removed the warning block and the now-dead op_warning/spawn_egg_op_warning helpers. Added the 1.21.3 hidden-tooltip early return (hide_tooltip + non-creative -> no lines at all; the Rust previously only suppressed the name and component lines, leaking the advanced id/count lines). getHoverName logic is identical (1.21.4 only extracts getCustomName). CyclingSlotBackground is byte-identical between the jars; SmithingTemplateItem all methods opcode-identical."
+  },
+  "43": {
+   "module": "crates/horizon-client/src/recipe_book.rs",
+   "verdict": "ported",
+   "evidence": "RecipeCollection.hasSingleResultItem exists only in 1.21.3: it compares display.result() SlotDisplays, and a shaped/shapeless result is an ItemStackSlotDisplay holding the whole stack, so the count counts. The Rust implemented 1.21.4's allRecipesHaveSameResultDisplay (item+components, count ignored). 11 vanilla collections diverge on count (sticks 4/1, bone meal 3/9, netherite 1/9, sugar 3/1, seven dye groups), verified against the 1.21.3 recipe JSONs in the server jar. Fixed same_result_display -> has_single_result_item (count + same_item_same_components), with tests. RecipeDisplayEntry.canCraft: the 1.21.3 Ingredient->IngredientInfo conversion is a no-op in Rust; equivalent."
+  },
+  "51": {
+   "module": "crates/horizon-client/src/game/recipe_book.rs",
+   "verdict": "ported",
+   "evidence": "RecipeBookComponent all methods opcode-identical. RecipeBookPage.render differs by one op: 1.21.3 draws the page number with drawString(..., -1, false) \u2014 no drop shadow; 1.21.4's five-argument drawString adds one (both 5-arg overloads delegate with shadow=true). The Rust drew it with shadow: true; fixed to false, with a test rendering a 2-page screen and asserting the page text has no shadow."
   }
  },
- "note": "Batch 9 (2026-11-29): 1 item - 1 ported (29 item_model). Rank 2: 83/189.",
+ "note": "Batch 10 (2026-11-30): 6 items - 4 ported (37, 42, 43, 51), 2 no-change (28, 39). Rank 2: 89/189.",
  "rank": 2,
  "release": "1.21.3"
 }
