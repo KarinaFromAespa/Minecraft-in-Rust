@@ -8823,7 +8823,7 @@ impl Game<'_> {
                 }
             }
             waxes
-        } else if let Some((_, sound, _, _, particle, _)) =
+        } else if let Some((_, sound, _, particle, _)) =
             self.block_transform(stack, hit.pos, hit.face)
         {
             self.transform_particle(&particle, hit.pos);

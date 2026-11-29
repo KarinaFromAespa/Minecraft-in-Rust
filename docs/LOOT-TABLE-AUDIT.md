@@ -46,10 +46,10 @@ were on unmerged branches when this ran — see "Fix status" below).
 | 1.21.9 | 49 | 0 | — |
 | 1.21.10 | 49 | 0 | — |
 | 1.21.11 | 49 | 0 | — |
-| 26.1 | 50 | 1 | `till/rooted_dirt` — latent, see below |
+| 26.1 | 49 | 0 | — (fixed: `till/rooted_dirt` removed, see below) |
 | 26.1.1 | 49 | 0 | — |
 | 26.1.2 | 49 | 0 | — |
-| 26.2 | 51 | 1 | `till/rooted_dirt` — latent, see below |
+| 26.2 | 50 | 0 | — (fixed: `till/rooted_dirt` removed, see below) |
 | 26.3 | 49 | 0 | — |
 
 Line numbers below are the 1.21.7 tree's; 1.21.5/1.21.6 carry the same
@@ -111,7 +111,19 @@ it carries none of the live defects — the 1.21.8 port knew about the
   (direct drop, mirroring the vanilla bytecode above), and the same
   four ids are broken identically in 1.21.5 and 1.21.6 — a fix in one
   E6 version ports to the others.
-- `till/rooted_dirt` (26.1/26.2) — latent; fix is data-side, see above.
+- `till/rooted_dirt` (26.1/26.2) — **fixed** on `fix/26.1-26.2-till-rooted-dirt`:
+  the id is dropped from the transformer data (`block_transform.rs`, the
+  rooted transform now carries no loot id) and the `game.rs` special-case
+  is re-keyed off the vanilla condition (old block is rooted dirt and the
+  till sound played — the only hoe till that matches rooted dirt), so the
+  hanging roots still drop directly; the parity oracle prints `-` for the
+  rooted loot column in both versions. Dropping the id alone would have
+  broken the drop, since the old special-case keyed off the id itself.
+  The `loot-tables` check now reports 49 refs / 0 missing for 26.1 and
+  50 refs / 0 missing for 26.2 (the check's overall status stays
+  not-covered until the three registered harvest tests exist in those
+  trees — a separate item: those tests exist only in 1.21.7, and porting
+  them to 26.1/26.2 is not part of this fix).
 
 ## What the check covers, and what it does not
 

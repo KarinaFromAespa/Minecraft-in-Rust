@@ -131,9 +131,11 @@ public final class VanillaBlockTransformerOracle {
                         }
                     } else if (f[0].equals("hoe")) {
                         // HoeItem.useOn: till needs face != down and air above; rooted dirt
-                        // turns unconditionally and drops hanging roots.
+                        // turns unconditionally and drops hanging roots directly in code
+                        // (no `till/` loot table in this version — those arrive in 26.3),
+                        // so the loot column is "-".
                         if (clicked.getBlock() == Blocks.ROOTED_DIRT) {
-                            result = result(1, Blocks.DIRT.defaultBlockState(), "minecraft:item.hoe.till", "none", "minecraft:till/rooted_dirt", "single_block");
+                            result = result(1, Blocks.DIRT.defaultBlockState(), "minecraft:item.hoe.till", "none", "-", "single_block");
                         } else if (face != Direction.DOWN && above.isAir()) {
                             BlockState till = tillTargets.get(clicked.getBlock());
                             if (till != null) {
