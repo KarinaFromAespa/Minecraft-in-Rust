@@ -1,5 +1,5 @@
 {
- "batch": 6,
+ "batch": 7,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -350,9 +350,44 @@
    "module": "crates/horizon-client/src/mobs/creaking_heart.rs",
    "verdict": "carry-over",
    "evidence": "BlockPos.breadthFirstTraversal takes Predicate<BlockPos> in 1.21.3 vs Function<BlockPos, TraversalNodeStatus> in 1.21.4 (TraversalNodeStatus absent from the 1.21.3 jar); its only 1.21.4 caller is CreakingHeartBlockEntity.spreadResin, also 1.21.4-only (1.21.3 creakingHurt has no resin loop). The 1.21.3 tree already models this by omission (no spread_resin / breadth_first anywhere). No change."
+  },
+  "69": {
+   "module": "crates/horizon-client/src/game/perspective.rs",
+   "verdict": "ported",
+   "evidence": "CapeLayer.hasLayer in 1.21.3 reads Equippable.model() -> EquipmentModelSet (models/equipment/*.json); 1.21.4 renamed the field to asset_id and moved the files to equipment/*.json (jar-verified: 27 files under models/equipment in the 1.21.3 client jar, 0 under equipment, reversed in 1.21.4). player_cape_geometry already had the hasLayer logic, but both its inputs were 1.21.4-form and resolved to nothing: items.rs now falls back to the 'model' key for equip_asset, ArmorStandAssets::load reads assets/{ns}/models/equipment, and item_sync.rs equippable() falls back to 'model'. Test fixtures in entity_model_loading_tests.rs moved to the models/equipment path. Adjacent fix in the same pass: mod_port_probe.rs equipment_textures read the same 1.21.4-only directory. The wire decode_equippable needs no change (optional-string layout identical)."
+  },
+  "78": {
+   "module": "crates/horizon-client-render/src/camera.rs",
+   "verdict": "carry-over",
+   "evidence": "GameRenderer.renderLevel differs only in the LevelRenderer.renderLevel call (1.21.3 passes LightTexture as a 7th arg; 1.21.4 passes 6, no LightTexture); getDepthFar is byte-identical (renderDistance * 4.0). The Rust has no LevelRenderer.renderLevel call site and models no renderItemInHand/ScreenEffectRenderer at all, so the change is unmodelled. depth_far_covers_the_cloud_range already pins the 1.21.3 form. Open question (not this item): the cloud-range max in the Rust depth_far is not justified by GameRenderer.getDepthFar; whether LevelRenderer/Camera supplies a separate far plane needs its own vanilla check."
+  },
+  "88": {
+   "module": "crates/horizon-command/src/args.rs",
+   "verdict": "ported",
+   "evidence": "SharedSuggestionProvider.matchesSubStr splits only on '.' and '_' in 1.21.3 (javap -c: bipush 46 and 95); 1.21.4 added MATCH_SPLITTER = CharMatcher.anyOf('._/'). args.rs dropped '/' from the find set and the doc comment; new test asserts '/' does not split while '_' still does."
+  },
+  "92": {
+   "module": "crates/horizon-client/src/entity_nbt.rs",
+   "verdict": "ported",
+   "evidence": "MobBucketItem.spawn in 1.21.3 returns right after addFreshEntityWithPassengers; 1.21.4 added Mob.playAmbientSound() after it (javap -c verified). mob_placed (both callers are bucket paths: the hand-empty path in game.rs and dispense_filled_bucket) no longer calls mob_ambient; the spawn-egg path (dispense_spawn_egg) still does, as EntityType.spawn is a different method and was not part of this check. apply_item_components (loadFromBucketTag/setFromBucket) is identical in both versions and unchanged. No test pins the ambient call."
+  },
+  "95": {
+   "module": "crates/horizon-client/src/game/persist.rs",
+   "verdict": "carry-over",
+   "evidence": "TraderLlama.maybeDespawn is a pure rename: 1.21.3 dropLeash(true, false) vs 1.21.4 removeLeash(), and Leashable.removeLeash() is dropLeash(E, true, false) (javap -c: broadcast unlink, no lead item dropped) plus Mob.onLeashRemoved(), which is exactly the tail of 1.21.3's Mob.dropLeash override (clearRestriction when leash data is null). trader_llama_tick already implements the shared semantics (delay, leash::remove, removed = true, no lead drop). No change; the discard tests pin only the discard tick."
+  },
+  "97": {
+   "module": "crates/horizon-core/src/version.rs",
+   "verdict": "carry-over",
+   "evidence": "SharedConstants.getProtocolVersion is sipush 768 in 1.21.3 vs 769 in 1.21.4; version.rs already has the 1.21.3 values (PROTOCOL_VERSION 768, DATA_VERSION 4082, RESOURCE_PACK_FORMAT 42, DATA_PACK_FORMAT 57, JAVA_VERSION 21, STABLE true, BUILD_TIME matching version.json). No change. Noted: the snapshot protocol version (219 vs 228) has no Rust counterpart anywhere."
+  },
+  "99": {
+   "module": "crates/horizon-world/src/level/survive.rs",
+   "verdict": "carry-over",
+   "evidence": "FireBlock.bootStrap in 1.21.4 adds setFlammable for OPEN/CLOSED_EYEBLOSSOM (60, 100) and changes the pale mosses from (60, 20)/(60, 100) to (5, 100); 1.21.3 has no eyeblossom entries and the (60, 20)/(60, 100) odds (javap -c verified). survive.rs carries no literal table: fire odds come from block-behaviours.json via the prepared root (data.rs), generated per version at prepare time. No Rust change. Owed: no 1.21.3 block-behaviours.json exists on disk to confirm a prepare emits the 1.21.3 odds; verify from prepare output before relying on it."
   }
  },
- "note": "Batch 6 (2026-11-29): 5 items - 3 ported (72 salmon, 81 drowned, 83 trial spawner), 2 carry-over (73 fox, 84 creaking heart). Rank 2: 70/189.",
+ "note": "Batch 7 (2026-11-29): 7 items - 3 ported (69 cape, 88 suggestions, 92 bucket), 4 carry-over (78 camera, 95 trader llama, 97 version, 99 fire). Rank 2: 77/189.",
  "rank": 2,
  "release": "1.21.3"
 }

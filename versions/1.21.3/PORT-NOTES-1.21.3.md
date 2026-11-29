@@ -665,6 +665,66 @@ by omission. `cargo check -j 1 -p horizon-client --lib --bins
 --tests` green, 0 errors, 0 warnings; edited files rustfmt-clean. CI
 crate-tests 46273629575 SUCCESS on exact head `189338b1`. Rank 2: 70/189.
 
+Batch 7 (2026-11-29): items 69, 78, 88, 92, 95, 97, 99 — 3 ported, 4
+carry-over. A read-only review agent analysed them; every claim
+below was re-verified against the 1.21.3 jars before applying. Item
+69 (perspective.rs + items.rs + armor_stands.rs + item_sync.rs,
+ported): 1.21.3's `Equippable` names the model `model` (a
+`ResourceLocation` under `models/equipment`); 1.21.4 renamed the
+field to `asset_id` and moved the files to `equipment/` (jar
+counts: 27 files under `models/equipment` in the 1.21.3 client jar,
+0 under `equipment`, reversed in 1.21.4; the file contents are
+identical in shape). `player_cape_geometry` already had the
+`hasLayer` logic, but both its inputs were 1.21.4-form and resolved
+to nothing in a 1.21.3 run: `items.rs` now falls back to the
+`"model"` key for `equip_asset`, `ArmorStandAssets::load` reads
+`assets/{ns}/models/equipment`, and `item_sync.rs` `equippable()`
+falls back to `"model"`. Test fixtures moved to the
+`models/equipment` path; the `mod_port_probe`'s
+`equipment_textures` read the same 1.21.4-only directory and was
+fixed in the same pass. The wire `decode_equippable` needs no change
+(optional-string layout identical). Item 78 (camera.rs,
+carry-over): `GameRenderer.renderLevel` differs only in the
+`LevelRenderer.renderLevel` call (1.21.3 passes `LightTexture` as a
+7th arg; 1.21.4 passes 6); the Rust has no such call site and models
+no `renderItemInHand`/`ScreenEffectRenderer`, so the change is
+unmodelled. Open question, not this item: the cloud-range `max` in
+the Rust `depth_far` is not justified by `GameRenderer.getDepthFar`
+(byte-identical, `renderDistance * 4.0`); whether
+`LevelRenderer`/`Camera` supplies a separate far plane needs its own
+vanilla check. Item 88 (args.rs, ported):
+`SharedSuggestionProvider.matchesSubStr` splits only on `.` and `_`
+in 1.21.3 (`javap -c`: 46 and 95); 1.21.4 added `MATCH_SPLITTER`
+(`._/`). The `/` is dropped from the find set, with a test pinning
+it (`/` does not split, `_` still does). Item 92 (entity_nbt.rs +
+dispenser.rs, ported): 1.21.3 `MobBucketItem.spawn` returns right
+after `addFreshEntityWithPassengers`; 1.21.4 added
+`Mob.playAmbientSound()` after it. `mob_placed` (both callers are
+bucket paths: the hand-empty path and `dispense_filled_bucket`) no
+longer calls `mob_ambient`; the spawn-egg path still does, as
+`EntityType.spawn` is a different method and was not part of this
+check. Item 95 (persist.rs, carry-over):
+`TraderLlama.maybeDespawn` is a pure rename — 1.21.4's
+`removeLeash()` is `dropLeash(E, true, false)` (broadcast unlink,
+no lead item) plus `onLeashRemoved`, exactly the tail of 1.21.3's
+`Mob.dropLeash` override; `trader_llama_tick` already implements the
+shared semantics. Item 97 (version.rs, carry-over): `version.rs`
+already has the 1.21.3 constants (protocol 768, data 4082, pack
+formats 42/57, Java 21, stable, build time matching `version.json`).
+Noted: the snapshot protocol version (219 vs 228) has no Rust
+counterpart anywhere. Item 99 (survive.rs, carry-over):
+`FireBlock.bootStrap` in 1.21.4 adds eyeblossom flammability (60,
+100) and changes the pale mosses from (60, 20)/(60, 100) to (5,
+100); 1.21.3 has no eyeblossom entries and the (60, 20)/(60, 100)
+odds. `survive.rs` carries no literal table — fire odds come from
+`block-behaviours.json` via the prepared root, generated per version
+at prepare time — so no Rust change. Owed: no 1.21.3
+`block-behaviours.json` exists on disk to confirm a prepare emits
+the 1.21.3 odds. `cargo check -j 1 -p horizon-client -p
+horizon-command -p horizon-items --lib --bins --tests` green, 0
+errors, 0 warnings; edited files rustfmt-clean. CI crate-tests
+dispatched on exact head `b85f29a5`. Rank 2: 77/189.
+
 
 ## Status
 
