@@ -7360,11 +7360,14 @@ impl Game<'_> {
         let tool = self.held().cloned();
         // 1.21.8's brushOffScute spawns one scute outright; the
         // brush/armadillo loot table (and dropFromEntityInteractLootTable)
-        // came in 1.21.9, so there is no table to roll here.
+        // came in 1.21.9, so there is no table to roll here. The empty
+        // table is the no-table marker (as in drop_inventory and the lead
+        // drop): the mods hook still hears the interaction, with the scute
+        // already in the stacks.
         let mut stacks = vec![ItemStack::new("minecraft:armadillo_scute", 1)];
         let kind = super::native_hooks::mob_kind(&self.mobs[index]);
         self.native_use_drops(
-            "minecraft:brush/armadillo",
+            "",
             feet,
             None,
             Some((id, &kind)),
@@ -10253,3 +10256,36 @@ mod leash_without_item_criterion_tests;
 #[cfg(test)]
 #[path = "leash_without_item_postbaseline_controls.rs"]
 mod leash_without_item_postbaseline_controls;
+
+#[cfg(test)]
+mod missing_drop_tests {
+    use super::super::native_machines::tests::server_game;
+    use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
+
+    /// Brushing an adult armadillo drops one scute (`Armadillo.brushOffScute`
+    /// spawns it directly — the brush/armadillo table arrived in 1.21.9).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn brushing_an_armadillo_drops_one_scute() {
+        let mut game = server_game();
+        let kind = game
+            .res
+            .mob_types()
+            .get("minecraft:armadillo")
+            .unwrap()
+            .clone();
+        game.mobs
+            .push(Mob::new(1, kind, Vec3::new(8.5, 64.0, 8.5), 0.0));
+        game.dropped.clear();
+        let start = game.dropped.len();
+        assert!(game.interact_armadillo(0, "minecraft:brush"));
+        let scutes: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:armadillo_scute")
+            .collect();
+        assert_eq!(scutes.len(), 1, "one scute drops");
+        assert_eq!(scutes[0].stack.count, 1);
+        assert_eq!(scutes[0].pickup_delay, 10, "spawnAtLocation pickup delay");
+    }
+}
