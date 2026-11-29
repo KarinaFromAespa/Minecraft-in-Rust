@@ -9,7 +9,7 @@
 //! release's, so no update replaces it, prunes it or moves the selection off it.
 
 use crate::backend::{self, CLIENT};
-use crate::i18n::{tr, trf};
+use crate::i18n::trf;
 use crate::native_mods::{self, Target};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -71,35 +71,155 @@ fn usable_base(version: &str) -> bool {
         || crate::seed::is_seeded_version(version)
 }
 
+/// The installed versions an import may take its game files from, each with
+/// the Minecraft version its research lock pins (None when its folder carries
+/// no lock, so its version cannot be told).
+fn usable_bases(installed: &[String]) -> Vec<(String, Option<String>)> {
+    installed
+        .iter()
+        .filter(|t| usable_base(t))
+        .map(|t| (t.clone(), backend::pinned_game_version(t)))
+        .collect()
+}
+
 /// The installed version an import takes its game files from: `requested` (`--version`), else
 /// `selected` when it may be a base, else the newest installed release or Nightly, else the
-/// launcher's own local version.
+/// launcher's own local version, else any other installed base for the program's version.
+/// Every candidate must be for `program_version`: a build never lands on another version's
+/// game files. A base whose lock is missing cannot be told, so it never matches.
 fn base_for(
-    installed: &[String],
+    bases: &[(String, Option<String>)],
     requested: Option<&str>,
     selected: Option<&str>,
+    program_version: &str,
 ) -> Result<String, String> {
-    let usable = |v: &str| usable_base(v) && installed.iter().any(|t| t == v);
+    let is_for = |version: &Option<String>| version.as_deref() == Some(program_version);
+    let find = |name: &str| bases.iter().find(|(t, _)| t == name);
     match requested {
-        Some(b) if usable(b) => Ok(b.to_owned()),
-        Some(b) => Err(format!(
-            "{b} is not an installed release, Nightly, the launcher's own version, or a version added from the programme."
-        )),
+        Some(b) => match find(b) {
+            Some((_, version)) if is_for(version) => Ok(b.to_owned()),
+            Some((_, Some(base_version))) => Err(trf(
+                "{base} is not the game files for Minecraft {version}: it holds Minecraft {base_version}.",
+                &[
+                    ("base", b),
+                    ("version", program_version),
+                    ("base_version", base_version),
+                ],
+            )),
+            Some((_, None)) => Err(trf(
+                "{base} is not the game files for Minecraft {version}: the version it holds could not be told.",
+                &[("base", b), ("version", program_version)],
+            )),
+            None => Err(format!(
+                "{b} is not an installed release, Nightly, the launcher's own version, or a version added from the programme."
+            )),
+        },
         None => selected
-            .filter(|s| usable(s))
-            .map(str::to_owned)
-            .or_else(|| native_mods::newest_installed(installed).cloned())
+            .and_then(find)
+            .filter(|(_, version)| is_for(version))
+            .map(|(t, _)| t.clone())
             .or_else(|| {
-                installed
+                bases
                     .iter()
-                    .find(|t| crate::seed::is_local_version(t))
-                    .cloned()
+                    .find(|(t, v)| {
+                        (backend::is_game_tag(t) || t.starts_with("nightly-")) && is_for(v)
+                    })
+                    .map(|(t, _)| t.clone())
             })
-            .ok_or_else(|| {
-                tr("No version is installed to import onto: an imported build plays with a \
-                    version's game files.")
-                .to_string()
-            }),
+            .or_else(|| {
+                bases
+                    .iter()
+                    .find(|(t, v)| crate::seed::is_local_version(t) && is_for(v))
+                    .map(|(t, _)| t.clone())
+            })
+            .or_else(|| {
+                bases
+                    .iter()
+                    .find(|(_, v)| is_for(v))
+                    .map(|(t, _)| t.clone())
+            })
+            .ok_or_else(|| no_matching_base(program_version)),
+    }
+}
+
+/// What to tell a player whose build is for a version no installed base has:
+/// add that version first, when this launcher adds it at all.
+fn no_matching_base(version: &str) -> String {
+    if crate::port_versions::is_in_range(version) {
+        trf(
+            "This build is Minecraft {version}. Add {version} first (Versions page → More versions), then import it again.",
+            &[("version", version)],
+        )
+    } else {
+        trf(
+            "This build is Minecraft {version}, which this launcher does not add.",
+            &[("version", version)],
+        )
+    }
+}
+
+/// The Minecraft version the picked program is for, from its `--launch-api`
+/// reply (`minecraft`, a documented answer: docs/api/launch.md). The program
+/// prints and ends the run for it: no file is read and nothing changes. None
+/// when it doesn't answer: too old to say, or broken.
+fn probe_program_version(program: &[u8]) -> Option<String> {
+    static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = format!(
+        "horizon-import-probe-{}-{}{}",
+        std::process::id(),
+        n,
+        std::env::consts::EXE_SUFFIX
+    );
+    let path = std::env::temp_dir().join(name);
+    fs::write(&path, program).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o755));
+    }
+    let out = {
+        let mut cmd = crate::process::command(&path);
+        cmd.arg("--launch-api")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .current_dir(std::env::temp_dir());
+        run_with_timeout(cmd, 60)
+    };
+    let _ = fs::remove_file(&path);
+    version_from_launch_api(&String::from_utf8_lossy(&out.ok()?.stdout))
+}
+
+/// The `minecraft` field of a `--launch-api` reply: the version the build is for.
+fn version_from_launch_api(out: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(out)
+        .ok()?
+        .get("minecraft")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// `cmd`'s output, or an error when it runs longer than `secs`: a build that
+/// hangs on `--launch-api` is not one an import can ask.
+fn run_with_timeout(
+    mut cmd: std::process::Command,
+    secs: u64,
+) -> std::io::Result<std::process::Output> {
+    let mut child = cmd.spawn()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    loop {
+        match child.try_wait()? {
+            Some(_) => return child.wait_with_output(),
+            None if std::time::Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "timed out",
+                ));
+            }
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
     }
 }
 
@@ -115,19 +235,38 @@ pub fn import(path: &Path, requested: Option<&str>) -> Result<String, String> {
     if !is_game(&program) {
         return Err(not_a_game(&file));
     }
+    // Which Minecraft the build is for, asked of the build itself: an import
+    // never lands on another version's game files.
+    let version = probe_program_version(&program).ok_or_else(|| {
+        trf(
+            "{file} did not say which Minecraft version it is for, so it was not imported. Try a current build.",
+            &[("file", &file)],
+        )
+    })?;
     // The launcher's own version is the import's base when nothing else is: make sure it is
     // there first (the window does this at startup; the CLI may never have run it).
     crate::seed::ensure_local_version()?;
     let selected = backend::Settings::load().selected;
-    let base = base_for(&backend::installed(), requested, selected.as_deref())?;
+    let base = base_for(
+        &usable_bases(&backend::installed()),
+        requested,
+        selected.as_deref(),
+        &version,
+    )?;
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let tag = install_in(&backend::version_dir(""), &base, &program, &file, &date)?;
-    if let Some(made) = about(&tag).filter(|a| requested.is_some() && a.base != base) {
-        return Err(format!(
-            "{tag} is this program already, on the game files of {}: remove it to import it \
-             on {base}.",
-            made.base
-        ));
+    // The same program imported before, on the game files of another version (or asked for
+    // another base): the old import stays as it is — remove it to import the build again.
+    if let Some(made) = about(&tag) {
+        let base_version = backend::pinned_game_version(&made.base);
+        if (requested.is_some() && made.base != base)
+            || base_version.as_deref() != Some(version.as_str())
+        {
+            return Err(trf(
+                "{tag} is this program already, on the game files of {old_base}: remove it to import it on {base}.",
+                &[("tag", &tag), ("old_base", &made.base), ("base", &base)],
+            ));
+        }
     }
     backend::reuse_prepared_for(&tag);
     // Read again: the window may have saved other settings during the copy.
@@ -582,26 +721,64 @@ mod tests {
         let _ = fs::remove_dir_all(d);
     }
 
+    /// Only an official, the launcher's own, or an added version is a base: a
+    /// native build or an imported one never lends its game files.
     #[test]
-    fn the_base_is_the_selected_release_or_the_newest_one() {
+    fn only_official_local_and_added_versions_are_bases() {
         let installed = [
             "nightly-2026-11-01-c9d474d".to_string(),
             "v0.2.95".to_string(),
             "native-c9d474d-0123456789ab".to_string(),
             "imported-2026-10-31-abcdef0".to_string(),
+            crate::seed::LOCAL_TAG.to_string(),
+        ];
+        let tags: Vec<String> = usable_bases(&installed)
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect();
+        assert_eq!(
+            tags,
+            [
+                "nightly-2026-11-01-c9d474d",
+                "v0.2.95",
+                crate::seed::LOCAL_TAG
+            ]
+        );
+    }
+
+    /// The base is the selected release or the newest one, for the build's
+    /// version: a build never lands on another version's game files.
+    #[test]
+    fn the_base_is_the_selected_release_or_the_newest_one_for_the_builds_version() {
+        // (tag, Minecraft version its research lock pins)
+        let bases = vec![
+            (
+                "nightly-2026-11-01-c9d474d".to_string(),
+                Some("1.21.7".to_string()),
+            ),
+            ("v0.2.95".to_string(), Some("1.21.7".to_string())),
+            ("26.2".to_string(), Some("26.2".to_string())),
         ];
         let newest = Ok("nightly-2026-11-01-c9d474d".to_string());
         assert_eq!(
-            base_for(&installed, None, Some("v0.2.95")),
+            base_for(&bases, None, Some("v0.2.95"), "1.21.7"),
             Ok("v0.2.95".to_string())
         );
-        for selected in [None, Some("imported-2026-10-31-abcdef0"), Some("v0.1.0")] {
-            assert_eq!(base_for(&installed, None, selected), newest);
+        // A selected base for another version is skipped, as is an unknown one.
+        for selected in [None, Some("26.2"), Some("v0.1.0")] {
+            assert_eq!(base_for(&bases, None, selected, "1.21.7"), newest);
         }
-        assert!(base_for(&installed[2..], None, None).is_err());
-        // --version: an installed release or Nightly, never another local build.
-        let asked = |b| base_for(&installed, Some(b), Some("v0.2.95"));
+        // A build for 26.2 lands on the added 26.2, never on a 1.21.7 release.
+        assert_eq!(
+            base_for(&bases, None, Some("v0.2.95"), "26.2"),
+            Ok("26.2".to_string())
+        );
+        // No base for the build's version: refuse, telling the player to add it.
+        assert!(base_for(&bases, None, None, "1.21.11").is_err());
+        // --version: an installed base for the build's version, never another version's.
+        let asked = |b| base_for(&bases, Some(b), Some("v0.2.95"), "1.21.7");
         assert_eq!(asked("nightly-2026-11-01-c9d474d"), newest);
+        assert!(asked("26.2").is_err(), "26.2 holds another version");
         for b in [
             "v0.1.0",
             "native-c9d474d-0123456789ab",
@@ -611,36 +788,71 @@ mod tests {
         }
     }
 
+    /// A base whose lock is missing cannot be told, so it is no base at all:
+    /// never the silent fallback to another version's game files.
+    #[test]
+    fn a_base_whose_version_cannot_be_told_is_no_base() {
+        let bases = vec![("v0.2.95".to_string(), None)];
+        assert!(base_for(&bases, None, Some("v0.2.95"), "1.21.7").is_err());
+        assert!(base_for(&bases, Some("v0.2.95"), None, "1.21.7").is_err());
+    }
+
     /// The launcher's own local version is a base too: selected, asked for, or the last resort.
     #[test]
     fn the_local_version_is_a_base_too() {
         let local = crate::seed::LOCAL_TAG.to_string();
-        let installed = [
-            "native-c9d474d-0123456789ab".to_string(),
-            "imported-2026-10-31-abcdef0".to_string(),
-            local.clone(),
-        ];
+        let bases = vec![(local.clone(), Some("1.21.7".to_string()))];
         assert_eq!(
-            base_for(&installed, None, Some(&local)),
+            base_for(&bases, None, Some(&local), "1.21.7"),
             Ok(local.clone())
         );
         assert_eq!(
-            base_for(&installed, Some(&local), Some("v0.2.95")),
+            base_for(&bases, Some(&local), Some("v0.2.95"), "1.21.7"),
             Ok(local.clone())
         );
         // Nothing selected and no release or Nightly installed: the local version is the base.
-        assert_eq!(base_for(&installed, None, None), Ok(local.clone()));
+        assert_eq!(base_for(&bases, None, None, "1.21.7"), Ok(local.clone()));
         // A release still wins over the local version when nothing is selected.
-        let with_release = [
-            "nightly-2026-11-01-c9d474d".to_string(),
-            "v0.2.95".to_string(),
-            local.clone(),
+        let with_release = vec![
+            (
+                "nightly-2026-11-01-c9d474d".to_string(),
+                Some("1.21.7".to_string()),
+            ),
+            ("v0.2.95".to_string(), Some("1.21.7".to_string())),
+            (local.clone(), Some("1.21.7".to_string())),
         ];
         assert_eq!(
-            base_for(&with_release, None, None),
+            base_for(&with_release, None, None, "1.21.7"),
             Ok("nightly-2026-11-01-c9d474d".to_string())
         );
         // Without the local version installed either, there is no base.
-        assert!(base_for(&installed[..2], None, None).is_err());
+        assert!(base_for(&[], None, None, "1.21.7").is_err());
+        // The local version is no base for a build of another version.
+        assert!(base_for(&bases, None, None, "26.2").is_err());
+    }
+
+    /// A `--launch-api` reply carries the build's Minecraft version in `minecraft`.
+    #[test]
+    fn launch_api_replies_carry_the_builds_minecraft_version() {
+        assert_eq!(
+            version_from_launch_api("{\"minecraft\":\"26.2\",\"horizon\":\"0.2.95\"}"),
+            Some("26.2".to_string())
+        );
+        assert_eq!(version_from_launch_api("not json"), None);
+        assert_eq!(version_from_launch_api("{\"horizon\":\"0.2.95\"}"), None);
+        assert_eq!(version_from_launch_api("{\"minecraft\":26.2}"), None);
+    }
+
+    /// The probe runs a program and reads its `--launch-api` reply; one that
+    /// says nothing is no answer, not a version.
+    #[test]
+    #[cfg(unix)]
+    fn the_probe_runs_a_program_and_reads_its_launch_api_reply() {
+        let script = "#!/bin/sh\necho '{\"minecraft\":\"26.2\"}'\n";
+        assert_eq!(
+            probe_program_version(script.as_bytes()),
+            Some("26.2".to_string())
+        );
+        assert_eq!(probe_program_version(b"#!/bin/sh\n"), None);
     }
 }

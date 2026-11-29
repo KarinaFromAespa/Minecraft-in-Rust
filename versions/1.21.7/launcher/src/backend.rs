@@ -1383,10 +1383,19 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-fn game_version_at(dir: &Path) -> String {
+/// The Minecraft version a folder's research-lock.json pins: None when the
+/// folder carries no lock, so a base's version cannot be told.
+pub fn pinned_game_version(tag: &str) -> Option<String> {
+    pinned_game_version_at(&version_dir(tag))
+}
+
+fn pinned_game_version_at(dir: &Path) -> Option<String> {
     read_json(&dir.join("research-lock.json"))
         .and_then(|v| v["minecraft"]["version"].as_str().map(String::from))
-        .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
+}
+
+fn game_version_at(dir: &Path) -> String {
+    pinned_game_version_at(dir).unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
 }
 
 pub fn resources(tag: &str) -> PathBuf {
