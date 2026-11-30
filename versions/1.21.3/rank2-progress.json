@@ -1,5 +1,5 @@
 {
- "batch": 19,
+ "batch": 20,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -675,9 +675,34 @@
    "module": "widely named: client/renderer/blockentity",
    "verdict": "no-change",
    "evidence": "BlockEntityRendererProvider$Context gains ItemModelResolver in 1.21.4 only (new ctor parameter + getter); no ItemModelResolver is wired into any block-entity renderer path in the Rust. SkullBlockRenderer$1 exists only in 1.21.4: 1.21.4 refactored skull-model lookup from eager (createSkullRenderers returning an ImmutableMap of all 7 types) to lazy (createModel switch + Util.memoize); the 7 type-to-model mappings are identical and render/renderSkull are bytecode-identical. The Rust eager layer table is the 1.21.3 form. diff.json's removed flag on the $1 class is inverted, as in batch 18."
+  },
+  "124": {
+   "module": "widely named: client/renderer/entity",
+   "verdict": "no-change",
+   "evidence": "ThrownItemRenderer's 1.21.4 change is the item-model rework (ItemRenderer/getModel into ItemModelResolver/updateForNonLiving with ItemStackRenderState); the Rust resolves the model per stack in DisplayContext::Ground and renders it - the 1.21.3 getModel-then-render shape. EntityRenderer gains getShadowStrength in 1.21.4 only (verified: no override in any 1.21.3 renderer); the hook is behaviorally inert. Scale/full-bright registrations match 1.21.3 (fireballs 3.0/0.75, eye of ender full-bright 15); the getModel seed is unobservable (no thrown-item model has overrides). Pinned by only_the_full_bright_projectiles_override_the_block_light and the shadows.rs tests. All verified by javap on the named jars."
+  },
+  "125": {
+   "module": "widely named: world/entity/player",
+   "verdict": "ported",
+   "evidence": "Inventory.setPickedItem (1.21.3, find-first + pickSlot) became addAndPickItem in 1.21.4 (add-branch only; the find moved to ServerGamePacketListenerImpl.tryPickItem, absent in 1.21.3); pick_item::pick already implements the 1.21.3 form. But ServerPlaceRecipe.moveItemToGrid carried the 1.21.4 form: findSlotMatchingCraftingIngredient(Holder, ItemStack) requires the candidate to match the grid slot's components, while 1.21.3's 1-arg form checks only the item and isUsableForCrafting. menu/place.rs::move_item_to_grid no longer requires same-components (new test a_grid_slot_takes_a_second_stack_with_different_components; fails before, passes after). pick_item.rs comments now name the 1.21.3 methods. All verified by javap on the named jars."
+  },
+  "126": {
+   "module": "widely named: world/entity",
+   "verdict": "no-change",
+   "evidence": "Interaction.makeBoundingBox is a pure signature refactor in 1.21.4 (position passed in instead of read); the Rust builds the box from its own position - the 1.21.3 form, pinned by the_box_is_centred_on_the_feet_and_grows_with_the_data. ConversionType$2 (SPLIT_ON_DEATH): 1.21.4 calls Leashable.dropLeash(), whose body is exactly 1.21.3's dropLeash(true, true) - behaviourally identical; the port implements only SINGLE, and SPLIT_ON_DEATH's only vanilla caller is Slime. SpawnPlacements: 1.21.3 registers 78 types, 1.21.4 77 - the sole difference is CREAKING_TRANSIENT (ON_GROUND + MOTION_BLOCKING_NO_LEAVES, Monster.checkMonsterSpawnRules), already matched (Creaking in monster_rules, transient as Creaking with a home). All verified by javap on the named jars. Carried: SPLIT_ON_DEATH as a whole is unimplemented in the port (pre-existing gap, not a 1.21.4-form mirror)."
+  },
+  "127": {
+   "module": "widely named: world/level/chunk",
+   "verdict": "no-change",
+   "evidence": "LevelChunk's 1.21.4 ctor adds a duplicated-block-entities error log only; the copy is identical. The ticking-wrapper change makes RebindableTickingBlockEntityWrapper static (memory retention, no behaviour change); the port's ticker slots hold (Pos, u32) pairs with no chunk back-reference. ChunkAccess.setBlockEntityNbt and ProtoChunk.setBlockEntity in 1.21.4 keep live and pending block-entity maps disjoint by position; the port has no pending-NBT map - live entities live in one HashMap (insert replaces), the worldgen proto Vec retains+pushes by position, and ChunkExtras merges guard on live presence. No defect. All verified by javap on the named jars."
+  },
+  "128": {
+   "module": "crates/horizon-client/examples/probe/entity_anim_fixture.rs",
+   "verdict": "ported",
+   "evidence": "LlamaDecorLayer's 1.21.4 delta is the equipment-asset refactor only (ResourceLocation to ResourceKey<EquipmentAsset>); the render control flow is identical. But the port's mobs/llama.rs::decor() diverged from 1.21.3 vanilla in two baby cases: a baby llama wearing a carpet rendered nothing (the && !baby guard; vanilla has no age check on the carpet branch), and a baby trader llama selected entity/equipment/llama_body/trader_llama_baby, a texture that does not exist in the jar (vanilla uses trader_llama for babies too). decor() now renders the carpet at any age and always uses trader_llama (new tests a_baby_llama_wearing_a_carpet_still_shows_it and a_baby_trader_llama_wears_the_trader_blanket; both fail before, pass after). The fixture itself needed no change. All verified by javap on the named jars. Carried: tools/test_entity_model_parity.py EXTRAS names BabyLlamaModel for llama_baby#main/decor, a class that exists in neither jar (babies use LlamaModel with BABY_TRANSFORMER)."
   }
  },
- "note": "Batch 19 (2026-11-30): 5 items - 1 ported, 4 no-change (117, 120, 121, 122, 123). Rank 2: 135/189.",
+ "note": "Batch 20 (2026-11-30): 5 items - 2 ported, 3 no-change (124, 125, 126, 127, 128). Rank 2: 140/189.",
  "rank": 2,
  "release": "1.21.3"
 }

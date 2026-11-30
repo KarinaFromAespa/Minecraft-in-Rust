@@ -1218,6 +1218,36 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 air-bubble test 1, allay 8 pass + 4 pre-existing ignored). CI crate-tests
 46411367466 SUCCESS on exact head 7047b3a3. Rank 2: 135/189.
 
+Batch 20 (2026-11-30): items 124, 125, 126, 127, 128 — 2 ported, 3 no-change.
+Item 124 (entity renderers): no-change — ThrownItemRenderer's 1.21.4
+change is the item-model rework (ItemRenderer/getModel into
+ItemModelResolver/updateForNonLiving); the Rust already has the 1.21.3
+getModel-then-render shape, and EntityRenderer's new getShadowStrength
+hook is 1.21.4-only and behaviorally inert. Item 125 (player inventory):
+ported — ServerPlaceRecipe.moveItemToGrid carried the 1.21.4 form (the
+candidate had to match the grid slot's components); 1.21.3's finder
+checks only the item and isUsableForCrafting, so a second firework star
+with different explosions now merges into the slot (new test
+a_grid_slot_takes_a_second_stack_with_different_components). The
+pick-block side already matched 1.21.3; only its comments used 1.21.4
+names. Item 126 (entity): no-change — the Interaction box change is a
+pure signature refactor, the conversion leash change is behaviorally
+identical, and the only SpawnPlacements difference is the 1.21.3-only
+CREAKING_TRANSIENT registration, already matched. Item 127 (chunks):
+no-change — the 1.21.4 changes are a log-only duplicate check, a static
+ticker wrapper, and live/pending map disjointness the port already
+enforces structurally with a single live map. Item 128 (llama decor
+layer): ported — the layer delta itself is the 1.21.4 equipment-asset
+refactor, but decor() diverged from 1.21.3 vanilla for babies: a
+carpeted baby llama rendered nothing, and a baby trader llama picked a
+nonexistent trader_llama_baby texture; both now follow vanilla (new
+tests a_baby_llama_wearing_a_carpet_still_shows_it and
+a_baby_trader_llama_wears_the_trader_blanket). Local verification:
+forced cargo check -j 1 -p horizon-client --lib --bins --tests green (0
+errors, 0 warnings); rustfmt --edition 2024 --check clean on all
+touched leaf files; targeted tests pass (menu::place 6, menu:: 60,
+pick_item 3, llama 4). Rank 2: 140/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
