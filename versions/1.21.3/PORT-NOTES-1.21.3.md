@@ -878,7 +878,8 @@ Structure.generate params are a JFR profiling call only. 67 ported:
 1.21.4-only); tests reworked to `base set 0`. 75 no-change: the shrieker
 warden path matches 1.21.3; the SpawnUtil citation fixed to the 8-arg
 form. 76 ported: the stonecutter re-click re-selects instead of
-returning false. Rank 2: 96/189.
+returning false. CI crate-tests 46325819453 SUCCESS on exact head
+0074142b. Rank 2: 96/189.
 
 
 ## Status
