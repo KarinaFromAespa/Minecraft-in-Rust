@@ -199,7 +199,7 @@ impl ArmorStandAssets {
             .trim_overrides
             .get(asset)
             .map_or(&[][..], Vec::as_slice);
-        TrimTexture::resolve(&self.trims, overrides, material, pattern, kind)
+        TrimTexture::resolve(&self.trims, overrides, material, pattern, kind, asset)
     }
 }
 impl Game<'_> {
