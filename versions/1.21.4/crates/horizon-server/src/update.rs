@@ -588,23 +588,15 @@ pub fn unpack(install: &Install, archive: &Path, tag: &str) -> Result<PathBuf, S
                 .and_then(|mut z| z.extract(&scratch))
                 .map_err(|e| format!("{}: {e}", archive.display()))?;
         } else if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
-            // tar is on every Linux and macOS, and on Windows 10 and later. The files are the
-            // user's, not the archive's owners: as root in a user namespace (an unprivileged LXC
-            // or rootless container) taking those fails, and as plain root they'd be strangers'.
-            let status = crate::process::command("tar")
-                .arg("--no-same-owner")
-                .arg("-xzf")
-                .arg(archive)
-                .arg("-C")
-                .arg(&scratch)
-                .status()
-                .map_err(|e| format!("tar: {e}"))?;
-            if !status.success() {
-                return Err(format!(
-                    "tar couldn't unpack {} ({status})",
-                    archive.display()
-                ));
-            }
+            // Security (L-14): unpacked with the tar crate, not the system
+            // tar: no shell or external program runs on the archive's
+            // contents, entry paths are checked against the scratch
+            // folder, and the archive owners' ids are never taken.
+            let file =
+                std::fs::File::open(archive).map_err(|e| format!("{}: {e}", archive.display()))?;
+            tar::Archive::new(flate2::read::GzDecoder::new(file))
+                .unpack(&scratch)
+                .map_err(|e| format!("{}: {e}", archive.display()))?;
         } else {
             return Err(format!(
                 "{} is neither a .tar.gz nor a .zip",
