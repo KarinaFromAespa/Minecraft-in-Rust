@@ -1,5 +1,5 @@
 {
- "batch": 20,
+ "batch": 21,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -700,9 +700,34 @@
    "module": "crates/horizon-client/examples/probe/entity_anim_fixture.rs",
    "verdict": "ported",
    "evidence": "LlamaDecorLayer's 1.21.4 delta is the equipment-asset refactor only (ResourceLocation to ResourceKey<EquipmentAsset>); the render control flow is identical. But the port's mobs/llama.rs::decor() diverged from 1.21.3 vanilla in two baby cases: a baby llama wearing a carpet rendered nothing (the && !baby guard; vanilla has no age check on the carpet branch), and a baby trader llama selected entity/equipment/llama_body/trader_llama_baby, a texture that does not exist in the jar (vanilla uses trader_llama for babies too). decor() now renders the carpet at any age and always uses trader_llama (new tests a_baby_llama_wearing_a_carpet_still_shows_it and a_baby_trader_llama_wears_the_trader_blanket; both fail before, pass after). The fixture itself needed no change. All verified by javap on the named jars. Carried: tools/test_entity_model_parity.py EXTRAS names BabyLlamaModel for llama_baby#main/decor, a class that exists in neither jar (babies use LlamaModel with BABY_TRANSFORMER)."
+  },
+  "129": {
+   "module": "crates/horizon-client/src/game/boats.rs",
+   "verdict": "no-change",
+   "evidence": "All 21 boat/raft ModelLayers fields are identical in both jars (BOAT_WATER_PATCH registers (\"boat\", \"water_patch\") in both); the only class differences are non-boat: createHangingSignModelName gains an AttachmentType parameter in 1.21.4, BANNER splits into four banner layers, and 1.21.4 adds STRIDER_BABY, STRIDER_BABY_SADDLE, VILLAGER_BABY. BoatModels.water_patch loads minecraft:boat#water_patch, the 1.21.3 form. All verified by javap on the named jars."
+  },
+  "130": {
+   "module": "crates/horizon-client/src/mobs/phantom.rs",
+   "verdict": "ported",
+   "evidence": "The 1.21.3 to 1.21.4 delta is refactor-only: PhantomLookControl goes from inner to static-nested (ctor drops the unused outer Phantom parameter) and its tick() is an empty override in both versions; Phantom's ctor change is just the matching constructor call. But the port diverged from 1.21.3 vanilla: the generic look tick zeroes head_pitch every tick for a Default look control, flattening the pitch PhantomMoveControl sets from the flight angle (vanilla's no-op look tick leaves it standing). register() now sets LookKind::Fixed, as bee.rs does (new test a_phantoms_look_control_keeps_the_pitch_its_move_control_sets; fails before, passes after). All verified by javap on the named jars. Carried: the same pitch divergence exists in the 26.3 and 1.21.4 trees (no look kind set there)."
+  },
+  "132": {
+   "module": "crates/horizon-client/src/stations.rs",
+   "verdict": "no-change",
+   "evidence": "PatchedDataComponentMap.hasNonDefault and toImmutableMap are new in 1.21.4, absent in 1.21.3; every shared method is byte-identical. EnchantingTableBlock.getRenderShape is present in 1.21.3 and removed in 1.21.4, and just returns RenderShape.MODEL. The Rust matches 1.21.3: bookshelf counting implements isValidBookShelf exactly (pinned by bookshelf_ring_has_32_positions) and is_enchantable matches ItemStack.isEnchantable. All verified by javap on the named jars."
+  },
+  "133": {
+   "module": "widely named: client/gui/screens/inventory",
+   "verdict": "no-change",
+   "evidence": "The only real difference is Slot.getNoItemIcon()'s return type: a (atlas, sprite) Pair in 1.21.3, a single ResourceLocation in 1.21.4. SlotWrapper is pure delegation in both jars; AbstractContainerScreen.renderSlot draws the same 16x16 icon before the item in both. The Rust already draws the 1.21.3 pair-form icons (armour, shield, lapis) from the block atlas, and the brewing stand draws no empty-slot icons, matching 1.21.3 (the potion/fuel icons are 1.21.4 additions). All verified by javap on the named jars."
+  },
+  "134": {
+   "module": "widely named: client/renderer/entity/state",
+   "verdict": "no-change",
+   "evidence": "1.21.4's LivingEntityRenderState change is a pure refactor: getMainHandItem/getMainHandItemModel move byte-identical (mainArm == RIGHT ? right : left) into the new 1.21.4-only subclass ArmedEntityRenderState, and the worn-head fields move from layer reads to state fields filled from the same sources (skull type, PROFILE component). The Rust already implements the 1.21.3 form: per-arm hand stacks, head_item_geometry reading the profile from the stack, worn-head animation from the mount's walk position else the wearer's own. Pinned by villagers_and_traders_hold_items_in_crossed_arms and offhand_does_not_inherit_mainhand_components. All verified by javap on the named jars."
   }
  },
- "note": "Batch 20 (2026-11-30): 5 items - 2 ported, 3 no-change (124, 125, 126, 127, 128). Rank 2: 140/189.",
+ "note": "Batch 21 (2026-11-30): 5 items - 1 ported, 4 no-change (129, 130, 132, 133, 134). Rank 2: 145/189.",
  "rank": 2,
  "release": "1.21.3"
 }

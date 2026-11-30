@@ -1248,6 +1248,33 @@ errors, 0 warnings); rustfmt --edition 2024 --check clean on all
 touched leaf files; targeted tests pass (menu::place 6, menu:: 60,
 pick_item 3, llama 4). CI crate-tests 46419865914 SUCCESS on exact head 6a0c947b. Rank 2: 140/189.
 
+Batch 21 (2026-11-30): items 129, 130, 132, 133, 134 — 1 ported, 4 no-change.
+Item 129 (boats): no-change — all 21 boat/raft ModelLayers fields are
+identical in both jars; the only class differences are non-boat (a
+hanging-sign signature, banner layer splits, new strider/villager baby
+layers). Item 130 (phantom): ported — the 1.21.3 to 1.21.4 delta is
+refactor-only (PhantomLookControl's tick is an empty override in both
+versions), but the port diverged from 1.21.3 vanilla: the generic look
+tick zeroes head pitch every tick, flattening the pitch the move
+control sets from the flight angle; register() now sets
+LookKind::Fixed, as bee.rs does (new test
+a_phantoms_look_control_keeps_the_pitch_its_move_control_sets; fails
+before, passes after). Item 132 (stations): no-change —
+PatchedDataComponentMap's two methods are new in 1.21.4, and
+EnchantingTableBlock's removed render-shape method just returns MODEL;
+bookshelf counting and enchantability already match 1.21.3. Item 133
+(inventory screens): no-change — Slot.getNoItemIcon returns a (atlas,
+sprite) pair in 1.21.3 and a single location in 1.21.4; the Rust already
+draws the 1.21.3 pair-form icons, and the brewing stand draws none,
+matching 1.21.3. Item 134 (entity render state): no-change — the
+1.21.4 change is a pure refactor (main-hand methods move byte-identical
+into the new ArmedEntityRenderState subclass); the Rust already
+implements the 1.21.3 form. Local verification: forced cargo check -j 1
+-p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+rustfmt --edition 2024 --check clean on the touched leaf file; phantom
+tests 5 pass in horizon-client-lib, and the new test fails with
+LookKind::Default. Rank 2: 145/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
