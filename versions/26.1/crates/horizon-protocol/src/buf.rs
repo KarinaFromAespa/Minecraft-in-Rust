@@ -632,7 +632,12 @@ impl Codec<[f64; 3]> for LpVec3 {
         if lowest & 4 == 4 {
             scale |= (u64::from(r.varint()? as u32)) << 2;
         }
-        let s = scale as f64;
+        // Security (L-8): `scale` is a u64 built from a VarInt cast to u32,
+        // so a negative VarInt yields a huge scale — up to 17_179_869_183,
+        // exactly the magnitude `sanitize` clamps writes to. The decoded
+        // velocity stays finite, but pin the bound here so a future change
+        // to the scale decoding cannot push it past the write-side range.
+        let s = (scale as f64).min(1.717_986_918_3e10);
         Ok([
             Self::unpack(buffer >> 3) * s,
             Self::unpack(buffer >> 18) * s,
@@ -888,6 +893,21 @@ mod tests {
         let mut w = Writer::new();
         LpVec3::write(&[0.0, 1e-9, 0.0], &mut w);
         assert_eq!(w.data, [0]);
+    }
+
+    #[test]
+    fn lp_vec3_negative_scale_varint_stays_within_the_write_bound() {
+        // Security (L-8): the scale comes from a VarInt cast to u32, so a
+        // negative VarInt yields a huge scale. The decoded velocity must
+        // stay finite and within the magnitude `sanitize` clamps writes to.
+        // lowest = 7 (scale low bits 3, has-scale bit set), middle/highest
+        // zero, then a VarInt of -1.
+        let bytes = [7u8, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x0F];
+        let back = LpVec3::read(&mut Reader::new(&bytes)).unwrap();
+        for v in back {
+            assert!(v.is_finite());
+            assert!(v.abs() <= 1.717_986_918_3e10);
+        }
     }
 
     #[test]
