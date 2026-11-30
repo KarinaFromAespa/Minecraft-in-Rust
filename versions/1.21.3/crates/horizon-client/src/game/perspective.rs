@@ -1052,7 +1052,7 @@ impl Game<'_> {
             return;
         };
         let assets = &self.armor_stand_assets;
-        let Some((texture, _)) = assets
+        let Some(layer) = assets
             .equipment
             .get(&asset)
             .and_then(|k| k.get("wings"))
@@ -1060,6 +1060,11 @@ impl Game<'_> {
         else {
             return;
         };
+        let texture = &layer.texture;
+        // The cape replaces the wings only on a layer that uses the player
+        // texture (`Layer.usePlayerTexture`, the elytra's); a wings layer
+        // that does not keeps its own texture under a cape.
+        let cape = layer.use_player_texture.then_some(cape).flatten();
         let sprites = &self.gui.atlas.sprites;
         let rule = stack.and_then(|s| self.cit_worn_rule(horizon_client::cit::Kind::Elytra, s));
         let rect = horizon_client::cit_armor::wings(rule, cape, |s| sprites.get(s));

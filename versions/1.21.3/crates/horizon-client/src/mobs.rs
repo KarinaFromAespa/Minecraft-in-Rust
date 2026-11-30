@@ -715,7 +715,26 @@ impl MobTypes {
                 },
             );
         }
+        add_creaking_transient_alias(&mut out);
         Ok(Self { types: out })
+    }
+}
+
+/// 1.21.3's `CreakingTransient` is a creaking bound to a heart
+/// (`CreakingTransient.bindToCreakingHeart` only sets the home): same species,
+/// same model, same attributes, under its own entity type (30, which 1.21.4
+/// lacks). The species table has no second creaking, so the transient shares
+/// the creaking's type under its own id — that is what a vanilla server's
+/// spawn, a vanilla save and `/summon` resolve through, and what a
+/// heart-bound transient saves back as. The layers stay empty: the creaking
+/// owns `creaking#main`, and a second owner would make the CEM
+/// standing-block species nondeterministic.
+fn add_creaking_transient_alias(types: &mut HashMap<String, MobType>) {
+    if let Some(creaking) = types.get("minecraft:creaking") {
+        let mut transient = creaking.clone();
+        transient.id = "minecraft:creaking_transient".into();
+        transient.layers = Default::default();
+        types.insert("minecraft:creaking_transient".into(), transient);
     }
 }
 pub use horizon_client_core::who::Who;
@@ -5162,6 +5181,54 @@ mod teams_tests {
                 after.as_secs_f64() * 1e3
             );
         }
+    }
+}
+#[cfg(test)]
+mod creaking_transient_tests {
+    use super::*;
+
+    /// `minecraft:creaking_transient` (30) is a creaking bound to a heart, not
+    /// a second species: the type table carries it under its own id so a
+    /// vanilla server's spawn, a vanilla save and `/summon` all resolve it,
+    /// with the creaking's shape and health.
+    #[test]
+    fn the_transient_shares_the_creaking_type() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-transient-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("entity-types.json"),
+            r#"{"minecraft:creaking":{"width":0.6,"height":2.7,"eye_height":2.4,"category":"monster","fire_immune":false,"attributes":{"minecraft:max_health":1.0}}}"#,
+        )
+        .unwrap();
+        let types = MobTypes::load_for_server(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let transient = types
+            .types
+            .get("minecraft:creaking_transient")
+            .expect("a vanilla server's transient resolves");
+        let creaking = types.types.get("minecraft:creaking").unwrap();
+        assert_eq!(transient.id, "minecraft:creaking_transient");
+        assert_eq!(transient.species, Species::Creaking);
+        assert_eq!(
+            (
+                transient.width,
+                transient.height,
+                transient.eye_height,
+                transient.max_health
+            ),
+            (
+                creaking.width,
+                creaking.height,
+                creaking.eye_height,
+                creaking.max_health
+            ),
+            "the transient is the creaking's shape and health"
+        );
+        assert!(
+            transient.layers.is_empty(),
+            "the creaking owns creaking#main"
+        );
     }
 }
 #[cfg(test)]

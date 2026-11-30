@@ -63,22 +63,52 @@ fn armor_stand_cart_shove(
         stand_z: za / 4.0,
     })
 }
-/// `EquipmentLayerRenderer.getColorForLayer`: a dyeable layer (one with a
-/// colour when undyed) takes the stack's `minecraft:dyed_color`, else that
-/// colour; any other layer stays white, dyed or not. A dyed colour of 0
-/// (black dye) counts as undyed — the layer falls back to its colour when
-/// undyed, it does not go black. The result is in the renderer's byte order
-/// (R and B swapped).
-fn layer_color(undyed: Option<u32>, stack: Option<&ItemStack>) -> u32 {
+/// One layer of an `EquipmentModel`
+/// (`net.minecraft.world.item.equipment.EquipmentModel$Layer`): its texture,
+/// already `entity/equipment/<kind>/…` (`Layer.getTextureLocation`), and its
+/// dye (`EquipmentLayerRenderer.getColorForLayer`).
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EquipmentLayer {
+    /// `entity/equipment/<kind>/<texture>`.
+    pub texture: String,
+    /// `Layer.dyeable`: `Plain` renders white; `Dyeable` takes the stack's
+    /// dye colour, else the colour when undyed, and is skipped when the
+    /// stack is undyed and there is no such colour.
+    pub dye: LayerDye,
+    /// `Layer.usePlayerTexture`: a player's cape replaces this texture
+    /// (`WingsLayer.getPlayerElytraTexture`).
+    pub use_player_texture: bool,
+}
+
+/// `EquipmentModel.Layer.dyeable`, with the colour when undyed when the
+/// layer has one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LayerDye {
+    /// Not dyeable: renders white.
+    Plain,
+    /// Dyeable, with the colour when undyed (`Dyeable.colorWhenUndyed`).
+    Dyeable(Option<u32>),
+}
+
+/// `EquipmentLayerRenderer.getColorForLayer`: a dyeable layer takes the
+/// stack's `minecraft:dyed_color`, else its colour when undyed; a dyeable
+/// layer with neither is skipped (`None`); any other layer stays white,
+/// dyed or not. A dyed colour of 0 (black dye) counts as undyed — the layer
+/// falls back to its colour when undyed, it does not go black. The result is
+/// in the renderer's byte order (R and B swapped).
+fn layer_color(dye: LayerDye, stack: Option<&ItemStack>) -> Option<u32> {
     let dyed = stack
         .and_then(|s| s.data())
         .and_then(|d| d.dyed_color)
         .map(|c| c as u32 & 0xFF_FFFF)
         .filter(|c| *c != 0);
-    undyed.map_or(0xFFFF_FFFF, |undyed| {
-        let c = dyed.unwrap_or(undyed);
-        0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF
-    })
+    match dye {
+        LayerDye::Plain => Some(0xFFFF_FFFF),
+        LayerDye::Dyeable(undyed) => {
+            let c = dyed.or(undyed)?;
+            Some(0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF)
+        }
+    }
 }
 
 /// Armor stand models and the humanoid layers of every equipment asset.
@@ -90,8 +120,10 @@ pub(super) struct ArmorStandAssets {
     pub layers: HashMap<(&'static str, bool), Arc<Part>>,
     /// The player's armour models by slot (helmet, chestplate, leggings, boots).
     pub player: HashMap<&'static str, Part>,
-    /// asset id -> layer kind (humanoid / humanoid_leggings) -> each layer's (texture, undyed colour), in order.
-    pub equipment: HashMap<String, HashMap<String, Vec<(String, Option<u32>)>>>,
+    /// asset id -> layer kind (`EquipmentModel.LayerType`: humanoid,
+    /// humanoid_leggings, wings, wolf_body, horse_body, llama_body) -> each
+    /// layer, in order.
+    pub equipment: HashMap<String, HashMap<String, Vec<EquipmentLayer>>>,
     /// asset id -> `trim_overrides`.
     pub trim_overrides: HashMap<String, Vec<TrimOverride>>,
     pub trims: TrimRegistry,
@@ -148,9 +180,19 @@ impl ArmorStandAssets {
                 let Ok(v) = v else { continue };
                 let id = format!("{namespace}:{name}");
                 let mut kinds = HashMap::new();
-                for kind in ["humanoid", "humanoid_leggings", "wings"] {
+                // Every `LayerType` of 1.21.3's `EquipmentModel`: the
+                // humanoid kinds, the wings, and the body kinds a horse, a
+                // wolf and a llama wear.
+                for kind in [
+                    "humanoid",
+                    "humanoid_leggings",
+                    "wings",
+                    "wolf_body",
+                    "horse_body",
+                    "llama_body",
+                ] {
                     // Every layer of the kind: leather's overlay is layer 1.
-                    let layers: Vec<(String, Option<u32>)> = v["layers"][kind]
+                    let layers: Vec<EquipmentLayer> = v["layers"][kind]
                         .as_array()
                         .into_iter()
                         .flatten()
@@ -162,10 +204,21 @@ impl ArmorStandAssets {
                                 "minecraft" => format!("entity/equipment/{kind}/{tex}"),
                                 other => format!("{other}:entity/equipment/{kind}/{tex}"),
                             };
-                            let undyed = layer["dyeable"]["color_when_undyed"]
-                                .as_i64()
-                                .map(|c| c as u32 & 0xFF_FFFF);
-                            (sprite, undyed)
+                            let dye = match layer.get("dyeable") {
+                                None => LayerDye::Plain,
+                                Some(dyeable) => LayerDye::Dyeable(
+                                    dyeable["color_when_undyed"]
+                                        .as_i64()
+                                        .map(|c| c as u32 & 0xFF_FFFF),
+                                ),
+                            };
+                            EquipmentLayer {
+                                texture: sprite,
+                                dye,
+                                use_player_texture: layer["use_player_texture"]
+                                    .as_bool()
+                                    .unwrap_or(false),
+                            }
                         })
                         .collect();
                     if !layers.is_empty() {
@@ -321,15 +374,19 @@ impl Game<'_> {
             // Every layer of the asset, the leather overlay too, then the
             // trim layer over the armour.
             let cit = stack.and_then(|s| self.cit_worn_rule(Kind::Armor, s));
-            for (i, (texture, undyed)) in layers.iter().enumerate() {
-                let Some(uv) = self.armor_layer_rect(cit, &asset, kind, texture) else {
+            for (i, layer) in layers.iter().enumerate() {
+                let Some(uv) = self.armor_layer_rect(cit, &asset, kind, &layer.texture) else {
                     continue;
                 };
-                let color = layer_color(*undyed, stack);
+                // A dyeable layer with no dye and no colour when undyed is
+                // skipped (`getColorForLayer` returns 0 for it).
+                let Some(color) = layer_color(layer.dye, stack) else {
+                    continue;
+                };
                 out.push((part, uv, color, if i == 0 { overlay } else { 0 }, false));
                 // The layer's OptiFine emissive overlay, full bright without the glint.
                 if let Some(g) = emissive
-                    .overlay(texture)
+                    .overlay(&layer.texture)
                     .and_then(|e| self.gui.atlas.sprites.get(e))
                 {
                     out.push((part, [g.u0, g.v0, g.u1, g.v1], color, 0, true));
@@ -1577,11 +1634,15 @@ impl Game<'_> {
             // EquipmentLayerRenderer: every layer of the asset, the leather overlay
             // too; the shader glint goes on the first layer only (renderShaderGlint).
             let cit = self.cit_worn_rule(Kind::Armor, stack);
-            for (i, (texture, undyed)) in layers.iter().enumerate() {
-                let Some(uv) = self.armor_layer_rect(cit, &asset, kind, texture) else {
+            for (i, layer) in layers.iter().enumerate() {
+                let Some(uv) = self.armor_layer_rect(cit, &asset, kind, &layer.texture) else {
                     continue;
                 };
-                let color = layer_color(*undyed, Some(stack));
+                // A dyeable layer with no dye and no colour when undyed is
+                // skipped (`getColorForLayer` returns 0 for it).
+                let Some(color) = layer_color(layer.dye, Some(stack)) else {
+                    continue;
+                };
                 put(
                     &mut skin,
                     part,
@@ -1595,7 +1656,7 @@ impl Game<'_> {
                     out,
                 );
                 // The layer's OptiFine emissive overlay, full bright without the glint.
-                if let Some(glow) = glow_of(texture) {
+                if let Some(glow) = glow_of(&layer.texture) {
                     put(
                         &mut skin,
                         part,
@@ -2250,18 +2311,33 @@ mod layer_color_tests {
         let mut dyed = ItemStack::new("minecraft:leather_helmet", 1);
         dyed.data_mut().dyed_color = Some(0x1E_90FF);
         // Dyed blue, R and B swapped into the renderer's order, opaque.
-        assert_eq!(layer_color(Some(0xA06540), Some(&dyed)), 0xFFFF_901E);
+        assert_eq!(
+            layer_color(LayerDye::Dyeable(Some(0xA06540)), Some(&dyed)),
+            Some(0xFFFF_901E)
+        );
         // An undyed stack keeps the asset's brown.
         let plain = ItemStack::new("minecraft:leather_helmet", 1);
-        assert_eq!(layer_color(Some(0xA06540), Some(&plain)), 0xFF40_65A0);
+        assert_eq!(
+            layer_color(LayerDye::Dyeable(Some(0xA06540)), Some(&plain)),
+            Some(0xFF40_65A0)
+        );
         // Black dye (dyed colour 0) counts as undyed: the asset's brown, not black.
         let mut black = ItemStack::new("minecraft:leather_helmet", 1);
         black.data_mut().dyed_color = Some(0);
-        assert_eq!(layer_color(Some(0xA06540), Some(&black)), 0xFF40_65A0);
-        // No dye and no undyed colour: white.
-        assert_eq!(layer_color(None, Some(&plain)), 0xFFFF_FFFF);
+        assert_eq!(
+            layer_color(LayerDye::Dyeable(Some(0xA06540)), Some(&black)),
+            Some(0xFF40_65A0)
+        );
+        // A dyeable layer with no colour when undyed is skipped on an undyed
+        // stack (`getColorForLayer` returns 0 for it), and takes the dye
+        // when the stack is dyed.
+        assert_eq!(layer_color(LayerDye::Dyeable(None), Some(&plain)), None);
+        assert_eq!(
+            layer_color(LayerDye::Dyeable(None), Some(&dyed)),
+            Some(0xFFFF_901E)
+        );
         // A layer that isn't dyeable stays white even on a dyed stack.
-        assert_eq!(layer_color(None, Some(&dyed)), 0xFFFF_FFFF);
+        assert_eq!(layer_color(LayerDye::Plain, Some(&dyed)), Some(0xFFFF_FFFF));
     }
 }
 

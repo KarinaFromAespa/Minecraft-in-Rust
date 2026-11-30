@@ -4494,6 +4494,10 @@ impl Game<'_> {
                             6 => {
                                 // A wolf's armor shows its cracks.
                                 e.body_damage = stack.as_ref().map_or(0, |s| s.damage as i32);
+                                // The body stack's components (a dyed wolf
+                                // armour's colour, a dyed leather horse
+                                // armour's) are what its layers draw.
+                                e.body_extra = stack.as_ref().and_then(|s| s.extra.clone());
                                 e.body = item;
                             }
                             7 => m.set_saddle(stack),

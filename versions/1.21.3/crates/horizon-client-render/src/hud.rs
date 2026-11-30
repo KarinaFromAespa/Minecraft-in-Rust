@@ -42,8 +42,9 @@ impl Rect {
     }
 }
 /// `TextureMetadataSection`'s `blur` and `clamp`: how vanilla samples a
-/// standalone texture (`ReloadableTexture.setSampler`: linear rather than
-/// nearest filtering, clamp-to-edge rather than repeat addressing).
+/// standalone texture (`SimpleTexture.load` uploads its `TextureImage` with
+/// the metadata's blur/clamp: linear rather than nearest filtering,
+/// clamp-to-edge rather than repeat addressing).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextureFlags {
     pub blur: bool,

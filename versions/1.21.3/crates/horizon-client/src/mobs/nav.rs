@@ -2,7 +2,7 @@
 //! amphibious variants: path creation, waypoint following, corner cutting,
 //! stuck detection and path timeouts.
 use super::{
-    Mob, MobWorld,
+    Mob, MobWorld, Species,
     path::{Evaluator, Finder, Path, PathMob, PathType},
 };
 use horizon_core::geometry::Vec3;
@@ -156,6 +156,14 @@ impl Mob {
             can_pass_doors: self.ai.nav.can_pass_doors,
             can_walk_over_fences: self.ai.nav.can_walk_over_fences,
             stands_on_lava: self.kind.flags.lava_walker,
+            // Only a heart-bound creaking is leashed to its home
+            // (`CreakingTransient$HomeNodeEvaluator`); another mob's home
+            // (a turtle's, a wolf's bed) is not a heart.
+            home: if self.species() == Species::Creaking {
+                self.extra.home
+            } else {
+                None
+            },
         }
     }
     /// `Mob.getMaxFallDistance` (normal difficulty), with `Creeper`'s
@@ -823,6 +831,36 @@ mod tests {
                 prefers_shallow: false
             }
         ));
+    }
+
+    /// Only a heart-bound creaking carries its home into pathfinding
+    /// (`CreakingTransient$HomeNodeEvaluator`): a free creaking has no leash,
+    /// and neither does another mob with a home of its own.
+    #[test]
+    fn only_a_heart_bound_creaking_carries_its_home_into_pathfinding() {
+        use crate::mobs::sensor_scan_tests::kind;
+        use std::sync::Arc;
+        fn mob(species: Species, id: &str) -> Mob {
+            let mut kind = (*kind()).clone();
+            kind.id = id.into();
+            kind.species = species;
+            Mob::new(1, Arc::new(kind), Vec3::ZERO, 0.0)
+        }
+        let mut creaking = mob(Species::Creaking, "minecraft:creaking");
+        assert_eq!(creaking.path_mob().home, None, "born free");
+        creaking.extra.home = Some([4, 64, -7]);
+        assert_eq!(
+            creaking.path_mob().home,
+            Some([4, 64, -7]),
+            "bound to its heart"
+        );
+        let mut turtle = mob(Species::Turtle, "minecraft:turtle");
+        turtle.extra.home = Some([4, 64, -7]);
+        assert_eq!(
+            turtle.path_mob().home,
+            None,
+            "a turtle's home is not a heart"
+        );
     }
 
     /// `Creeper.getMaxFallDistance` replaces the shared

@@ -19,11 +19,14 @@ use std::{
 /// Called when a [`Pipe`] end has bytes to read or was closed ([`Pipe::on_ready`]).
 type Notify = Arc<dyn Fn() + Send + Sync>;
 
-/// One direction of a [`Pipe`]: the bytes written and not read yet, and
-/// whether either end closed it.
+/// One direction of a [`Pipe`]: the messages written and not read yet, and
+/// whether either end closed it. One `write` is one message: vanilla's
+/// `LocalChannel` delivers whole `ByteBuf`s, so a local packet needs no
+/// length prefix (`NoOpFrameDecoder`/`NoOpFrameEncoder`) and its end is the
+/// message's end, not a prefix.
 #[derive(Default)]
 struct Channel {
-    state: Mutex<(std::collections::VecDeque<u8>, bool)>,
+    state: Mutex<(std::collections::VecDeque<Vec<u8>>, bool)>,
     ready: Condvar,
     /// The reading end's [`Pipe::on_ready`].
     notify: Mutex<Option<Notify>>,
@@ -84,6 +87,39 @@ impl Pipe {
     pub fn set_nonblocking(&mut self, nonblocking: bool) {
         self.nonblocking = nonblocking;
     }
+    /// Wait until a message waits or the pipe closed: the reader's wait,
+    /// shared by [`Read::read`] and [`Self::read_message`].
+    fn wait_for_message<'a>(
+        &self,
+        mut state: std::sync::MutexGuard<'a, (std::collections::VecDeque<Vec<u8>>, bool)>,
+    ) -> std::io::Result<std::sync::MutexGuard<'a, (std::collections::VecDeque<Vec<u8>>, bool)>>
+    {
+        let deadline = self.timeout.lock().unwrap().map(|t| Instant::now() + t);
+        if self.nonblocking && state.0.is_empty() && !state.1 {
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+        while state.0.is_empty() && !state.1 {
+            state = match deadline {
+                None => self.end.incoming.ready.wait(state).unwrap(),
+                Some(deadline) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return Err(std::io::ErrorKind::TimedOut.into());
+                    }
+                    self.end.incoming.ready.wait_timeout(state, left).unwrap().0
+                }
+            };
+        }
+        Ok(state)
+    }
+    /// One whole message off the pipe: the bytes one `write` put there
+    /// (`NoOpFrameDecoder`: a local channel delivers whole messages, so a
+    /// packet needs no length prefix). `None` at the end of the stream.
+    pub fn read_message(&mut self) -> std::io::Result<Option<Vec<u8>>> {
+        let state = self.end.incoming.state.lock().unwrap();
+        let mut state = self.wait_for_message(state)?;
+        Ok(state.0.pop_front())
+    }
     /// Call `notify` whenever bytes arrive at this end or the pipe closes (also
     /// now, if either already happened), as a poller's readiness would: a
     /// non-blocking reader then reads until `WouldBlock`.
@@ -105,24 +141,23 @@ impl Pipe {
 }
 impl Read for Pipe {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
-        let deadline = self.timeout.lock().unwrap().map(|t| Instant::now() + t);
-        let mut state = self.end.incoming.state.lock().unwrap();
-        if self.nonblocking && state.0.is_empty() && !state.1 {
-            return Err(std::io::ErrorKind::WouldBlock.into());
+        if out.is_empty() {
+            return Ok(0);
         }
-        while state.0.is_empty() && !state.1 {
-            state = match deadline {
-                None => self.end.incoming.ready.wait(state).unwrap(),
-                Some(deadline) => {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        return Err(std::io::ErrorKind::TimedOut.into());
-                    }
-                    self.end.incoming.ready.wait_timeout(state, left).unwrap().0
-                }
-            };
+        let state = self.end.incoming.state.lock().unwrap();
+        let mut state = self.wait_for_message(state)?;
+        let Some(mut front) = state.0.pop_front() else {
+            return Ok(0);
+        };
+        // One message at most: a read never spans the boundary between two
+        // packets, which is what says where a local packet ends.
+        let n = out.len().min(front.len());
+        out[..n].copy_from_slice(&front[..n]);
+        front.drain(..n);
+        if !front.is_empty() {
+            state.0.push_front(front);
         }
-        state.0.read(out)
+        Ok(n)
     }
 }
 impl Write for Pipe {
@@ -131,7 +166,9 @@ impl Write for Pipe {
         if state.1 {
             return Err(std::io::ErrorKind::BrokenPipe.into());
         }
-        state.0.extend(data);
+        // One message: the bytes are one packet's, written by one
+        // `write_all`, and the reader takes them as one message.
+        state.0.push_back(data.to_vec());
         self.end.outgoing.ready.notify_all();
         drop(state);
         self.end.outgoing.notify();
@@ -177,6 +214,19 @@ impl Stream {
             }
             Self::Memory(p) => p.shutdown(),
             Self::Detached => {}
+        }
+    }
+    /// One whole message off a local pipe ([`Pipe::read_message`]): only a
+    /// local connection has messages; a socket is a byte stream, and a
+    /// detached stream has none.
+    fn read_message(&mut self) -> std::io::Result<Option<Vec<u8>>> {
+        match self {
+            Self::Memory(p) => p.read_message(),
+            Self::Tcp(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "a socket has no messages",
+            )),
+            Self::Detached => Err(detached()),
         }
     }
 }
@@ -232,6 +282,12 @@ pub struct ConnReader {
     decrypt: Option<Cfb8>,
     pub threshold: Option<usize>,
     pub counters: Arc<Counters>,
+    /// A local connection (`Connection::local`): its packets cross the pipe
+    /// as whole messages with no length prefix (`NoOpFrameDecoder`), so the
+    /// reader takes messages, not frames, off the stream.
+    local: bool,
+    /// Whole messages read off a local pipe and not parsed yet.
+    pending: std::collections::VecDeque<Vec<u8>>,
     /// Set for a server of an older release: what arrives is renumbered.
     adapter: Option<Arc<crate::adapter::Session>>,
     /// Set on a server for a client of an older release: what arrives is renumbered.
@@ -250,6 +306,9 @@ pub struct ConnWriter {
     encrypt: Option<Cfb8>,
     pub threshold: Option<usize>,
     counters: Arc<Counters>,
+    /// A local connection (`Connection::local`): its packets cross the pipe
+    /// as whole messages with no length prefix (`NoOpFrameEncoder`).
+    local: bool,
     /// Set for a server of an older release: what is sent is renumbered.
     adapter: Option<Arc<crate::adapter::Session>>,
     /// Set on a server for a client of an older release: what is sent is renumbered.
@@ -363,12 +422,16 @@ impl Connection {
         configure_stream(&stream)?;
         Self::over(Stream::Tcp(stream))
     }
-    /// A connection over one end of an in-memory [`Pipe`].
+    /// A connection over one end of an in-memory [`Pipe`]. Its packets cross
+    /// the pipe as whole messages with no length prefix, as vanilla's
+    /// `NoOpFrameDecoder`/`NoOpFrameEncoder` pass them
+    /// (`Connection.configureInMemoryPipeline`).
     pub fn local(pipe: Pipe) -> Self {
         Self::over(Stream::Memory(pipe)).expect("a pipe end clones")
     }
     fn over(stream: Stream) -> Result<Self> {
         let counters = Arc::new(Counters::default());
+        let local = matches!(stream, Stream::Memory(_));
         let write = stream.try_clone()?;
         Ok(Self {
             reader: ConnReader {
@@ -380,6 +443,8 @@ impl Connection {
                 decrypt: None,
                 threshold: None,
                 counters: counters.clone(),
+                local,
+                pending: std::collections::VecDeque::new(),
                 adapter: None,
                 older_client: None,
             },
@@ -388,6 +453,7 @@ impl Connection {
                 encrypt: None,
                 threshold: None,
                 counters,
+                local,
                 adapter: None,
                 older_client: None,
             },
@@ -523,11 +589,35 @@ impl ConnReader {
     /// buffer: the bytes read, 0 at the end of the stream, or its error
     /// (`WouldBlock` when nothing waits).
     pub fn read_from(&mut self, source: &mut impl Read) -> std::io::Result<usize> {
+        // A local reader never reads here: its packets are whole messages
+        // off the pipe, taken by `read_local`, not frames off a byte stream.
+        debug_assert!(!self.local);
         let wanted = match self.next_header() {
             Ok(Some(wanted)) => wanted,
             _ => 0,
         };
         self.fill_from(source, wanted)
+    }
+    /// One whole message off a local pipe, without blocking, into the
+    /// messages [`Self::buffered`] parses: for the poller, as
+    /// [`Self::read_from`] is for a socket. The message's bytes, 0 at the
+    /// end of the stream, or `WouldBlock` when nothing waits.
+    pub fn read_local(&mut self, pipe: &mut Pipe) -> std::io::Result<usize> {
+        debug_assert!(self.local);
+        match pipe.read_message()? {
+            Some(mut message) => {
+                if let Some(c) = &mut self.decrypt {
+                    c.decrypt(&mut message);
+                }
+                let n = message.len();
+                self.counters
+                    .bytes_in
+                    .fetch_add(n as i64, Ordering::Relaxed);
+                self.pending.push_back(message);
+                Ok(n)
+            }
+            None => Ok(0),
+        }
     }
     /// The bytes the next frame needs, once its length prefix is whole.
     fn next_header(&self) -> Result<Option<usize>> {
@@ -535,6 +625,22 @@ impl ConnReader {
     }
     /// Take the next frame off the buffer, if it is whole.
     fn next(&mut self) -> Result<Next> {
+        if self.local {
+            // `NoOpFrameDecoder`: a message off the pipe is one packet's
+            // contents, with no length prefix to split on.
+            let Some(message) = self.pending.pop_front() else {
+                return Ok(Next::Partial(0));
+            };
+            return Ok(
+                match Self::packet_contents(&message, self.threshold, &mut self.inflater)? {
+                    Some(packet) => {
+                        self.counters.received.fetch_add(1, Ordering::Relaxed);
+                        Next::Packet(packet)
+                    }
+                    None => Next::Empty,
+                },
+            );
+        }
         let Some(wanted) = self.next_header()? else {
             return Ok(Next::Partial(0));
         };
@@ -557,9 +663,19 @@ impl ConnReader {
     /// empty compressed frame is skipped and the connection stays up.
     fn packet(&mut self, frame: std::ops::Range<usize>) -> Result<Option<(i32, Vec<u8>)>> {
         let frame = &self.buffer[frame];
-        match frame::body(frame, self.threshold, &mut self.inflater)? {
+        Self::packet_contents(frame, self.threshold, &mut self.inflater)
+    }
+    /// The packet in one frame's contents (a length-prefixed frame's body,
+    /// or a whole message off a local pipe), or `None` for contents with no
+    /// packet in them.
+    fn packet_contents(
+        contents: &[u8],
+        threshold: Option<usize>,
+        inflater: &mut frame::Inflater,
+    ) -> Result<Option<(i32, Vec<u8>)>> {
+        match frame::body(contents, threshold, inflater)? {
             frame::Body::Plain(at) => {
-                let body = &frame[at..];
+                let body = &contents[at..];
                 if body.is_empty() {
                     return Ok(None);
                 }
@@ -579,6 +695,40 @@ impl ConnReader {
     /// Read once from the stream into the buffer, with room for at least
     /// `frame` bytes of unconsumed data (a whole frame, once its length is known).
     fn fill(&mut self, frame: usize) -> Result<()> {
+        if self.local {
+            // A local packet is one whole message, not a length-prefixed
+            // frame: take it off the pipe as it is.
+            let mut stream = std::mem::replace(&mut self.stream, Stream::Detached);
+            let read = stream.read_message();
+            self.stream = stream;
+            return match read {
+                Ok(Some(mut message)) => {
+                    if let Some(c) = &mut self.decrypt {
+                        c.decrypt(&mut message);
+                    }
+                    self.counters
+                        .bytes_in
+                        .fetch_add(message.len() as i64, Ordering::Relaxed);
+                    self.pending.push_back(message);
+                    Ok(())
+                }
+                Ok(None) => Err(Error::end_of_stream()),
+                // A signal cut the wait short before any byte came: nothing
+                // is wrong with the connection, the caller reads again.
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Ok(()),
+                // The read timeout passed: Windows reports TimedOut, Unix
+                // WouldBlock.
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    ) =>
+                {
+                    Err(Error::timed_out())
+                }
+                Err(e) => Err(e.into()),
+            };
+        }
         let mut stream = std::mem::replace(&mut self.stream, Stream::Detached);
         let read = self.fill_from(&mut stream, frame);
         self.stream = stream;
@@ -698,7 +848,12 @@ impl ConnWriter {
     /// runs on).
     pub fn frame_into(&mut self, contents: &[u8], out: &mut Vec<u8>) {
         let at = out.len();
-        crate::buf::write_varint(out, contents.len() as i32);
+        // `NoOpFrameEncoder`: a local connection writes the packet as it is,
+        // with no length prefix; the pipe message, not a prefix, says where
+        // it ends. A socket still gets the VarInt21 prefix.
+        if !self.local {
+            crate::buf::write_varint(out, contents.len() as i32);
+        }
         out.extend_from_slice(contents);
         if let Some(c) = &mut self.encrypt {
             c.encrypt(&mut out[at..]);
@@ -710,6 +865,12 @@ impl ConnWriter {
     }
     pub fn shutdown(&self) {
         self.stream.shutdown();
+    }
+    /// Whether this writer is a local connection's: one whose packets cross
+    /// the pipe as whole messages, so a reader of its bytes must not expect
+    /// a length prefix on each.
+    pub fn is_local(&self) -> bool {
+        self.local
     }
 }
 
@@ -865,6 +1026,40 @@ mod tests {
         let (id, payload) = c.recv().unwrap();
         assert_eq!((id, payload.as_slice()), (9, &b"reply"[..]));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn local_pipe_writes_packets_without_a_length_prefix() {
+        // 1.21.3 `NoOpFrameEncoder`/`NoOpFrameDecoder`: a local packet
+        // crosses the channel exactly as the packet encoder wrote it, with
+        // no length prefix; the message, not a prefix, says where it ends.
+        // (`Connection.configureInMemoryPipeline` installs the no-op pair,
+        // where a network connection gets `Varint21FrameDecoder` and
+        // `Varint21LengthFieldPrepender`.)
+        let (a, mut b) = Pipe::pair();
+        let mut c = Connection::local(a);
+        // Bodies whose first bytes could be read as a length, and one longer
+        // than a single read: all cross unchanged, whole.
+        let bodies: Vec<Vec<u8>> = vec![
+            vec![5, 1, 2, 3],
+            vec![0x7f],
+            (0..200_000u32).map(|i| (i % 251) as u8).collect(),
+        ];
+        for body in &bodies {
+            c.send(body).unwrap();
+        }
+        for body in &bodies {
+            assert_eq!(b.read_message().unwrap().as_deref(), Some(body.as_slice()));
+        }
+        // And the other way: whole messages off the pipe read back as packets.
+        for body in &bodies {
+            b.write_all(body).unwrap();
+        }
+        for body in &bodies {
+            let (id, payload) = c.recv().unwrap();
+            assert_eq!(id, i32::from(body[0]));
+            assert_eq!(payload, body[1..]);
+        }
     }
 
     #[test]

@@ -172,9 +172,14 @@ impl BiomeSourceCatalog {
                     )?)?;
                     // 1.21.3's Preset has three ids: overworld, nether and
                     // overworld_winter_drop (the Winter Drop experiment's
-                    // Modifier.WINTER_DROP list, one plateau slot pale_garden
-                    // instead of eroded_badlands). 1.21.4 removed the third,
-                    // so this allow-list must not be copied from that version.
+                    // Modifier.WINTER_DROP list: pickPlateauBiome takes the
+                    // winter-drop variant table, which fills one plateau
+                    // slot with pale_garden — the plain variant table leaves
+                    // that slot empty, so the plain list falls back to
+                    // dark_forest there; the generated lists differ in 20
+                    // entries, pale_garden for dark_forest). 1.21.4 removed
+                    // the third, so this allow-list must not be copied from
+                    // that version.
                     if !matches!(
                         name.as_str(),
                         "minecraft:overworld"

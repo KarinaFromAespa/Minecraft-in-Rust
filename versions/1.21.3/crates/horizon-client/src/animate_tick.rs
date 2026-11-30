@@ -2081,6 +2081,17 @@ mod tests {
             classify("minecraft:red_candle_cake", &lit),
             Animate::CandleCake
         );
+        // `CherryLeavesBlock.animateTick`: cherry petals at 1 in 10, on top of
+        // the rain drip the other leaves share — its own class, not the
+        // generic leaf chance.
+        assert_eq!(
+            classify("minecraft:cherry_leaves", &none),
+            Animate::Leaves(Some((T::CherryLeaves, 0.1)), None, false)
+        );
+        assert_eq!(
+            classify("minecraft:oak_leaves", &none),
+            Animate::Leaves(Some((T::TintedLeaves, 0.01)), None, false)
+        );
     }
     #[test]
     fn redstone_colours_match_wire_table() {

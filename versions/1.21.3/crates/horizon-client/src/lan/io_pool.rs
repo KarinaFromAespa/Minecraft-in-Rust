@@ -10,6 +10,7 @@
 use horizon_protocol::connection::{ConnReader, ConnWriter, Pipe, Socket};
 use mio::{Events, Interest, Poll, Registry, Token, Waker};
 use std::{
+    collections::VecDeque,
     io::{ErrorKind, Read, Write},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock, PoisonError,
@@ -442,6 +443,10 @@ struct Conn {
     /// Framed bytes, written from `written` on.
     out: Vec<u8>,
     written: usize,
+    /// Where each packet in `out` ends, for a local connection: one pipe
+    /// message per packet (`NoOpFrameEncoder` writes no length prefix, so
+    /// the pipe message, not a prefix, says where a packet ends).
+    bounds: VecDeque<usize>,
     outbox: Arc<Outbox>,
     session: Box<dyn Session>,
     timeout: Duration,
@@ -499,6 +504,7 @@ impl Conn {
             writer: a.writer,
             out: Vec::new(),
             written: 0,
+            bounds: VecDeque::new(),
             outbox: a.outbox,
             session: a.session,
             timeout: a.timeout,
@@ -547,7 +553,13 @@ impl Conn {
             if self.close_at.is_some() {
                 return;
             }
-            match self.reader.read_from(&mut self.io) {
+            // A local connection's packets are whole messages off the pipe,
+            // not frames off a byte stream.
+            let read = match &mut self.io {
+                Io::Memory(pipe) => self.reader.read_local(pipe),
+                io => self.reader.read_from(io),
+            };
+            match read {
                 Ok(0) => return self.end(now, "Disconnected"),
                 Ok(_) => self.last_read = now,
                 Err(e) if e.kind() == ErrorKind::WouldBlock => return,
@@ -568,9 +580,15 @@ impl Conn {
             if queued {
                 self.outbox.pending.fetch_sub(body.len(), Ordering::Relaxed);
             }
+            let before = self.out.len();
             if let Err(e) = super::conn::frame_body(&mut self.writer, &body, &mut self.out) {
                 self.end(now, e.to_string());
                 return false;
+            }
+            // A local connection writes one packet per pipe message: where
+            // this packet ends in `out`, so `flush` writes it alone.
+            if self.writer.is_local() && self.out.len() > before {
+                self.bounds.push_back(self.out.len());
             }
         }
         true
@@ -628,7 +646,15 @@ impl Conn {
             return false;
         }
         while self.written < self.out.len() {
-            match self.io.write(&self.out[self.written..]) {
+            // A local connection writes one packet per pipe message: only up
+            // to the next packet's end, so the reader gets whole messages.
+            // A pipe write takes the whole message, so `written` always
+            // lands on a bound.
+            let end = match &self.io {
+                Io::Memory(_) => self.bounds.front().copied().unwrap_or(self.out.len()),
+                Io::Tcp(_) => self.out.len(),
+            };
+            match self.io.write(&self.out[self.written..end]) {
                 Ok(0) => {
                     self.end(now, "Disconnected");
                     return false;
@@ -636,6 +662,12 @@ impl Conn {
                 Ok(n) => {
                     self.written += n;
                     self.stalled = None;
+                    if matches!(self.io, Io::Memory(_))
+                        && self.written == end
+                        && self.bounds.front() == Some(&end)
+                    {
+                        self.bounds.pop_front();
+                    }
                 }
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {
                     self.stalled.get_or_insert(now);
@@ -650,6 +682,7 @@ impl Conn {
         }
         self.out.clear();
         self.written = 0;
+        self.bounds.clear();
         self.stalled = None;
         if self.out.capacity() > 4 * AHEAD {
             self.out.shrink_to(AHEAD);

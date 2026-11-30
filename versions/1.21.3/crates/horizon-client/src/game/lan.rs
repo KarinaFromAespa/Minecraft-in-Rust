@@ -921,8 +921,9 @@ pub(super) fn mob_meta(
             defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
         // Creaking.CAN_MOVE and IS_ACTIVE (1.21.3 has only these two
-        // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18).
-        "minecraft:creaking" => {
+        // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18). The transient
+        // is the same class, so a heart-bound one syncs them too.
+        "minecraft:creaking" | "minecraft:creaking_transient" => {
             if e.flag2 {
                 meta.push((16, serializer::BOOLEAN, Value::Bool(false)));
             }
@@ -4179,6 +4180,7 @@ mod tests {
         );
     }
     include!("lan/sulfur_cube_meta_tests.rs");
+    include!("lan/creaking_meta_tests.rs");
 }
 
 #[cfg(test)]

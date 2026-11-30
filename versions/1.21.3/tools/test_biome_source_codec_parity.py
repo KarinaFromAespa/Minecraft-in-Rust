@@ -35,7 +35,7 @@ def corpus(bundle):
     for value in [{},{'biome':'missing'},{'preset':None}]:yield encode({'type':'the_end',**value})
     point={name:0 for name in ['temperature','humidity','continentalness','erosion','depth','weirdness','offset']}
     good={'parameters':point,'biome':'plains'}
-    for preset in [None,False,0,[],{},'overworld','nether',':overworld','missing',{'preset':'overworld'},{'preset':'nether'},{'preset':'missing'},{'preset':None}]:
+    for preset in [None,False,0,[],{},'overworld','nether','overworld_winter_drop',':overworld','missing',{'preset':'overworld'},{'preset':'nether'},{'preset':'overworld_winter_drop'},{'preset':'missing'},{'preset':None}]:
         yield encode({'type':'multi_noise','preset':preset})
         yield encode({'type':'multi_noise','biomes':[good],'preset':preset})
         yield encode({'type':'multi_noise','biomes':[],'preset':preset})
