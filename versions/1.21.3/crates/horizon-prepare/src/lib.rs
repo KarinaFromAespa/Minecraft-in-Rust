@@ -404,6 +404,23 @@ fn merge_tags(base: &mut Value, overlay: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Merge one registry bundle into another the way vanilla loads a datapack's
+/// entries over base data: an entry the base lacks is added whole; an entry
+/// both define is replaced outright by the overlay's file (a pack's file for
+/// an id replaces the earlier pack's, tags excepted — see `merge_tags`).
+fn merge_entries(base: &mut Value, overlay: &Value) -> Result<(), String> {
+    let Some(overlays) = overlay.as_object() else {
+        return Err("overlay bundle is not an object".into());
+    };
+    for (key, overlay_text) in overlays {
+        let Some(overlay_text) = overlay_text.as_str() else {
+            return Err(format!("overlay entry {key} is not text"));
+        };
+        base.insert(key, Value::str(overlay_text));
+    }
+    Ok(())
+}
+
 /// `{"minecraft:<path>": text}` for every `<prefix><path>.json`, sorted by member name
 /// (the comprehension the Python preparer used for tags, worldgen and damage resources).
 fn json_resources(archive: &mut Jar, prefix: &str) -> Result<Value, String> {
@@ -1593,7 +1610,7 @@ fn worldgen_bundles(run: &Run) -> Result<(), String> {
     })?;
     pool::map(&WORLDGEN_BUNDLES, |(name, path)| {
         let prefix = format!("data/minecraft/{path}/");
-        let resources = json_resources(&mut server.clone(), &prefix)?;
+        let mut resources = json_resources(&mut server.clone(), &prefix)?;
         let client_resources = json_resources(&mut client.clone(), &prefix)?;
         // A registry this version does not have is empty in both jars; that is
         // not a disagreement. The bundle is still written (empty) because the
@@ -1602,6 +1619,24 @@ fn worldgen_bundles(run: &Run) -> Result<(), String> {
             && client_resources.as_object().is_none_or(<[_]>::is_empty);
         if resources != client_resources && !both_empty {
             return Err(format!("Reference worldgen resources disagree: {path}"));
+        }
+        if *name == "biomes" {
+            // 1.21.3 keeps the Winter Drop's biome in its built-in datapack, not
+            // in base data: `minecraft:pale_garden` (WinterDropBiomes.bootstrap,
+            // a dark-forest variant) exists only under
+            // `data/minecraft/datapacks/winter_drop/`. The pack is on by default,
+            // so the biome is part of vanilla 1.21.3's data; without it the
+            // biome source cannot resolve the winter-drop preset's pale_garden
+            // entries (`BiomeSourceCatalog::biome` rejects unknown biomes).
+            // 1.21.4 moved the biome into base data, so the overlay is empty
+            // there and this is a no-op.
+            let overlay_prefix =
+                "data/minecraft/datapacks/winter_drop/data/minecraft/worldgen/biome/";
+            let overlay = json_resources(&mut server.clone(), overlay_prefix)?;
+            if overlay != json_resources(&mut client.clone(), overlay_prefix)? {
+                return Err("Reference Winter Drop biome resources disagree".into());
+            }
+            merge_entries(&mut resources, &overlay)?;
         }
         write_text(
             &out.join(format!("{name}.json")),
@@ -2106,6 +2141,265 @@ mod tests {
             base.get("minecraft:planks").unwrap().as_str().unwrap(),
             r#"{"values": ["minecraft:oak_planks", "minecraft:pale_oak_planks"]}"#
         );
+    }
+
+    #[test]
+    fn winter_drop_biome_merges_into_base_biomes() {
+        /// The 1.21.3 Winter Drop's pale_garden biome, exactly as
+        /// `WinterDropBiomes.bootstrap` generates it (the winter_drop datapack's
+        /// `worldgen/biome/pale_garden.json`): a dark-forest variant at
+        /// temperature 0.7 — not the 1.21.4 form, which silences the music and
+        /// adds the pale moss patch / pale garden flowers features.
+        const PALE_GARDEN_1_21_3: &str = r#"{
+  "carvers": [
+    "minecraft:cave",
+    "minecraft:cave_extra_underground",
+    "minecraft:canyon"
+  ],
+  "downfall": 0.8,
+  "effects": {
+    "fog_color": 8484720,
+    "foliage_color": 8883574,
+    "grass_color": 7832178,
+    "mood_sound": {
+      "block_search_extent": 8,
+      "offset": 2.0,
+      "sound": "minecraft:ambient.cave",
+      "tick_delay": 6000
+    },
+    "music": {
+      "max_delay": 24000,
+      "min_delay": 12000,
+      "replace_current_music": false,
+      "sound": "minecraft:music.overworld.forest"
+    },
+    "sky_color": 12171705,
+    "water_color": 7768221,
+    "water_fog_color": 5597568
+  },
+  "features": [
+    [],
+    [
+      "minecraft:lake_lava_underground",
+      "minecraft:lake_lava_surface"
+    ],
+    [
+      "minecraft:amethyst_geode"
+    ],
+    [
+      "minecraft:monster_room",
+      "minecraft:monster_room_deep"
+    ],
+    [],
+    [],
+    [
+      "minecraft:ore_dirt",
+      "minecraft:ore_gravel",
+      "minecraft:ore_granite_upper",
+      "minecraft:ore_granite_lower",
+      "minecraft:ore_diorite_upper",
+      "minecraft:ore_diorite_lower",
+      "minecraft:ore_andesite_upper",
+      "minecraft:ore_andesite_lower",
+      "minecraft:ore_tuff",
+      "minecraft:ore_coal_upper",
+      "minecraft:ore_coal_lower",
+      "minecraft:ore_iron_upper",
+      "minecraft:ore_iron_middle",
+      "minecraft:ore_iron_small",
+      "minecraft:ore_gold",
+      "minecraft:ore_gold_lower",
+      "minecraft:ore_redstone",
+      "minecraft:ore_redstone_lower",
+      "minecraft:ore_diamond",
+      "minecraft:ore_diamond_medium",
+      "minecraft:ore_diamond_large",
+      "minecraft:ore_diamond_buried",
+      "minecraft:ore_lapis",
+      "minecraft:ore_lapis_buried",
+      "minecraft:ore_copper",
+      "minecraft:underwater_magma",
+      "minecraft:disk_sand",
+      "minecraft:disk_clay",
+      "minecraft:disk_gravel"
+    ],
+    [],
+    [
+      "minecraft:spring_water",
+      "minecraft:spring_lava"
+    ],
+    [
+      "minecraft:glow_lichen",
+      "minecraft:pale_garden_vegetation",
+      "minecraft:patch_grass_forest",
+      "minecraft:patch_sugar_cane",
+      "minecraft:patch_pumpkin"
+    ],
+    [
+      "minecraft:freeze_top_layer"
+    ]
+  ],
+  "has_precipitation": true,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [
+      {
+        "type": "minecraft:bat",
+        "maxCount": 8,
+        "minCount": 8,
+        "weight": 10
+      }
+    ],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [
+      {
+        "type": "minecraft:spider",
+        "maxCount": 4,
+        "minCount": 4,
+        "weight": 100
+      },
+      {
+        "type": "minecraft:zombie",
+        "maxCount": 4,
+        "minCount": 4,
+        "weight": 95
+      },
+      {
+        "type": "minecraft:zombie_villager",
+        "maxCount": 1,
+        "minCount": 1,
+        "weight": 5
+      },
+      {
+        "type": "minecraft:skeleton",
+        "maxCount": 4,
+        "minCount": 4,
+        "weight": 100
+      },
+      {
+        "type": "minecraft:creeper",
+        "maxCount": 4,
+        "minCount": 4,
+        "weight": 100
+      },
+      {
+        "type": "minecraft:slime",
+        "maxCount": 4,
+        "minCount": 4,
+        "weight": 100
+      },
+      {
+        "type": "minecraft:enderman",
+        "maxCount": 4,
+        "minCount": 1,
+        "weight": 10
+      },
+      {
+        "type": "minecraft:witch",
+        "maxCount": 1,
+        "minCount": 1,
+        "weight": 5
+      }
+    ],
+    "underground_water_creature": [
+      {
+        "type": "minecraft:glow_squid",
+        "maxCount": 6,
+        "minCount": 4,
+        "weight": 10
+      }
+    ],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 0.7
+}"#;
+        let mut base = Value::Object(vec![
+            (
+                "minecraft:dark_forest".to_string(),
+                Value::str(r#"{"temperature": 0.7}"#),
+            ),
+            (
+                "minecraft:plains".to_string(),
+                Value::str(r#"{"temperature": 0.8}"#),
+            ),
+        ]);
+        let overlay = Value::Object(vec![(
+            "minecraft:pale_garden".to_string(),
+            Value::str(PALE_GARDEN_1_21_3),
+        )]);
+        merge_entries(&mut base, &overlay).unwrap();
+        // The base entries survive and the Winter Drop biome joins them.
+        assert_eq!(
+            base.get("minecraft:dark_forest").unwrap().as_str().unwrap(),
+            r#"{"temperature": 0.7}"#
+        );
+        let pale =
+            pyjson::loads(base.get("minecraft:pale_garden").unwrap().as_str().unwrap()).unwrap();
+        let float = |value: &Value| match value {
+            Value::Float(v) => *v,
+            _ => panic!("not a float: {value:?}"),
+        };
+        assert_eq!(float(pale.get("temperature").unwrap()), 0.7);
+        assert_eq!(float(pale.get("downfall").unwrap()), 0.8);
+        let effects = pale.get("effects").unwrap();
+        assert_eq!(
+            effects.get("grass_color").unwrap().as_i64().unwrap(),
+            7832178
+        );
+        assert_eq!(
+            effects.get("foliage_color").unwrap().as_i64().unwrap(),
+            8883574
+        );
+        assert_eq!(
+            effects.get("sky_color").unwrap().as_i64().unwrap(),
+            12171705
+        );
+        assert_eq!(
+            effects.get("water_color").unwrap().as_i64().unwrap(),
+            7768221
+        );
+        // 1.21.3 form: forest music plays; 1.21.4 silenced the biome instead.
+        assert_eq!(
+            effects
+                .get("music")
+                .unwrap()
+                .get("sound")
+                .unwrap()
+                .as_str()
+                .unwrap(),
+            "minecraft:music.overworld.forest"
+        );
+        assert!(effects.get("music_volume").is_none());
+        // 1.21.3 form: the pale vegetation, but none of the 1.21.4 additions.
+        let vegetal = pale
+            .get("features")
+            .unwrap()
+            .index(9)
+            .unwrap()
+            .as_array()
+            .unwrap();
+        let names: Vec<&str> = vegetal.iter().filter_map(Value::as_str).collect();
+        assert!(names.contains(&"minecraft:pale_garden_vegetation"));
+        assert!(!names.contains(&"minecraft:pale_moss_patch"));
+        assert!(!names.contains(&"minecraft:pale_garden_flowers"));
+        assert!(!names.contains(&"minecraft:flower_pale_garden"));
+        // An overlay entry for an id the base already has replaces it whole.
+        let overlay = Value::Object(vec![(
+            "minecraft:plains".to_string(),
+            Value::str(r#"{"temperature": 0.5}"#),
+        )]);
+        merge_entries(&mut base, &overlay).unwrap();
+        assert_eq!(
+            base.get("minecraft:plains").unwrap().as_str().unwrap(),
+            r#"{"temperature": 0.5}"#
+        );
+        // A version with no Winter Drop pack merges nothing.
+        let empty = Value::Object(vec![]);
+        merge_entries(&mut base, &empty).unwrap();
+        assert!(base.get("minecraft:pale_garden").is_some());
     }
 
     #[test]

@@ -363,11 +363,18 @@ enum Kind {
     EndGateway {
         state: u32,
     },
-    /// Sign text (`StandingSignRenderer` / `HangingSignRenderer`); the boards are block models.
+    /// Sign text (`SignRenderer` / `HangingSignRenderer`); a hanging sign's
+    /// board, plank and chains are the 1.21.3 `HangingSignModel`, drawn with
+    /// the text.
     Sign {
         hanging: bool,
         wall: bool,
         angle: f32,
+        /// The wood (`HangingSignRenderer`'s per-wood model layer), "" when
+        /// the sign is not one of vanilla's twelve woods.
+        wood: &'static str,
+        /// `CeilingHangingSignBlock.ATTACHED`: the chains hang straight down.
+        attached: bool,
     },
 }
 fn intern(facing: &str) -> &'static str {
@@ -382,7 +389,7 @@ fn intern(facing: &str) -> &'static str {
 }
 /// A sign's way of standing: a wall sign faces away from its wall, another
 /// turns by its rotation segment.
-fn sign(hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
+fn sign(name: &str, hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
     let angle = if wall {
         y_rot(intern(&prop("facing").unwrap_or_default()))
     } else {
@@ -395,7 +402,94 @@ fn sign(hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kin
         hanging,
         wall,
         angle,
+        wood: hanging_sign_wood(name),
+        attached: prop("attached").as_deref() == Some("true"),
     }
+}
+
+/// The wood, model key and texture of a vanilla hanging sign
+/// (`ModelLayers.createHangingSignModelName`,
+/// `Sheets.getHangingSignMaterial`): one `HangingSignModel` layer per wood
+/// in 1.21.3; the per-attachment split is 1.21.4-only.
+const HANGING_SIGNS: [(&str, &str, &str); 12] = [
+    ("oak", "hanging_sign_oak", "entity/signs/hanging/oak"),
+    (
+        "spruce",
+        "hanging_sign_spruce",
+        "entity/signs/hanging/spruce",
+    ),
+    ("birch", "hanging_sign_birch", "entity/signs/hanging/birch"),
+    (
+        "jungle",
+        "hanging_sign_jungle",
+        "entity/signs/hanging/jungle",
+    ),
+    (
+        "acacia",
+        "hanging_sign_acacia",
+        "entity/signs/hanging/acacia",
+    ),
+    (
+        "dark_oak",
+        "hanging_sign_dark_oak",
+        "entity/signs/hanging/dark_oak",
+    ),
+    (
+        "mangrove",
+        "hanging_sign_mangrove",
+        "entity/signs/hanging/mangrove",
+    ),
+    (
+        "cherry",
+        "hanging_sign_cherry",
+        "entity/signs/hanging/cherry",
+    ),
+    (
+        "bamboo",
+        "hanging_sign_bamboo",
+        "entity/signs/hanging/bamboo",
+    ),
+    (
+        "crimson",
+        "hanging_sign_crimson",
+        "entity/signs/hanging/crimson",
+    ),
+    (
+        "warped",
+        "hanging_sign_warped",
+        "entity/signs/hanging/warped",
+    ),
+    (
+        "pale_oak",
+        "hanging_sign_pale_oak",
+        "entity/signs/hanging/pale_oak",
+    ),
+];
+
+/// The wood of a vanilla hanging sign's block name (`oak` of
+/// `minecraft:oak_wall_hanging_sign`), "" for any other sign.
+fn hanging_sign_wood(name: &str) -> &'static str {
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    let wood = name
+        .strip_suffix("_wall_hanging_sign")
+        .or_else(|| name.strip_suffix("_hanging_sign"))
+        .unwrap_or("");
+    HANGING_SIGNS
+        .iter()
+        .find(|(w, _, _)| *w == wood)
+        .map(|(w, _, _)| *w)
+        .unwrap_or("")
+}
+
+/// The baked `HangingSignModel` for a wood, with its model key (a pack's
+/// `.jem` texture) and vanilla texture; `None` when the sign is not one of
+/// vanilla's woods or the layer was not baked.
+fn hanging_sign_model<'a>(
+    shapes: &'a BlockEntityShapes,
+    wood: &str,
+) -> Option<(&'a ModelPart, &'static str, &'static str)> {
+    let (_, key, texture) = HANGING_SIGNS.iter().find(|(w, _, _)| *w == wood)?;
+    Some((shapes.models.get(key)?, key, texture))
 }
 fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
@@ -426,7 +520,7 @@ fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
         }
     };
     if let Some(hanging) = signs::sign_kind(name) {
-        return sign(hanging, name.contains("_wall_"), prop);
+        return sign(name, hanging, name.contains("_wall_"), prop);
     }
     let unwaxed = name.strip_prefix("waxed_").unwrap_or(name);
     match unwaxed {
@@ -1408,7 +1502,7 @@ fn next_static_snapshot_revision() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
-const MODELS: [(&str, &str); 24] = [
+const MODELS: [(&str, &str); 36] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
@@ -1416,6 +1510,33 @@ const MODELS: [(&str, &str); 24] = [
     // 1.21.3 has one banner layer (`ModelLayers.BANNER`); the four-way
     // standing/wall x body/flag split is 1.21.4-only.
     ("banner", "minecraft:banner#main"),
+    // 1.21.3 has one hanging-sign layer per wood
+    // (`ModelLayers.createHangingSignModelName`); the per-attachment split
+    // is 1.21.4-only.
+    ("hanging_sign_oak", "minecraft:hanging_sign/oak#main"),
+    ("hanging_sign_spruce", "minecraft:hanging_sign/spruce#main"),
+    ("hanging_sign_birch", "minecraft:hanging_sign/birch#main"),
+    ("hanging_sign_jungle", "minecraft:hanging_sign/jungle#main"),
+    ("hanging_sign_acacia", "minecraft:hanging_sign/acacia#main"),
+    (
+        "hanging_sign_dark_oak",
+        "minecraft:hanging_sign/dark_oak#main",
+    ),
+    (
+        "hanging_sign_mangrove",
+        "minecraft:hanging_sign/mangrove#main",
+    ),
+    ("hanging_sign_cherry", "minecraft:hanging_sign/cherry#main"),
+    ("hanging_sign_bamboo", "minecraft:hanging_sign/bamboo#main"),
+    (
+        "hanging_sign_crimson",
+        "minecraft:hanging_sign/crimson#main",
+    ),
+    ("hanging_sign_warped", "minecraft:hanging_sign/warped#main"),
+    (
+        "hanging_sign_pale_oak",
+        "minecraft:hanging_sign/pale_oak#main",
+    ),
     ("skeleton_skull", "minecraft:skeleton_skull#main"),
     (
         "wither_skeleton_skull",
@@ -1587,7 +1708,7 @@ impl BlockEntityRenderer {
             let state = BlockStateId(id as u32);
             if let (Some(form), Some(s)) = (facts.get(state).sign_form(), registry.state(state)) {
                 let prop = |k: &str| s.properties.get(k).cloned();
-                *kind = sign(form.hanging, form.wall, &prop);
+                *kind = sign(&s.name, form.hanging, form.wall, &prop);
             }
         }
     }
@@ -2764,10 +2885,47 @@ impl BlockEntityRenderer {
                 hanging,
                 wall,
                 angle,
+                wood,
+                attached,
             } => {
                 let Some(data) = (scene.sign)(pos) else {
                     return;
                 };
+                if *hanging
+                    && let Some((model, key, texture)) = hanging_sign_model(&shapes, wood)
+                    && let Some(paint) = paint(
+                        shapes.texture(key, texture, scene.sprites),
+                        0xFFFFFF,
+                        packed,
+                    )
+                {
+                    // HangingSignRenderer.translateSign: the model hangs from
+                    // the block centre, 0.9375 up, turned by -angle and back
+                    // down 0.3125. The sign's block model is empty, so
+                    // without this the text floats on air.
+                    let m = base
+                        * Mat4::from_translation(Vec3::new(0.5, 0.9375, 0.5))
+                        * Mat4::from_rotation_y((-angle).to_radians())
+                        * Mat4::from_translation(Vec3::new(0.0, -0.3125, 0.0));
+                    // HangingSignModel.evaluateVisibleParts: the board
+                    // always; a wall sign shows the plank and the crossed
+                    // chains; a ceiling sign shows the crossed chains, or
+                    // the straight chains when attached to the ceiling.
+                    let mut draw = |name: &str| {
+                        if let Some(part) = model.child(name) {
+                            draw_part(part, name, m, &none, paint, out);
+                        }
+                    };
+                    draw("board");
+                    if *wall {
+                        draw("plank");
+                    }
+                    if *wall || !*attached {
+                        draw("normalChains");
+                    } else {
+                        draw("vChains");
+                    }
+                }
                 let s = Vec3::new(1.0, -1.0, 1.0);
                 for (front, text) in [(true, &data.front), (false, &data.back)] {
                     if text.is_empty() {
@@ -4501,11 +4659,15 @@ mod tests {
                     hanging: false,
                     wall: false,
                     angle: 180.0,
+                    wood: "",
+                    attached: false,
                 },
                 Kind::Sign {
                     hanging: true,
                     wall: true,
                     angle: 90.0,
+                    wood: "",
+                    attached: false,
                 },
             ],
             pot_patterns: HashMap::new(),

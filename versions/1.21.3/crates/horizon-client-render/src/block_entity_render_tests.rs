@@ -646,6 +646,8 @@ fn sign_text_cache_can_be_disabled_and_reenabled_without_changing_output() {
             hanging: false,
             wall: false,
             angle: 0.0,
+            wood: "",
+            attached: false,
         }],
         ..Default::default()
     };
@@ -717,6 +719,211 @@ fn sign_text_cache_can_be_disabled_and_reenabled_without_changing_output() {
     renderer.render_with_cache_options(&scene, blocks.iter(), enabled, &mut recached);
     assert_same_vertices(&recached, &uncached);
     assert_eq!(renderer.sign_texts.lock().unwrap().signs.len(), 1);
+}
+
+fn hanging_sign_model() -> ModelPart {
+    // One face of each vanilla `HangingSignModel` box
+    // (`HangingSignRenderer.createHangingSignLayer`): the board
+    // (-7, 0, -1, 14, 10, 2), the plank (-8, -6, -2, 16, 2, 4), the
+    // straight chains (-6, -6, 0, 12, 6, 0) and one crossed chain
+    // (-1.5, 0, 0, 3, 6, 0) at (-5, -6, 0), turned -PI/4 about Y.
+    let face =
+        |corners: [[f32; 3]; 4]| -> [[f32; 5]; 4] { corners.map(|[x, y, z]| [x, y, z, 0.0, 0.0]) };
+    let part = |pose: [f32; 9], corners: [[f32; 3]; 4]| ModelPart {
+        pose,
+        polygons: vec![face(corners)],
+        children: Vec::new(),
+    };
+    ModelPart {
+        pose: unit_pose(),
+        polygons: Vec::new(),
+        children: vec![
+            (
+                "board".into(),
+                part(
+                    unit_pose(),
+                    [
+                        [-7.0, 0.0, -1.0],
+                        [7.0, 0.0, -1.0],
+                        [7.0, 10.0, -1.0],
+                        [-7.0, 10.0, -1.0],
+                    ],
+                ),
+            ),
+            (
+                "plank".into(),
+                part(
+                    unit_pose(),
+                    [
+                        [-8.0, -6.0, -2.0],
+                        [8.0, -6.0, -2.0],
+                        [8.0, -4.0, -2.0],
+                        [-8.0, -4.0, -2.0],
+                    ],
+                ),
+            ),
+            (
+                "normalChains".into(),
+                ModelPart {
+                    pose: unit_pose(),
+                    polygons: Vec::new(),
+                    children: vec![(
+                        "chainL1".into(),
+                        part(
+                            [
+                                -5.0,
+                                -6.0,
+                                0.0,
+                                0.0,
+                                -std::f32::consts::FRAC_PI_4,
+                                0.0,
+                                1.0,
+                                1.0,
+                                1.0,
+                            ],
+                            [
+                                [-1.5, 0.0, 0.0],
+                                [1.5, 0.0, 0.0],
+                                [1.5, 6.0, 0.0],
+                                [-1.5, 6.0, 0.0],
+                            ],
+                        ),
+                    )],
+                },
+            ),
+            (
+                "vChains".into(),
+                part(
+                    unit_pose(),
+                    [
+                        [-6.0, -6.0, 0.0],
+                        [6.0, -6.0, 0.0],
+                        [6.0, 0.0, 0.0],
+                        [-6.0, 0.0, 0.0],
+                    ],
+                ),
+            ),
+        ],
+    }
+}
+
+fn has_vertex(vertices: &[Vertex], expected: [f32; 3]) -> bool {
+    vertices
+        .iter()
+        .any(|v| (Vec3::from_array(v.pos) - Vec3::from_array(expected)).length() < 1e-4)
+}
+
+#[test]
+fn hanging_sign_model_shows_the_1_21_3_parts_for_each_attachment() {
+    // `HangingSignModel.evaluateVisibleParts`: a wall sign shows the plank
+    // and the crossed chains; a ceiling sign shows the crossed chains, or
+    // the straight chains when attached. The board is always drawn, at the
+    // `translateSign` offset: the board's (-7, 0, -1) corner lands at
+    // (0.0625, 0.625, 0.4375) unrotated, and at (0.5625, 0.625, 0.0625)
+    // turned 90 degrees.
+    let kinds = vec![
+        Kind::Sign {
+            hanging: true,
+            wall: true,
+            angle: 0.0,
+            wood: "oak",
+            attached: false,
+        },
+        Kind::Sign {
+            hanging: true,
+            wall: false,
+            angle: 0.0,
+            wood: "oak",
+            attached: true,
+        },
+        Kind::Sign {
+            hanging: true,
+            wall: false,
+            angle: 0.0,
+            wood: "oak",
+            attached: false,
+        },
+        Kind::Sign {
+            hanging: true,
+            wall: true,
+            angle: 90.0,
+            wood: "oak",
+            attached: false,
+        },
+    ];
+    let renderer = renderer_with_shapes(
+        HashMap::from([("hanging_sign_oak", hanging_sign_model())]),
+        kinds,
+        HashMap::new(),
+    );
+    let world = World::new(BlockStateId(0), 1);
+    let sprites = sprites("entity/signs/hanging/oak");
+    let data = SignData::default();
+    let sign_data = &data;
+    let sign = move |_: [i32; 3]| Some(sign_data);
+    let anim = |_: [i32; 3]| BlockAnim::default();
+    let scene = Scene {
+        camera: DVec3::ZERO,
+        orientation: Quat::IDENTITY,
+        anim: &anim,
+        texts: None,
+        partial: 1.0,
+        game_time: 0,
+        max_y: 320,
+        world: &world,
+        sprites: &sprites,
+        emissive: &Default::default(),
+        translucent_sprites: &HashSet::new(),
+        atlas_revision: 1,
+        nether: false,
+        lid: &|_| 0.0,
+        sign: &sign,
+        banner: &|_| Vec::new(),
+        skull: &|_| None,
+        glyph: &|_| Glyph::default(),
+        glyphs: 0,
+        font: None,
+        dynamic_visible: None,
+    };
+    let board_corner = [0.0625, 0.625, 0.4375];
+    let plank_corner = [0.0, 0.25, 0.375];
+    let straight_corner = [0.125, 0.25, 0.5];
+    let c = std::f32::consts::FRAC_PI_4.cos();
+    let crossed_corner = [0.5 + (-5.0 - 1.5 * c) / 16.0, 0.25, 0.5 - 1.5 * c / 16.0];
+    // Wall: board + plank + crossed chains. Ceiling attached: board +
+    // straight chains. Ceiling free: board + crossed chains.
+    for (state, count, want_plank, want_straight, want_crossed) in [
+        (0, 12, true, false, true),
+        (1, 8, false, true, false),
+        (2, 8, false, false, true),
+    ] {
+        let vertices = render_direct(&renderer, &scene, &[([0, 0, 0], state)]);
+        assert_eq!(vertices.len(), count, "state {state}");
+        assert!(
+            has_vertex(&vertices, board_corner),
+            "state {state}: board missing"
+        );
+        assert_eq!(
+            has_vertex(&vertices, plank_corner),
+            want_plank,
+            "state {state}: plank"
+        );
+        assert_eq!(
+            has_vertex(&vertices, straight_corner),
+            want_straight,
+            "state {state}: straight chains"
+        );
+        assert_eq!(
+            has_vertex(&vertices, crossed_corner),
+            want_crossed,
+            "state {state}: crossed chains"
+        );
+    }
+    // Turned 90 degrees the board's corner swings to the other side.
+    let turned = render_direct(&renderer, &scene, &[([0, 0, 0], 3)]);
+    assert_eq!(turned.len(), 12);
+    assert!(has_vertex(&turned, [0.5625, 0.625, 0.0625]));
+    assert!(!has_vertex(&turned, board_corner));
 }
 
 #[test]

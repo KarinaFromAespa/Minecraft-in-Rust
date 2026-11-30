@@ -132,7 +132,10 @@ public final class VanillaRecipeOracle {
                 var info = recipe.placementInfo();
                 StringBuilder row = new StringBuilder();
                 row.append("{\"id\":\"").append(holder.unwrapKey().orElseThrow().location().getPath()).append("\",\"kind\":\"").append(recipe.getClass().getSimpleName()).append("\",\"slots\":[");
-                for (int i = 0; i < info.slotsToIngredientIndex().size(); i++) row.append(i > 0 ? "," : "").append(info.slotsToIngredientIndex().getInt(i));
+                // 1.21.3 has no slotsToIngredientIndex: slotInfo is a
+                // List<Optional<SlotInfo>>, and an empty slot writes -1, the
+                // harness's empty marker (test_recipe_parity reads s < 0 as empty).
+                for (int i = 0; i < info.slotInfo().size(); i++) row.append(i > 0 ? "," : "").append(info.slotInfo().get(i).map(PlacementInfo.SlotInfo::placerOutputPosition).orElse(-1));
                 row.append("],\"ingredients\":[");
                 boolean firstIngredient = true;
                 for (var ingredient : info.ingredients()) {

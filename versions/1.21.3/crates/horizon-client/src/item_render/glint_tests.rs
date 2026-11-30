@@ -340,7 +340,7 @@ fn invalid_and_generated_sprites_match_vanilla() {
 }
 
 #[test]
-fn invalid_texture_metadata_does_not_move_book_glint() {
+fn invalid_texture_metadata_still_loads_the_sprite() {
     let root = fixture("texture-metadata");
     let image = root.join("assets/minecraft/textures/item/large.png");
     png(&image, 512, 256, [255; 4]);
@@ -355,18 +355,23 @@ fn invalid_texture_metadata_does_not_move_book_glint() {
     ] {
         fs::write(&metadata, invalid).unwrap();
         let atlas = glint_atlas::load(&root, 1, 16384).unwrap();
-        let rejected = atlas["item/large"];
+        // 1.21.3's `TextureMetadataSectionSerializer` reads only `blur`/`clamp`
+        // and ignores the rest, so none of these rejects the sprite: it keeps
+        // its own 512x256 rect instead of resolving to missingno (16x16).
+        let large = atlas["item/large"];
+        assert_eq!((large.w, large.h), (512, 256), "{invalid}");
         let missing = atlas["missingno"];
-        assert_eq!(
-            [rejected.u0, rejected.v0, rejected.u1, rejected.v1],
+        assert_ne!(
+            [large.u0, large.v0, large.u1, large.v1],
             [missing.u0, missing.v0, missing.u1, missing.v1],
             "{invalid}"
         );
-        // Existing real-vanilla fixture: rejecting the extra image leaves its book unchanged.
+        // The extra image loading leaves the book a 16x16 sprite of its own.
         let book = atlas["item/enchanted_book"];
-        assert_eq!(
+        assert_eq!((book.w, book.h), (16, 16), "{invalid}");
+        assert_ne!(
             [book.u0, book.v0, book.u1, book.v1],
-            [1.0 / 64.0, 33.0 / 64.0, 17.0 / 64.0, 49.0 / 64.0],
+            [missing.u0, missing.v0, missing.u1, missing.v1],
             "{invalid}"
         );
     }
@@ -402,12 +407,12 @@ fn glint_atlas_reads_prepared_images_and_metadata_together() {
         [0, 255, 0, 255],
     );
     let atlas = glint_atlas::load(&root, 1, 16384).unwrap();
-    assert_eq!(atlas["item/large"].u0, atlas["missingno"].u0);
+    // The prepared `{"texture":[]}` never rejects the sprite in 1.21.3: the
+    // large image loads with its own size.
+    assert_eq!((atlas["item/large"].w, atlas["item/large"].h), (512, 256));
+    // The book is the prepared 16x16, not the loose 256x256 replacement.
     let book = atlas["item/enchanted_book"];
-    assert_eq!(
-        [book.u0, book.v0, book.u1, book.v1],
-        [1.0 / 64.0, 33.0 / 64.0, 17.0 / 64.0, 49.0 / 64.0]
-    );
+    assert_eq!((book.w, book.h), (16, 16));
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -929,6 +929,19 @@ pub fn list_background(
         u32::MAX,
     );
 }
+/// `Mth.clamp(value, 32, max)`: the lower bound wins when the range is
+/// empty — a bar shorter than its 32-pixel thumb still gets a 32-pixel
+/// thumb — where Rust's `clamp` would panic.
+fn thumb_height(raw: f32, max: f32) -> f32 {
+    if raw < 32.0 {
+        32.0
+    } else if raw > max {
+        max
+    } else {
+        raw
+    }
+}
+
 /// The visible scrollbar thumb, shared by painting and pointer input.
 /// A text area's thumb may fill the track; a list's stops 8 short.
 pub(crate) fn scrollbar_thumb(
@@ -942,10 +955,16 @@ pub(crate) fn scrollbar_thumb(
     if content - height <= bar.min_scroll {
         return None;
     }
-    let bar_height = (height * height / (content - bar.thumb_slack))
-        .clamp(32.0, height - bar.max_shortfall)
-        .floor();
-    let y = top + ((scroll / (content - height)) * (height - bar_height)).floor();
+    let bar_height = thumb_height(
+        height * height / (content - bar.thumb_slack),
+        height - bar.max_shortfall,
+    )
+    .floor();
+    // `renderScrollBar`: the thumb never starts above the bar's top.
+    let y = top
+        + ((scroll / (content - height)) * (height - bar_height))
+            .floor()
+            .max(0.0);
     Some((y, bar_height))
 }
 
@@ -966,21 +985,22 @@ pub struct BarStyle {
     /// (inner height + 4) while the scroll range runs to inner height + 8.
     pub thumb_slack: f32,
     /// How far the content must overflow before the bar shows or holds:
-    /// a text area's `scrollbarVisible` needs its inner height past the
-    /// box, 8 more than any overflow; a list's needs any overflow at all.
+    /// a text area's `scrollbarVisible` is `MultiLineEditBox`'s override,
+    /// which shows it as soon as there is any scroll range at all; a list's
+    /// needs any overflow at all.
     pub min_scroll: f32,
     /// Whether dragging divides whole, as `AbstractScrollWidget.mouseDragged`
     /// does, rather than in doubles as `AbstractSelectionList.mouseDragged` does.
     pub integer_drag: bool,
 }
 
-/// A text area's bar (`AbstractScrollWidget`).
+/// A text area's bar (`AbstractScrollWidget`, as `MultiLineEditBox` drives it).
 pub const TEXT_AREA_BAR: BarStyle = BarStyle {
     width: 8.0,
     background: false,
     max_shortfall: 0.0,
     thumb_slack: 4.0,
-    min_scroll: 8.0,
+    min_scroll: 0.0,
     integer_drag: true,
 };
 
@@ -1046,11 +1066,21 @@ impl Scroll {
             self.amount = max;
         } else {
             let height = bottom - top;
-            let thumb = ((height * height / (content - bar.thumb_slack)).trunc())
-                .clamp(32.0, height - bar.max_shortfall);
+            let thumb = thumb_height(
+                (height * height / (content - bar.thumb_slack)).trunc(),
+                height - bar.max_shortfall,
+            );
             let run = (height - thumb).max(1.0);
             let factor = if bar.integer_drag {
-                ((max as i32) / (run as i32)).max(1) as f32
+                // `AbstractScrollWidget.mouseDragged` divides whole by the
+                // thumb's run; a run of nothing (a box shorter than the
+                // 32-pixel thumb) divides by a negative, so the factor is 1.
+                let raw_run = height - thumb;
+                if raw_run <= 0.0 {
+                    1.0
+                } else {
+                    ((max as i32) / (raw_run as i32)).max(1) as f32
+                }
             } else {
                 (max.max(1.0) / run).max(1.0)
             };
@@ -2531,14 +2561,25 @@ mod tests {
     fn text_area_scrollbars_follow_the_1_21_3_scroll_widget() {
         // `AbstractScrollWidget` (1.21.3): the thumb measures against
         // `getContentHeight` (inner height + 4) while the scroll range runs
-        // to inner height + 8, the bar shows only past the inner height,
-        // and a drag divides whole (`mouseDragged`).
+        // to inner height + 8, and a drag divides whole (`mouseDragged`).
+        // The bar itself follows `MultiLineEditBox`'s `scrollbarVisible`
+        // override: it shows as soon as there is any scroll range, not
+        // only once the inner height passes the box.
         let (top, bottom) = (0.0, 100.0);
-        // Eleven 9-pixel lines in a 100-pixel box: 99 of inner height, so
-        // no bar, and the column doesn't take the press.
-        assert!(scrollbar_thumb(top, bottom, 107.0, 0.0, TEXT_AREA_BAR).is_none());
+        // Ten 9-pixel lines in a 100-pixel box: 98 of content height, so
+        // no range, no bar, and the column doesn't take the press.
+        assert!(scrollbar_thumb(top, bottom, 98.0, 0.0, TEXT_AREA_BAR).is_none());
         let mut s = Scroll::default();
-        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 107.0, TEXT_AREA_BAR));
+        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 98.0, TEXT_AREA_BAR));
+        // Eleven lines: 11 > (100 - 8) / 9, so the bar shows even though
+        // the inner height (99) is still inside the box; the thumb is
+        // 100*100/103 = 97 high.
+        assert_eq!(
+            scrollbar_thumb(top, bottom, 107.0, 0.0, TEXT_AREA_BAR),
+            Some((0.0, 97.0))
+        );
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, 107.0, TEXT_AREA_BAR));
         // Twelve lines: the thumb is 100*100/112 = 89 high, up to the full height.
         assert_eq!(
             scrollbar_thumb(top, bottom, 116.0, 0.0, TEXT_AREA_BAR),
@@ -2549,6 +2590,12 @@ mod tests {
         assert!(s.press((103.0, 10.0), 100.0, top, bottom, 400.0, TEXT_AREA_BAR));
         s.drag(20.0, top, bottom, 400.0, TEXT_AREA_BAR);
         assert_eq!(s.amount, 40.0);
+        // A box shorter than the 32-pixel thumb: the thumb fills it, the
+        // run is negative, and a drag moves one pixel a pixel.
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, 0.0, 20.0, 100.0, TEXT_AREA_BAR));
+        s.drag(15.0, 0.0, 20.0, 100.0, TEXT_AREA_BAR);
+        assert_eq!(s.amount, 5.0);
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {

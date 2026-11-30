@@ -16,8 +16,8 @@ use winit::keyboard::KeyCode;
 const PADDING: f32 = 4.0;
 /// `Font.lineHeight`.
 const LINE: f32 = 9.0;
-/// `AbstractScrollWidget.scrollRate`'s scroll rate.
-const SCROLL_RATE: f32 = 4.0;
+/// `MultiLineEditBox.scrollRate`: half the line height (9.0 / 2.0).
+const SCROLL_RATE: f32 = 4.5;
 
 /// `StringSplitter.splitLines(value, width, Style.EMPTY, false, ..)`: each
 /// line's `[begin, end)`. A line ends at a `\n`, or once a character overflows
@@ -761,7 +761,8 @@ mod tests {
         edit.key(&font, KeyCode::PageUp, false, false);
         assert_eq!(edit.scroll.amount, 0.0);
         edit.wheel(-1.0);
-        assert_eq!(edit.scroll.amount, SCROLL_RATE);
+        // `MultiLineEditBox.scrollRate` is 9.0 / 2.0, not 4.0.
+        assert_eq!(edit.scroll.amount, 4.5);
     }
 
     #[test]
