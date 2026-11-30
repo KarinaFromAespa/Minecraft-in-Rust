@@ -989,6 +989,56 @@ onChunkReadyToRender; CloudRenderer constants identical (the method
 diffs are constant-pool renumbering). CI crate-tests 46353283974
 SUCCESS on exact head 314c1300. Rank 2: 110/189.
 
+Batch 15 (2026-11-30): items 52, 63, 68, 70, 71 — 4 ported, 1
+no-change. Item 52 (texture): no-change with two citation fixes —
+1.21.3's texture classes are the pre-refactor forms (AbstractTexture
+with load/reset/getDefaultBlur and uncached setFilter(ZZ);
+SimpleTexture with load/doLoad/getTextureImage;
+loadContents/ReloadableTexture is 1.21.4-only) and the Rust models
+none of them; sprite animation already matches 1.21.3. Flagged, not
+changed: the atlas filter (1.21.3 sets LINEAR per sprite upload;
+1.21.4 sets NEAREST_MIPMAP_LINEAR once) — the Rust's always-linear
+sampler matches at the default mipmap level, but at mipmap 0 vanilla
+is NEAREST while Rust stays linear, and Rust is trilinear where
+vanilla MIN=9729 is base-level bilinear. Item 63 (glyphs): ported —
+1.21.3 BakedGlyph has no shadow fields and no bold thickening
+(Effect/GlyphInstance 6-field records, javap-verified); the 0.1 bold
+expansion had leaked into both glyph emitters
+(block_entity_render.rs text_vertices, hud.rs styled_text) and is
+removed, both tests re-pinned to the 1.21.3 bounds; the shadow pass
+now offsets strike/underline by a flat (1, 1). Item 68 (particle):
+ported — PALE_OAK_LEAVES registers only in 1.21.4 (absent from
+1.21.3 ParticleTypes); make() returns None for it, with a new test
+pale_oak_leaves_has_no_provider. Item 70 (trim): ported atomically —
+the 26.3 two-field direct trim form had leaked into the 1.21.3 tree;
+vanilla 1.21.3 sends a 5-field material (asset name, ingredient id,
+item model index float, override-armor-materials map, description)
+and a 4-field pattern with template_item. Ported across
+horizon-protocol (trim.rs, hash/raw.rs, skip.rs, item.rs) and the
+client follow-up (item_data/trim.rs, lan/guest.rs, item_sync.rs,
+stations.rs, item_data.rs), both protocol tests re-based to
+1.21.3-form bytes with vanilla gold/coast values (gold_ingot id 837,
+index 0.6, coast template id 1315). The new trim hash -16620772 was
+computed with an independent Python HashOps model validated against 7
+vanilla-printed vectors; a jar-oracle confirmation is still owed.
+CustomData is no-change. Item 71 (world/inventory): ported —
+empty-slot icons drew the 1.21.4 GUI-atlas container/slot/* paths,
+which do not exist in 1.21.3 assets and drew nothing; now block-atlas
+item/empty_* sprites per javap (offhand shield, armour, smithing
+template/base/addition with the netherite list cut 11 to 9, lapis);
+brewing potion/fuel icons and horse-menu saddle/armour icons removed
+(1.21.4 additions / absent in 1.21.3). Methodology note: /tmp was
+wiped mid-batch and the regenerated jardiff15.json was lost; the
+per-item added/removed/changed lists survive in the verdict files at
+~/workspace/mcir-work/batch15-verdicts/. Local verification: cargo
+check -j 1 green (0 errors, 0 warnings); horizon-protocol item::
+46/46, horizon-items 110 passed, trim filter 5/5, stations 26/26,
+item_sync 15/15, lan::guest 14/14; render tests name_tag,
+styled_sign_quads_follow_vanilla_glyph_and_effect_bounds,
+pale_oak_leaves_has_no_provider and
+the_icons_of_a_smithing_slot_follow_the_template pass. Rank 2:
+115/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
