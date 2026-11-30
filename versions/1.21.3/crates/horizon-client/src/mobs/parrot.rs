@@ -9,9 +9,14 @@ use horizon_core::{
     random::{LegacyRandom, RandomSource},
 };
 
-/// `Parrot.MOB_SOUND_MAP`, the 1.21.4 form: the ender dragon is imitated,
-/// and the happy ghast and the 26.x additions (camel husk, parched, zombie
-/// horse, zombie nautilus) are not in it. The dragon has no `Species`
+/// `Parrot.MOB_SOUND_MAP`, the 1.21.3 form: 38 entries, the ender dragon
+/// included and the happy ghast and the 26.x additions (camel husk, parched,
+/// zombie horse, zombie nautilus) not in it. The 38th entry is
+/// `CREAKING_TRANSIENT` -> `PARROT_IMITATE_CREAKING`, the same sound as
+/// `CREAKING` (1.21.4 drops the transient entry with the transient type, so
+/// its map has 37). Rust has no transient species — a transient creaking is a
+/// `Species::Creaking` mob bound to a heart (`creaking::set_transient`) — so
+/// the single creaking entry below covers both. The dragon has no `Species`
 /// (it is a separate boss entity, not a mob), so its key is `None`: the
 /// entry only feeds the random ambient draw, as in vanilla, and a parrot
 /// never imitates a nearby dragon. That last part is a known gap.
@@ -190,7 +195,11 @@ pub fn ambient(m: &mut Mob, w: &MobWorld) -> &'static str {
 
 /// `Parrot(EntityType, Level)` with `createNavigation` and `registerGoals`:
 /// a `FlyingMoveControl(10, false)` that lets gravity back on when it has
-/// nowhere to go, and a `FlyingPathNavigation` that floats and opens no doors.
+/// nowhere to go, and a `FlyingPathNavigation` that floats, passes doors and
+/// opens none: 1.21.3's `createNavigation` sets `setCanOpenDoors(false)`,
+/// `setCanFloat(true)` and `setCanPassDoors(true)`. 1.21.4 drops the last
+/// call only because `NodeEvaluator` then defaults `canPassDoors` to true
+/// (in 1.21.3 the field defaults to false, so the call is load-bearing).
 pub fn register(m: &mut Mob) {
     m.ai.mov.kind = MoveKind::Flying {
         max_turn: 10.0,
@@ -199,6 +208,7 @@ pub fn register(m: &mut Mob) {
     m.ai.nav.kind = NavKind::Flying;
     m.ai.nav.can_open_doors = false;
     m.ai.nav.can_float = true;
+    m.ai.nav.can_pass_doors = true;
     m.set_malus(PathType::FireInNeighbor, -1.0);
     m.set_malus(PathType::Fire, -1.0);
     m.set_malus(PathType::Cocoa, -1.0);
@@ -307,6 +317,10 @@ mod tests {
 
     /// `Parrot()`: `FlyingMoveControl(this, 10, false)`, the path maluses,
     /// and `createNavigation`'s `FlyingPathNavigation` (no doors, floats).
+    /// 1.21.3's `createNavigation` also calls `setCanPassDoors(true)` —
+    /// load-bearing there, since 1.21.3's `NodeEvaluator` defaults
+    /// `canPassDoors` to false; 1.21.4 drops the call when the default
+    /// becomes true.
     #[test]
     fn a_parrot_flies_by_its_navigation_and_move_control() {
         let m = parrot();
@@ -320,10 +334,24 @@ mod tests {
         assert_eq!(m.ai.nav.kind, NavKind::Flying);
         assert!(!m.ai.nav.can_open_doors);
         assert!(m.ai.nav.can_float);
+        assert!(m.ai.nav.can_pass_doors, "1.21.3 setCanPassDoors(true)");
         for t in [PathType::FireInNeighbor, PathType::Fire, PathType::Cocoa] {
             assert_eq!(m.malus(t), -1.0);
         }
         assert!(m.ai.goals.has("ParrotWander"));
+    }
+
+    /// `Parrot.MOB_SOUND_MAP` (1.21.3): a creaking is imitated with
+    /// `entity.parrot.imitate.creaking` — and so is its transient form, which
+    /// maps to the same sound in 1.21.3's map (1.21.4 drops the transient
+    /// entry with the transient type). Rust has no transient species, so the
+    /// one creaking entry covers both.
+    #[test]
+    fn a_parrot_imitates_a_creaking_in_either_form() {
+        assert_eq!(
+            imitation(Species::Creaking),
+            Some("entity.parrot.imitate.creaking")
+        );
     }
 
     /// `Parrot.canBeABaby` is `false`, so a negative `Age` — a `/summon` with
