@@ -1930,7 +1930,11 @@ did not execute; CI is the gate); -p horizon-items --lib
 a_titled_written_book_without_a_custom_name_has_no_custom_name 1 pass.
 The new book_drag (2 tests), block_input (1 test) and trident tests are
 #[ignore] (need HORIZON_TEST_RESOURCES); the new hub SetTime test runs
-in the lib test target - all four await CI. Rank 3-5 CLOSE: 37/105.
+in the lib test target. CI crate-tests 46535093430 SUCCESS on exact head
+c6fc0d23: the new sculk tests, the 213 item_data test and the hub SetTime
+test executed and passed on CI; the book_drag (2), block_input (1) and
+trident (1) tests were listed as ignored (need prepared resources).
+Rank 3-5 CLOSE: 37/105.
 
 ## Status
 
