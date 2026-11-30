@@ -284,7 +284,7 @@ pub(super) fn carpet(m: &Mob) -> Option<&str> {
         .and_then(|i| i.strip_prefix("minecraft:"))
         .and_then(|i| i.strip_suffix("_carpet"))
 }
-/// `LlamaDecorLayer`: the carpet of an adult, else the trader's blanket.
+/// `LlamaDecorLayer`: the carpet, else the trader's blanket.
 pub fn decor(m: &Mob) -> Option<(String, String)> {
     let baby = m.is_baby();
     let model = if baby {
@@ -292,18 +292,14 @@ pub fn decor(m: &Mob) -> Option<(String, String)> {
     } else {
         "llama#decor"
     };
-    if let Some(color) = carpet(m)
-        && !baby
-    {
+    if let Some(color) = carpet(m) {
         return Some((model.into(), format!("entity/equipment/llama_body/{color}")));
     }
     is_trader(m).then(|| {
-        let name = if baby {
-            "trader_llama_baby"
-        } else {
-            "trader_llama"
-        };
-        (model.into(), format!("entity/equipment/llama_body/{name}"))
+        (
+            model.into(),
+            "entity/equipment/llama_body/trader_llama".into(),
+        )
     })
 }
 #[cfg(test)]
@@ -327,5 +323,40 @@ mod tests {
     fn a_chest_holds_strength_columns() {
         assert_eq!(DEFAULT_DESPAWN_DELAY, 47999);
         assert_eq!(MAX_TEMPER, 30);
+    }
+    #[test]
+    fn a_baby_llama_wearing_a_carpet_still_shows_it() {
+        // 1.21.3: `LlamaDecorLayer` renders the carpet on the baby decor
+        // model too — there is no age check on the carpet branch.
+        let mut kind = (*super::super::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:llama".into();
+        kind.species = Species::Llama;
+        let mut m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
+        m.extra.age = -24_000;
+        m.extra.body = Some("minecraft:red_carpet".into());
+        assert_eq!(
+            decor(&m),
+            Some((
+                "llama_baby#decor".to_string(),
+                "entity/equipment/llama_body/red".to_string()
+            ))
+        );
+    }
+    #[test]
+    fn a_baby_trader_llama_wears_the_trader_blanket() {
+        // 1.21.3: the trader blanket texture is `trader_llama` for babies
+        // too — there is no `trader_llama_baby` texture in the jar.
+        let mut kind = (*super::super::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:trader_llama".into();
+        kind.species = Species::TraderLlama;
+        let mut m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
+        m.extra.age = -24_000;
+        assert_eq!(
+            decor(&m),
+            Some((
+                "llama_baby#decor".to_string(),
+                "entity/equipment/llama_body/trader_llama".to_string()
+            ))
+        );
     }
 }

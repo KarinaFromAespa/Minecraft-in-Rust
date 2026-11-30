@@ -1,6 +1,7 @@
-//! Pick Block on the player's inventory: `ServerGamePacketListenerImpl.tryPickItem`
-//! with `Inventory.findSlotMatchingItem`, `pickSlot`, `addAndPickItem` and
-//! `getSuitableHotbarSlot`. `items` are the 36 main slots (0-8 the hotbar).
+//! Pick Block on the player's inventory: `Minecraft.pickBlock` with
+//! `Inventory.findSlotMatchingItem`, `pickSlot`, `setPickedItem` and
+//! `getSuitableHotbarSlot` (the add branch of `setPickedItem` became
+//! `addAndPickItem` in 1.21.4). `items` are the 36 main slots (0-8 the hotbar).
 use crate::items::ItemStack;
 
 /// Picks `stack` (the block's clone item): selects a matching stack already
@@ -25,8 +26,8 @@ pub fn pick(
             items.swap(*selected, slot);
         }
         None if infinite_materials => {
-            // addAndPickItem: what the hotbar slot held moves to a free slot
-            // (or is replaced when there is none).
+            // `setPickedItem` when nothing matches: what the hotbar slot
+            // held moves to a free slot (or is replaced when there is none).
             *selected = suitable_hotbar_slot(items, *selected);
             if items[*selected].is_some()
                 && let Some(free) = items.iter().position(Option::is_none)
