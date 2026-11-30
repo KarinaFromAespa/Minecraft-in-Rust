@@ -1722,8 +1722,16 @@ scroll-widget port; MultiLineEdit::hovered() has no callers and the
 dialog code routes wheel/click over the bar column inline, a deliberate
 Rust deviation from vanilla screen-level routing; vanilla renderScrollBar
 truncates scrollAmount to int before the thumb-y math while the Rust
-uses float math, so the thumb y can differ by at most 1 px. Rank 3-5
-CLOSE: 23/105.
+uses float math, so the thumb y can differ by at most 1 px. Local
+verification: forced cargo check -j 1 -p horizon-client --lib --bins
+--tests green (0 errors, 0 warnings); cargo test -p
+horizon-client-render --lib block_entity_render 35 pass, ui 197 pass,
+multiline_edit 8 pass, particles 57 pass, -p horizon-client-lib --lib
+villager_hats 1 pass, item_render::glint_tests 5 pass, -p
+horizon-protocol --lib trail 5 pass, -p horizon-prepare --lib 68 pass.
+(The new item-309 placement test was not executed locally - its run
+was interrupted by a runtime restart; CI covers it.) CI crate-tests
+46517509443 SUCCESS on exact head 0f9caab1. Rank 3-5 CLOSE: 23/105.
 
 ## Status
 
