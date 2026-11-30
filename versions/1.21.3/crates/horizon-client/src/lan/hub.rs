@@ -609,11 +609,17 @@ fn entity_type(
 }
 
 /// ChunkTrackingView.contains: the chunks a player at (cx, cz) with view
-/// distance `r` is sent (isWithinDistance with the neighbours' buffer).
+/// distance `r` is sent. 1.21.3's `isWithinDistance(..., true)`: each axis
+/// gets a column of slack, then the longer reach loses one more and the
+/// shorter counts whole (1.21.4 shrinks both axes by two instead, which
+/// wrongly sends the diagonal corners, e.g. (10, 10) at view distance 12).
 fn tracked(cx: i32, cz: i32, r: i32, x: i32, z: i32) -> bool {
-    let dx = i64::from(((x - cx).abs() - 2).max(0));
-    let dz = i64::from(((z - cz).abs() - 2).max(0));
-    dx * dx + dz * dz < i64::from(r) * i64::from(r)
+    let (dx, dz) = (
+        i64::from(((x - cx).abs() - 1).max(0)),
+        i64::from(((z - cz).abs() - 1).max(0)),
+    );
+    let (lo, hi) = (dx.min(dz), dx.max(dz));
+    lo * lo + (hi - 1).max(0) * (hi - 1).max(0) < i64::from(r) * i64::from(r)
 }
 
 /// The view's queue around a new centre: the queued chunks still tracked, then

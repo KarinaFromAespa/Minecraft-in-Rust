@@ -1153,6 +1153,30 @@ fn requeue_scan(
     queue.sort_by_key(|&(x, z)| i64::from(x - cx).pow(2) + i64::from(z - cz).pow(2));
 }
 
+/// `ChunkTrackingView.contains` (`isWithinDistance(..., true)`) in 1.21.3:
+/// a column of slack on each axis, then the longer reach loses one more and
+/// the shorter counts whole. 1.21.4 shrinks both axes by two instead, which
+/// sends the diagonal corners (28 extra chunks at view distance 12).
+#[test]
+fn tracked_is_1_21_3s_view_shape() {
+    let count = |r: i32| {
+        (-40..=40)
+            .flat_map(|x| (-40..=40).map(move |z| (x, z)))
+            .filter(|&(x, z)| tracked(5, -7, r, x + 5, z - 7))
+            .count()
+    };
+    assert_eq!(count(12), 609);
+    assert_eq!(count(2), 45);
+    // The diagonal corners 1.21.4 sends and 1.21.3 does not; the axes and
+    // the inner diagonals agree.
+    assert!(!tracked(0, 0, 12, 10, 10));
+    assert!(!tracked(0, 0, 2, 3, 3));
+    assert!(tracked(0, 0, 12, 9, 9));
+    assert!(tracked(0, 0, 12, 13, 0));
+    assert!(tracked(0, 0, 2, 2, 2));
+    assert!(!tracked(0, 0, 2, 4, 0));
+}
+
 /// A player walking a loop, sending a few chunks a tick: the queue
 /// after every move is the one the scan built.
 #[test]
