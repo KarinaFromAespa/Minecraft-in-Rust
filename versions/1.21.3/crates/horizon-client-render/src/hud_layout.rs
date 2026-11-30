@@ -768,7 +768,9 @@ impl HealthHud {
             let bubble = |offset: i32| ceil(((air + offset) * 10) as f32 / max_air as f32);
             let full = bubble(-2);
             let popping = bubble(0);
-            let delay = i32::from(air != 0 && i.under_water);
+            // `Gui.getEmptyBubbleDelayDuration`: 1.21.3 returns 4 while the
+            // player still has air underwater; 1.21.4 changed it to 1.
+            let delay = if air != 0 && i.under_water { 4 } else { 0 };
             let empty = 10 - bubble(delay);
             if !i.under_water {
                 self.last_bubble_pop_sound = 0;
@@ -968,5 +970,63 @@ fn opaque(color: u32) -> u32 {
         color | 0xFF00_0000
     } else {
         color
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn air_inputs(air: i32) -> (HealthHud, HealthInputs) {
+        (
+            HealthHud {
+                last_health: 20,
+                display_health: 20,
+                last_health_time: 0,
+                health_blink_time: 0,
+                last_bubble_pop_sound: 0,
+                bubble_pop_sound: None,
+            },
+            HealthInputs {
+                tick: 0,
+                millis: 0,
+                health: 20.0,
+                max_health: 20.0,
+                absorption: 0.0,
+                armor: 0,
+                food: 20,
+                saturation: 5.0,
+                kind: HeartKind::Normal,
+                regeneration: false,
+                hunger: false,
+                hardcore: false,
+                damage_cooldown: false,
+                air,
+                max_air: 300,
+                under_water: true,
+                vehicle_hearts: 0,
+            },
+        )
+    }
+
+    fn empty_bubbles(draws: &[GuiDraw]) -> usize {
+        draws
+            .iter()
+            .filter(|d| {
+                matches!(d, GuiDraw::Sprite { sprite, .. } if sprite.as_ref() == "hud/air_empty")
+            })
+            .count()
+    }
+
+    /// Vanilla 1.21.3 `Gui.getEmptyBubbleDelayDuration` returns 4 while
+    /// the player still has air underwater (1.21.4 changed it to 1), so
+    /// the empty-bubble count lags one bubble behind the 1.21.4 form.
+    #[test]
+    fn air_bubbles_use_the_1_21_3_empty_delay() {
+        // air 149 of 300: delay 4 gives ceil(153 * 10 / 300) = 6, so 4
+        // empty bubbles; delay 1 would give ceil(150 * 10 / 300) = 5,
+        // so 5 empty bubbles.
+        let (mut hud, inputs) = air_inputs(149);
+        assert_eq!(empty_bubbles(&hud.layout(&inputs, 400, 200)), 4);
     }
 }

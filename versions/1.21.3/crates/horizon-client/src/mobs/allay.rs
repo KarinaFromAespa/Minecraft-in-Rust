@@ -612,6 +612,28 @@ mod allay_parity_tests {
         ));
     }
 
+    /// `Allay.createNavigation` (1.21.3): a `FlyingPathNavigation` that opens
+    /// no doors, floats, passes doors and wants a 48-block path. 1.21.4 drops
+    /// the `setCanPassDoors(true)` call and the `FlyingPathNavigation` door
+    /// overrides, but only because `NodeEvaluator` now defaults
+    /// `canPassDoors` to true — the allay's effective navigation is unchanged
+    /// in 1.21.4, so the 1.21.3 form stays: doors stay passable, never openable.
+    #[test]
+    fn an_allay_flies_a_flying_navigation_that_passes_but_never_opens_doors() {
+        let mut kind = (*super::super::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:allay".into();
+        kind.species = super::super::Species::Allay;
+        let m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
+        assert_eq!(m.ai.nav.kind, NavKind::Flying);
+        assert!(m.ai.nav.can_pass_doors, "1.21.3 setCanPassDoors(true)");
+        assert!(!m.ai.nav.can_open_doors, "1.21.3 setCanOpenDoors(false)");
+        assert!(m.ai.nav.can_float, "1.21.3 setCanFloat(true)");
+        assert_eq!(
+            m.ai.nav.required_path_length, 48.0,
+            "setRequiredPathLength(48)"
+        );
+    }
+
     #[test]
     fn a_no_ai_allay_does_not_dance_to_a_playing_jukebox() {
         // Beside a playing jukebox and at the edge of its 10-block reach.

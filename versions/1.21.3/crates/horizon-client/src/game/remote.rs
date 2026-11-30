@@ -1626,14 +1626,16 @@ impl Game<'_> {
     }
     /// `Hud.onDisconnected`, from `Minecraft.disconnect` and `clearClientLevel`
     /// (a proxy's reconfiguration too), but the chat: joining clears it and a
-    /// reconfiguration keeps it (`ChatComponent.storeState`).
+    /// reconfiguration keeps it (`ChatComponent.storeState`). In 1.21.3 it
+    /// does NOT clear the titles or reset the title times: that came in
+    /// 1.21.4, where `clear()` was renamed `clearTitles()` and
+    /// `onDisconnected` gained `clearTitles()` + `resetTitleTimes()`. A title
+    /// in progress keeps ticking down on the title screen instead (`tick_hud`).
     fn hud_disconnected(&mut self) {
         self.tab_list.reset();
         self.boss_overlay.reset();
         self.adv.toasts.clear();
         self.debug_charts.reset();
-        self.titles.clear();
-        self.titles.reset_times();
     }
 
     pub(super) fn send(&self, packet: S) {
@@ -12015,6 +12017,59 @@ mod tests {
         game.connect_local(second, "HopTest").unwrap();
         assert!(game.inventory[0].is_none() && game.armor[0].is_none());
         assert!(game.offhand.is_none());
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn disconnect_keeps_the_title_and_its_times() {
+        // 1.21.3 `Gui.onDisconnected` resets the tab list, boss bars, toasts
+        // and debug overlay, but NOT the titles: clearing them on disconnect
+        // (and resetting the title times) came in 1.21.4, where `clear()` was
+        // renamed `clearTitles()` and `onDisconnected` gained both calls. A
+        // title in progress keeps ticking down on the title screen instead.
+        use crate::game::{
+            Audio, Game, Options, Progress, Settings, execution_role::ExecutionRole, load_resources,
+        };
+        use horizon_client::text::Text;
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = ExecutionRole::Client;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.titles.set_title(Text::literal("Title"));
+        game.titles.set_subtitle(Text::literal("Subtitle"));
+        game.titles.set_times(5, 6, 7);
+        assert_eq!(game.titles.time, 18);
+        game.hud_disconnected();
+        assert!(game.titles.title.is_some());
+        assert!(game.titles.subtitle.is_some());
+        assert_eq!(game.titles.time, 18);
+        assert_eq!(
+            (game.titles.fade_in, game.titles.stay, game.titles.fade_out),
+            (5, 6, 7)
+        );
     }
 
     #[test]
