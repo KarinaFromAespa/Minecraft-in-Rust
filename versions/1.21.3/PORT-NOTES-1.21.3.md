@@ -559,10 +559,13 @@ Batch 5 (2026-11-29): items 11, 26, 27, 31 — 3 ported, 1
 carry-over. Two read-only review agents analysed them; every claim
 below was re-verified against the 1.21.3 jars before applying, with
 one vocabulary correction overriding both agents:
-`creaking_heart_state` (values uprooted/awake/dormant) is the Rust's
-own synthetic property, and the registry adapter maps vanilla's
-`creaking=disabled/dormant/active` to it — so `game/creaking.rs:244`
-keeps `("creaking_heart_state", "awake")` and the spawn stays
+`creaking` (disabled/dormant/active) is vanilla 1.21.3's own heart state
+property — the Rust now uses it directly. (Correction, batch 29: the
+`creaking_heart_state` uprooted/awake/dormant synthetic form and the
+registry-adapter state aliases described here never ran — the adapter
+is identity for 1.21.3, so there was no mapping — and the synthetic
+form is removed in batch 29, item 192.) `game/creaking.rs`
+keeps `("creaking", "active")` and the spawn stays
 `minecraft:creaking`, not `minecraft:creaking_transient`. Item 11
 (creaking.rs + ai.rs + living.rs + monster_brain.rs + render.rs +
 lan.rs + remote_mob_data.rs, ported): 1.21.3 splits the creaking
@@ -1483,6 +1486,39 @@ unused-variable warning in entities.rs:5325, untouched since batch 12);
 rustfmt --edition 2024 --check clean on wither.rs; wither tests 7 pass,
 sound_preview tests 2 pass, parrot tests 6 pass, protocol world tests
 13 pass. CI crate-tests 46463710177 SUCCESS on exact head a12aec14. Rank 2: 180/189.
+
+Batch 29 (2026-11-30): items 189, 190, 191, 192, 193 - 2 ported, 3 no-change.
+Item 189 (falling block / TNT): no-change - FallingBlockEntity.onlyOpCanSetNbt
+returns true in 1.21.3 and is gone in 1.21.4; the port already mirrors it via
+egg_op_only(), and PrimedTnt differs only by TAG_FUSE going private to public.
+Item 190 (skeleton): no-change - AbstractSkeleton gains exactly one 1.21.4-only
+method, getPreferredWeaponType; the whole preferred-weapons system is
+1.21.4-only and the port already returns no preferred tag for any species.
+Item 191 (merchant offers): ported - MerchantOffers.CODEC is fieldOf("Recipes")
+in 1.21.3 but optionalFieldOf in 1.21.4; the port wrote the 1.21.4 form, so
+empty offers lost the field and a missing field was silently accepted; now the
+writer always emits Recipes and a missing field leaves the trader unset.
+Item 192 (creaking heart property): ported - vanilla 1.21.3 has creaking
+disabled/dormant/active and no natural; the tree used the 26.x
+creaking_heart_state uprooted/dormant/awake plus natural, so the heart never
+woke with real data and the pale-oak decorator errored placing one; renamed
+in 16 files, including the mob_ai parity fixtures and the dead adapter alias
+block. Item 193 (block behaviour): no-change - the only difference is 1.21.4's
+added four-argument getCloneItemStack; the port already implements 1.21.3's
+pickBlock form. Carried: spawn-egg type resolution is mob-only, so a doctored
+egg naming a falling block spawns the egg's own mob in the port (needs non-mob
+egg spawning); Mob.canReplaceCurrentItem routes the main hand through
+damage-only compare_weapons while 1.21.3 inlines instanceof branches - belongs
+to closed item 16, whose closure should be re-checked; Props.natural is dead
+for 1.21.3 (no vanilla block has it); copper-golem branches exist in four files
+but no CopperGolem class exists in either jar (dead 26.3 carry-over); the
+pick-block parity harness still names vanilla 26.3 as its oracle version.
+Local verification: forced cargo check -j 1 -p horizon-client --lib --bins
+--tests green (0 errors, 0 warnings); rustfmt --edition 2024 --check clean on
+the touched leaf files; carrier_inventory_tests 2 pass (new offers test),
+mobs::equip 8 pass, block_entity_item 10 pass, tnt 10 pass, creaking level
+test 1 pass (vacuously - no prepared 1.21.3 resources on this VM; needs the
+laptop run for real); adapter unit tests 7 pass. Rank 2: 185/189.
 
 ## Status
 

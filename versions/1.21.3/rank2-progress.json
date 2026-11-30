@@ -1,5 +1,5 @@
 {
- "batch": 28,
+ "batch": 29,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -900,9 +900,34 @@
    "module": "crates/horizon-client/src/mobs/wither.rs",
    "verdict": "ported",
    "evidence": "WitherBoss.createNavigation in 1.21.3 builds a FlyingPathNavigation and calls setCanOpenDoors(false), setCanFloat(true), setCanPassDoors(true); 1.21.4 drops only the setCanPassDoors call, because NodeEvaluator then defaults canPassDoors to true (1.21.4 ctor adds iconst_1; putfield canPassDoors, absent in 1.21.3). The wither already landed on the 1.21.3 form via defaults; register() now states the three flags explicitly, pinned by new test a_wither_flies_a_flying_navigation_that_passes_but_never_opens_doors (7 wither tests pass in horizon-client-lib). All verified by javap on the named jars."
+  },
+  "189": {
+   "module": "widely named: world/entity/item",
+   "verdict": "no-change",
+   "evidence": "FallingBlockEntity.onlyOpCanSetNbt() returns true in 1.21.3 (iconst_1) and is gone in 1.21.4 (removed from the class and from Entity entirely); the port already mirrors it via block_entity_item.rs egg_op_only() listing exactly falling_block, command_block_minecart, spawner_minecart, with the op gate in spawn_egg_entity_data()/apply_spawn_egg_entity_data(). PrimedTnt differs only by TAG_FUSE going private to public, same value \"fuse\" - no behaviour. Tests: block_entity_item 10 pass, tnt 10 pass. All verified by javap on the named jars. Carried: the op-gate can never fire for a falling block in Rust - spawn-egg type resolution is mob-only (spawn_egg_type requires mob_types), while vanilla 1.21.3 SpawnEggItem.getType decodes the entity_data id, so a doctored egg naming minecraft:falling_block spawns a falling block in vanilla but the egg's own mob in Rust; closing that needs non-mob egg spawning, a separate job."
+  },
+  "190": {
+   "module": "widely named: world/entity/monster",
+   "verdict": "no-change",
+   "evidence": "AbstractSkeleton gains exactly one method in 1.21.4: getPreferredWeaponType() returning ItemTags.SKELETON_PREFERRED_WEAPONS; every other method is byte-identical. The whole preferred-weapons system (Mob.getPreferredWeaponType, the Mob.compareWeapons tag branch, the five *_PREFERRED/DISLIKED_WEAPONS tags) is 1.21.4-only - 1.21.3 ItemTags has none of them. The port already matches: mobs/equip.rs preferred_weapon_tag() returns None for every species, bow-only skeletons (goal priority 4, intervals 20/40, bogged 50/70), armour-then-bow spawn gear, 0.55x pick-up gate, Halloween pumpkin 25%/10%. Tests: mobs::equip 8 pass. All verified by javap on the named jars. Carried: Mob.canReplaceCurrentItem - the Rust routes the main hand through damage-only compare_weapons (the 1.21.4 shape minus the tag branch), but 1.21.3 vanilla inlines instanceof branches (a new sword always replaces a non-sword, a new bow/crossbow only replaces the same kind, a new digger never replaces a sword); a new iron axe (9 damage) vs a held diamond sword (7) returns false in vanilla but true in the port. Belongs to closed item 16 - its closure should be re-checked."
+  },
+  "191": {
+   "module": "widely named: world/item/trading",
+   "verdict": "ported",
+   "evidence": "MerchantOffers.CODEC differs only in the static initializer: 1.21.3 uses fieldOf(\"Recipes\") (required), 1.21.4 uses optionalFieldOf(\"Recipes\", List.of()) (optional, empty default); getRecipeFor, copy and STREAM_CODEC are byte-identical. The port implemented the 1.21.4 form: offers_to_nbt left \"Recipes\" out for an empty list and offers_from_nbt defaulted a missing \"Recipes\" to empty. Now offers_to_nbt always writes (\"Recipes\", List) even when empty, and offers_from_nbt returns None on a missing/non-list \"Recipes\"; the load path leaves the trader unset (offers generated when first asked for, keeping xp), matching the vanilla resultOrPartial path that logs \"Failed to load offers\" and keeps the offers unset. Pinned by new test empty_offers_write_the_required_recipes_field_and_a_missing_one_leaves_the_trader_unset (carrier_inventory_tests 2 pass). All verified by javap on the named jars. (DFU fieldOf/optionalFieldOf semantics are standard library behaviour - the DFU classes are not in the workspace jars; the version-specific factory choice is javap-grounded.)"
+  },
+  "192": {
+   "module": "widely named: world/level/block/state/properties",
+   "verdict": "ported",
+   "evidence": "BlockStateProperties differs only in the static initializer: 1.21.3 has CREAKING (EnumProperty<CreakingHeartState>, \"creaking\", DISABLED/DORMANT/ACTIVE); 1.21.4 replaces it with ACTIVE and NATURAL BooleanProperties and deletes the enum. The 1.21.3 tree used the 26.x form creaking_heart_state (uprooted/dormant/awake) plus natural everywhere, so with real 1.21.3 data every read missed and every write no-opped (the heart never woke) and the pale-oak decorator errored placing a heart. Renamed to the vanilla names in 16 files (Props.creaking, level/creaking.rs, mobs/creaking_heart.rs, game/creaking.rs, animate_tick.rs, game.rs, decorator.rs with the natural set deleted, level tests, mob_ai probe, mob_ai parity fixtures, adapter-script alias block removed, port-map rows, PORT-NOTES batch-5 correction). The level test creaking_follows_its_logs (renamed from creaking_heart_state_follows_its_logs) passes locally, vacuously - no prepared 1.21.3 resources on this VM; needs the laptop run for real. Forced cargo check 0 errors, 0 warnings; adapter unit tests 7 pass. All verified by javap on the named jars. Carried: Props.natural is dead for 1.21.3 (no vanilla 1.21.3 block has a natural property) - cleanup candidate, not this fix."
+  },
+  "193": {
+   "module": "widely named: world/level/block/state",
+   "verdict": "no-change",
+   "evidence": "BlockBehaviour differs by exactly one method: 1.21.4 adds protected getCloneItemStack(LevelReader, BlockPos, BlockState, boolean) (default body: new ItemStack(asItem())); every other method is byte-identical. 1.21.3 has no getCloneItemStack on BlockStateBase - its client pickBlock calls Block.getCloneItemStack(LevelReader, BlockPos, BlockState) then addCustomNbtData. The port already implements the 1.21.3 form in Game::picked_stack (the block's own item plus per-block overrides, include_data = creative && ctrl), pinned by the decorated-pot tests. Nothing in the assigned files references pick/clone. All verified by javap on the named jars. Carried: copper-golem branches exist in block_items.rs, horizon-assets special.rs, horizon-client-core block_entity_nbt.rs and horizon-client-render block_entity_render.rs, but no CopperGolem* class exists in either jar - dead 26.3 carry-over, needs a cleanup decision; tools/test_pick_block_data_parity.py says it compares against \"vanilla 26.3\" and its oracle runs addBlockDataToItem on 26.3 - worth confirming the oracle version is right for this tree."
   }
  },
- "note": "Batch 28 (2026-11-30): 5 items - 1 ported, 4 no-change (184, 185, 186, 187, 188). Rank 2: 180/189.",
+ "note": "Batch 29 (2026-11-30): 5 items - 2 ported, 3 no-change (189, 190, 191, 192, 193). Rank 2: 185/189.",
  "rank": 2,
  "release": "1.21.3"
 }
