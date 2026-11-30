@@ -1180,7 +1180,8 @@ fixed: TrialSpawnerStateData is still cited in comments in
 block_entity_nbt.rs:678, mobs/trial_spawner.rs, game/trial_spawner.rs and
 lan/chunks.rs. Local verification: forced cargo check -j 1 -p horizon-client
 --lib --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
---check clean on all touched leaf files. Rank 2: 130/189.
+--check clean on all touched leaf files. CI crate-tests 46405307376 SUCCESS
+on exact head 43322b2f. Rank 2: 130/189.
 
 ## Status
 
