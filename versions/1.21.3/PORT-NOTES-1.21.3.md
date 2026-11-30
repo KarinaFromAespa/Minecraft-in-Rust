@@ -1127,6 +1127,7 @@ cargo check -j 1 -p horizon-client --lib --bins --tests green (0
 errors, 0 warnings); targeted tests pass (render scroll 28, render lib
 2064 pass with 1 pre-existing GPU-dependent HDR failure on llvmpipe,
 remote_projectiles 7, bee 4 + 2 ignored, special 6, block_entity_anim 2).
+CI crate-tests 46398080790 SUCCESS on exact head 3a064618. Rank 2: 125/189.
 
 ## Status
 
