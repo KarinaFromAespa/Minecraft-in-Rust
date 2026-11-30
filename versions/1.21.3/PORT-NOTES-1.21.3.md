@@ -986,7 +986,8 @@ locations and texture files identical between jars;
 ScreenEffectRenderer differs only by 1.21.4's MultiBufferSource
 plumbing; SectionOcclusionGraph differs only by onChunkLoaded vs
 onChunkReadyToRender; CloudRenderer constants identical (the method
-diffs are constant-pool renumbering). Rank 2: 110/189.
+diffs are constant-pool renumbering). CI crate-tests 46353283974
+SUCCESS on exact head 314c1300. Rank 2: 110/189.
 
 ## Status
 
