@@ -328,7 +328,11 @@ fn draw_nine_slice(
     part(batch, sw - rr, sh - b, [x + w - rr, y + h - b, rr, b]);
     inner(batch, [x, y + t, l, ch], [0.0, t, l, sch]);
     inner(batch, [x + l, y + t, cw, ch], [l, t, scw, sch]);
-    inner(batch, [x + w - rr, y + t, rr, ch], [sw - rr, t, rr, sch]);
+    // 1.21.3 draws the right edge with the LEFT border's width here
+    // (javap: blitNineSlicedSprite offset 752 loads local 10, left);
+    // 1.21.4 fixed it to the right border's width. The texture width
+    // stays the right border in both versions.
+    inner(batch, [x + w - rr, y + t, l, ch], [sw - rr, t, rr, sch]);
 }
 /// Repeat a whole texture with each copy drawn `size` GUI pixels square.
 pub fn tiled(
@@ -812,26 +816,28 @@ fn slider_sprites(hover: bool, active: bool, dragging: bool) -> (&'static str, &
 
 /// `AbstractSliderButton.getSprite` and `getHandleSprite`: the track outline
 /// lights while the slider is focused and its value cannot change
-/// (`isActive() && isFocused() && !canChangeValue`), the handle while it is
-/// hovered or its value can change (`isActive() && (isHovered || canChangeValue)`).
+/// (`isFocused() && !canChangeValue`), the handle while it is hovered or its
+/// value can change (`isHovered || canChangeValue`). 1.21.3 has no `isActive()`
+/// gate on either: 1.21.4 added one to both methods, so an inactive slider
+/// still lights here.
 /// `canChangeValue` is set when the slider is focused with the mouse or Tab and
 /// flipped by Enter (`setFocused`, `keyPressed`): Horizon's `can_change_value`
 /// for the keyboard, and a drag for the mouse, which focuses it with the value
 /// free to change. So a dragged slider keeps its plain track.
 fn slider_sprites_ext(
     hover: bool,
-    active: bool,
+    _active: bool,
     focused: bool,
     can_change_value: bool,
     dragging: bool,
 ) -> (&'static str, &'static str) {
     let can_change_value = can_change_value || dragging;
-    let track = if active && focused && !can_change_value {
+    let track = if focused && !can_change_value {
         "gui/sprites/widget/slider_highlighted"
     } else {
         "gui/sprites/widget/slider"
     };
-    let handle = if active && (hover || can_change_value) {
+    let handle = if hover || can_change_value {
         "gui/sprites/widget/slider_handle_highlighted"
     } else {
         "gui/sprites/widget/slider_handle"
@@ -2300,10 +2306,19 @@ mod tests {
         let (track, handle) = slider_sprites(false, true, false);
         assert_eq!(track, "gui/sprites/widget/slider");
         assert_eq!(handle, "gui/sprites/widget/slider_handle");
-        // An inactive slider highlights neither, even when focused.
+        // 1.21.3 has no `isActive()` gate (added in 1.21.4): an inactive
+        // slider still lights its handle when hovered and its track when
+        // focused with a value that cannot change. The sprite paths are the
+        // vanilla ones from both versions' `<clinit>`.
         let (track, handle) = slider_sprites_ext(true, false, true, true, true);
         assert_eq!(track, "gui/sprites/widget/slider");
+        assert_eq!(handle, "gui/sprites/widget/slider_handle_highlighted");
+        let (track, handle) = slider_sprites_ext(false, false, true, false, false);
+        assert_eq!(track, "gui/sprites/widget/slider_highlighted");
         assert_eq!(handle, "gui/sprites/widget/slider_handle");
+        let (track, handle) = slider_sprites(true, false, false);
+        assert_eq!(track, "gui/sprites/widget/slider");
+        assert_eq!(handle, "gui/sprites/widget/slider_handle_highlighted");
     }
     #[test]
     fn separator_tiles_sample_both_rows_and_clip_the_last_column() {
@@ -2431,6 +2446,37 @@ mod tests {
         let q = quads(&batch);
         assert_eq!(q.len(), 1);
         assert_quad(q[0], ([0.0, 0.0, 27.0, 18.0], [0.0, 0.0, 1.0, 1.0]));
+    }
+    #[test]
+    fn nine_slice_right_edge_uses_the_left_border_width_in_1_21_3() {
+        // 1.21.3's blitNineSlicedSprite draws the right edge with the
+        // LEFT border's width (javap offset 752 loads local 10, left);
+        // 1.21.4 fixed it to the right border's width. Asymmetric
+        // borders expose the difference.
+        let n = NineSlice {
+            width: 100,
+            height: 100,
+            border: [20, 10, 6, 10],
+            stretch_inner: true,
+        };
+        let mut batch = HudBatch::new([640, 480]);
+        draw_nine_slice(
+            &mut batch,
+            sprite(100, 100),
+            n,
+            [0.0, 0.0, 300.0, 40.0],
+            u32::MAX,
+        );
+        let q = quads(&batch);
+        assert_eq!(q.len(), 9);
+        // Right-middle segment: dest x at the right edge, dest width 20
+        // (the left border), texture width 6 (the right border).
+        // (The 0.099999994 is sub()'s multiply-by-reciprocal f32
+        // rounding of 10/100, not a typo.)
+        assert_quad(
+            q[8],
+            ([294.0, 10.0, 314.0, 30.0], [0.94, 0.099999994, 1.0, 0.9]),
+        );
     }
     #[test]
     fn borders_shrink_to_half_the_drawn_size() {

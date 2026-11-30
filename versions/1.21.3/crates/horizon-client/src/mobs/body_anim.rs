@@ -259,7 +259,12 @@ fn bristles(p: &mut Poses, age: f32, flow: f32, parts: [&str; 3], axis: usize) {
     adds(p, parts[1], axis, 0.1 * (age * 0.2).msin());
     adds(p, parts[2], axis, 0.05 * (age * -0.4).msin());
 }
-/// `StriderModel` / `AdultStriderModel` / `BabyStriderModel.setupAnim`.
+/// `StriderModel.setupAnim` (1.21.3): one model, no baby branch. A baby
+/// strider is the adult model scaled by `StriderRenderer.scale(ageScale)`,
+/// and 1.21.3 has no `STRIDER_BABY` layer, so the baby values (`body.y`
+/// 17.25, legs 20.0, `bristle0/1/2`) are the 26.3 baby-model form and do
+/// not exist in 1.21.3. The missing 0.5 matrix scale belongs to the
+/// renderer, not this pose.
 pub fn strider(p: &mut Poses, s: &State, ridden: bool) {
     let pos = s.pos;
     let speed = s.speed.min(0.25);
@@ -282,46 +287,38 @@ pub fn strider(p: &mut Poses, s: &State, ridden: bool) {
         rad(PI / 18.0) * (pos * 1.5 * 0.5 + FPI).mcos() * speed,
     );
     let flow = (pos * 1.5 + FPI).mcos() * speed;
-    if !s.baby {
-        p.zrot("right_bottom_bristle", -1.221_730_5);
-        p.zrot("right_middle_bristle", -1.134_464);
-        p.zrot("right_top_bristle", -0.872_664_63);
-        p.zrot("left_top_bristle", 0.872_664_63);
-        p.zrot("left_middle_bristle", 1.134_464);
-        p.zrot("left_bottom_bristle", 1.221_730_5);
-        bristles(
-            p,
-            s.age,
-            flow,
-            [
-                "right_top_bristle",
-                "right_middle_bristle",
-                "right_bottom_bristle",
-            ],
-            5,
-        );
-        bristles(
-            p,
-            s.age,
-            flow,
-            [
-                "left_top_bristle",
-                "left_middle_bristle",
-                "left_bottom_bristle",
-            ],
-            5,
-        );
-        p.get("body")[1] = 2.0;
-        p.get("body")[1] -= 2.0 * (pos * 1.5).mcos() * 2.0 * speed;
-        p.get("left_leg")[1] = 8.0 + 2.0 * (pos * 1.5 * 0.5 + FPI).msin() * 2.0 * speed;
-        p.get("right_leg")[1] = 8.0 + 2.0 * (pos * 1.5 * 0.5).msin() * 2.0 * speed;
-    } else {
-        p.get("body")[1] = 17.25;
-        p.get("body")[1] -= 1.0 * (pos * 1.5).mcos() * 2.0 * speed;
-        p.get("left_leg")[1] = 20.0 + 2.0 * (pos * 1.5 * 0.5 + FPI).msin() * 2.0 * speed;
-        p.get("right_leg")[1] = 20.0 + 2.0 * (pos * 1.5 * 0.5).msin() * 2.0 * speed;
-        bristles(p, s.age, flow, ["bristle2", "bristle1", "bristle0"], 3);
-    }
+    p.zrot("right_bottom_bristle", -1.221_730_5);
+    p.zrot("right_middle_bristle", -1.134_464);
+    p.zrot("right_top_bristle", -0.872_664_63);
+    p.zrot("left_top_bristle", 0.872_664_63);
+    p.zrot("left_middle_bristle", 1.134_464);
+    p.zrot("left_bottom_bristle", 1.221_730_5);
+    bristles(
+        p,
+        s.age,
+        flow,
+        [
+            "right_top_bristle",
+            "right_middle_bristle",
+            "right_bottom_bristle",
+        ],
+        5,
+    );
+    bristles(
+        p,
+        s.age,
+        flow,
+        [
+            "left_top_bristle",
+            "left_middle_bristle",
+            "left_bottom_bristle",
+        ],
+        5,
+    );
+    p.get("body")[1] = 2.0;
+    p.get("body")[1] -= 2.0 * (pos * 1.5).mcos() * 2.0 * speed;
+    p.get("left_leg")[1] = 8.0 + 2.0 * (pos * 1.5 * 0.5 + FPI).msin() * 2.0 * speed;
+    p.get("right_leg")[1] = 8.0 + 2.0 * (pos * 1.5 * 0.5).msin() * 2.0 * speed;
 }
 
 // ---- snow golem -----------------------------------------------------------
@@ -790,7 +787,12 @@ pub fn frog(p: &mut Poses, s: &State, f: &Frog, a: &Animations) {
 }
 
 // ---- rabbit ---------------------------------------------------------------
-/// `RabbitModel.setupAnim`.
+/// `RabbitModel.setupAnim` (1.21.3): the hop is procedural, driven by
+/// `Rabbit.getJumpCompletion`, not keyframes. 1.21.3 has no
+/// `RabbitAnimation` / `BabyRabbitAnimation` — no such classes exist in
+/// the client jar's `client/animation/definitions` — so the keyframe runs
+/// belong to the 26.3 form and are dead here. `tilt` and `a` stay in the
+/// signature for the callers; they are ignored.
 pub fn rabbit(
     p: &mut Poses,
     s: &State,
@@ -798,17 +800,34 @@ pub fn rabbit(
     tilt: &AnimationState,
     a: &Animations,
 ) {
-    if tilt.started.is_none() {
-        p.yrot("head", s.y_rot * rad(PI / 180.0));
-        p.xrot("head", s.x_rot * rad(PI / 180.0));
-    }
-    let prefix = if s.baby {
-        "BabyRabbitAnimation."
-    } else {
-        "RabbitAnimation."
+    let _ = (tilt, a);
+    let x = s.x_rot.to_radians();
+    let y = s.y_rot.to_radians();
+    p.xrot("nose", x);
+    p.xrot("head", x);
+    p.xrot("right_ear", x);
+    p.xrot("left_ear", x);
+    p.yrot("nose", y);
+    p.yrot("head", y);
+    p.yrot("right_ear", y - 0.2617994);
+    p.yrot("left_ear", y + 0.2617994);
+    // `Rabbit.getJumpCompletion(partial)` is `(jumpTicks + partial) / 10`:
+    // `startJumping` and `handleEntityEvent(1)` both set `jumpDuration = 10`
+    // (1.21.3 server jar). The hop state starts at the first `base_tick`
+    // with the client hop counter at 1, so at the next render the elapsed
+    // ticks read two short of `jumpTicks + partial` (`m.age` is raised
+    // before `base_tick`, and the render follows the tick).
+    let jump_completion = match hop.started {
+        Some(started) => ((s.age - started + 2.0) / 10.0).clamp(0.0, 1.0),
+        None => 0.0,
     };
-    run(a, &format!("{prefix}HOP"), hop, s, p);
-    run(a, &format!("{prefix}IDLE_HEAD_TILT"), tilt, s, p);
+    let jump = (jump_completion * FPI).msin();
+    p.xrot("left_haunch", (jump * 50.0 - 21.0).to_radians());
+    p.xrot("right_haunch", (jump * 50.0 - 21.0).to_radians());
+    p.xrot("left_hind_foot", (jump * 50.0).to_radians());
+    p.xrot("right_hind_foot", (jump * 50.0).to_radians());
+    p.xrot("left_front_leg", (jump * -40.0 - 11.0).to_radians());
+    p.xrot("right_front_leg", (jump * -40.0 - 11.0).to_radians());
 }
 
 // ---- fox ------------------------------------------------------------------
@@ -1052,5 +1071,179 @@ impl Axolotl {
             idle_underwater_on_ground: x.states[5],
             play_dead: x.states[6],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Animations, rabbit, strider};
+    use crate::mobs::{
+        Part,
+        anim::{Poses, State},
+        keyframes::AnimationState,
+    };
+    use serde_json::json;
+
+    const EPS: f32 = 1e-4;
+    fn near(actual: f32, expected: f32) {
+        assert!((actual - expected).abs() < EPS, "{actual} != {expected}");
+    }
+
+    fn rabbit_model() -> Part {
+        Part::parse(
+            "root",
+            &json!({"children": {
+                "head": {}, "nose": {}, "left_ear": {}, "right_ear": {},
+                "left_haunch": {}, "right_haunch": {},
+                "left_front_leg": {}, "right_front_leg": {},
+                "left_hind_foot": {}, "right_hind_foot": {}
+            }}),
+        )
+    }
+
+    fn strider_model() -> Part {
+        Part::parse(
+            "root",
+            &json!({"children": {
+                "body": {}, "left_leg": {}, "right_leg": {},
+                "right_top_bristle": {}, "right_middle_bristle": {},
+                "right_bottom_bristle": {}, "left_top_bristle": {},
+                "left_middle_bristle": {}, "left_bottom_bristle": {}
+            }}),
+        )
+    }
+
+    fn look(age: f32, baby: bool) -> State {
+        State {
+            pos: 0.0,
+            speed: 0.0,
+            age,
+            y_rot: 60.0,
+            x_rot: 30.0,
+            swing: 0.0,
+            baby,
+            partial: 0.5,
+        }
+    }
+
+    #[test]
+    fn rabbit_hop_is_the_1_21_3_procedural_jump_pose() {
+        // `RabbitModel.setupAnim` (1.21.3 javap): `sin(jumpCompletion * PI)`
+        // with `jumpCompletion = 0.25` here (hop started at age 1.0, rendered
+        // at age 1.5: `(1.5 - 1.0 + 2) / 10`), so the legs sit at
+        // `sin(45deg) = 0.7071` of the jump swing.
+        let model = rabbit_model();
+        let mut poses = Poses::new(&model);
+        let hop = AnimationState { started: Some(1.0) };
+        let tilt = AnimationState { started: None };
+        rabbit(
+            &mut poses,
+            &look(1.5, false),
+            &hop,
+            &tilt,
+            &Animations::new(),
+        );
+        // Head, nose and ears follow the look: x 30deg, y 60deg, ears ±15deg.
+        near(poses.get("head")[3], 0.5235988);
+        near(poses.get("head")[4], 1.0471976);
+        near(poses.get("nose")[3], 0.5235988);
+        near(poses.get("nose")[4], 1.0471976);
+        near(poses.get("right_ear")[4], 0.7853982);
+        near(poses.get("left_ear")[4], 1.3089969);
+        // `sin(45deg) * 50deg = 35.355deg` on the hind feet, `- 21deg` on
+        // the haunches, `* -40deg - 11deg` on the front legs.
+        near(poses.get("left_hind_foot")[3], 0.6170671);
+        near(poses.get("right_hind_foot")[3], 0.6170671);
+        near(poses.get("left_haunch")[3], 0.2505479);
+        near(poses.get("right_haunch")[3], 0.2505479);
+        near(poses.get("left_front_leg")[3], -0.6856399);
+        near(poses.get("right_front_leg")[3], -0.6856399);
+    }
+
+    #[test]
+    fn rabbit_at_rest_sits_at_the_javap_offsets_and_ignores_the_tilt_state() {
+        // No hop: `jumpCompletion = 0`, so the haunches sit at -21deg
+        // (`-0.36651915`, the 1.21.4 javap's haunch rotation) and the front
+        // legs at -11deg (`-0.19198622`), the hind feet at 0. The head still
+        // follows the look even while the (1.21.3-nonexistent) tilt state runs.
+        let model = rabbit_model();
+        let mut poses = Poses::new(&model);
+        let hop = AnimationState { started: None };
+        let tilt = AnimationState { started: Some(5.0) };
+        rabbit(
+            &mut poses,
+            &look(9.5, false),
+            &hop,
+            &tilt,
+            &Animations::new(),
+        );
+        near(poses.get("left_haunch")[3], -0.36651915);
+        near(poses.get("right_haunch")[3], -0.36651915);
+        near(poses.get("left_front_leg")[3], -0.19198622);
+        near(poses.get("right_front_leg")[3], -0.19198622);
+        near(poses.get("left_hind_foot")[3], 0.0);
+        near(poses.get("right_hind_foot")[3], 0.0);
+        near(poses.get("head")[3], 0.5235988);
+        near(poses.get("head")[4], 1.0471976);
+    }
+
+    #[test]
+    fn strider_baby_uses_the_adult_pose() {
+        // 1.21.3 `StriderModel.setupAnim` has no baby branch (a baby is the
+        // adult model scaled by the renderer); the baby pose is the adult
+        // pose: body at y 2.0, legs at y 8.0, named bristles at their base
+        // angles — not the 26.3 baby-model heights (17.25 / 20.0).
+        for baby in [false, true] {
+            let model = strider_model();
+            let mut poses = Poses::new(&model);
+            let s = State {
+                pos: 0.0,
+                speed: 0.0,
+                age: 0.0,
+                y_rot: 0.0,
+                x_rot: 0.0,
+                swing: 0.0,
+                baby,
+                partial: 0.0,
+            };
+            strider(&mut poses, &s, false);
+            near(poses.get("body")[1], 2.0);
+            near(poses.get("left_leg")[1], 8.0);
+            near(poses.get("right_leg")[1], 8.0);
+            near(poses.get("right_top_bristle")[5], -0.87266463);
+            near(poses.get("right_middle_bristle")[5], -1.134464);
+            near(poses.get("right_bottom_bristle")[5], -1.2217305);
+            near(poses.get("left_top_bristle")[5], 0.87266463);
+            near(poses.get("left_middle_bristle")[5], 1.134464);
+            near(poses.get("left_bottom_bristle")[5], 1.2217305);
+        }
+    }
+
+    #[test]
+    fn strider_walking_pose_matches_the_1_21_3_bytecode() {
+        // `StriderModel.setupAnim` (1.21.3 javap) at walk pos 1.0, speed
+        // 0.25 (the clamp), age 0, unridden.
+        let model = strider_model();
+        let mut poses = Poses::new(&model);
+        let s = State {
+            pos: 1.0,
+            speed: 0.25,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        strider(&mut poses, &s, false);
+        near(poses.get("body")[5], 0.0997495);
+        near(poses.get("body")[1], 1.9292628);
+        near(poses.get("left_leg")[3], 0.3408194);
+        near(poses.get("right_leg")[3], -0.3408194);
+        near(poses.get("left_leg")[5], 0.0319259);
+        near(poses.get("left_leg")[1], 7.3183613);
+        near(poses.get("right_leg")[1], 8.6816387);
+        near(poses.get("right_top_bristle")[5], -0.8832752);
+        near(poses.get("right_bottom_bristle")[5], -1.2447201);
     }
 }

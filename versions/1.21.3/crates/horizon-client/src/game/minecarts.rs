@@ -3015,6 +3015,9 @@ impl Minecart {
             }
             map.remove(&JavaString::from("DisplayOffset"));
             map.remove(&JavaString::from("DisplayState"));
+            // A stale 1.21.4-form `fuse` never survives a vanilla 1.21.3 save
+            // (which writes `TNTFuse`); drop it before the kind arms run.
+            map.remove(&JavaString::from("fuse"));
             let mut put = |k: &str, v: Tag| {
                 map.insert(JavaString::from(k), v);
             };
@@ -3044,7 +3047,10 @@ impl Minecart {
                     put("PushZ", Tag::Double(self.push.z.to_bits()));
                     put("Fuel", Tag::Short(self.fuel as i16));
                 }
-                CartKind::Tnt => put("fuse", Tag::Int(self.fuse)),
+                // `MinecartTNT.addAdditionalSaveData` in 1.21.3: the fuse is
+                // `TNTFuse`; 1.21.4 renamed the key to `fuse` (data version
+                // 4173).
+                CartKind::Tnt => put("TNTFuse", Tag::Int(self.fuse)),
                 // BaseCommandBlock.save (its CustomName shares the entity's key).
                 CartKind::CommandBlock => {
                     for (key, value) in self.command.save() {
@@ -3131,7 +3137,10 @@ impl Minecart {
         c.fuel = int("Fuel").map_or(0, |v| i32::from(v as i16));
         // readAdditionalSaveData: the saved push has no y.
         c.push = Vec3::new(double("PushX"), 0.0, double("PushZ"));
-        c.fuse = int("fuse").unwrap_or(-1);
+        // `MinecartTNT.readAdditionalSaveData` in 1.21.3 reads the fuse as
+        // `TNTFuse`; 1.21.4 renamed the key to `fuse` (data version 4173),
+        // which 1.21.3 never reads.
+        c.fuse = int("TNTFuse").unwrap_or(-1);
         // readAdditionalSaveData: DisplayState, DisplayOffset (default offset when absent).
         c.custom_display = tag.get("DisplayState").cloned();
         c.custom_offset = int("DisplayOffset");
@@ -3454,6 +3463,27 @@ mod tests {
                 cart.kind
             );
         }
+    }
+
+    /// `MinecartTNT.read/addAdditionalSaveData` in 1.21.3: the fuse is saved
+    /// and read as `TNTFuse` (javap on the 1.21.3 server jar); 1.21.4 renamed
+    /// the key to `fuse` (data version 4173), which 1.21.3 never reads.
+    #[test]
+    fn a_tnt_cart_saves_and_loads_its_fuse_as_tnt_fuse() {
+        // A vanilla 1.21.3 save of a primed cart.
+        let saved = saved_cart(CartKind::Tnt, &[("TNTFuse", Tag::Int(40))]);
+        let cart = Minecart::from_nbt(&saved, 1, CartKind::Tnt).unwrap();
+        assert_eq!(cart.fuse, 40);
+        let out = cart.to_nbt([0; 4], Some(&saved));
+        assert_eq!(out.get("TNTFuse"), Some(&Tag::Int(40)));
+        assert!(out.get("fuse").is_none());
+        // The 1.21.4 key alone primes nothing in 1.21.3, and saving drops it.
+        let new_form = saved_cart(CartKind::Tnt, &[("fuse", Tag::Int(40))]);
+        let cart = Minecart::from_nbt(&new_form, 1, CartKind::Tnt).unwrap();
+        assert_eq!(cart.fuse, -1);
+        let out = cart.to_nbt([0; 4], Some(&new_form));
+        assert_eq!(out.get("TNTFuse"), Some(&Tag::Int(-1)));
+        assert!(out.get("fuse").is_none());
     }
 
     #[test]
