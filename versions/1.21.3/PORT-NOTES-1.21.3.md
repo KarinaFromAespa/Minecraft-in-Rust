@@ -1545,7 +1545,7 @@ and VanillaGeometryOracle.java does not compile against the 1.21.3 jar
 1.21.3; 1.21.4's Entity.checkInsideBlocks change belongs to an Entity
 item. Local verification: forced cargo check -j 1 -p horizon-client
 --lib --bins --tests green (0 errors, 0 warnings); cargo test -p
-horizon-core --lib geometry 29 pass. Rank 2: 189/189.
+horizon-core --lib geometry 29 pass. CI crate-tests 46476439687 SUCCESS on exact head 1d605385. Rank 2: 189/189.
 
 ## Status
 
