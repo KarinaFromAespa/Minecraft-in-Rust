@@ -1399,6 +1399,30 @@ rustfmt --edition 2024 --check clean on the touched leaf file; ravager
 test 1 pass and recipe_book_screen tests 4 pass in horizon-client-lib;
 packs tests 27 pass in horizon-client-render. CI crate-tests 46449255165 SUCCESS on exact head a0a669dd. Rank 2: 165/189.
 
+Batch 26 (2026-11-30): items 173, 174, 176, 177, 178 - 1 ported, 4 no-change.
+Item 173 (tree growers): ported - pale oak's mega tree is minecraft:pale_oak
+in 1.21.3, minecraft:pale_oak_bonemeal in 1.21.4 only; the port carried the
+1.21.4 form, so a 2x2 pale oak square could never grow. Now names
+minecraft:pale_oak, pinned by two new tests. Item 174 (BaseEntityBlock):
+no-change - getRenderShape returning INVISIBLE exists only in 1.21.3;
+1.21.4 removed the whole mechanism, and the port already carries the
+1.21.3 form data-driven in horizon-items. Item 176 (GuiEventListener):
+no-change - getBorderForArrowNavigation is a 1.21.4 addition whose default
+body is what 1.21.3 inlines; the Rust edge() already matches 1.21.3 for all
+four directions. The stale 1.21.4 citation in the comment is fixed and the
+edge test gains the left-arrow case. Item 177 (client Main): no-change -
+the only difference is the added ClientBootstrap.bootstrap() call in
+1.21.4, part of the 1.21.4 item-model overhaul that does not exist in
+1.21.3. Item 178 (range-select properties): no-change -
+RangeSelectItemModelProperties is 1.21.4-only; 1.21.3 uses the old
+overrides/predicate system, already implemented in item_model.rs. Carried:
+the Rust grower table has an 11th poplar grower (red/orange/yellow_poplar)
+that exists in neither jar - inert 26.x carry-over, removal is a separate
+decision. Local verification: forced cargo check -j 1 -p horizon-client
+--lib --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on both touched leaf files; growth tests 2 pass and key_focus
+lib tests 13 pass. Rank 2: 170/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

@@ -1,5 +1,5 @@
 {
- "batch": 25,
+ "batch": 26,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -825,9 +825,34 @@
    "module": "crates/horizon-client/src/recipe_book_screen.rs",
    "verdict": "no-change",
    "evidence": "RecipeBookPage is byte-identical except render(), which in 1.21.3 draws the page number with the 6-argument drawString(..., -1, false) - no drop shadow - while 1.21.4's 5-argument form delegates with dropShadow true. The port already carries the 1.21.3 form (shadow: false at x - w/2 + 73, y + 141, pages > 1), introduced by batch 10 (6f13aeed), pinned by the_page_number_has_no_drop_shadow; recipe_book_screen tests 4 pass. All verified by javap on the named jars."
+  },
+  "173": {
+   "module": "crates/horizon-world/src/level/growth.rs",
+   "verdict": "ported",
+   "evidence": "TreeGrower.<clinit> differs in exactly one place between the jars: pale oak's mega tree is minecraft:pale_oak in 1.21.3 and minecraft:pale_oak_bonemeal in 1.21.4 - the bonemeal feature and its JSON exist only in 1.21.4 (its pale_oak_bonemeal.json is pale_oak.json without the pale-moss decorator); all other growers are identical. The port carried the 1.21.4 form, so a 2x2 pale oak sapling square could never grow (grow_tree's feature_exists guard fails on the missing feature). Now names minecraft:pale_oak, pinned by new tests growers_match_1_21_3_jar and no_grower_references_pale_oak_bonemeal (2 pass). All verified by javap on the named jars. Carried: the Rust table also has an 11th poplar grower (red/orange/yellow_poplar) that exists in neither jar - inert 26.x carry-over, removal is a separate decision. Side note: tree_can_grow in bonemeal.rs does not check feature_exists, so it reported pale oak growable while grow_tree then failed; the fix makes the two agree."
+  },
+  "174": {
+   "module": "crates/horizon-world/src/level/mod.rs",
+   "verdict": "no-change",
+   "evidence": "BaseEntityBlock.getRenderShape returns RenderShape.INVISIBLE in 1.21.3 and does not exist in 1.21.4; 1.21.4's RenderShape enum dropped ENTITYBLOCK_ANIMATED entirely (only INVISIBLE, MODEL remain) - the whole getRenderShape mechanism was removed on the 1.21.4 side (BlockRenderDispatcher rework, batch-19 item 117) and must not be ported. The port already carries the 1.21.3 form data-driven from gameplay-facts.json: horizon-items blocks.rs parses INVISIBLE to Invisible, ENTITYBLOCK_ANIMATED to Animated, default Model, and the mesher skips non-Model shapes. level/mod.rs has no render-shape code; triggerEvent, getMenuProvider and createTickerHelper are bytecode-identical between the jars. All verified by javap on the named jars."
+  },
+  "176": {
+   "module": "crates/horizon-client/src/game/key_focus.rs",
+   "verdict": "no-change",
+   "evidence": "GuiEventListener.getBorderForArrowNavigation is a 1.21.4 addition (default method, body getRectangle().getBorder(direction)); 1.21.3's ContainerEventHandler.handleArrowNavigation inlines the same call, so the default behaviour is identical. The only behavioural delta the new method enables is the ExperimentsScreen$ScrollArea override, which does not exist in 1.21.3 (item 229's territory). The Rust's edge() already implements the 1.21.3 form for all four arrow directions, verified by hand against ScreenRectangle.getBoundInDirection/getBorder/step. Comment fixed to cite the 1.21.3 form; the edge test extended with the left-arrow case (key_focus lib tests 13 pass). All verified by javap on the named jars."
+  },
+  "177": {
+   "module": "crates/horizon-client/src/entry.rs",
+   "verdict": "no-change",
+   "evidence": "Main.main differs by exactly one added call in 1.21.4: ClientBootstrap.bootstrap() immediately after Bootstrap.bootStrap(); all other diffs are branch-offset shifts from that insertion. ClientBootstrap and all six classes its bootstrap() registers (ItemModels, SpecialModelRenderers, ItemTintSources, SelectItemModelProperties, ConditionalItemModelProperties, RangeSelectItemModelProperties) exist only in 1.21.4 - the 1.21.4 item-model overhaul. The Rust entry point performs no such call and has no ClientBootstrap symbol anywhere. All verified by javap on the named jars."
+  },
+  "178": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "no-change",
+   "evidence": "RangeSelectItemModelProperties exists only in 1.21.4 (bootstrap() registers 10 numeric property types); the whole client/renderer/item/properties/numeric package is absent from the 1.21.3 jar. 1.21.3's item-model system is the old overrides/predicate one (ItemProperties, ClampedItemPropertyFunction, CompassItemPropertyFunction), already implemented in item_model.rs with tests (item_model tests 9 pass). Porting the class would leak the 1.21.4 range_dispatch system into the 1.21.3 tree. All verified by javap on the named jars."
   }
  },
- "note": "Batch 25 (2026-11-30): 5 items - 1 ported, 4 no-change (157, 159, 161, 167, 169). Rank 2: 165/189.",
+ "note": "Batch 26 (2026-11-30): 5 items - 1 ported, 4 no-change (173, 174, 176, 177, 178). Rank 2: 170/189.",
  "rank": 2,
  "release": "1.21.3"
 }
