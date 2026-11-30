@@ -1397,7 +1397,7 @@ a base-carry-over sweep. Local verification: forced cargo check -j 1
 -p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
 rustfmt --edition 2024 --check clean on the touched leaf file; ravager
 test 1 pass and recipe_book_screen tests 4 pass in horizon-client-lib;
-packs tests 27 pass in horizon-client-render. Rank 2: 165/189.
+packs tests 27 pass in horizon-client-render. CI crate-tests 46449255165 SUCCESS on exact head a0a669dd. Rank 2: 165/189.
 
 ## Status
 
