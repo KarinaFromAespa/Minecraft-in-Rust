@@ -1641,12 +1641,11 @@ impl ExperienceOrb {
             self.velocity.y * friction,
             self.velocity.z * friction,
         );
-        // `if (verticalCollisionBelow && fallSpeed < -getGravity())`: the
-        // landing bounce is 0.4 of the pre-move speed, not a fixed
-        // restitution.
-        if self.on_ground && wanted.y < -0.03 {
-            self.velocity.y = -wanted.y * 0.4;
-        }
+        // 1.21.3 `ExperienceOrb.tick`: on landing the delta is multiplied by
+        // (1, -0.9, 1) — a no-op, since `Entity.move`'s restitution above
+        // already zeroed the collided y velocity, so a falling orb comes to
+        // rest instead of bouncing. (1.21.4 replaced that with a 0.4 bounce
+        // off the pre-move speed.)
         self.age += 1;
         !discarded && self.age < 6000
     }
@@ -5313,6 +5312,51 @@ mod orb_lava_tests {
                 sounds[0].0,
                 [orb.position.x, orb.position.y, orb.position.z]
             );
+        });
+    }
+
+    /// 1.21.3 `ExperienceOrb.tick`: on landing the delta is multiplied by
+    /// (1, -0.9, 1), which changes nothing — `Entity.move`'s restitution
+    /// already zeroed the collided y velocity — so a falling orb comes to
+    /// rest instead of bouncing. 1.21.4 replaced that with a 0.4 bounce off
+    /// the pre-move speed, which would leave it rising after the landing tick.
+    #[test]
+    fn a_falling_orb_comes_to_rest_instead_of_bouncing() {
+        with_fixture(|world, facts, collision, fluids, assets| {
+            let mut orb = sample_orb(Vec3::new(20.5, 6.0, 20.5), 5);
+            for _ in 0..40 {
+                assert!(orb.tick(
+                    world,
+                    facts,
+                    collision,
+                    None,
+                    true,
+                    &mut || 0.0,
+                    None,
+                    fluids,
+                    &mut |_, _| {},
+                ));
+                if orb.on_ground {
+                    break;
+                }
+            }
+            assert!(orb.on_ground, "the orb never landed on the scene floor");
+            assert_eq!(orb.velocity.y, 0.0);
+            // It stays at rest: the next ticks add gravity, restitution takes it away.
+            for _ in 0..3 {
+                assert!(orb.tick(
+                    world,
+                    facts,
+                    collision,
+                    None,
+                    true,
+                    &mut || 0.0,
+                    None,
+                    fluids,
+                    &mut |_, _| {},
+                ));
+                assert_eq!(orb.velocity.y, 0.0);
+            }
         });
     }
 

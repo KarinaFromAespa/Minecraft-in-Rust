@@ -13,10 +13,12 @@ use super::{
     respawn_anchor::RespawnConfig,
 };
 use horizon_client::{
+    block_entity_item,
     command::vanilla,
     containers::BlockEntity,
     entities::Experience,
     first_person::{Hand, SwingAnimation},
+    item_data,
     items::ItemStack,
     lan::{
         guest::SPECTATOR,
@@ -36,6 +38,7 @@ use horizon_protocol::{
     text::literal,
 };
 use horizon_world::entity_move::EntityMoveWorld;
+use horizon_world::nbt::Tag;
 use winit::keyboard::KeyCode;
 
 mod horizon_channels;
@@ -2741,6 +2744,9 @@ impl Game<'_> {
                     return;
                 }
                 play.creative_drops += 20;
+                // handleSetCreativeModeSlot refreshes the stack before it
+                // branches: a dropped one carries the live entity's data too.
+                let stack = self.refresh_creative_slot_stack(&stack);
                 self.as_guest(host, conn, |g| g.player_drop(stack));
             }
             S::SetCreativeModeSlot(p) => {
@@ -2765,7 +2771,14 @@ impl Game<'_> {
                 let slot = p.slot as usize;
                 let g = &mut host.hub.guests[gi];
                 let old = g.menu_slot(slot);
-                g.set_menu_slot(slot, item.clone());
+                // handleSetCreativeModeSlot's block-entity refresh: the slot
+                // takes the live entity's data, while the client still holds
+                // what it sent, so the next broadcast sends the refreshed
+                // stack back (`InventoryMenu.setRemoteSlot` with the copy).
+                let refreshed = item
+                    .as_ref()
+                    .map(|stack| self.refresh_creative_slot_stack(stack));
+                g.set_menu_slot(slot, refreshed.clone());
                 // InventoryMenu.setRemoteSlot: the client already has it, so broadcastChanges
                 // sends nothing back that could undo a click made since.
                 g.menu_sent[slot] = item.clone();
@@ -2777,7 +2790,7 @@ impl Game<'_> {
                 };
                 if let Some(equipment) = equipment {
                     self.as_guest(host, conn, |g| {
-                        g.player_on_equip(equipment, old.as_ref(), item.as_ref());
+                        g.player_on_equip(equipment, old.as_ref(), refreshed.as_ref());
                     });
                 }
             }
@@ -3018,8 +3031,11 @@ impl Game<'_> {
             }
             // handlePickItem: the guest already resolved the pick to an
             // inventory slot (1.21.3 has no pick_item_from_block/entity
-            // packets); the server just applies pickSlot and echoes the
-            // selected slot. The pick-item mod hook has no call site at
+            // packets). The client only sends the slot — it never applies
+            // the pick itself (`MultiPlayerGameMode.handlePickItem` just
+            // sends the packet) — so the server applies pickSlot, then
+            // echoes both swapped slots (`Inventory.createInventoryUpdatePacket`)
+            // before the held slot. The pick-item mod hook has no call site at
             // this pin: the server never learns what the guest picked.
             S::PickItem(p) => {
                 let Ok(slot) = usize::try_from(p.slot) else {
@@ -3036,16 +3052,38 @@ impl Game<'_> {
                             slot,
                         );
                     })
-                    .is_some()
-                    && let Some(g) = host.hub.guests.iter().find(|g| g.conn == conn)
+                    .is_none()
                 {
-                    host.hub.send_to(
-                        conn,
-                        &C::SetHeldSlot(play::SetHeldSlot {
-                            slot: g.selected as i8,
-                        }),
-                    );
+                    return;
                 }
+                let Some(g) = host.hub.guests.iter().find(|g| g.conn == conn) else {
+                    return;
+                };
+                let selected = g.selected;
+                let to_selected = g.inventory.get(selected).cloned().flatten();
+                let to_slot = g.inventory.get(slot).cloned().flatten();
+                let selected_net = host.hub.stack(&to_selected);
+                let slot_net = host.hub.stack(&to_slot);
+                host.hub.send_to(
+                    conn,
+                    &C::SetPlayerInventory(play::SetPlayerInventory {
+                        slot: selected as i32,
+                        item: selected_net,
+                    }),
+                );
+                host.hub.send_to(
+                    conn,
+                    &C::SetPlayerInventory(play::SetPlayerInventory {
+                        slot: p.slot,
+                        item: slot_net,
+                    }),
+                );
+                host.hub.send_to(
+                    conn,
+                    &C::SetHeldSlot(play::SetHeldSlot {
+                        slot: selected as i8,
+                    }),
+                );
             }
             _ => {}
         }
@@ -3123,6 +3161,33 @@ impl Game<'_> {
             return false;
         }
         s.count <= self.stack_max_size(s)
+    }
+
+    /// `ServerGamePacketListenerImpl.handleSetCreativeModeSlot` (1.21.3
+    /// only; 1.21.4 moved this into `addBlockDataToItem`): a stack that
+    /// carries `minecraft:block_entity_data` with x/y/z takes the live
+    /// block entity's data at that position — `BlockEntity.saveToItem`
+    /// clears the stack's components and writes the entity's own
+    /// (`block_entity_data` when it has custom data left, plus its
+    /// collected components) — when the position is loaded and a block
+    /// entity is there; otherwise the stack is unchanged.
+    fn refresh_creative_slot_stack(&self, stack: &ItemStack) -> ItemStack {
+        let Some((_, data)) = block_entity_item::data(stack) else {
+            return stack.clone();
+        };
+        let Some(pos) = block_entity_pos(data) else {
+            return stack.clone();
+        };
+        let Some(saved) = self.block_entity_nbt(pos) else {
+            return stack.clone();
+        };
+        // `saveToItem` replaces the components, it does not merge onto
+        // them: the stale data goes with the rest.
+        let patch = block_entity_item::pick(&saved);
+        let mut refreshed = stack.clone();
+        (refreshed.damage, refreshed.extra) =
+            item_data::decode_components(Some(&Tag::Compound(patch)));
+        refreshed
     }
 
     fn item_from_network(
@@ -4924,7 +4989,7 @@ impl Game<'_> {
         }
     }
 
-    /// `handlePlayerPositionChange` jumps from the pre-move position and yaw.
+    /// `LivingEntity.jumpFromGround` from the pre-move position and yaw.
     /// A later attack packet reads the resulting velocity even before travel.
     pub(super) fn guest_jump(&mut self, host: &mut LanHost, conn: u32, from: [f64; 3], yaw: f32) {
         let identity = if horizon_client::mod_api::mods().is_empty() {
@@ -5107,7 +5172,7 @@ impl Game<'_> {
             if w.climbable().unwrap_or(false) {
                 w.player.fall_distance = 0.0;
             }
-            // ServerGamePacketListenerImpl.handlePlayerPositionChange ends the
+            // ServerGamePacketListenerImpl.handleMovePlayer ends the
             // impulse context on LivingEntity.hasLandedInLiquid: a move into a
             // liquid that does not rise, or a wind charge that lands in water
             // would waive the fall after it.
@@ -6161,8 +6226,19 @@ fn reset_use_attack_strength(ticker: &mut u32, before: u32, after: u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{eye_columns, reset_use_attack_strength};
-    use horizon_client::pose::Pose;
+    use super::{C, Game, ItemStack, LanHost, S, eye_columns, play, reset_use_attack_strength};
+    use crate::game::{Audio, Options, Progress, Settings, load_resources};
+    use horizon_client::{
+        chunk::Chunk,
+        lan::{Joined, NetConfig, Out, PlayerSender, guest::Guest, hub::HubConfig},
+        pose::Pose,
+    };
+    use horizon_protocol::packets::configuration::ClientInformation;
+    use horizon_world::{
+        nbt::{Compound, JavaString, Tag},
+        registry::BlockStateId,
+    };
+    use std::sync::{Arc, atomic::AtomicI32, mpsc};
 
     #[test]
     fn use_swing_resets_attack_charge_only_when_started() {
@@ -6257,6 +6333,260 @@ mod tests {
             [205..=205, 530..=530]
         );
     }
+
+    /// A hosted game with one joined guest, without starting a listener, a
+    /// server loop, a window, or audio output (as in `crack_feedback_tests`).
+    /// The game borrows its loaded resources, so the test runs inside the
+    /// closure rather than receiving the game back.
+    fn with_hosted_game(mut f: impl FnMut(&mut Game<'_>, &mut LanHost, &mpsc::Receiver<Out>)) {
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = crate::game::execution_role::ExecutionRole::IntegratedServer;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        let scratch =
+            std::env::temp_dir().join(format!("horizon-lan-action-tests-{}", std::process::id()));
+        std::fs::create_dir_all(&scratch).unwrap();
+        game.world_root = scratch.clone();
+        game.lan_host(
+            super::super::lan::LanSettings {
+                port: 0,
+                guest_commands: true,
+                force_game_mode: false,
+            },
+            NetConfig {
+                listen: false,
+                announce: false,
+                ..NetConfig::loopback(0, "lan-action-test".into(), 6)
+            },
+            HubConfig {
+                default_game_mode: 0,
+                guest_commands: true,
+                force_game_mode: false,
+                hardcore: false,
+                view_distance: 2,
+                simulation_distance: 2,
+                dimension: "minecraft:overworld".into(),
+                allow_flight: false,
+                seed: 0,
+                max_players: 6,
+                integrated: false,
+                levels: Default::default(),
+            },
+        )
+        .unwrap();
+        let mut host = game.lan.take().unwrap();
+        let (guest, rx) = observer(1);
+        host.hub.guests.push(guest);
+        f(&mut game, &mut host, &rx);
+    }
+
+    fn observer(conn: u32) -> (Guest, mpsc::Receiver<Out>) {
+        let (tx, rx) = mpsc::channel();
+        let mut guest = Guest::new(
+            Joined {
+                conn,
+                uuid: u128::from(conn),
+                name: format!("Lan{conn}"),
+                properties: Vec::new(),
+                info: ClientInformation::new(2),
+                brand: "test".into(),
+                sender: PlayerSender::new(tx, Arc::default()),
+                latency: Arc::new(AtomicI32::new(0)),
+                address: "127.0.0.1:25565".parse().unwrap(),
+                expected: false,
+                configured: Default::default(),
+            },
+            conn as i32,
+            [0.5, 100.0, 0.5],
+            2,
+        );
+        guest.placed = true;
+        guest.loaded = true;
+        guest.dimension = "minecraft:overworld".into();
+        guest.on_ground = true;
+        (guest, rx)
+    }
+
+    /// The packets sent to a guest, decoded, in order.
+    fn sent(rx: &mpsc::Receiver<Out>) -> Vec<C> {
+        let mut out = Vec::new();
+        for msg in rx.try_iter() {
+            let bodies = match msg {
+                Out::Packet(body) => vec![body],
+                Out::Packets(bodies) => bodies,
+                Out::Disconnect(_) => panic!("unexpected disconnect"),
+            };
+            for body in bodies {
+                let mut reader = horizon_protocol::buf::Reader::new(&body);
+                let id = reader.varint().unwrap();
+                out.push(C::decode(id, reader.rest()).unwrap());
+            }
+        }
+        out
+    }
+
+    /// `ServerGamePacketListenerImpl.handlePickItem` (1.21.3): the server
+    /// applies pickSlot, then echoes both swapped inventory slots
+    /// (`Inventory.createInventoryUpdatePacket`) before the held slot — the
+    /// 1.21.3 client only sends the slot and never applies the pick itself,
+    /// so without the echo the guest's client never sees the swap.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn pick_item_echoes_both_swapped_slots_before_the_held_slot() {
+        with_hosted_game(|game, host, rx| {
+            {
+                let g = &mut host.hub.guests[0];
+                g.game_mode = 0;
+                g.selected = 0;
+                g.inventory[0] = Some(ItemStack::new("minecraft:stone", 1));
+                for slot in 1..9 {
+                    g.inventory[slot] = Some(ItemStack::new("minecraft:cobblestone", 1));
+                }
+                g.inventory[10] = Some(ItemStack::new("minecraft:dirt", 3));
+            }
+            game.lan_guest_packet(host, 1, S::PickItem(play::PickItem { slot: 10 }));
+            let packets = sent(rx);
+            assert_eq!(
+                packets.len(),
+                3,
+                "a pick sends two inventory echoes and the held slot"
+            );
+            let stone = host.hub.item_id(&"minecraft:stone".into());
+            let dirt = host.hub.item_id(&"minecraft:dirt".into());
+            // The hotbar is full of unenchanted stacks, so the suitable slot is
+            // the selected one: the stone and the dirt simply swap.
+            match &packets[0] {
+                C::SetPlayerInventory(p) => {
+                    assert_eq!(p.slot, 0);
+                    let item = p
+                        .item
+                        .as_ref()
+                        .expect("the selected slot now holds the dirt");
+                    assert_eq!((item.item, item.count), (dirt, 3));
+                }
+                _ => panic!("the first pick packet is not the selected slot's inventory echo"),
+            }
+            match &packets[1] {
+                C::SetPlayerInventory(p) => {
+                    assert_eq!(p.slot, 10);
+                    let item = p
+                        .item
+                        .as_ref()
+                        .expect("the picked-from slot now holds the stone");
+                    assert_eq!((item.item, item.count), (stone, 1));
+                }
+                _ => panic!("the second pick packet is not the picked-from slot's inventory echo"),
+            }
+            match &packets[2] {
+                C::SetHeldSlot(p) => assert_eq!(p.slot, 0),
+                _ => panic!("the third pick packet is not the held slot"),
+            }
+        });
+    }
+
+    /// `ServerGamePacketListenerImpl.handleSetCreativeModeSlot` (1.21.3):
+    /// a stack whose `minecraft:block_entity_data` names a loaded block
+    /// entity takes the live entity's data — a chest item set into a
+    /// creative slot comes back holding the chest's contents, not the
+    /// stale data it was sent with.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn creative_slot_refresh_takes_the_live_chest_contents() {
+        with_hosted_game(|game, _host, _rx| {
+            let chest = BlockStateId(
+                game.res
+                    .facts()
+                    .states
+                    .iter()
+                    .position(|f| &*f.name == "minecraft:chest")
+                    .unwrap() as u32,
+            );
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            game.world.set(0, 100, 0, chest).unwrap();
+            let mut slots = vec![None; 27];
+            slots[0] = Some(ItemStack::new("minecraft:diamond", 3));
+            game.world.block_entities.insert(
+                (0, 100, 0),
+                horizon_client::containers::BlockEntity::Chest(slots),
+            );
+            // A chest item whose data names that chest, but with no contents.
+            let mut data = Compound::new();
+            data.insert("id".into(), Tag::String("minecraft:chest".into()));
+            data.insert("x".into(), Tag::Int(0));
+            data.insert("y".into(), Tag::Int(100));
+            data.insert("z".into(), Tag::Int(0));
+            let mut components = Compound::new();
+            components.insert("minecraft:block_entity_data".into(), Tag::Compound(data));
+            let (damage, extra) =
+                horizon_client::item_data::decode_components(Some(&Tag::Compound(components)));
+            let mut stale = ItemStack::new("minecraft:chest", 1);
+            (stale.damage, stale.extra) = (damage, extra);
+            assert!(
+                horizon_client::block_entity_item::data(&stale).is_some(),
+                "the sent chest item carries block-entity data"
+            );
+            let refreshed = game.refresh_creative_slot_stack(&stale);
+            assert_eq!(&*refreshed.item, "minecraft:chest");
+            assert_eq!(refreshed.count, 1);
+            assert!(
+                horizon_client::block_entity_item::data(&refreshed).is_none(),
+                "the stale block-entity data is gone"
+            );
+            let encoded = horizon_client::item_data::encode_components(&refreshed)
+                .expect("the refreshed chest carries its container");
+            let Some(Tag::List(entries)) = encoded.get("minecraft:container") else {
+                panic!("the refreshed chest has no container component");
+            };
+            assert_eq!(entries.len(), 1, "the live chest holds one stack");
+            let Some(Tag::Compound(entry)) = entries.first() else {
+                panic!("the container entry is not a compound");
+            };
+            assert_eq!(entry.get(&JavaString::from("slot")), Some(&Tag::Int(0)));
+            let Some(Tag::Compound(item)) = entry.get(&JavaString::from("item")) else {
+                panic!("the container entry has no item");
+            };
+            assert_eq!(
+                item.get(&JavaString::from("id")),
+                Some(&Tag::String("minecraft:diamond".into()))
+            );
+            assert_eq!(item.get(&JavaString::from("count")), Some(&Tag::Int(3)));
+        });
+    }
+}
+
+/// `BlockEntity.getPosFromTag`: the x/y/z of a block-entity data tag, when
+/// all three are present as ints.
+fn block_entity_pos(data: &Tag) -> Option<[i32; 3]> {
+    let at = |key: &str| match data.get(key) {
+        Some(Tag::Int(v)) => Some(*v),
+        _ => None,
+    };
+    Some([at("x")?, at("y")?, at("z")?])
 }
 
 /// A `ServerboundSelectBundleItemPacket` slot as the hub's `select_bundle_item` reads it.

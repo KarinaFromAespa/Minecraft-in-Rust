@@ -2193,8 +2193,9 @@ impl Game<'_> {
         }
         hurt
     }
-    /// `LivingEntity.resolvePlayerResponsibleForDamage` after `source` hurt a
-    /// mob: a tame wolf's hit is its owner's (`setLastHurtByPlayer(uuid, 100)`),
+    /// `LivingEntity.hurtServer`'s killer resolution after `source` hurt a
+    /// mob (1.21.4 extracts it into `resolvePlayerResponsibleForDamage`):
+    /// a tame wolf's hit is its owner's (`setLastHurtByPlayer(uuid, 100)`),
     /// so the kill drops experience and player-only loot and the owner, when
     /// in the world, gets the credit (`getKillCredit`); a tame wolf without an
     /// owner clears it. A player's own hits are recorded where they land.
@@ -4012,16 +4013,18 @@ impl Game<'_> {
                 if p.extra.tame {
                     child.extra.tame = true;
                     child.extra.owner = p.extra.owner;
-                    // The mix needs all of `self`, so it waits until `child`'s
+                    // Cat.getBreedOffspring: the collar is one parent's
+                    // colour, drawn after the variant (`random.nextBoolean()`),
+                    // not a dye mix — the mix is 1.21.4's `DyeColor.getMixedColor`.
+                    // The draw needs all of `self`, so it waits until `child`'s
                     // borrow of the mob list is over.
-                    let mixed = dye_mix(
-                        world_recipes!(self),
-                        &mut self.world.random,
-                        p.extra.color,
-                        other.extra.color,
-                    );
+                    let collar = if self.world.random.next_boolean() {
+                        p.extra.color
+                    } else {
+                        other.extra.color
+                    };
                     if let Some(c) = self.mobs.iter_mut().find(|m| m.id == id) {
-                        c.extra.color = mixed;
+                        c.extra.color = collar;
                     }
                 }
                 self.breeding_orb(parent, [p.position.x, p.position.y, p.position.z]);
@@ -4029,7 +4032,7 @@ impl Game<'_> {
             }
             if p.species() == Species::Wolf {
                 // Wolf.getBreedOffspring: a parent's variant; tame parents
-                // give a tame baby with their collar colours mixed.
+                // give a tame baby with one parent's collar colour.
                 let other = q.as_ref().unwrap_or(&p);
                 child.extra.variant = if coin {
                     p.extra.variant
@@ -4039,16 +4042,18 @@ impl Game<'_> {
                 if p.extra.tame {
                     horizon_client::mobs::tame::set_tame(child, true);
                     child.extra.owner = p.extra.owner;
-                    // The mix needs all of `self`, so it waits until `child`'s
+                    // Wolf.getBreedOffspring: the collar is one parent's
+                    // colour, drawn after the variant (`random.nextBoolean()`),
+                    // not a dye mix — the mix is 1.21.4's `DyeColor.getMixedColor`.
+                    // The draw needs all of `self`, so it waits until `child`'s
                     // borrow of the mob list is over.
-                    let mixed = dye_mix(
-                        world_recipes!(self),
-                        &mut self.world.random,
-                        p.extra.color,
-                        other.extra.color,
-                    );
+                    let collar = if self.world.random.next_boolean() {
+                        p.extra.color
+                    } else {
+                        other.extra.color
+                    };
                     if let Some(c) = self.mobs.iter_mut().find(|m| m.id == id) {
-                        c.extra.color = mixed;
+                        c.extra.color = collar;
                     }
                 }
                 self.breeding_orb(parent, [p.position.x, p.position.y, p.position.z]);
@@ -4436,9 +4441,10 @@ impl Game<'_> {
         }
     }
     /// `WitherRoseBlock.entityInside` for the player: on a server level that
-    /// isn't peaceful, `getBeeInteractionEffect` (Wither, 40 ticks) unless the
-    /// player is invulnerable to wither damage (creative, spectator). A
-    /// server's player gets it from the server.
+    /// isn't peaceful, the Wither effect for 40 ticks (made inline; 1.21.4
+    /// extracts it into `getBeeInteractionEffect`) unless the player is
+    /// invulnerable to wither damage (creative, spectator). A server's
+    /// player gets it from the server.
     pub(super) fn wither_rose_contact(&mut self) {
         if self.remote.is_some() || self.ui.difficulty == 0 {
             return;
@@ -6678,9 +6684,10 @@ impl Game<'_> {
                 }])?;
                 self.damage_held_tool();
             }
-            // MushroomCow.mobInteract: a brown adult takes the flower's effects
-            // unless it holds some already, when it only puffs smoke.
-            Species::Mooshroom if m.extra.variant == 1 && !m.is_baby() && flower.is_some() => {
+            // MushroomCow.mobInteract: a brown mooshroom takes the flower's
+            // effects unless it holds some already, when it only puffs smoke
+            // (the flower branch has no baby check, unlike the bowl and shears).
+            Species::Mooshroom if m.extra.variant == 1 && flower.is_some() => {
                 if m.extra.stew_effects.is_some() {
                     stew_particles = Some(false);
                 } else {
@@ -7028,22 +7035,6 @@ impl Game<'_> {
                     "happy_villager",
                     horizon_client::particles::Burst::HORSE_EATING,
                 );
-            }
-            // Bee.mobInteract: a wither rose or an open eyeblossom is eaten for
-            // its `getBeeInteractionEffect` instead of breeding the bee.
-            Species::Bee
-                if is_food
-                    && matches!(
-                        &*item,
-                        "minecraft:wither_rose" | "minecraft:open_eyeblossom"
-                    ) =>
-            {
-                if &*item == "minecraft:wither_rose" {
-                    m.add_effect("minecraft:wither", 40, 0);
-                } else {
-                    m.add_effect("minecraft:poison", 25, 0);
-                }
-                consume = true;
             }
             // Ocelot.mobInteract: raw fish from a hand within 3 blocks, while it comes for the
             // food (`temptGoal.isRunning`), is used up; one time in three it trusts the player
@@ -7450,7 +7441,7 @@ impl Game<'_> {
         };
         let parent = &self.mobs[index];
         if !parent.alive()
-            || !horizon_client::mobs::finalize::spawn_egg_is_for(&stack.item, &parent.kind.id)
+            || self.spawn_egg_type(&stack) != parent.kind.id
             || !horizon_client::mobs::species::can_be_a_baby(parent.species())
             // WanderingTrader.getBreedOffspring returns null: no offspring, the
             // click carries on to trading.
@@ -7475,6 +7466,15 @@ impl Game<'_> {
         };
         if let Some(child) = self.mobs.iter_mut().find(|m| m.id == id) {
             horizon_client::mobs::finalize::spawn_egg_offspring(child, species, variant, color);
+            // `spawnOffspringFromSpawnEgg` sets the baby's custom name from
+            // the egg (`stack.get(CUSTOM_NAME)`), even when it is null.
+            if let Some(name) = stack.custom_name() {
+                child.custom_name = Some(name);
+                child.custom_name_text = stack
+                    .data()
+                    .and_then(|d| d.other("minecraft:custom_name"))
+                    .map(horizon_client::entity_nbt::name_text);
+            }
         }
         // `Mob.checkAndHandleImportantInteractions` then calls
         // `onOffspringSpawnedFromEgg`: `Fox`'s makes the baby trust the player
@@ -7498,9 +7498,46 @@ impl Game<'_> {
         )
         .then_some(hit)
     }
+    /// The `id` of a spawn egg's `minecraft:entity_data`, when it carries
+    /// one (`SpawnEggItem.getType` reads it before the egg's own type).
+    fn spawn_egg_data_id(stack: &ItemStack) -> Option<String> {
+        let data = match stack.data().and_then(|d| d.other("minecraft:entity_data")) {
+            Some(horizon_world::nbt::Tag::Compound(c)) => c,
+            _ => return None,
+        };
+        match data.get(&horizon_world::nbt::JavaString::from("id")) {
+            Some(horizon_world::nbt::Tag::String(id)) => {
+                let id = id.to_string_lossy();
+                Some(if id.contains(':') {
+                    id
+                } else {
+                    format!("minecraft:{id}")
+                })
+            }
+            _ => None,
+        }
+    }
+    /// `SpawnEggItem.getType`: the `id` of the egg's `minecraft:entity_data`
+    /// when it names a mob type, else the egg's own type from its item name.
+    /// An `id` that names no mob type falls back to the egg's own type, as
+    /// `getType`'s codec read does (`orElse(defaultType)`).
+    fn spawn_egg_type(&self, stack: &ItemStack) -> String {
+        let own = stack.item.trim_end_matches("_spawn_egg").to_owned();
+        let Some(id) = Self::spawn_egg_data_id(stack) else {
+            return own;
+        };
+        if id == "minecraft:ender_dragon" || self.res.mob_types().contains_key(&id) {
+            id
+        } else {
+            own
+        }
+    }
     /// Shared peaceful-mode eligibility for spawn eggs.
     pub(super) fn spawn_egg_allowed(&self, item: &str) -> bool {
-        let kind = item.trim_end_matches("_spawn_egg");
+        self.spawn_egg_kind_allowed(item.trim_end_matches("_spawn_egg"))
+    }
+    /// Shared peaceful-mode eligibility for a spawn egg of `kind`.
+    fn spawn_egg_kind_allowed(&self, kind: &str) -> bool {
         self.ui.difficulty != 0
             || self
                 .res
@@ -7518,8 +7555,10 @@ impl Game<'_> {
         }) else {
             return Ok(false);
         };
-        let kind = stack.item.trim_end_matches("_spawn_egg").to_owned();
-        if !self.spawn_egg_allowed(&stack.item) {
+        // `SpawnEggItem.getType`: the egg's entity data `id` when it carries
+        // one, else the egg's own type.
+        let kind = self.spawn_egg_type(stack);
+        if !self.spawn_egg_kind_allowed(&kind) {
             self.use_failed = true;
             return Ok(true);
         }
@@ -7567,6 +7606,9 @@ impl Game<'_> {
         let Some(id) = self.spawn_mob_spawned(&kind, at, SpawnYaw::Created) else {
             return Ok(false);
         };
+        // `EntityType.create` plays the mob's ambient sound once it is
+        // finalized, before the egg's components go on it.
+        self.spawn_egg_ambient(id)?;
         // SpawnEggItem.spawnMob: `EntityType.create` finalizes the mob, then
         // `PostSpawnProcessor` puts the egg's components on it.
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
@@ -7585,6 +7627,26 @@ impl Game<'_> {
             }
         }
         Ok(true)
+    }
+    /// `EntityType.create`'s `Mob.playAmbientSound` for a mob a spawn egg
+    /// just placed. 1.21.3 plays it for a spawn from an egg (a dispenser has
+    /// its own call in `dispenser.rs`); a mob bucket does not, and neither
+    /// does `/summon`, so this stays on the hand-egg path only.
+    fn spawn_egg_ambient(&mut self, id: u32) -> Result<()> {
+        if self.dragon_spawn_ambient(id) {
+            return Ok(());
+        }
+        let Some(i) = self.mobs.iter().position(|m| m.id == id) else {
+            return Ok(());
+        };
+        let mut m = self.mobs.remove(i);
+        let mut events = Vec::new();
+        {
+            let w = self.mob_world_base(&[]);
+            horizon_client::mobs::ai::ambient_sound(&mut m, &w, &mut events);
+        }
+        self.mobs.insert(i, m);
+        self.handle_mob_events(events)
     }
     /// `EntityType.updateCustomEntityTag`: the egg's `minecraft:entity_data` on
     /// the mob it spawned, once the guards let it through, as
@@ -8972,8 +9034,9 @@ fn killed_by_mob(m: &Mob) -> bool {
 /// `Animal.finalizeSpawnChildFromBreeding`'s player: the one who fed the
 /// parent, or else the one who fed the partner (`getLoveCause`). `Some(None)`
 /// is the host, `Some(Some(conn))` a guest. Both animals are spent.
-/// `DyeColor.getMixedColor`: the colour of the crafting recipe that mixes
-/// the two dyes, else one of the two picked at random.
+/// `Sheep.getOffspringColor`: the colour of the crafting recipe that mixes
+/// the two dyes, else one of the two picked at random (1.21.4 moves this
+/// into `DyeColor.getMixedColor`).
 fn dye_mix(recipes: &Recipes, random: &mut impl RandomSource, a: u8, b: u8) -> u8 {
     if let Some(mixed) = dye_color_mix_in_recipes(recipes, a, b) {
         return mixed;
@@ -8981,10 +9044,11 @@ fn dye_mix(recipes: &Recipes, random: &mut impl RandomSource, a: u8, b: u8) -> u
     if random.next_boolean() { a } else { b }
 }
 
-/// `DyeColor.findColorMixInRecipes`: the dye colour a two-dye crafting recipe
-/// makes, when its result is a dye. The two dyes are the grid's first row
-/// (`CraftingInput.of(2, 1, ...)`) and the recipe manager answers for it; the
-/// result's `_dye` item names the colour.
+/// `Sheep.getOffspringColor`'s `makeCraftInput` plus the recipe lookup
+/// (1.21.4 moves it into `DyeColor.findColorMixInRecipes`): the dye colour
+/// a two-dye crafting recipe makes, when its result is a dye. The two dyes
+/// are the grid's first row (`CraftingInput.of(2, 1, ...)`) and the recipe
+/// manager answers for it; the result's `_dye` item names the colour.
 fn dye_color_mix_in_recipes(recipes: &Recipes, a: u8, b: u8) -> Option<u8> {
     let dye = |c: u8| {
         let name = horizon_client::mobs::render::DYE_NAMES[usize::from(c) & 15];
@@ -9320,11 +9384,11 @@ mod knockback_tests {
 mod dye_mix_tests {
     use super::*;
 
-    /// `DyeColor.getMixedColor` for the offspring a sheep, wolf or cat breed
-    /// gets: the colour of the crafting recipe that mixes its parents' two
-    /// dyes (vanilla's `crafting_shapeless` rows: red + yellow makes orange,
-    /// blue + green cyan, blue + red purple), and a pair no recipe mixes
-    /// keeps one of the two.
+    /// `Sheep.getOffspringColor` for the lamb a sheep breed gets: the colour
+    /// of the crafting recipe that mixes its parents' two dyes (vanilla's
+    /// `crafting_shapeless` rows: red + yellow makes orange, blue + green
+    /// cyan, blue + red purple), and a pair no recipe mixes keeps one of
+    /// the two.
     #[test]
     fn two_dyes_mix_by_their_crafting_recipe() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -9368,6 +9432,276 @@ mod dye_mix_tests {
         assert_eq!(dye_color_mix_in_recipes(&recipes, orange, cyan), None);
         let kept = dye_mix(&recipes, &mut random, orange, cyan);
         assert!(kept == orange || kept == cyan, "kept {kept}");
+    }
+}
+
+#[cfg(test)]
+mod spawn_egg_type_tests {
+    use super::*;
+    use horizon_world::nbt::{Compound, Tag};
+
+    /// A pig spawn egg carrying `minecraft:entity_data` with `id`, when given.
+    fn egg_with_data(id: Option<&str>) -> ItemStack {
+        let mut stack = ItemStack::new("minecraft:pig_spawn_egg", 1);
+        if let Some(id) = id {
+            let mut data = Compound::new();
+            data.insert("id".into(), Tag::String(id.into()));
+            stack
+                .data_mut()
+                .other
+                .push(("minecraft:entity_data".to_owned(), Tag::Compound(data)));
+        }
+        stack
+    }
+
+    /// `SpawnEggItem.getType`: the egg's entity data `id` when it carries
+    /// one, else nothing (the egg's own type is the fallback).
+    #[test]
+    fn entity_data_id_is_the_egg_type_when_present() {
+        assert_eq!(
+            Game::spawn_egg_data_id(&egg_with_data(Some("minecraft:cow"))),
+            Some("minecraft:cow".to_owned())
+        );
+        assert_eq!(Game::spawn_egg_data_id(&egg_with_data(None)), None);
+        // Entity data without an `id` names nothing.
+        let mut stack = ItemStack::new("minecraft:pig_spawn_egg", 1);
+        stack.data_mut().other.push((
+            "minecraft:entity_data".to_owned(),
+            Tag::Compound(Compound::new()),
+        ));
+        assert_eq!(Game::spawn_egg_data_id(&stack), None);
+        // A bare `id` takes the `minecraft:` namespace, as a resource location does.
+        assert_eq!(
+            Game::spawn_egg_data_id(&egg_with_data(Some("cow"))),
+            Some("minecraft:cow".to_owned())
+        );
+    }
+}
+
+#[cfg(test)]
+mod item10_fixture_tests {
+    use super::super::Screen;
+    use super::*;
+    use crate::game::{Audio, Options, Progress, Settings, load_resources};
+    use horizon_client::{chunk::Chunk, motion::PlayerMotion};
+    use horizon_world::nbt::{Compound, Tag};
+    use std::sync::Arc;
+
+    fn game() -> Game<'static> {
+        let root = std::path::PathBuf::from(
+            std::env::var_os("HORIZON_TEST_RESOURCES")
+                .expect("set HORIZON_TEST_RESOURCES to prepared resources"),
+        );
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = crate::game::execution_role::ExecutionRole::IntegratedServer;
+        let res: &'static _ = Box::leak(Box::new(loaded.resources));
+        let mut game = Game::new(
+            res,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+        game.screen = Screen::Playing;
+        game.selected = 0;
+        game
+    }
+
+    /// A fresh mob of `kind` in front of the player, alone; returns its id.
+    fn mob(game: &mut Game<'_>, id: u32, kind: &str, edit: impl FnOnce(&mut Mob)) -> u32 {
+        let kind = game.res.mob_types().get(kind).unwrap().clone();
+        let mut m = Mob::new(id, kind, Vec3::new(0.5, 64.0, 2.5), 0.0);
+        m.no_ai = true;
+        edit(&mut m);
+        game.mobs.push(m);
+        id
+    }
+
+    /// Clicks mob `id` holding `count` of `item` in survival mode.
+    fn click(game: &mut Game<'_>, id: u32, item: &str, count: u32) -> bool {
+        game.set_mode_id(0);
+        game.inventory.iter_mut().for_each(|s| *s = None);
+        game.inventory[0] = Some(ItemStack::new(item, count));
+        game.interact_entity(Some(InteractTarget {
+            id: id as i32,
+            location: [0.0, 1.0, 0.0],
+        }))
+        .unwrap()
+    }
+
+    fn dye_index(name: &str) -> u8 {
+        u8::try_from(
+            horizon_client::mobs::render::DYE_NAMES
+                .iter()
+                .position(|n| *n == name)
+                .unwrap(),
+        )
+        .unwrap()
+    }
+
+    /// A spawn egg carrying `minecraft:entity_data` with an `id`.
+    fn typed_egg(egg: &str, id: &str) -> ItemStack {
+        let mut stack = ItemStack::new(egg, 1);
+        let mut data = Compound::new();
+        data.insert("id".into(), Tag::String(id.into()));
+        stack
+            .data_mut()
+            .other
+            .push(("minecraft:entity_data".to_owned(), Tag::Compound(data)));
+        stack
+    }
+
+    /// Cat.getBreedOffspring: a tame pair's kitten wears one parent's collar,
+    /// never the dye mix (red + blue mix purple).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_kitten_wears_one_parent_collar_colour() {
+        let mut game = game();
+        let (red, blue) = (dye_index("red"), dye_index("blue"));
+        mob(&mut game, 1, "minecraft:cat", |m| {
+            m.extra.tame = true;
+            m.extra.color = red;
+        });
+        mob(&mut game, 2, "minecraft:cat", |m| {
+            m.extra.tame = true;
+            m.extra.color = blue;
+        });
+        game.breed(1, 2, None);
+        let baby = game
+            .mobs
+            .iter()
+            .find(|m| m.species() == Species::Cat && m.extra.age == -24000)
+            .expect("a kitten was born");
+        assert!(
+            baby.extra.color == red || baby.extra.color == blue,
+            "kitten collar {} is neither parent's (red {red}, blue {blue})",
+            baby.extra.color
+        );
+    }
+
+    /// Wolf.getBreedOffspring: the same collar rule as the cat.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_pup_wears_one_parent_collar_colour() {
+        let mut game = game();
+        let (red, blue) = (dye_index("red"), dye_index("blue"));
+        mob(&mut game, 1, "minecraft:wolf", |m| {
+            m.extra.tame = true;
+            m.extra.color = red;
+        });
+        mob(&mut game, 2, "minecraft:wolf", |m| {
+            m.extra.tame = true;
+            m.extra.color = blue;
+        });
+        game.breed(1, 2, None);
+        let baby = game
+            .mobs
+            .iter()
+            .find(|m| m.species() == Species::Wolf && m.extra.age == -24000)
+            .expect("a pup was born");
+        assert!(
+            baby.extra.color == red || baby.extra.color == blue,
+            "pup collar {} is neither parent's (red {red}, blue {blue})",
+            baby.extra.color
+        );
+    }
+
+    /// 1.21.3 has no `Bee.mobInteract`: a wither rose is bee food, so the
+    /// bee falls in love instead of taking the wither effect.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_wither_rose_breeds_a_bee() {
+        let mut game = game();
+        let id = mob(&mut game, 42, "minecraft:bee", |_| {});
+        assert!(click(&mut game, id, "minecraft:wither_rose", 1));
+        let bee = game.mobs.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(bee.extra.in_love, 600);
+        assert!(
+            !bee.extra
+                .effects
+                .iter()
+                .any(|(e, _, _)| *e == "minecraft:wither"),
+            "the bee took wither instead of breeding"
+        );
+    }
+
+    /// MushroomCow.mobInteract: the flower branch has no baby check, so a
+    /// baby brown mooshroom takes the flower's effects too.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_baby_brown_mooshroom_takes_a_flower() {
+        let mut game = game();
+        let id = mob(&mut game, 42, "minecraft:mooshroom", |m| {
+            m.extra.variant = 1;
+            m.extra.age = -24000;
+        });
+        assert!(click(&mut game, id, "minecraft:dandelion", 1));
+        let calf = game.mobs.iter().find(|m| m.id == id).unwrap();
+        assert!(
+            calf.extra.stew_effects.is_some(),
+            "the calf holds no flower effects"
+        );
+        assert!(game.held().is_none(), "the dandelion was not eaten");
+    }
+
+    /// `spawnOffspringFromSpawnEgg`: the baby takes the egg's custom name.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_named_egg_names_its_baby() {
+        let mut game = game();
+        let id = mob(&mut game, 42, "minecraft:pig", |_| {});
+        let mut egg = ItemStack::new("minecraft:pig_spawn_egg", 1);
+        egg.data_mut().custom_name = Some(Tag::String("Betsy".into()));
+        *game.held_mut() = Some(egg);
+        let index = game.mobs.iter().position(|m| m.id == id).unwrap();
+        assert!(game.spawn_egg_offspring(index));
+        let baby = game
+            .mobs
+            .iter()
+            .find(|m| m.id != id && m.species() == Species::Pig)
+            .expect("a piglet was born");
+        assert_eq!(baby.custom_name.as_deref(), Some("Betsy"));
+        assert!(baby.custom_name_text.is_some());
+    }
+
+    /// `SpawnEggItem.getType`: the egg's entity data `id`, not its item
+    /// name, decides which mob an egg used on a mob is for.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn an_egg_typed_by_its_data_is_for_that_mob() {
+        let mut game = game();
+        let pig = mob(&mut game, 42, "minecraft:pig", |_| {});
+        let cow = mob(&mut game, 43, "minecraft:cow", |_| {});
+        // A pig egg carrying a cow's data is not for the pig...
+        *game.held_mut() = Some(typed_egg("minecraft:pig_spawn_egg", "minecraft:cow"));
+        let pig_index = game.mobs.iter().position(|m| m.id == pig).unwrap();
+        assert!(!game.spawn_egg_offspring(pig_index));
+        assert_eq!(game.mobs.len(), 2, "no piglet was born");
+        // ...but it is for the cow.
+        let cow_index = game.mobs.iter().position(|m| m.id == cow).unwrap();
+        assert!(game.spawn_egg_offspring(cow_index));
+        assert_eq!(game.mobs.len(), 3, "a calf was born");
     }
 }
 

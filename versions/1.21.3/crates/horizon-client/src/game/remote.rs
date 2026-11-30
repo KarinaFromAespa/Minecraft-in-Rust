@@ -6392,6 +6392,16 @@ impl Game<'_> {
             && let Some(player) = self.player.as_ref()
         {
             let at = player.position;
+            // 1.21.3's handleMovePlayer sends the player's own position and
+            // look first, then the accept (1.21.4 swaps the two sends).
+            self.send(S::MovePlayerPosRot(play::MovePlayerPosRot {
+                x: at.x,
+                y: at.y,
+                z: at.z,
+                yaw: self.yaw,
+                pitch: self.pitch,
+                flags: 0,
+            }));
             self.send(S::AcceptTeleportation(play::AcceptTeleportation {
                 id: p.teleport,
                 x: at.x,
@@ -6438,7 +6448,17 @@ impl Game<'_> {
             m.head_pitch = pitch;
         }
         // handleMovePlayer does not change LocalPlayer.sendPosition's baseline:
-        // the next tick must still report the corrected state.
+        // the next tick must still report the corrected state. 1.21.3 sends
+        // the position and look first, then the accept (1.21.4 swaps the two);
+        // neither send moves the baseline, which only sendPosition updates.
+        self.send(S::MovePlayerPosRot(play::MovePlayerPosRot {
+            x: position.x,
+            y: position.y,
+            z: position.z,
+            yaw,
+            pitch,
+            flags: 0,
+        }));
         self.send(S::AcceptTeleportation(play::AcceptTeleportation {
             id: p.teleport,
             x: position.x,
@@ -9406,8 +9426,10 @@ impl Game<'_> {
         }
         let bundle = self.items().get(&held.item).is_some_and(|i| i.bundle);
         let start = match &*held.item {
-            // BundleItem.use: always starts; the server drops the contents.
-            _ if bundle => true,
+            // BundleItem.use in 1.21.3: the client answers CONSUME without
+            // starting the use — the server starts it and drops the contents
+            // over 200 ticks. 1.21.4 always starts the use here.
+            _ if bundle => false,
             // BowItem.use: with an arrow, or in creative.
             "minecraft:bow" => self.get_projectile(held).is_some() || self.creative,
             // CrossbowItem.use: charging when not charged and with ammunition;
@@ -9588,14 +9610,6 @@ impl Game<'_> {
                 }));
             }
             self.using = hit.and(Some((slot, elapsed))).filter(|_| elapsed < 200);
-            return;
-        }
-        // BundleItem.getUseDuration: 200 ticks, the server drops the contents.
-        if stack
-            .as_ref()
-            .is_some_and(|s| self.items().get(&s.item).is_some_and(|i| i.bundle))
-        {
-            self.using = (in_hand && ticks + 1 < 200).then_some((slot, ticks + 1));
             return;
         }
         // A drawn bow, a charging crossbow, a raised shield...: held until
@@ -11452,20 +11466,25 @@ fn use_ends_click(info: &horizon_client::items::ItemInfo, fall_flying: bool) -> 
 /// swings (`MultiPlayerGameMode.useItem`'s `result.shouldSwing()`), rather
 /// than CONSUME, which only ends the click: a bow, crossbow, trident or
 /// spear starting its charge, `ItemUtils.startUsingInstantly`'s food, drink,
-/// spyglass, shield and goat horn, and the ender eye's SUCCESS_SERVER (the
-/// server's swing source, not this client's).
+/// spyglass, shield and goat horn, the ender eye's SUCCESS_SERVER (the
+/// server's swing source, not this client's), and a bundle — 1.21.3's
+/// `BundleItem.use` answers CONSUME on the client without starting the use.
 fn remote_use_swings(held: &ItemStack, consumable: bool) -> bool {
     let id = &*held.item;
-    !matches!(
-        id,
-        "minecraft:bow"
-            | "minecraft:crossbow"
-            | "minecraft:trident"
-            | "minecraft:spyglass"
-            | "minecraft:goat_horn"
-            | "minecraft:ender_eye"
-            | "minecraft:brush"
-    ) && !consumable
+    // A bundle, plain or dyed (`minecraft:bundle`, `minecraft:<colour>_bundle`).
+    let bundle = id == "minecraft:bundle" || id.ends_with("_bundle");
+    !bundle
+        && !matches!(
+            id,
+            "minecraft:bow"
+                | "minecraft:crossbow"
+                | "minecraft:trident"
+                | "minecraft:spyglass"
+                | "minecraft:goat_horn"
+                | "minecraft:ender_eye"
+                | "minecraft:brush"
+        )
+        && !consumable
         && horizon_client::spear::Kinetic::of(id).is_none()
 }
 
@@ -12751,7 +12770,7 @@ mod tests {
     #[test]
     fn a_thrown_item_swinging_on_a_server_and_a_charge_not() {
         let stack = |id: &str| ItemStack::new(id, 1);
-        // SUCCESS: the throwables, a bucket, a boat, a bundle, a book, a map.
+        // SUCCESS: the throwables, a bucket, a boat, a book, a map.
         for id in [
             "minecraft:ender_pearl",
             "minecraft:splash_potion",
@@ -12760,14 +12779,14 @@ mod tests {
             "minecraft:experience_bottle",
             "minecraft:bucket",
             "minecraft:oak_boat",
-            "minecraft:bundle",
             "minecraft:writable_book",
             "minecraft:map",
         ] {
             assert!(remote_use_swings(&stack(id), false), "{id} swings");
         }
         // CONSUME: the charges and startUsingInstantly's uses, a drinkable
-        // potion among them (`consumable` set).
+        // potion among them (`consumable` set). A bundle answers CONSUME in
+        // 1.21.3 (the client never starts its use), plain or dyed.
         for id in [
             "minecraft:bow",
             "minecraft:crossbow",
@@ -12775,6 +12794,8 @@ mod tests {
             "minecraft:spyglass",
             "minecraft:goat_horn",
             "minecraft:ender_eye",
+            "minecraft:bundle",
+            "minecraft:white_bundle",
         ] {
             assert!(!remote_use_swings(&stack(id), false), "{id} does not swing");
         }

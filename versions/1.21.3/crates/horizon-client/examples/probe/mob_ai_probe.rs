@@ -578,7 +578,7 @@ fn print_heart(
         .unwrap_or_default();
     let _ = writeln!(
         out,
-        "{t} heart {},{},{}\t{state}\t{} {} {}\tlrng {:x}",
+        "{t} heart {},{},{}\t{state}\t{} {} {} {}\tlrng {:x}",
         at[0],
         at[1],
         at[2],
@@ -1308,7 +1308,6 @@ pub fn main() -> horizon_client::Result<()> {
                         creaking_heart::creaking_hurt(
                             h,
                             home,
-                            &w,
                             &mut scratch,
                             &mut host,
                             &mut heart_events,

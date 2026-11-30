@@ -65,13 +65,16 @@ fn armor_stand_cart_shove(
 }
 /// `EquipmentLayerRenderer.getColorForLayer`: a dyeable layer (one with a
 /// colour when undyed) takes the stack's `minecraft:dyed_color`, else that
-/// colour; any other layer stays white, dyed or not. The result is in the
-/// renderer's byte order (R and B swapped).
+/// colour; any other layer stays white, dyed or not. A dyed colour of 0
+/// (black dye) counts as undyed — the layer falls back to its colour when
+/// undyed, it does not go black. The result is in the renderer's byte order
+/// (R and B swapped).
 fn layer_color(undyed: Option<u32>, stack: Option<&ItemStack>) -> u32 {
     let dyed = stack
         .and_then(|s| s.data())
         .and_then(|d| d.dyed_color)
-        .map(|c| c as u32 & 0xFF_FFFF);
+        .map(|c| c as u32 & 0xFF_FFFF)
+        .filter(|c| *c != 0);
     undyed.map_or(0xFFFF_FFFF, |undyed| {
         let c = dyed.unwrap_or(undyed);
         0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF
@@ -2251,6 +2254,10 @@ mod layer_color_tests {
         // An undyed stack keeps the asset's brown.
         let plain = ItemStack::new("minecraft:leather_helmet", 1);
         assert_eq!(layer_color(Some(0xA06540), Some(&plain)), 0xFF40_65A0);
+        // Black dye (dyed colour 0) counts as undyed: the asset's brown, not black.
+        let mut black = ItemStack::new("minecraft:leather_helmet", 1);
+        black.data_mut().dyed_color = Some(0);
+        assert_eq!(layer_color(Some(0xA06540), Some(&black)), 0xFF40_65A0);
         // No dye and no undyed colour: white.
         assert_eq!(layer_color(None, Some(&plain)), 0xFFFF_FFFF);
         // A layer that isn't dyeable stays white even on a dyed stack.
