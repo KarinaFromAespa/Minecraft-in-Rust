@@ -1661,7 +1661,8 @@ pins WinterDrop loot specifically (covered only generically by the
 overlay tests). Local verification: forced cargo check -j 1
 -p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
 cargo test -p horizon-client --lib 1278 pass, -p horizon-client-lib
---lib 2483 pass. Rank 3-5 CLOSE: 15/105.
+--lib 2483 pass. CI crate-tests 46508865300 SUCCESS on exact head
+192e3178. Rank 3-5 CLOSE: 15/105.
 
 ## Status
 
