@@ -463,13 +463,13 @@
     },
     "291": {
       "module": "New in world/item/equipment: 6 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. EquipmentModel (6 classes) present in 1.21.3, absent from 1.21.4 \u2014 1.21.4 renamed it EquipmentClientInfo (item 240, ACCEPT). [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. EquipmentModel (6 classes) present in 1.21.3, absent from 1.21.4 \u2014 1.21.4 renamed it EquipmentClientInfo (item 240, ACCEPT). [G2] G2: PORTED - loader covered only 3 of 6 LayerTypes and lost the dyeable distinction; now loads all six (humanoid, humanoid_leggings, wings, wolf_body, horse_body, llama_body) with LayerDye Plain/Dyeable, fixing the dyed wolf overlay tint, dyed leather horse armour, the 26.3 humanoid_baby leak (babies use adult layer textures), and remote body dye sync; pinned by armor_equipment_loads_all_six_layer_kinds and the dyed-wolf/dyed-horse render tests."
     },
     "292": {
       "module": "New in client/resources/metadata/animation: 5 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AnimationMetadataSection serializers present in 1.21.3, absent from 1.21.4. [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AnimationMetadataSection serializers present in 1.21.3, absent from 1.21.4. [G2] G2: PORTED - Rust carried the 1.21.4/26.x Codec form in number parsing, null handling, frame skipping, empty-frames fill, and the tick/upload decision; now the 1.21.3 AnimationMetadataSectionSerializer (Gson) form, with the sprite-animation oracle rewritten to the 1.21.3 form; harness-equivalent run 898 rows, 0 mismatches."
     },
     "293": {
       "module": "New in client/resources/model: 5 classes (0 already named in Horizon)",
@@ -478,18 +478,18 @@
     },
     "294": {
       "module": "New in client/renderer/texture: 3 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HttpTexture/PreloadedTexture present in 1.21.3, absent from 1.21.4. [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HttpTexture/PreloadedTexture present in 1.21.3, absent from 1.21.4. [G2] G2: PORTED (minimal) - behaviour already 1.21.3 (cache layout, UTF-16LE SHA-1 digest, legacy-skin expansion, blur/clamp metadata); the only 1.21.4 trace was two comments citing ReloadableTexture.setSampler, corrected to SimpleTexture.load; skins tests 20 pass, screen_effects 5 pass."
     },
     "295": {
       "module": "New in network: 3 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. MonitorFrameDecoder/NoOpFrameDecoder/NoOpFrameEncoder \u2014 1.21.3 network form, absent from 1.21.4. [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. MonitorFrameDecoder/NoOpFrameDecoder/NoOpFrameEncoder \u2014 1.21.3 network form, absent from 1.21.4. [G2] G2: PORTED - the local pipe reused TCP VarInt framing; now message-oriented NoOp framing (no length prefix, whole-message reads) matching 1.21.3 Connection.createFrameDecoder/Encoder; pinned by local_pipe_writes_packets_without_a_length_prefix; TCP path untouched."
     },
     "296": {
       "module": "New in world/entity/monster/creaking: 3 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CreakingTransient + path/navigation present in 1.21.3, absent from 1.21.4 \u2014 the entity that only 1.21.3 has (id 30). [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars, 0/3 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CreakingTransient + path/navigation present in 1.21.3, absent from 1.21.4 \u2014 the entity that only 1.21.3 has (id 30). [G2] G2: PORTED - the transient's behaviour was folded into the single Creaking species but its pathfinding leash was missing; now HomeNodeEvaluator blocks nodes further than 32 blocks from the heart (1024 distSqr rule), pinned by the heart_bound_creaking tests."
     },
     "297": {
       "module": "New in client/color/item: 2 classes (0 already named in Horizon)",
@@ -508,13 +508,13 @@
     },
     "300": {
       "module": "New in data/loot/packs: 2 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDrop loot providers present in 1.21.3, absent from 1.21.4. [G2]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDrop loot providers present in 1.21.3, absent from 1.21.4. [G2] G2: NO-CHANGE - WinterDrop loot already correct via the datapack overlay: experiment off gives the stub tables (pale blocks drop nothing), experiment on gives the 22 WinterDrop pools including the silk-touch-only creaking_heart with no resin; the 1.21.4 resin form appears nowhere; loot 33, datapack 12, horizon-items 110 pass."
     },
     "301": {
       "module": "New in world/level/block: 2 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryLeavesBlock + CreakingHeartBlock$CreakingHeartState present in 1.21.3, absent from 1.21.4 \u2014 the heart's 9-state form (javap: DISABLED/DORMANT/ACTIVE x AXIS). [G2]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryLeavesBlock + CreakingHeartBlock$CreakingHeartState present in 1.21.3, absent from 1.21.4 \u2014 the heart's 9-state form (javap: DISABLED/DORMANT/ACTIVE x AXIS). [G2] G2: NO-CHANGE - heart already the 1.21.3 9-state form from batch 29 (creaking disabled/dormant/active x axis) and cherry leaves already the 1.21.3 animateTick form (super rain-drip + 1/10 cherry petals); test pin added for the cherry classification."
     },
     "302": {
       "module": "New in client/gui/components: 1 classes (0 already named in Horizon)",
@@ -558,13 +558,13 @@
     },
     "310": {
       "module": "New in world/level/biome: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OverworldBiomeBuilder$Modifier present in 1.21.3, absent from 1.21.4. [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OverworldBiomeBuilder$Modifier present in 1.21.3, absent from 1.21.4. [G2] G2: PORTED - codec already had the 1.21.3 three-preset form, but the parity oracles and harness corpus still carried the 1.21.4 two-preset form; now OVERWORLD_WINTER_DROP is registered in both oracles and the corpus covers it (8 cases); also corrected the batch-18 comment: pale_garden replaces dark_forest (20 entries), not eroded_badlands."
     },
     "311": {
       "module": "New entity_type: 1 entries",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 minecraft:creaking_transient \u2014 EntityType.CREAKING_TRANSIENT present in the 1.21.3 server jar (javap), absent from 1.21.4. Batch verifies the Rust entity table carries id 30. [G2]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 minecraft:creaking_transient \u2014 EntityType.CREAKING_TRANSIENT present in the 1.21.3 server jar (javap), absent from 1.21.4. Batch verifies the Rust entity table carries id 30. [G2] G2: PORTED - registry carried the transient at id 30 but no Rust mob type resolved minecraft:creaking_transient, so a vanilla server's AddEntity kind=30 spawned no mob and a vanilla save failed to load; now aliased onto the creaking type, plus the host-side meta arm so hosted transients sync CAN_MOVE/IS_ACTIVE; pinned by the creaking_transient tests."
     },
     "312": {
       "module": "18 new vanilla classes in 8 packages Horizon doesn't port",

@@ -1599,6 +1599,70 @@ verification: forced cargo check -j 1 -p horizon-client --lib --bins
 item_draw 3 pass. CI crate-tests 46494888751 SUCCESS on exact head
 9757838f. Rank 3-5 CLOSE: 6/105.
 
+Group G2 (2026-12-01): items 291, 292, 294, 295, 296, 300, 301, 310, 311 - 7 ported,
+2 no-change. Rank-4 old-form gameplay/worldgen: all nine items verified present
+in the 1.21.3 jars and absent from the 1.21.4 jars (javap). Item 291
+(EquipmentModel): ported - the loader covered only 3 of the 6 LayerTypes
+and lost the dyeable distinction; now loads all six with LayerDye
+Plain/Dyeable, fixing the dyed wolf overlay tint, dyed leather horse
+armour, the 26.3 humanoid_baby leak (babies use adult layer textures),
+and remote body dye sync. Item 292 (AnimationMetadataSection
+serializers): ported - the Rust carried the 1.21.4/26.x Codec form in
+number parsing, null handling, frame skipping, empty-frames fill and the
+tick/upload decision; now the 1.21.3 Gson serializer form, with the
+sprite-animation oracle rewritten to the 1.21.3 form (harness-equivalent
+run 898 rows, 0 mismatches). Item 294 (HttpTexture / PreloadedTexture):
+ported (minimal) - behaviour already 1.21.3 (cache layout, UTF-16LE
+SHA-1 digest, legacy-skin expansion, blur/clamp metadata); the only
+1.21.4 trace was two comments citing ReloadableTexture.setSampler,
+corrected to SimpleTexture.load. Item 295 (MonitorFrameDecoder /
+NoOpFrameDecoder / NoOpFrameEncoder): ported - the local pipe reused TCP
+VarInt framing; now message-oriented NoOp framing (no length prefix),
+pinned by a wire-bytes test; TCP path untouched. Item 296
+(CreakingTransient): ported - the transient's behaviour was folded into
+the single Creaking species but its pathfinding leash was missing; now
+HomeNodeEvaluator blocks nodes further than 32 blocks from the heart
+(1024 distSqr rule). Item 300 (WinterDrop loot providers): no-change -
+WinterDrop loot already correct via the datapack overlay (experiment
+off: stub tables, pale blocks drop nothing; on: the 22 WinterDrop pools
+with the silk-touch-only creaking_heart, no resin). Item 301
+(CherryLeavesBlock / CreakingHeartBlock$CreakingHeartState): no-change -
+the heart is already the 1.21.3 9-state form from batch 29 and cherry
+leaves already the 1.21.3 animateTick form; a test pin was added for the
+cherry classification. Item 310 (OverworldBiomeBuilder$Modifier):
+ported - the codec already had the three-preset form, but the parity
+oracles and harness corpus still carried the 1.21.4 two-preset form; now
+OVERWORLD_WINTER_DROP is registered in both oracles and covered by 8
+corpus cases; also corrected the batch-18 comment (pale_garden replaces
+dark_forest in 20 entries, not eroded_badlands). Item 311
+(minecraft:creaking_transient): ported - the registry carried the
+transient at id 30 but no Rust mob type resolved the name, so a vanilla
+server's AddEntity kind=30 spawned no mob and a vanilla save failed to
+load; now aliased onto the creaking type, plus the host-side meta arm so
+hosted transients sync CAN_MOVE/IS_ACTIVE. Carried:
+mobs::render::armor_tint does not filter a dyed colour of 0
+(black-dyed leather armour on the mob path renders black instead of
+falling back to the undyed colour); the horse/wolf/llama render paths
+still derive textures from hardcoded vanilla paths rather than the loaded
+equipment models, so a content mod or resource pack overriding
+models/equipment/*.json for those three kinds is ignored by the mob
+renderer (a larger refactor); elytra downloads are decoded then dropped
+(no elytra_location) while vanilla registers an elytra/<digest> texture;
+Counters.bytes_in/bytes_out still count bytes on local connections
+though vanilla's in-memory pipeline has a null monitor (deliberate: the
+counters feed the debug screen); the full biome-source and material-stage
+parity harnesses still cannot compile their Java oracles against the
+1.21.3 jars (95 javac errors, all pre-existing 26.x-only densityfunction
+API usage) and .local/minecraft/1.21.3 holds only the server jar, so the
+full harness run is owed on CI; the Rust host still spawns heart
+protectors as minecraft:creaking (id 29) while vanilla 1.21.3 sends id 30
+(unobservable in practice: same model, same synched indices); no test
+pins WinterDrop loot specifically (covered only generically by the
+overlay tests). Local verification: forced cargo check -j 1
+-p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+cargo test -p horizon-client --lib 1278 pass, -p horizon-client-lib
+--lib 2483 pass. Rank 3-5 CLOSE: 15/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
