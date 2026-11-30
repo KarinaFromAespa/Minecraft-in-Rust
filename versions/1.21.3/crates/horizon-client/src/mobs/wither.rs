@@ -27,7 +27,15 @@ pub fn register(m: &mut Mob) {
         max_turn: 10.0,
         hovers: false,
     };
+    // `WitherBoss.createNavigation` (1.21.3): a `FlyingPathNavigation`
+    // that opens no doors, floats and passes doors. 1.21.4 drops the
+    // `setCanPassDoors(true)` call only because `NodeEvaluator` then
+    // defaults `canPassDoors` to true (in 1.21.3 the field defaults to
+    // false, so the call is load-bearing).
     m.ai.nav.kind = NavKind::Flying;
+    m.ai.nav.can_open_doors = false;
+    m.ai.nav.can_float = true;
+    m.ai.nav.can_pass_doors = true;
     let g = &mut m.ai.goals;
     g.add(0, DoNothing);
     g.add(
@@ -545,6 +553,24 @@ pub fn scale(m: &Mob, alpha: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// `WitherBoss.createNavigation` (1.21.3): a `FlyingPathNavigation`
+    /// that opens no doors, floats and passes doors. 1.21.4 drops the
+    /// `setCanPassDoors(true)` call when `NodeEvaluator` starts defaulting
+    /// `canPassDoors` to true, so the 1.21.3 form stays pinned here.
+    #[test]
+    fn a_wither_flies_a_flying_navigation_that_passes_but_never_opens_doors() {
+        use crate::mobs::sensor_scan_tests::kind;
+        use std::sync::Arc;
+        let mut kind = kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:wither".into();
+        k.species = Species::Wither;
+        let m = Mob::new(1, kind, Vec3::ZERO, 0.0);
+        assert_eq!(m.ai.nav.kind, NavKind::Flying);
+        assert!(!m.ai.nav.can_open_doors, "1.21.3 setCanOpenDoors(false)");
+        assert!(m.ai.nav.can_float, "1.21.3 setCanFloat(true)");
+        assert!(m.ai.nav.can_pass_doors, "1.21.3 setCanPassDoors(true)");
+    }
     #[test]
     fn head_rotlerp_keeps_negative_angles_unwrapped() {
         assert_eq!(head_rotlerp(-5.0, -20.0, 40.0), -20.0);
