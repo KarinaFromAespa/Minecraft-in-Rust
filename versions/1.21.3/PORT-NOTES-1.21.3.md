@@ -1311,6 +1311,33 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 --check clean on all touched leaf files; new view-shape test passes
 and the streaming suite passes 29. CI crate-tests 46431527754 SUCCESS on exact head b823ef89. Rank 2: 150/189.
 
+Batch 23 (2026-11-30): items 140, 142, 144, 146, 147 — 2 ported, 3 no-change.
+Item 140 (piston): no-change — MovingPistonBlock's getCloneItemStack
+returns ItemStack.EMPTY in both versions (only the 1.21.4 base-class
+signature changed) and its render shape is INVISIBLE in both (1.21.4
+overrides it, 1.21.3 inherits it from BaseEntityBlock). Item 142 (sound
+engine): no-change — 1.21.4's SoundEngine only adds setVolume, which
+1.21.3 does not have; the rest is lambda renumbering. Item 144 (beacon):
+no-change — PaymentSlot only goes from non-static inner to static nested
+class, with identical mayPlace/getMaxStackSize bytecode; the port's
+BeaconPay role already matches. Item 146 (parrot): ported — 1.21.3's
+createNavigation calls setCanPassDoors(true), load-bearing there because
+1.21.3's NodeEvaluator defaults canPassDoors to false (1.21.4's
+constructor sets it true); register() now sets it explicitly, pinned by
+an assertion, and the imitation map's 38th entry (CREAKING_TRANSIENT,
+same sound as CREAKING) folds into the single Creaking entry. Item 147
+(raider): ported — the flagged HoldGroundAttackGoal delta is nil (the
+inner class just goes static), but verifying against the 1.21.3 jar
+caught a real mismatch in tick: vanilla looks at the target with
+setLookAt(target, 30.0F, 30.0F), the port used the kind's generic look
+speeds (10/40 for a pillager); now look_at_speed(..., 30.0, 30.0),
+pinned by a new test. Carried: a parrot never imitates a nearby ender
+dragon (no Species for the dragon), pre-existing. Local verification:
+forced cargo check -j 1 -p horizon-client --lib --bins --tests green
+(0 errors, 0 warnings); rustfmt --edition 2024 --check clean on both
+touched leaf files; parrot tests 10 pass and raider tests 7 pass in
+horizon-client-lib. Rank 2: 155/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

@@ -1,5 +1,5 @@
 {
- "batch": 22,
+ "batch": 23,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -750,9 +750,34 @@
    "module": "widely named: world/item",
    "verdict": "no-change",
    "evidence": "CrossbowItem$ChargeType (NONE/ARROW/ROCKET) is 1.21.4-only model selection, referenced only by client item-model code; CrossbowItem itself is byte-identical across versions. The Items differences are 1.21.4-only additions: resin/eyeblossom items, spawn-egg colours moving off the item, the bundle constructor losing its model ids, spyglass/trident model overrides going data-driven - all correctly absent from the port. Spawn-egg colours verified 81/81 against the 1.21.3 jar; crossbow charge behaviour matches 1.21.3 (25 ticks, Quick Charge, power 1.6/3.15). Carried: the stew-effects table still lists the two eyeblossom entries and mobs/ai.rs still has an open-eyeblossom bee branch (both unreachable in 1.21.3), and trim_model_index resolves Named materials only. All verified by javap on the named jars."
+  },
+  "140": {
+   "module": "widely named: world/level/block/piston",
+   "verdict": "no-change",
+   "evidence": "MovingPistonBlock.getCloneItemStack returns ItemStack.EMPTY in both versions (3-arg public in 1.21.3, 4-arg protected in 1.21.4 - a base-class API change, same result); its render shape is INVISIBLE in both (1.21.4 overrides getRenderShape explicitly, 1.21.3 inherits BaseEntityBlock.getRenderShape, which returns INVISIBLE). All other methods are opcode-identical. The port already matches: a moving piston has no BlockItem so pick-block yields nothing, and the 1.21.3 exporter writes render_shape INVISIBLE. All verified by javap on the named jars."
+  },
+  "142": {
+   "module": "crates/horizon-client-render/src/sound_engine.rs",
+   "verdict": "no-change",
+   "evidence": "1.21.4's SoundEngine only adds setVolume(SoundInstance, float) plus its lambda (45 methods in 1.21.3, 47 in 1.21.4); every other difference is lambda renumbering from the insertion, and all shared methods are identical. The port has no per-instance set_volume, correct for 1.21.3, and updateCategoryVolume matches vanilla, unchanged between versions. All verified by javap on the named jars."
+  },
+  "144": {
+   "module": "crates/horizon-client/src/game/beacon.rs",
+   "verdict": "no-change",
+   "evidence": "BeaconMenu$PaymentSlot only goes from a non-static inner class (constructor takes the outer BeaconMenu) to a static nested class in 1.21.4; mayPlace (ItemTags.BEACON_PAYMENT_ITEMS) and getMaxStackSize (1) are bytecode-identical. The port already matches: Role::BeaconPay on the beacon's single main slot, the tag check, and max stack 1. All verified by javap on the named jars."
+  },
+  "146": {
+   "module": "crates/horizon-client/src/mobs/parrot.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3's Parrot.createNavigation calls setCanPassDoors(true); 1.21.4 drops the call only because its NodeEvaluator constructor then defaults canPassDoors to true (in 1.21.3 the field defaults to false, so the call is load-bearing). register() now sets can_pass_doors explicitly, pinned by an assertion in the navigation test. The imitation map is 38 entries in 1.21.3 vs 37 in 1.21.4 - the extra is CREAKING_TRANSIENT -> PARROT_IMITATE_CREAKING, the same sound as CREAKING; Rust has no transient species, so the single Creaking entry covers both (new test a_parrot_imitates_a_creaking_in_either_form). The old comment wrongly called the table the 1.21.4 form. All verified by javap on the named jars. Carried: a parrot never imitates a nearby ender dragon, since the dragon has no Species (pre-existing)."
+  },
+  "147": {
+   "module": "crates/horizon-client/src/mobs/raider.rs",
+   "verdict": "ported",
+   "evidence": "HoldGroundAttackGoal's flagged delta is behaviourally nil - 1.21.4 only makes the inner class static (constructor loses the synthetic outer this); canUse, start, stop and tick are bytecode-identical. While verifying against the 1.21.3 jar, one real mismatch turned up in tick: vanilla calls getLookControl().setLookAt(target, 30.0F, 30.0F), but the port used look_at with the kind's generic speeds (10 yaw / 40 pitch for a pillager); now look_at_speed(..., 30.0, 30.0), pinned by new test a_holding_raider_turns_its_head_at_thirty_degrees. All verified by javap on the named jars."
   }
  },
- "note": "Batch 22 (2026-11-30): 5 items - 1 ported, 4 no-change (135, 136, 137, 138, 139). Rank 2: 150/189.",
+ "note": "Batch 23 (2026-11-30): 5 items - 2 ported, 3 no-change (140, 142, 144, 146, 147). Rank 2: 155/189.",
  "rank": 2,
  "release": "1.21.3"
 }
