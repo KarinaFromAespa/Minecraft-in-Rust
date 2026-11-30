@@ -1844,8 +1844,8 @@ horizon-client --lib --bins --tests green (0 errors, 0 warnings);
 cargo test -p horizon-client-lib --lib title 108 pass, shadows 9 pass;
 -p horizon-client-render --lib gfx::core_sky 2 pass, gfx::stars 2 pass,
 post_chain 17 pass, gfx::entity_batch 8 pass, 1 ignored; -p
-horizon-assets --lib bake 16 pass, full crate 57 pass. Rank 3-5 CLOSE:
-29/105.
+horizon-assets --lib bake 16 pass, full crate 57 pass. CI crate-tests
+46528042461 SUCCESS on exact head d169223a. Rank 3-5 CLOSE: 29/105.
 
 ## Status
 
