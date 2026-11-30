@@ -1482,7 +1482,7 @@ horizon-client --lib --bins --tests green (0 errors; one pre-existing
 unused-variable warning in entities.rs:5325, untouched since batch 12);
 rustfmt --edition 2024 --check clean on wither.rs; wither tests 7 pass,
 sound_preview tests 2 pass, parrot tests 6 pass, protocol world tests
-13 pass. Rank 2: 180/189.
+13 pass. CI crate-tests 46463710177 SUCCESS on exact head a12aec14. Rank 2: 180/189.
 
 ## Status
 
