@@ -1733,6 +1733,120 @@ horizon-protocol --lib trail 5 pass, -p horizon-prepare --lib 68 pass.
 was interrupted by a runtime restart; CI covers it.) CI crate-tests
 46517509443 SUCCESS on exact head 0f9caab1. Rank 3-5 CLOSE: 23/105.
 
+Group G4 (2026-12-01): items 199, 200, 201, 211, 216, 219 - 4 ported,
+2 no-change. Big rank-3 named render/title: all six items verified
+against the 1.21.3 jars with javap (diff.json labels ignored). Item 199
+(title screens): ported - selection lists carried the 1.21.4 form:
+AbstractScrollArea does not exist in 1.21.3, so 1.21.3 keeps all scroll
+state in AbstractSelectionList itself. Fixed the scrollbar to row-right
++ 10 (getScrollbarPosition), wheel rate to itemHeight/2 (flat lists 12.0,
+buffet 8.0), rows counted from 4 below the list top
+(getEntryAtPosition), left-button-only clicks (middle-click world
+selection removed), focus scrolls the row into view (ensureVisible),
+and flat layers footer buttons to width/2-155 and +5 (the centred
+308-wide row was the 1.21.4 HeaderAndFooterLayout form).
+ExperimentsScreen$ScrollArea confirmed 1.21.4-only (absent from both
+1.21.3 jars); WorldSelectionList byte-identical between versions. Item
+200 (SkyRenderer): no-change - every 1.21.3 behaviour already
+implemented (buildSkyDisc fan, drawStars/createStarBuffer with
+RandomSource 10842L, sun/moon/stars frame and phase UVs, sunrise fan,
+renderEndSky 6 faces at 0xFF282828), plus a new oracle pin for the star
+field (first star centre, 4680 triangles). Correction to the brief: the
+report's 7 named methods are the 1.21.4 names (buildEndSky/buildStars);
+1.21.3 has createStarBuffer/drawStars/renderEndSky. Item 201
+(FaceBakery/ItemModelGenerator): ported - calculateFacing is public
+static in 1.21.3 (private static in 1.21.4) and the Rust facing()
+already matches it, but ElementMatrix::from_rotation early-outed a zero
+angle as identity and skipped rescale, while applyElementRotation takes
+the RESCALE_45 arm for angle 0 (1/cos(45) stretch off-axis). Fixed; no
+vanilla 1.21.3 model does this (all 89 rescale elements use 22.5 or
+45) but a pack could. Item 211 (PostChain/ShaderManager): ported - the
+1.21.3 Config::parse required vertex/fragment shader keys and block-map
+uniforms (the 26.3 form), so it could not parse ANY vanilla 1.21.3
+chain; all six post_effect/*.json files use a single program key with
+uniforms as a {name, values} array. Now accepts a single program or a
+vertex/fragment pair, and uniforms as a block map or an array, resolving
+program passes against the program configs. 1.21.3-specific fix:
+RadiusMultiplier folds into Radius for box-blur passes (vanilla blur
+radii 5, 5, 2.5, 2.5, 1.25, 1.25; the carried 1.21.4 code dropped the
+multiplier). Item 216 (RenderType): no-change - the 1.21.4 delta is
+purely additive (11 new factory methods, absent from 1.21.3); every
+1.21.3-built type is built with identical state in 1.21.4. Item 219
+(Strider/Villager/Giant renderers): ported (small) - the three
+renderers' own shadow values were already correct (strider/villager
+baby x0.5, giant 3.0), but the shared age-scale table carried two wrong
+values: Camel baby 0.6 (jar: 0.45) and a Goat arm (no getAgeScale
+override in the 1.21.3 jar, so the LivingEntity default 0.5 applies).
+Fixed both; the jar scan confirms the complete override set
+(LivingEntity 0.5, Camel 0.45, Dolphin 0.65, Turtle 0.3, Armadillo 0.6;
+CamelHusk has no class in either jar). Carried: middle-click call sites
+still exist in game.rs:10812 and game/startup_menu.rs:1166, now calling
+a no-op select_world_at - they should be deleted by whoever owns
+game.rs, and deleting select_world_at itself must wait for that; the
+Rust list thumb uses height squared over content (= maxPosition + 4,
+the 1.21.4 contentHeight) while 1.21.3 uses height squared over
+getMaxPosition, so thumbs are ~1-2px short when unclamped (fix would be
+LIST_BAR thumb_slack 0.0 -> 4.0 in horizon-client-render/src/ui.rs);
+Scroll::press requires the press y inside [top, bottom) and
+maxScroll > 0, while 1.21.3's updateScrollingState checks only button
+== 0 and the x-column; pre-existing divergences from BOTH versions
+(flat layers list uses 20px rows with an in-list 14px header vs vanilla
+24px rows and headers drawn by the screen at y=32; world list bounds
+49/h-60 vs vanilla 48/h-64; buffet list uses 20px rows, top 40/bottom
+h-33 vs vanilla 16px rows, y=40/bottom h-37, and its row_at has no -4
+strip; search_changed resets scroll to 0 where vanilla notifyListUpdated
+clamps it; setFocused's ensureVisible is implemented only for the world
+list); the G1 clock/time flag is sharpened with the exact jar formulas
+(getTimeOfDay = (2f + 0.5 - cos(pi*f)/2) / 3 with f = frac(dayTime/24000
+- 0.25); getSunAngle = timeOfDay * 2*pi; getStarBrightness =
+clamp(1 - (cos(timeOfDay*2*pi)*2 + 0.25), 0, 1)^2 * 0.5, times (1 -
+rain) at the call site; getMoonPhase = ((dayTime/24000 % 8) + 8) % 8) -
+and the visual/* environment-attribute system exists in neither jar, so
+the evaluated values still cannot be confirmed on this VM (no prepared
+resources, no environment parity harness); the Rust star frame uses a
+separate visual/star_angle while vanilla rotates stars with the same
+frame as sun/moon, so prepared star_angle must equal sun_angle; the
+stars.rs and end_sky.rs doc comments cite the 1.21.4 names
+(buildStars/buildEndSky) - comment-only; the Rust gates the sunrise fan
+on sunrise_color[3] > 0.001 while vanilla gates on isSunriseOrSunset,
+so it starts drawing marginally later; the moon's per-phase sprites
+(environment/celestial/moon/<phase>) are not defined anywhere in the
+Rust tree and must come from prepared atlas data splitting
+moon_phases.png; UV shrink is missing from the baked-model path
+(vanilla bakeQuad shrinks face UVs toward centre by
+sprite.uvShrinkRatio() before makeVertices; the Rust bake_face never
+shrinks - the fix belongs where the sprite's atlas mapping is applied,
+i.e. the render crate, and needs a render-crate decision since the
+renderer samples per-sprite texture-array layers); the generator
+trigger diverges (vanilla ModelBakerImpl.bake runs generateBlockModel
+whenever model.getRootModel() == SpecialModels.GENERATED_MARKER, while
+the Rust's generated flag bakes a closer model's own elements instead -
+edge case only, looks deliberate); vanilla
+BlockElement$Deserializer.getAngle rejects any angle other than 0,
++/-22.5, +/-45, while the Rust ElementRotation::decode accepts any
+angle; the 1.21.4 tree has the same RadiusMultiplier drop this group
+fixes for 1.21.3 (needs the same one-spot change in
+versions/1.21.4/.../post_chain.rs); vanilla's shader recovery handler
+is unmodelled in the Rust in both versions; the transparency chain
+still cannot load in the Rust (it names external targets
+translucent/item_entity/particles/clouds/weather; Chain::load only
+provides minecraft:main) - pre-existing in both trees; 1.21.4 added
+assets/minecraft/shaders/include/ (GLSL #include support) - does not
+exist in 1.21.3, nothing to port; CamelHusk has no entity class in
+either jar, yet the 1.21.3 tree carries a full Species::CamelHusk
+definition (its shadow entry is unreachable in 1.21.3); the 1.21.3-only
+scale() overrides (StriderRenderer/VillagerRenderer scale the model by
+ageScale) vanished in 1.21.4 into AgeableMobRenderer handling - only
+the shadow side was verified here, whether Rust's baby-model scaling in
+mobs/render.rs covers these two overrides needs routing to whoever owns
+model-scale/render.rs. Local verification: forced cargo check -j 1 -p
+horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+cargo test -p horizon-client-lib --lib title 108 pass, shadows 9 pass;
+-p horizon-client-render --lib gfx::core_sky 2 pass, gfx::stars 2 pass,
+post_chain 17 pass, gfx::entity_batch 8 pass, 1 ignored; -p
+horizon-assets --lib bake 16 pass, full crate 57 pass. Rank 3-5 CLOSE:
+29/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

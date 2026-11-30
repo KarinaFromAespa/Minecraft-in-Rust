@@ -3,18 +3,18 @@
   "items": {
     "199": {
       "module": "crates/horizon-client/src/title.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 5/6 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: ExperimentsScreen$ScrollArea; 8 named, 6/8 live in title.rs. ExperimentsScreen$ScrollArea is 1.21.4-only (absent from both 1.21.3 jars); contentHeight/getScrollbarPosition NOT in title.rs \u2014 flag for batch. [G4]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 5/6 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: ExperimentsScreen$ScrollArea; 8 named, 6/8 live in title.rs. ExperimentsScreen$ScrollArea is 1.21.4-only (absent from both 1.21.3 jars); contentHeight/getScrollbarPosition NOT in title.rs \u2014 flag for batch. [G4] G4: PORTED - selection lists carried the 1.21.4 form: AbstractScrollArea does not exist in 1.21.3 (javap: class not found) - 1.21.3 keeps all scroll state in AbstractSelectionList itself. Fixed the scrollbar to row-right + 10 (getScrollbarPosition), wheel rate to itemHeight/2 (flat lists 12.0, buffet 8.0), rows counted from 4 below the list top (getEntryAtPosition), left-button-only clicks (middle-click world selection removed), focus scrolls the row into view (ensureVisible), and flat layers footer buttons to width/2-155 and +5 (the centred 308-wide row was the 1.21.4 HeaderAndFooterLayout form). ExperimentsScreen$ScrollArea confirmed 1.21.4-only (absent from both 1.21.3 jars); WorldSelectionList byte-identical between versions. Title tests 108 pass."
     },
     "200": {
       "module": "crates/horizon-client-render/src/gfx/core_sky.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 7 named, 3/7 live in core_sky.rs. buildEndSky/buildStars/renderSunMoonAndStars/renderSunriseAndSunset NOT in core_sky.rs \u2014 flag for batch. [G4]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 7 named, 3/7 live in core_sky.rs. buildEndSky/buildStars/renderSunMoonAndStars/renderSunriseAndSunset NOT in core_sky.rs \u2014 flag for batch. [G4] G4: NO-CHANGE - every 1.21.3 SkyRenderer behaviour already implemented: buildSkyDisc fan as 8 triangles, drawStars/createStarBuffer (RandomSource 10842L, 1500 attempts, 780 accepted), renderSunMoonAndStars frame and moon phase UVs, renderSunriseAndSunset fan, renderEndSky 6 faces at 0xFF282828. Correction to the brief: the report's 7 named methods are the 1.21.4 names (buildEndSky/buildStars); 1.21.3 has createStarBuffer/drawStars/renderEndSky and no 1.21.4 form is carried. New oracle pin: first_star_matches_vanillas_draw_stars_oracle (first star centre and 4680 triangles from the jar's own RandomSource/JOML)."
     },
     "201": {
       "module": "crates/horizon-assets/src/bake.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in bake.rs. calculateFacing NOT in bake.rs \u2014 flag for batch. [G4]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in bake.rs. calculateFacing NOT in bake.rs \u2014 flag for batch. [G4] G4: PORTED - FaceBakery.calculateFacing is public static in 1.21.3 (private static in 1.21.4); the Rust facing() already matches it (triage flag closed), but ElementMatrix::from_rotation early-outed a zero angle as identity and skipped rescale, while applyElementRotation takes the RESCALE_45 arm for angle 0, stretching the face by 1/cos(45) on the off-axis components. Fixed; no vanilla 1.21.3 model does this (all 89 rescale elements use 22.5 or 45) but a pack could. ItemModelGenerator implements the 1.21.3 generateBlockModel form; no 1.21.4 UnbakedModel plumbing carried. Bake tests 16 pass, horizon-assets lib 57 pass."
     },
     "202": {
       "module": "crates/horizon-client/src/realms.rs",
@@ -63,8 +63,8 @@
     },
     "211": {
       "module": "crates/horizon-client-render/src/post_chain.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 4/4 classes present in the 1.21.3 jars; 1 named, 1/1 live in post_chain.rs [G4]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 4/4 classes present in the 1.21.3 jars; 1 named, 1/1 live in post_chain.rs [G4] G4: PORTED - the 1.21.3 Config::parse required vertex_shader/fragment_shader keys and block-map uniforms (the 26.3 form), so it could not parse ANY vanilla 1.21.3 chain: all six post_effect/*.json files use a single program key with uniforms as a {name, values} array (verified in the jar). Now accepts a single program or a vertex/fragment pair, and uniforms as a block map or an array, resolving program passes against the program configs (defaults overridden by the pass). 1.21.3-specific fix: RadiusMultiplier folds into Radius for box-blur passes (vanilla blur radii 5, 5, 2.5, 2.5, 1.25, 1.25; the carried 1.21.4 code dropped the multiplier). PostChainConfig$Pass.program() returning a ShaderProgram is 1.21.4-only; 1.21.3 keeps a ResourceLocation program field. Post-chain tests 17 pass."
     },
     "212": {
       "module": "crates/horizon-client/src/menu/place.rs",
@@ -88,8 +88,8 @@
     },
     "216": {
       "module": "crates/horizon-client-render/src/gfx/entity_batch.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4] G4: NO-CHANGE - the 1.21.4 RenderType delta is purely additive: 11 new factory methods (worldBorder, opaqueParticle, translucentParticle, weather, sky, endSky, sunriseSunset, stars, celestial, blockScreenEffect, fireScreenEffect) absent from 1.21.3, and every 1.21.3-built type is built with identical state in 1.21.4 (the 5 nominally changed lambdas are renumbering only). No 1.21.4 form is carried in entity_batch.rs; TRANSLUCENT_PARTICLE_OVERLAY is Horizon's own overlay, not the new translucentParticle type (1.21.3 particles render via ParticleRenderType). New pinning test no_material_for_the_render_types_added_in_1_21_4. Entity-batch tests 8 pass, 1 ignored."
     },
     "217": {
       "module": "crates/horizon-client/src/game/minecarts.rs",
@@ -103,8 +103,8 @@
     },
     "219": {
       "module": "crates/horizon-client/src/shadows.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G4] G4: PORTED (small) - the three renderers' own shadow values were already correct (strider/villager baby x0.5, giant 3.0), but the shared MobRenderer.getShadowRadius age-scale table carried two wrong values: Camel baby was 0.6, jar says 0.45; Goat had an arm but no getAgeScale override in the 1.21.3 jar, so it takes the LivingEntity default 0.5. Fixed both (jar scan confirms the complete override set: LivingEntity 0.5, Camel 0.45, Dolphin 0.65, Turtle 0.3, Armadillo 0.6; CamelHusk has no class in either jar). Shadows tests 9 pass."
     },
     "220": {
       "module": "crates/horizon-client/src/mobs/body_anim.rs",
