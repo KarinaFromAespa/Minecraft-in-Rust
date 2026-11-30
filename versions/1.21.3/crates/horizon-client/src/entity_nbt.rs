@@ -6209,6 +6209,15 @@ pub fn bucket_data(m: &Mob) -> Tag {
             Tag::Byte(i8::from(m.extra.age_locked)),
         );
     }
+    // Salmon.saveToBucketTag: the size name, in the bucket data — 1.21.3
+    // has no `minecraft:salmon/size` component (the separate variant
+    // components are a later version's).
+    if m.species() == crate::mobs::Species::Salmon {
+        let size = SALMON_SIZES
+            .get(usize::from(m.extra.variant))
+            .unwrap_or(&"medium");
+        put(&mut data, "type", string(size));
+    }
     for (key, on) in [
         ("NoAI", m.no_ai),
         ("Silent", m.silent),
@@ -6259,13 +6268,6 @@ pub fn bucket_components(m: &Mob) -> crate::item_data::StackData {
             .unwrap_or(&"lucy");
         data.set_other("minecraft:axolotl/variant", Some(string(variant)));
     }
-    // Salmon.saveToBucketTag: the size.
-    if m.species() == crate::mobs::Species::Salmon {
-        let size = SALMON_SIZES
-            .get(usize::from(m.extra.variant))
-            .unwrap_or(&"medium");
-        data.set_other("minecraft:salmon/size", Some(string(size)));
-    }
     // TropicalFish.saveToBucketTag: the pattern and both colours.
     if m.species() == crate::mobs::Species::TropicalFish {
         let dye = |i: u8| crate::mobs::render::DYE_NAMES[usize::from(i) & 15];
@@ -6302,9 +6304,16 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
         if let Some(v) = number(data.get("AgeLocked")) {
             m.extra.age_locked = v != 0;
         }
-        // Keep old Horizon buckets readable; the modern component below takes precedence.
+        // Keep old Horizon buckets readable; the modern read below takes precedence.
         if let Some(v) = number(data.get("Variant")) {
             m.extra.variant = v as u8;
+        }
+        // Salmon.loadFromBucketTag: the size name, in the bucket data
+        // (`Salmon.Variant.byName` defaults an unknown name to MEDIUM).
+        if m.species() == crate::mobs::Species::Salmon
+            && let Some(name) = text(data.get("type"))
+        {
+            m.extra.variant = SALMON_SIZES.iter().position(|&v| v == name).unwrap_or(1) as u8;
         }
         if let Some(v) = float(data.get("Health")) {
             m.health = v as f32;
@@ -6331,15 +6340,6 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
     if m.species() == crate::mobs::Species::Axolotl
         && let Some(name) = text(components.other("minecraft:axolotl/variant"))
         && let Some(id) = AXOLOTL_VARIANTS
-            .iter()
-            .position(|&v| v == name.trim_start_matches("minecraft:"))
-    {
-        m.extra.variant = id as u8;
-    }
-    // Salmon.applyImplicitComponents: the size.
-    if m.species() == crate::mobs::Species::Salmon
-        && let Some(name) = text(components.other("minecraft:salmon/size"))
-        && let Some(id) = SALMON_SIZES
             .iter()
             .position(|&v| v == name.trim_start_matches("minecraft:"))
     {
@@ -6530,6 +6530,56 @@ mod axolotl_nbt_tests {
                 .get("FromBucket")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn salmon_bucket_carries_its_size_in_the_bucket_data() {
+        // `Salmon.saveToBucketTag` / `loadFromBucketTag` (1.21.3): the size
+        // name rides in `minecraft:bucket_entity_data` as `"type"`; there is
+        // no `minecraft:salmon/size` component in this version.
+        for (variant, name) in [(0u8, "small"), (1, "medium"), (2, "large")] {
+            let mut kind = crate::mobs::sensor_scan_tests::kind();
+            let ty = Arc::make_mut(&mut kind);
+            ty.id = "minecraft:salmon".into();
+            ty.species = crate::mobs::Species::Salmon;
+            let mut salmon = Mob::new(1, Arc::clone(&kind), Vec3::ZERO, 0.0);
+            salmon.extra.variant = variant;
+            let mut stack = crate::items::ItemStack::new("minecraft:salmon_bucket", 1);
+            stack.extra = Some(Box::new(bucket_components(&salmon)));
+            let data = stack.data().unwrap();
+            assert!(data.other("minecraft:salmon/size").is_none());
+            assert_eq!(
+                text(
+                    data.other("minecraft:bucket_entity_data")
+                        .unwrap()
+                        .get("type")
+                ),
+                Some(name.into()),
+                "variant {variant} buckets as {name:?}"
+            );
+            let mut restored = Mob::new(2, kind, Vec3::ZERO, 0.0);
+            apply_item_components(&mut restored, &stack);
+            assert_eq!(
+                restored.extra.variant, variant,
+                "a {name} bucket hatches a {name} salmon"
+            );
+        }
+        // `Salmon.Variant.byName` defaults an unknown size name to MEDIUM.
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let ty = Arc::make_mut(&mut kind);
+        ty.id = "minecraft:salmon".into();
+        ty.species = crate::mobs::Species::Salmon;
+        let mut components = crate::item_data::StackData::default();
+        components.set_other(
+            "minecraft:bucket_entity_data",
+            Some(Tag::compound([("type", string("bogus"))])),
+        );
+        let mut stack = crate::items::ItemStack::new("minecraft:salmon_bucket", 1);
+        stack.extra = Some(Box::new(components));
+        let mut restored = Mob::new(3, kind, Vec3::ZERO, 0.0);
+        restored.extra.variant = 2;
+        apply_item_components(&mut restored, &stack);
+        assert_eq!(restored.extra.variant, 1, "unknown size names are medium");
     }
 
     #[test]

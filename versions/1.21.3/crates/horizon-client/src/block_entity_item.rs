@@ -390,8 +390,11 @@ pub fn place(saved: &Tag, components: &Compound, game_master: bool) -> Tag {
         }
     }
     // applyImplicitComponents, then the rest of the patch as the block
-    // entity's own components.
-    let mut read = vec![BLOCK_ENTITY_DATA, "minecraft:block_state"];
+    // entity's own components. 1.21.3's `BlockEntity.applyComponents`
+    // forgets only `minecraft:block_entity_data`; `minecraft:block_state`
+    // is not forgotten (1.21.4 adds it), so a patch carrying it survives
+    // into the entity's own components.
+    let mut read = vec![BLOCK_ENTITY_DATA];
     // The item's components: its patch over its own defaults.
     let get = |c: &str| match components.get(&JavaString::from(c)) {
         Some(v) => Some(v.clone()),
@@ -730,6 +733,26 @@ mod tests {
         assert!(carries_record(&jukebox(
             "{id:\"minecraft:chest\",RecordItem:{id:\"minecraft:music_disc_cat\",count:1}}"
         )));
+    }
+
+    #[test]
+    fn a_placed_chest_keeps_a_block_state_patch_in_its_components() {
+        // 1.21.3's `BlockEntity.applyComponents` forgets only
+        // `minecraft:block_entity_data`; a `minecraft:block_state` patch
+        // survives into the placed entity's own components (forgetting it
+        // is 1.21.4). `canonical` merges those components into the tag
+        // itself, so it lands as a top-level key.
+        let fresh = saved("{id:\"minecraft:chest\",x:0,y:0,z:0}");
+        let Tag::Compound(patch) =
+            snbt("{\"minecraft:block_state\":{properties:{facing:\"north\"}}}")
+        else {
+            unreachable!()
+        };
+        let placed = place(&fresh, &patch, false);
+        assert_eq!(
+            placed.get("minecraft:block_state"),
+            Some(&snbt("{properties:{facing:\"north\"}}"))
+        );
     }
 
     #[test]

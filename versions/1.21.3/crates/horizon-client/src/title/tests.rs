@@ -1295,6 +1295,30 @@ fn scrolled_world_list_draws_inside_the_list_and_drags_its_scroller() {
 }
 
 #[test]
+fn world_list_rows_draw_their_text_without_a_shadow() {
+    // `WorldListEntry.render` in 1.21.3 draws the name, the date line and
+    // the details line with no shadow (`drawString(..., false)`); 1.21.4's
+    // five-argument `drawString` shadows them instead. A shadow pass draws
+    // each glyph again one pixel down and right, in the text colour dimmed
+    // by 0.25 (`HudBatch::styled_text`), so a shadowed row leaves vertices
+    // in the dimmed colours inside the row's text band, and no other draw
+    // in that band uses them.
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    f.select();
+    let atlas = crate::hud::HudAtlas::build(Path::new("/nonexistent/horizon-test-assets")).unwrap();
+    let mut batch = HudBatch::new([480, 262]);
+    f.title.draw(&atlas, &mut batch, (0.0, 0.0), true);
+    // The first row starts at LIST_TOP + 4: its name at +1, the date line
+    // at +12 and the details at +21, each glyph 8 tall, its shadow one
+    // pixel lower. White dims to 0xFF3F3F3F, the grey lines to 0xFF202020.
+    let shadowed = batch.vertices.iter().filter(|v| {
+        matches!(v.color, 0xFF3F_3F3F | 0xFF20_2020) && (54.0..=83.0).contains(&v.pos[1])
+    });
+    assert_eq!(shadowed.count(), 0);
+}
+
+#[test]
 fn create_world_tabs_follow_vanilla_and_their_choices_reach_the_action() {
     let mut f = Fixture::new();
     f.click("Singleplayer");

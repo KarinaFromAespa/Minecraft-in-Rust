@@ -2835,7 +2835,10 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                             rgba(0, 0, 0, 255),
                         );
                     }
-                    batch.text(atlas, &world.name, x + 35.0, y + 1.0, u32::MAX, true);
+                    // `WorldListEntry.render` in 1.21.3 draws all three of
+                    // the row's lines with no shadow (`drawString(..., false)`);
+                    // 1.21.4's five-argument `drawString` draws them shadowed.
+                    batch.text(atlas, &world.name, x + 35.0, y + 1.0, u32::MAX, false);
                     let date: chrono::DateTime<chrono::Local> = world.modified.into();
                     let line = format!("{} ({})", world.folder, date.format("%d/%m/%Y, %H:%M"));
                     batch.text(
@@ -2844,7 +2847,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         x + 35.0,
                         y + 12.0,
                         rgba(128, 128, 128, 255),
-                        true,
+                        false,
                     );
                     let details = world_info(world);
                     batch.text_styled(
@@ -2853,7 +2856,7 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                         x + 35.0,
                         y + 21.0,
                         rgba(128, 128, 128, 255),
-                        true,
+                        false,
                     );
                     self.icon(atlas, batch, world, slot, x, y);
                     slot = (slot + 1) % crate::hud::WORLD_ICON_SLOTS;
