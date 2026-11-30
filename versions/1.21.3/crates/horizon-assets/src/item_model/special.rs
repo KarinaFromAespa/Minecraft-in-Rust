@@ -12,6 +12,16 @@ pub enum SpecialKind {
         color: String,
         wall: bool,
     },
+    /// `BedSpecialRenderer`'s material: `entity/bed/<color>`, the dye
+    /// folded into the texture id (`BedSpecialRenderer$Unbaked` takes a
+    /// `DyeColor` constructor in 1.21.4, and the texture it derives).
+    /// 1.21.3 has no bed special-model codec — the bed item renders
+    /// through `BlockEntityWithoutLevelRenderer`, which colours its fake
+    /// block entity from the bed block — so this kind exists only for
+    /// that dispatch, never for an item JSON.
+    Bed {
+        texture: String,
+    },
     Book {
         open_angle: f32,
         page1: f32,
@@ -96,6 +106,9 @@ impl SpecialModel {
                     Some(a) => one_of(a, &["wall", "ground"])? == "wall",
                 },
             },
+            "minecraft:bed" => SpecialKind::Bed {
+                texture: ident(required(m, "texture")?)?,
+            },
             "minecraft:book" => SpecialKind::Book {
                 open_angle: float(required(m, "open_angle")?)?,
                 page1: float(required(m, "page1")?)?,
@@ -162,6 +175,10 @@ impl SpecialModel {
                     put("attachment", json!("wall"));
                 }
                 "banner"
+            }
+            SpecialKind::Bed { texture } => {
+                put("texture", json!(texture));
+                "bed"
             }
             SpecialKind::Book {
                 open_angle,
@@ -255,5 +272,38 @@ impl SpecialModel {
             }
             _ => Value::Null,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The bed kind round-trips through the codec, and reads no argument
+    /// from the stack: the colour is folded into its texture id, as
+    /// `BlockEntityWithoutLevelRenderer` colours its fake block entity
+    /// from the bed block, not from a component.
+    #[test]
+    fn a_bed_special_model_round_trips_and_reads_no_argument() {
+        let decoded = SpecialModel::decode(&json!({
+            "type": "minecraft:bed",
+            "texture": "minecraft:entity/bed/red",
+        }))
+        .unwrap();
+        assert_eq!(
+            decoded,
+            SpecialModel {
+                kind: SpecialKind::Bed {
+                    texture: "minecraft:entity/bed/red".to_owned(),
+                },
+            }
+        );
+        assert_eq!(
+            decoded.to_json(),
+            json!({"type": "minecraft:bed", "texture": "minecraft:entity/bed/red"})
+        );
+        assert_eq!(decoded.argument(&|_| None), Value::Null);
+        assert!(SpecialModel::decode(&json!({"type": "minecraft:bed"})).is_err());
     }
 }

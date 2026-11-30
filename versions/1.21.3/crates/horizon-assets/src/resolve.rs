@@ -12,6 +12,11 @@ use std::{
 pub const MISSING_MODEL: &str = "minecraft:builtin/missing";
 /// `ItemModelGenerator.GENERATED_ITEM_MODEL_ID`.
 pub const GENERATED_MODEL: &str = "minecraft:builtin/generated";
+/// `SpecialModels.BUILTIN_BLOCK_ENTITY`: the parent of every item model
+/// vanilla renders with `BlockEntityWithoutLevelRenderer` instead of quads
+/// (shield, chest, conduit, ...). Its marker carries `gui_light: side`, as
+/// `SpecialModels.BLOCK_ENTITY_MARKER` does in the 1.21.3 jar.
+pub const BLOCK_ENTITY_MODEL: &str = "minecraft:builtin/entity";
 /// Composite children nest through parents that may name the composite again.
 const MAX_LOADER_DEPTH: u8 = 8;
 
@@ -53,6 +58,9 @@ pub struct ResolvedCuboidModel {
     pub render_type: Option<String>,
     geometry: Option<Arc<CuboidModel>>,
     generated: bool,
+    /// The top geometry is `builtin/entity`'s marker: vanilla bakes it as
+    /// a `BuiltInModel` (no quads, `isCustomRenderer`), not the missing cube.
+    block_entity: bool,
     loader: Option<ResolvedLoader>,
 }
 impl ResolvedCuboidModel {
@@ -64,6 +72,13 @@ impl ResolvedCuboidModel {
     /// (no model closer to the leaf has elements of its own).
     pub fn uses_item_generator(&self) -> bool {
         self.generated
+    }
+    /// Whether the top geometry is `builtin/entity`'s marker, which vanilla
+    /// bakes as a `BuiltInModel`: no quads, drawn by the block-entity
+    /// renderer instead (`isCustomRenderer`). No model closer to the leaf
+    /// has elements of its own.
+    pub fn uses_block_entity_renderer(&self) -> bool {
+        self.block_entity
     }
     pub fn elements(&self) -> &[Option<Element>] {
         self.geometry
@@ -82,18 +97,25 @@ impl ResolvedCuboidModel {
 }
 impl ModelLibrary {
     /// A library that also knows `builtin/generated`, the parent of every
-    /// flat item model; the native client registers it as a special model.
+    /// flat item model, and `builtin/entity`, the parent of every item model
+    /// vanilla draws with the block-entity renderer; the native client
+    /// registers both as special models.
     pub fn with_item_generator(mut models: BTreeMap<String, CuboidModel>) -> Result<Self> {
         models.insert(GENERATED_MODEL.to_owned(), Self::item_generator_model());
+        models.insert(BLOCK_ENTITY_MODEL.to_owned(), Self::block_entity_model());
         Self::new(models)
     }
-    /// Register the item built-in while reusing already decoded resources.
+    /// Register the item built-ins while reusing already decoded resources.
     pub fn with_shared_item_generator(
         mut models: BTreeMap<String, Arc<CuboidModel>>,
     ) -> Result<Self> {
         models.insert(
             GENERATED_MODEL.to_owned(),
             Arc::new(Self::item_generator_model()),
+        );
+        models.insert(
+            BLOCK_ENTITY_MODEL.to_owned(),
+            Arc::new(Self::block_entity_model()),
         );
         Self::from_shared(models)
     }
@@ -107,6 +129,23 @@ impl ModelLibrary {
                 "particle".to_owned(),
                 TextureSlot::Reference("layer0".to_owned()),
             )]),
+            elements: None,
+            display: None,
+            render_type: None,
+            visibility: BTreeMap::new(),
+        }
+    }
+    /// `SpecialModels.BLOCK_ENTITY_MARKER`: no elements, no textures,
+    /// `gui_light: side` — so a child without its own `gui_light` (chest,
+    /// conduit) uses block light, while one that sets `front` (shield,
+    /// trident) does not.
+    fn block_entity_model() -> CuboidModel {
+        CuboidModel {
+            parent: None,
+            loader: None,
+            ambient_occlusion: None,
+            gui_light: Some(GuiLight::Side),
+            textures: BTreeMap::new(),
             elements: None,
             display: None,
             render_type: None,
@@ -147,8 +186,8 @@ impl ModelLibrary {
         self
     }
     /// This library plus `extra` models; an `extra` model replaces a
-    /// same-named one, but not the built-in missing and generated models.
-    /// Every existing model is shared, not copied.
+    /// same-named one, but not the built-in missing, generated and
+    /// block-entity models. Every existing model is shared, not copied.
     pub fn overlaid(&self, extra: BTreeMap<String, CuboidModel>) -> Result<Self> {
         let mut models = self.models.clone();
         let mut added = BTreeSet::new();
@@ -158,8 +197,8 @@ impl ModelLibrary {
                 return Err(error("duplicate normalized model identifier"));
             }
             // The built-ins win, as `from_models` keeps `missing` and
-            // `with_item_generator` keeps `generated`.
-            if name != MISSING_MODEL && name != GENERATED_MODEL {
+            // `with_item_generator` keeps `generated` and `builtin/entity`.
+            if name != MISSING_MODEL && name != GENERATED_MODEL && name != BLOCK_ENTITY_MODEL {
                 models.insert(name, Arc::new(model));
             }
         }
@@ -259,6 +298,13 @@ impl ModelLibrary {
             .zip(&names)
             .find(|(m, name)| m.elements.is_some() || *name == GENERATED_MODEL)
             .is_some_and(|(_, name)| name == GENERATED_MODEL);
+        // As `generated`, but for the block-entity marker: the first model
+        // with elements of its own wins over the marker below it.
+        let block_entity = chain
+            .iter()
+            .zip(&names)
+            .find(|(m, name)| m.elements.is_some() || *name == BLOCK_ENTITY_MODEL)
+            .is_some_and(|(_, name)| name == BLOCK_ENTITY_MODEL);
         let display = ItemTransforms {
             contexts: std::array::from_fn(|index| {
                 chain
@@ -378,6 +424,7 @@ impl ModelLibrary {
             render_type,
             geometry,
             generated,
+            block_entity,
             loader,
         })
     }
@@ -733,6 +780,56 @@ mod tests {
         assert!(!library.resolves("item/orphan"));
         assert!(!library.resolves("item/a"));
         assert!(!library.resolves("Item/Stick"));
+    }
+    #[test]
+    fn builtin_entity_models_resolve_to_the_marker_not_the_missing_cube() {
+        let library = library(&[
+            ("item/generated", GENERATED),
+            (
+                "item/shield",
+                r#"{"parent":"builtin/entity","gui_light":"front","textures":{"particle":"block/dark_oak_planks"}}"#,
+            ),
+            (
+                "item/chest",
+                r#"{"parent":"builtin/entity","textures":{"particle":"block/oak_planks"}}"#,
+            ),
+            (
+                "item/solid",
+                r##"{"parent":"builtin/entity","elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#particle"}}}],"textures":{"particle":"block/stone"}}"##,
+            ),
+        ]);
+        // The marker is registered, so the whole parent chain resolves.
+        assert!(library.resolves("item/shield"));
+        assert!(library.resolves("item/chest"));
+        let shield = library.resolve("item/shield").unwrap();
+        assert!(shield.uses_block_entity_renderer());
+        assert!(!shield.uses_item_generator());
+        assert!(shield.elements().is_empty());
+        assert_eq!(shield.gui_light, GuiLight::Front);
+        assert_eq!(
+            shield.material("particle").unwrap().unwrap().sprite,
+            "minecraft:block/dark_oak_planks"
+        );
+        // No `gui_light` of its own: the marker's `side` wins.
+        let chest = library.resolve("item/chest").unwrap();
+        assert!(chest.uses_block_entity_renderer());
+        assert_eq!(chest.gui_light, GuiLight::Side);
+        // A model with elements of its own over the marker is a normal model.
+        let solid = library.resolve("item/solid").unwrap();
+        assert!(!solid.uses_block_entity_renderer());
+        assert_eq!(solid.elements().len(), 1);
+        // A pack cannot replace the built-in marker.
+        let over = library
+            .overlaid(BTreeMap::from([(
+                "builtin/entity".to_owned(),
+                CuboidModel::from_json(r#"{"elements":[]}"#).unwrap(),
+            )]))
+            .unwrap();
+        assert!(
+            over.resolve("item/chest")
+                .unwrap()
+                .uses_block_entity_renderer()
+        );
     }
     const LIGHTS: &str = r##"{"textures":{"a":"block/a"},"render_type":"minecraft:cutout","elements":[
         {"from":[0,0,0],"to":[16,16,16],"light_emission":4,"neoforge_data":{"block_light":9,"color":-65536,"ambient_occlusion":false},

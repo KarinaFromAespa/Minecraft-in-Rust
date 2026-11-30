@@ -45,8 +45,13 @@ pub trait SpriteLookup {
 #[derive(Clone, Debug)]
 pub struct BakedItemModel {
     /// `QuadCollection.getAll`: unculled quads, then north, south, east,
-    /// west, up and down.
+    /// west, up and down. Empty for a `BuiltInModel`: vanilla's
+    /// `getQuads` returns nothing and the block-entity renderer draws it.
     pub quads: Vec<ModelQuad>,
+    /// `BuiltInModel.isCustomRenderer`: the model bakes from
+    /// `builtin/entity` and must be drawn by the block-entity renderer,
+    /// never as quads.
+    pub custom_renderer: bool,
     /// `gui_light: side`.
     pub uses_block_light: bool,
     pub particle: Material,
@@ -130,7 +135,11 @@ pub fn bake_resolved(
             }
         }
     };
-    let quads = if model.uses_item_generator() {
+    let quads = if model.uses_block_entity_renderer() {
+        // `BuiltInModel`: no quads at all — the particle, transforms and
+        // `gui_light` above still come from the model itself.
+        Vec::new()
+    } else if model.uses_item_generator() {
         let mut quads = Vec::new();
         for (layer, slot) in ["layer0", "layer1", "layer2", "layer3", "layer4"]
             .into_iter()
@@ -185,6 +194,7 @@ pub fn bake_resolved(
     });
     Ok(BakedItemModel {
         quads,
+        custom_renderer: model.uses_block_entity_renderer(),
         uses_block_light: model.gui_light == GuiLight::Side,
         particle,
         transforms,
@@ -357,7 +367,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     /// The stick: 2x2 with one transparent pixel. `item/cit`: one opaque pixel, so a bake
-    /// shows whose mask it extruded.
+    /// shows whose mask it extruded. The shield and chest particles are opaque too.
     struct Sprites;
     impl SpriteLookup for Sprites {
         fn mask(&self, sprite: &str) -> Option<SpriteMask> {
@@ -372,6 +382,9 @@ mod tests {
                     height: 1,
                     frames: vec![vec![false]],
                 }),
+                "minecraft:block/dark_oak_planks" | "minecraft:block/oak_planks" => {
+                    Some(SpriteMask::opaque(16, 16))
+                }
                 _ => None,
             }
         }
@@ -384,6 +397,14 @@ mod tests {
                 ("horizon:loop", r#"{"parent":"horizon:loop2"}"#),
                 ("horizon:loop2", r#"{"parent":"horizon:loop"}"#),
                 ("block/slab", r##"{"textures":{"particle":"#side","side":"block/absent"},"elements":[{"from":[0,0,0],"to":[16,8,16],"faces":{"up":{"texture":"#side"},"down":{"texture":"#side","cullface":"down"}}}]}"##),
+                // Verbatim from the 1.21.3 client jar
+                // (`assets/minecraft/models/item/shield.json`): parent
+                // `builtin/entity`, `gui_light: front`.
+                ("item/shield", r#"{"parent": "builtin/entity", "gui_light": "front", "textures": {"particle": "block/dark_oak_planks"}, "display": {"thirdperson_righthand": {"rotation": [ 0, 90, 0 ], "translation": [ 10, 6, -4 ], "scale": [ 1, 1, 1 ]}, "thirdperson_lefthand": {"rotation": [ 0, 90, 0 ], "translation": [ 10, 6, 12 ], "scale": [ 1, 1, 1 ]}, "firstperson_righthand": {"rotation": [ 0, 180, 5 ], "translation": [ -10, 2, -10 ], "scale": [ 1.25, 1.25, 1.25 ]}, "firstperson_lefthand": {"rotation": [ 0, 180, 5 ], "translation": [ 10, 0, -10 ], "scale": [ 1.25, 1.25, 1.25 ]}, "gui": {"rotation": [ 15, -25, -5 ], "translation": [ 2, 3, 0 ], "scale": [ 0.65, 0.65, 0.65 ]}, "fixed": {"rotation": [ 0, 180, 0 ], "translation": [ -4.5, 4.5, -5], "scale":[ 0.55, 0.55, 0.55]}, "ground": {"rotation": [ 0, 0, 0 ], "translation": [ 2, 4, 2], "scale":[ 0.25, 0.25, 0.25]}}, "overrides": [{"predicate": {"blocking": 1}, "model": "item/shield_blocking"}]}"#),
+                // Verbatim from the 1.21.3 client jar
+                // (`assets/minecraft/models/item/chest.json`): parent
+                // `builtin/entity`, no `gui_light` of its own.
+                ("item/chest", r#"{"parent": "builtin/entity", "textures": {"particle": "block/oak_planks"}, "display": {"gui": {"rotation": [ 30, 45, 0 ], "translation": [ 0, 0, 0], "scale":[ 0.625, 0.625, 0.625 ]}, "ground": {"rotation": [ 0, 0, 0 ], "translation": [ 0, 3, 0], "scale":[ 0.25, 0.25, 0.25 ]}, "head": {"rotation": [ 0, 180, 0 ], "translation": [ 0, 0, 0], "scale":[ 1, 1, 1]}, "fixed": {"rotation": [ 0, 180, 0 ], "translation": [ 0, 0, 0], "scale":[ 0.5, 0.5, 0.5 ]}, "thirdperson_righthand": {"rotation": [ 75, 315, 0 ], "translation": [ 0, 2.5, 0], "scale": [ 0.375, 0.375, 0.375 ]}, "firstperson_righthand": {"rotation": [ 0, 315, 0 ], "translation": [ 0, 0, 0], "scale": [ 0.4, 0.4, 0.4 ]}}}"#),
             ]
             .map(|(name, json)| (name.to_owned(), CuboidModel::from_json(json).unwrap())),
         ))
@@ -392,9 +413,13 @@ mod tests {
     #[test]
     fn baking_by_name_falls_back_to_the_missing_model() {
         let library = library();
-        // Front, back, and the 8 unit edges around the L of 3 opaque pixels.
+        // Front, back, and the 6 spans around the L of 3 opaque pixels:
+        // its 8 unit edges merge into 6 spans (`ItemModelGenerator`
+        // merges every pixel with the same facing and anchor into one
+        // min/max span, gaps included — the two Down edges share an
+        // anchor, as do the two Right edges).
         let stick = bake_item_model(&library, &Sprites, "item/stick").unwrap();
-        assert_eq!(stick.quads.len(), 10);
+        assert_eq!(stick.quads.len(), 8);
         // An unknown sprite bakes as the missing sprite.
         let slab = bake_item_model(&library, &Sprites, "block/slab").unwrap();
         assert_eq!(slab.quads.len(), 2);
@@ -431,5 +456,39 @@ mod tests {
         );
         assert_eq!(baked.particle.sprite, "horizon_cit:item/cit");
         assert_eq!(baked.transforms[5].as_ref().unwrap().scale, [2.0; 3]);
+    }
+    /// `BuiltInModel`: a `builtin/entity` item bakes to no quads at all, with
+    /// `isCustomRenderer`, while keeping its particle, display transforms
+    /// and `gui_light` — the shield's own `front` against the chest, which
+    /// inherits the marker's `side` and so uses block light. Before the
+    /// marker was registered both baked as the missing cube (6 quads).
+    #[test]
+    fn builtin_entity_models_bake_as_custom_renderer_without_quads() {
+        let library = library();
+        let shield = bake_item_model(&library, &Sprites, "item/shield").unwrap();
+        assert!(shield.quads.is_empty(), "a BuiltInModel has no quads");
+        assert!(shield.custom_renderer);
+        assert!(!shield.uses_block_light, "shield.json sets gui_light front");
+        assert_eq!(shield.particle.sprite, "minecraft:block/dark_oak_planks");
+        assert_eq!(
+            shield.transforms[5].as_ref().unwrap().scale,
+            [0.65, 0.65, 0.65]
+        );
+        let chest = bake_item_model(&library, &Sprites, "item/chest").unwrap();
+        assert!(chest.quads.is_empty(), "a BuiltInModel has no quads");
+        assert!(chest.custom_renderer);
+        assert!(
+            chest.uses_block_light,
+            "chest inherits the marker's side light"
+        );
+        assert_eq!(chest.particle.sprite, "minecraft:block/oak_planks");
+        assert_eq!(
+            chest.transforms[5].as_ref().unwrap().scale,
+            [0.625, 0.625, 0.625]
+        );
+        // The flat items beside them are untouched.
+        let stick = bake_item_model(&library, &Sprites, "item/stick").unwrap();
+        assert_eq!(stick.quads.len(), 8);
+        assert!(!stick.custom_renderer);
     }
 }

@@ -1201,6 +1201,12 @@ pub struct Extra {
     /// Components of the current held stack; setters clear these on replacement.
     main_hand_stack: Option<crate::items::ItemStack>,
     pub off_hand: Option<Arc<str>>,
+    /// `PlayerRenderState$HandState.holdsChargedCrossbow` for the off hand:
+    /// `PlayerRenderer.extractHandState` fills it per hand, and `getArmPose`
+    /// holds a loaded crossbow up (`CROSSBOW_HOLD`) when the hand is not
+    /// using it and not swinging. (The main hand's is `charged`; the off
+    /// hand keeps only an item id, so this bool carries its loaded state.)
+    pub off_hand_charged: bool,
     /// The head item (`getItemBySlot(HEAD)`), on every mob.
     pub head: Option<Arc<str>>,
     /// The body item (`getItemBySlot(BODY)`): a horse's armour, a llama's

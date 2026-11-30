@@ -1202,34 +1202,52 @@ impl Resolve<'_> {
         {
             return vec![opaque(bg), opaque(hi)];
         }
-        // Grass, leaves, vines and lily pads: the block colour of the
-        // default state (the grass colour here; leaves share it).
+        // Grass, short grass and ferns: `BlockColors` delegates to
+        // `GrassColor.getDefaultColor()`, i.e. `GrassColor.get(0.5, 1.0)`.
         if matches!(
             item,
-            "minecraft:grass_block"
-                | "minecraft:short_grass"
-                | "minecraft:fern"
-                | "minecraft:vine"
-                | "minecraft:oak_leaves"
-                | "minecraft:spruce_leaves"
-                | "minecraft:birch_leaves"
+            "minecraft:grass_block" | "minecraft:short_grass" | "minecraft:fern"
+        ) {
+            return vec![self.env.grass_color(0.5, 1.0)];
+        }
+        // Oak, jungle, acacia and dark-oak leaves, and vines: `BlockColors`
+        // delegates to `FoliageColor.getDefaultColor()` (level is null
+        // for an item tint).
+        if matches!(
+            item,
+            "minecraft:oak_leaves"
                 | "minecraft:jungle_leaves"
                 | "minecraft:acacia_leaves"
                 | "minecraft:dark_oak_leaves"
-                | "minecraft:lily_pad"
+                | "minecraft:vine"
         ) {
-            return vec![self.env.grass_color(0.5, 1.0)];
+            return vec![-12_012_264];
+        }
+        if item == "minecraft:spruce_leaves" {
+            // `FoliageColor.getEvergreenColor()`.
+            return vec![-10_380_959];
+        }
+        if item == "minecraft:birch_leaves" {
+            // `FoliageColor.getBirchColor()`.
+            return vec![-8_345_771];
+        }
+        if item == "minecraft:lily_pad" {
+            // `BlockColors`' lily-pad tint with a null level: -9_321_636
+            // (the in-world -14_647_248 only applies with a level).
+            return vec![-9_321_636];
         }
         if item == "minecraft:mangrove_leaves" {
             // `FoliageColor.getMangroveColor()`.
             return vec![-7_158_200];
         }
         if item == "minecraft:filled_map" {
+            // `MapItemColor.getOrDefault(stack, MapItemColor.DEFAULT).rgb()`,
+            // opaque; DEFAULT rgb is 4_603_950.
             let color = self
                 .component("minecraft:map_color")
                 .and_then(|c| c.get("rgb"))
                 .and_then(|v| int(v).ok())
-                .map_or(-1, opaque);
+                .map_or_else(|| opaque(4_603_950), opaque);
             return vec![-1, color];
         }
         Vec::new()

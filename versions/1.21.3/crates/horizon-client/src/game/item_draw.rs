@@ -218,6 +218,17 @@ impl Game<'_> {
         let mut owner = owner_at(position, self.yaw, "minecraft:player");
         owner.main_arm_left = self.settings.main_hand_left;
         owner.is_local_player = true;
+        // `ItemProperties`' generic `cooldown` (`lambda$static$4`):
+        // `Player.getCooldowns().getCooldownPercent(stack, 0)` — the
+        // group is the stack's `use_cooldown` group, else the item id.
+        // It was left at the default 0, so no `minecraft:cooldown`
+        // override predicate could ever match.
+        if let Some(stack) = stack {
+            let info = self.res.items().get(&stack.item);
+            let group =
+                horizon_client::cooldowns::group(stack, info.and_then(|i| i.use_cooldown.as_ref()));
+            owner.cooldown_percent = self.cooldowns.percent(&group, 0.0);
+        }
         owner.is_view_entity = true;
         owner.last_death_location = self
             .level
@@ -733,5 +744,56 @@ mod tests {
         assert_eq!(use_duration(ComponentsView::of(&bow)), 72_000);
         // Anything else is not used at all.
         assert_eq!(use_duration(ComponentsView::of(&Components::new())), 0);
+    }
+
+    #[test]
+    fn a_cooling_down_stack_picks_the_cooldown_override() {
+        // `ItemProperties`' generic `cooldown` (`lambda$static$4`):
+        // `Player.getCooldowns().getCooldownPercent(stack, 0)`, clamped
+        // to 0..1 by `ClampedItemPropertyFunction.call` — so a stack
+        // halfway through its cooldown matches a 0.5 threshold, and a
+        // stack with no cooldown never does.
+        use horizon_assets::item_model::{ClientItem, Context, ItemModels, LayerContent, NoEnv};
+        let definition = ClientItem::decode_with_base(
+            &serde_json::from_str(
+                r#"{"overrides": [{"predicate": {"minecraft:cooldown": 0.5}, "model": "minecraft:item/cooling"}]}"#,
+            )
+            .unwrap(),
+            "minecraft:item/ender_pearl",
+        )
+        .unwrap();
+        let mut models = ItemModels::default();
+        models
+            .definitions
+            .insert("minecraft:item/ender_pearl".into(), definition);
+        models.prototypes.insert(
+            "minecraft:ender_pearl".into(),
+            Components::from_iter([(
+                "minecraft:item_model".into(),
+                json!("minecraft:item/ender_pearl"),
+            )]),
+        );
+        let chosen = |cooldown: f32| {
+            let owner = OwnerState {
+                cooldown_percent: cooldown,
+                ..Default::default()
+            };
+            let context = Context {
+                display: DisplayContext::Gui,
+                owner: Some(&owner),
+                level: None,
+                seed: 0,
+            };
+            let stack = StackView::new("minecraft:ender_pearl", 1);
+            let resolved = models.resolve(&stack, &context, &NoEnv);
+            assert_eq!(resolved.layers.len(), 1);
+            let LayerContent::Model { model } = &resolved.layers[0].content else {
+                panic!("expected model leaf")
+            };
+            model.clone()
+        };
+        assert_eq!(chosen(0.0), "minecraft:item/ender_pearl");
+        assert_eq!(chosen(0.5), "minecraft:item/cooling");
+        assert_eq!(chosen(1.0), "minecraft:item/cooling");
     }
 }

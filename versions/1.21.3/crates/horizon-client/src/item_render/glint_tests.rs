@@ -78,6 +78,7 @@ fn state(sprite: &str, foil: FoilType, display: DisplayContext) -> ItemRenderSta
             render_type: None,
             shade: true,
         }],
+        custom_renderer: false,
         uses_block_light: false,
         particle: material,
         transforms: Default::default(),

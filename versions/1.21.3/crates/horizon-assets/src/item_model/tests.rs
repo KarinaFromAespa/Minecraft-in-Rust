@@ -327,6 +327,57 @@ fn item_tints_come_from_the_item_not_the_model() {
 }
 
 #[test]
+fn item_tints_for_leaves_vine_lily_pad_and_uncoloured_map_follow_1_21_3() {
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(r#"{"parent": "item/generated"}"#).unwrap(),
+        "minecraft:item/leaf",
+    )
+    .unwrap();
+    let mut models = ItemModels::default();
+    models
+        .definitions
+        .insert("minecraft:item/leaf".into(), definition);
+    let context = Context {
+        display: DisplayContext::Gui,
+        owner: None,
+        level: None,
+        seed: 0,
+    };
+    // `ItemColors` delegates these to `BlockColors` with a null level:
+    // foliage default for oak/jungle/acacia/dark-oak leaves and vines,
+    // evergreen for spruce, birch for birch, the null-level value for
+    // lily pads, mangrove already pinned by its own constant.
+    for (item, expected) in [
+        ("minecraft:oak_leaves", vec![-12_012_264]),
+        ("minecraft:jungle_leaves", vec![-12_012_264]),
+        ("minecraft:acacia_leaves", vec![-12_012_264]),
+        ("minecraft:dark_oak_leaves", vec![-12_012_264]),
+        ("minecraft:vine", vec![-12_012_264]),
+        ("minecraft:spruce_leaves", vec![-10_380_959]),
+        ("minecraft:birch_leaves", vec![-8_345_771]),
+        ("minecraft:lily_pad", vec![-9_321_636]),
+        ("minecraft:mangrove_leaves", vec![-7_158_200]),
+    ] {
+        models.prototypes.insert(
+            item.into(),
+            Components::from_iter([("minecraft:item_model".into(), json!("minecraft:item/leaf"))]),
+        );
+        let stack = StackView::new(item, 1);
+        let resolved = models.resolve(&stack, &context, &NoEnv);
+        assert_eq!(resolved.layers.len(), 1);
+        assert_eq!(resolved.layers[0].tints, expected, "{item}");
+    }
+    // A filled map with no map_color: `MapItemColor.DEFAULT`, opaque.
+    models.prototypes.insert(
+        "minecraft:filled_map".into(),
+        Components::from_iter([("minecraft:item_model".into(), json!("minecraft:item/leaf"))]),
+    );
+    let stack = StackView::new("minecraft:filled_map", 1);
+    let resolved = models.resolve(&stack, &context, &NoEnv);
+    assert_eq!(resolved.layers[0].tints, vec![-1, opaque(4_603_950)]);
+}
+
+#[test]
 fn a_patched_stack_reads_its_patch_over_its_items_defaults() {
     let mut models = ItemModels::default();
     models.prototypes.insert(

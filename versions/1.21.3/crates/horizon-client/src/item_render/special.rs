@@ -6,12 +6,12 @@
 use super::{Foil, ItemQuad, ItemRenderer, ItemSink, SpecialHost, argb};
 use crate::{block_entity_render::ModelPart, hud::Rect, mobs::EntityModelDocument};
 use glam::{Mat4, Quat, Vec3};
-use horizon_assets::item_model::{SpecialKind, SpecialModel};
-use serde_json::Value;
+use horizon_assets::item_model::{FoilType, SpecialKind, SpecialModel, StackView};
+use serde_json::{Value, json};
 use std::{collections::HashMap, f32::consts::PI, path::Path};
 
 /// Entity model layers the special renderers bake (`ModelLayers`).
-const LAYERS: [(&str, &str); 19] = [
+const LAYERS: [(&str, &str); 21] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
@@ -35,6 +35,10 @@ const LAYERS: [(&str, &str); 19] = [
     ("decorated_pot_sides", "minecraft:decorated_pot_sides#main"),
     ("shield", "minecraft:shield#main"),
     ("trident", "minecraft:trident#main"),
+    // 1.21.3 renders a bed item as its two `BedRenderer` pieces
+    // (`ModelLayers.BED_HEAD` / `BED_FOOT`).
+    ("bed_head", "minecraft:bed_head#main"),
+    ("bed_foot", "minecraft:bed_foot#main"),
 ];
 const COPPER_GOLEM_LAYERS: [(&str, &str); 4] = [
     ("copper_golem", "minecraft:copper_golem#main"),
@@ -315,6 +319,15 @@ fn statue_layer(pose: &str) -> &'static str {
         _ => "copper_golem",
     }
 }
+/// `BedRenderer.renderPiece`'s pose for one piece of the item form (the
+/// fake block entity has no level, so the direction is SOUTH): up 0.5625,
+/// the foot a block further back, then `Axis.XP` 90°. The `ZP` 180° plus
+/// SOUTH's 180° cancel, and the two half-block translations cancel with
+/// them, so only the lift and the X rotation remain.
+fn bed_piece_pose(pose: Mat4, foot: bool) -> Mat4 {
+    pose * Mat4::from_translation(Vec3::new(0.0, 0.5625, if foot { -1.0 } else { 0.0 }))
+        * Mat4::from_rotation_x(PI / 2.0)
+}
 
 /// `SpecialModelRenderer.getExtents`.
 pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3> {
@@ -340,6 +353,14 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
             &book_pose(open_angle * (PI / 180.0), *page1, *page2),
         ),
         SpecialKind::Conduit => add("conduit_shell", &none),
+        SpecialKind::Bed { .. } => {
+            // The head and foot pieces, posed as `BedRenderer` poses them.
+            for (key, foot) in [("bed_head", false), ("bed_foot", true)] {
+                if let Some(part) = renderer.part(key) {
+                    extents_of(part, "root", bed_piece_pose(id, foot), &none, &mut out);
+                }
+            }
+        }
         SpecialKind::Chest {
             openness,
             chest_type,
@@ -610,6 +631,27 @@ pub(super) fn submit(
                 }
             }
         }
+        SpecialKind::Bed { texture } => {
+            // `BedRenderer.render` of the fake block entity (no level):
+            // the head and foot pieces, SOUTH, in `Sheets.BED_TEXTURES`
+            // (`entity/bed/<color>`), with the `entitySolid` render type.
+            let sprite = texture_sprite(texture);
+            let sink = &mut CullBack(sink);
+            for (key, foot) in [("bed_head", false), ("bed_foot", true)] {
+                if let (Some(p), Some(r)) = (renderer.part(key), sprites.get(&sprite).copied()) {
+                    draw(
+                        p,
+                        "root",
+                        bed_piece_pose(pose, foot),
+                        &none,
+                        r,
+                        white,
+                        Foil::None,
+                        sink,
+                    );
+                }
+            }
+        }
         SpecialKind::Shield => {
             let patterns = pattern_layers(&argument["minecraft:banner_patterns"]);
             let base_color = argument["minecraft:base_color"].as_str();
@@ -671,6 +713,125 @@ pub(super) fn submit(
         // bundled item uses it.
         SpecialKind::EndCube { .. } => {}
     }
+}
+
+/// `ItemRenderer.renderItem`'s gate onto `BlockEntityWithoutLevelRenderer`:
+/// a model whose baked form `isCustomRenderer` (a `builtin/entity` model)
+/// renders through `renderByItem`, not as quads — and an unfoiled trident
+/// does too, even though its model is flat (`item/generated`). Returns the
+/// special model the stack draws as, or `None` when it draws quads.
+/// `custom_renderer` is the baked model's `BakedItemModel.custom_renderer`.
+pub(super) fn bewlr_special(
+    stack: &StackView,
+    foil: FoilType,
+    custom_renderer: bool,
+) -> Option<SpecialModel> {
+    if custom_renderer {
+        return dispatch(stack);
+    }
+    if stack.item == "minecraft:trident" && foil == FoilType::None {
+        return Some(SpecialModel {
+            kind: SpecialKind::Trident,
+        });
+    }
+    None
+}
+
+/// `BlockEntityWithoutLevelRenderer.renderByItem`'s dispatch on the stack:
+/// skulls, banners, beds, shulker boxes, conduit, chests, decorated pots,
+/// shields and tridents. A bell or spyglass is not one: their item models
+/// are flat (`item/generated`) and `renderByItem` has no branch for them.
+fn dispatch(stack: &StackView) -> Option<SpecialModel> {
+    let item = stack.item.strip_prefix("minecraft:")?;
+    let kind = match item {
+        "shield" => SpecialKind::Shield,
+        "chest" => SpecialKind::Chest {
+            texture: "minecraft:normal".to_owned(),
+            openness: 0.0,
+            chest_type: "single".to_owned(),
+        },
+        "trapped_chest" => SpecialKind::Chest {
+            texture: "minecraft:trapped".to_owned(),
+            openness: 0.0,
+            chest_type: "single".to_owned(),
+        },
+        "ender_chest" => SpecialKind::Chest {
+            texture: "minecraft:ender".to_owned(),
+            openness: 0.0,
+            chest_type: "single".to_owned(),
+        },
+        "conduit" => SpecialKind::Conduit,
+        "decorated_pot" => SpecialKind::DecoratedPot,
+        "trident" => SpecialKind::Trident,
+        "skeleton_skull" => SpecialKind::Head {
+            kind: "skeleton".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "wither_skeleton_skull" => SpecialKind::Head {
+            kind: "wither_skeleton".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "zombie_head" => SpecialKind::Head {
+            kind: "zombie".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "creeper_head" => SpecialKind::Head {
+            kind: "creeper".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "dragon_head" => SpecialKind::Head {
+            kind: "dragon".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "piglin_head" => SpecialKind::Head {
+            kind: "piglin".to_owned(),
+            texture: None,
+            animation: 0.0,
+        },
+        "player_head" => SpecialKind::PlayerHead,
+        _ => return dispatch_suffix(item),
+    };
+    Some(SpecialModel { kind })
+}
+
+/// The dyed suffixes: a banner, bed or shulker box by its colour. The codec
+/// decode validates the dye, so a non-dye suffix (a mod's `foo_banner`)
+/// draws quads instead of a banner.
+fn dispatch_suffix(item: &str) -> Option<SpecialModel> {
+    if let Some(color) = item.strip_suffix("_banner") {
+        return SpecialModel::decode(&json!({
+            "type": "minecraft:banner",
+            "color": color,
+        }))
+        .ok();
+    }
+    if let Some(color) = item.strip_suffix("_bed") {
+        return SpecialModel::decode(&json!({
+            "type": "minecraft:bed",
+            "texture": format!("minecraft:entity/bed/{color}"),
+        }))
+        .ok();
+    }
+    if let Some(color) = item.strip_suffix("_shulker_box") {
+        return SpecialModel::decode(&json!({
+            "type": "minecraft:shulker_box",
+            "texture": format!("minecraft:shulker_{color}"),
+        }))
+        .ok();
+    }
+    if item == "shulker_box" {
+        return SpecialModel::decode(&json!({
+            "type": "minecraft:shulker_box",
+            "texture": "minecraft:shulker",
+        }))
+        .ok();
+    }
+    None
 }
 
 #[cfg(test)]
@@ -1026,5 +1187,184 @@ mod tests {
             quads.iter().all(|q| q.cull_back),
             "entitySolid culls the pot's back faces"
         );
+    }
+    /// A bed item draws its two `BedRenderer` pieces — the head at the
+    /// item's origin and the foot a block back, both posed by the X 90° —
+    /// in `entity/bed/<color>` with the `entitySolid` back-face culling.
+    #[test]
+    fn a_bed_item_draws_its_head_and_foot_pieces() {
+        let root = std::env::temp_dir().join(format!("horizon-bed-item-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("items.json"), "{}").unwrap();
+        let piece = serde_json::json!({
+            "pose": [0, 0, 0, 0, 0, 0, 1, 1, 1],
+            "polygons": [[[0, 0, 0, 0, 0], [16, 0, 0, 1, 0],
+                          [16, 16, 0, 1, 1], [0, 16, 0, 0, 1]]],
+            "children": {}
+        });
+        std::fs::write(
+            root.join("entity-models.json"),
+            serde_json::json!({
+                "minecraft:bed_head#main": piece,
+                "minecraft:bed_foot#main": piece,
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let library = crate::model_library::ParsedModels::default().into_item_library();
+        let renderer = ItemRenderer::load_with_library(&root, library).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let sprite = Rect {
+            u0: 0.0,
+            v0: 0.0,
+            u1: 1.0,
+            v1: 1.0,
+            w: 16,
+            h: 16,
+        };
+        let sprites: HashMap<String, Rect> = [("entity/bed/red".to_owned(), sprite)]
+            .into_iter()
+            .collect();
+        let model = SpecialModel {
+            kind: SpecialKind::Bed {
+                texture: "minecraft:entity/bed/red".to_owned(),
+            },
+        };
+        let mut quads: Vec<ItemQuad> = Vec::new();
+        submit(
+            &renderer,
+            &model,
+            &Value::Null,
+            false,
+            Mat4::IDENTITY,
+            &sprites,
+            &super::super::NoHost,
+            &mut quads,
+        );
+        // One quad per piece, head first: the head spans z 0..1, the foot
+        // z -1..0, both lifted 0.5625.
+        assert_eq!(quads.len(), 2);
+        assert!(
+            quads.iter().all(|q| q.cull_back),
+            "entitySolid culls the bed's back faces"
+        );
+        let z_range = |q: &ItemQuad| {
+            let mut zs: Vec<f32> = q.pos.iter().map(|p| p.z).collect();
+            zs.sort_by(f32::total_cmp);
+            (zs[0], zs[3])
+        };
+        assert_eq!(z_range(&quads[0]), (0.0, 1.0));
+        assert_eq!(z_range(&quads[1]), (-1.0, 0.0));
+        assert!(
+            quads.iter().all(|q| (q.pos[0].y - 0.5625).abs() < 1e-6),
+            "both pieces sit at 0.5625: {:?}",
+            quads[0].pos[0]
+        );
+        // The extents cover both pieces.
+        let points = extents(&renderer, &model);
+        assert!(!points.is_empty());
+        assert!(points.iter().any(|p| (p.z - 1.0).abs() < 1e-6));
+        assert!(points.iter().any(|p| (p.z + 1.0).abs() < 1e-6));
+    }
+    /// `renderByItem`'s dispatch: every 1.21.3 item whose model is
+    /// `builtin/entity` maps to its special model, an unfoiled trident
+    /// maps even though its model is flat, and a bell, a spyglass or a
+    /// plain item draws quads.
+    #[test]
+    fn the_without_level_dispatch_covers_its_items() {
+        let special = |item: &str, foil: FoilType, custom: bool| {
+            bewlr_special(&StackView::new(item, 1), foil, custom)
+        };
+        let kind = |item: &str| special(item, FoilType::None, true).map(|m| m.kind);
+        assert_eq!(kind("minecraft:shield"), Some(SpecialKind::Shield));
+        assert_eq!(
+            kind("minecraft:chest"),
+            Some(SpecialKind::Chest {
+                texture: "minecraft:normal".to_owned(),
+                openness: 0.0,
+                chest_type: "single".to_owned(),
+            })
+        );
+        assert_eq!(
+            kind("minecraft:trapped_chest"),
+            Some(SpecialKind::Chest {
+                texture: "minecraft:trapped".to_owned(),
+                openness: 0.0,
+                chest_type: "single".to_owned(),
+            })
+        );
+        assert_eq!(
+            kind("minecraft:ender_chest"),
+            Some(SpecialKind::Chest {
+                texture: "minecraft:ender".to_owned(),
+                openness: 0.0,
+                chest_type: "single".to_owned(),
+            })
+        );
+        assert_eq!(kind("minecraft:conduit"), Some(SpecialKind::Conduit));
+        assert_eq!(
+            kind("minecraft:decorated_pot"),
+            Some(SpecialKind::DecoratedPot)
+        );
+        assert_eq!(
+            kind("minecraft:red_bed"),
+            Some(SpecialKind::Bed {
+                texture: "minecraft:entity/bed/red".to_owned(),
+            })
+        );
+        assert_eq!(
+            kind("minecraft:white_banner"),
+            Some(SpecialKind::Banner {
+                color: "white".to_owned(),
+                wall: false,
+            })
+        );
+        assert_eq!(
+            kind("minecraft:skeleton_skull"),
+            Some(SpecialKind::Head {
+                kind: "skeleton".to_owned(),
+                texture: None,
+                animation: 0.0,
+            })
+        );
+        assert_eq!(kind("minecraft:player_head"), Some(SpecialKind::PlayerHead));
+        assert_eq!(
+            kind("minecraft:white_shulker_box"),
+            Some(SpecialKind::ShulkerBox {
+                texture: "minecraft:shulker_white".to_owned(),
+                openness: 0.0,
+            })
+        );
+        assert_eq!(
+            kind("minecraft:shulker_box"),
+            Some(SpecialKind::ShulkerBox {
+                texture: "minecraft:shulker".to_owned(),
+                openness: 0.0,
+            })
+        );
+        assert_eq!(kind("minecraft:trident"), Some(SpecialKind::Trident));
+        // A bell, a spyglass and a plain item draw quads, as does a
+        // non-dye `_banner` suffix: `renderByItem` has no branch for them.
+        for item in [
+            "minecraft:bell",
+            "minecraft:spyglass",
+            "minecraft:diamond_sword",
+            "minecraft:foo_banner",
+        ] {
+            assert_eq!(kind(item), None, "{item} draws quads");
+        }
+        // The trident's flat model still goes through the without-level
+        // renderer while it has no foil; an enchanted one draws its flat
+        // model with the glint instead.
+        assert_eq!(
+            special("minecraft:trident", FoilType::None, false).map(|m| m.kind),
+            Some(SpecialKind::Trident)
+        );
+        assert_eq!(
+            special("minecraft:trident", FoilType::Standard, false),
+            None
+        );
+        // A flat model of any other item never takes the special path.
+        assert_eq!(special("minecraft:shield", FoilType::None, false), None);
     }
 }

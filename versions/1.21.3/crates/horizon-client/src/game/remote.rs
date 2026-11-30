@@ -4432,22 +4432,36 @@ impl Game<'_> {
                         )
                     })
                     .collect();
-                // CrossbowItem.isCharged: the main hand's `charged_projectiles`
-                // (AvatarRenderer.getArmPose holds a loaded crossbow up).
-                let charged = p.slots.iter().find(|(slot, _)| *slot == 0).map(|(_, s)| {
-                    s.as_ref().is_some_and(|s| {
-                        matches!(
-                            s.component(horizon_protocol::item::component::CHARGED_PROJECTILES),
-                            Some(horizon_protocol::item::Component::Stacks(list))
-                                if !list.is_empty()
-                        )
+                // CrossbowItem.isCharged: a hand's `charged_projectiles`
+                // (PlayerRenderer.getArmPose holds a loaded crossbow up).
+                // `extractHandState` fills `holdsChargedCrossbow` per hand,
+                // so the off hand needs its own flag: it keeps only an item
+                // id, not the stack.
+                let charged_for = |slot: u8| {
+                    p.slots.iter().find(|(s, _)| *s == slot).map(|(_, s)| {
+                        s.as_ref().is_some_and(|s| {
+                            matches!(
+                                s.component(
+                                    horizon_protocol::item::component::CHARGED_PROJECTILES
+                                ),
+                                Some(horizon_protocol::item::Component::Stacks(list))
+                                    if !list.is_empty()
+                            )
+                        })
                     })
-                });
+                };
+                let charged = charged_for(0);
+                let off_hand_charged = charged_for(1);
                 if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
                     if let Some(charged) = charged
                         && &*m.kind.id == "minecraft:player"
                     {
                         m.extra.charged = charged;
+                    }
+                    if let Some(charged) = off_hand_charged
+                        && &*m.kind.id == "minecraft:player"
+                    {
+                        m.extra.off_hand_charged = charged;
                     }
                     for (slot, item, stack) in items {
                         let e = &mut m.extra;

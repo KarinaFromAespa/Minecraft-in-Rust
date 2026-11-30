@@ -967,7 +967,13 @@ fn vanilla_setup(
                     Some("minecraft:crossbow") if using_main && !m.extra.charged => {
                         ArmPose::CrossbowCharge
                     }
-                    Some("minecraft:crossbow") if m.extra.charged && s.swing == 0.0 => {
+                    Some("minecraft:crossbow")
+                        if !using_main && m.extra.charged && s.swing == 0.0 =>
+                    {
+                        // PlayerRenderer.getArmPose: the hold is the
+                        // not-using branch — a hand still using its item
+                        // takes the use-animation pose (CROSSBOW_CHARGE)
+                        // above, never the hold.
                         ArmPose::CrossbowHold
                     }
                     Some("minecraft:brush") if using_main => ArmPose::Brush,
@@ -997,6 +1003,15 @@ fn vanilla_setup(
                     ArmPose::TootHorn
                 } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:brush") {
                     ArmPose::Brush
+                } else if !using_off
+                    && m.extra.off_hand.as_deref() == Some("minecraft:crossbow")
+                    && m.extra.off_hand_charged
+                    && s.swing == 0.0
+                {
+                    // PlayerRenderer.getArmPose: a hand that is not using
+                    // its item holds a loaded crossbow up (CROSSBOW_HOLD)
+                    // unless it is swinging.
+                    ArmPose::CrossbowHold
                 } else {
                     ArmPose::Item
                 }
@@ -1783,6 +1798,100 @@ mod flight_pose_tests {
         assert!((p.get("left_arm")[4] - 0.8).abs() < 1e-6);
         assert!((p.get("right_arm")[3] + 1.450_796_4).abs() < 1e-6);
         assert!((p.get("right_arm")[4] + 0.76).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_offhand_charged_crossbow_is_held_up() {
+        // PlayerRenderer.getArmPose: a hand that is not using its item
+        // holds a loaded crossbow up (CROSSBOW_HOLD) unless it is
+        // swinging — and `extractHandState` fills `holdsChargedCrossbow`
+        // per hand, so the off hand needs its own flag, not the main
+        // hand's.
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let make = || Poses {
+            map: ["head", "right_arm", "left_arm"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        // A loaded crossbow in the off hand, at rest:
+        // AnimationUtils.animateCrossbowHold on the left arm, the right
+        // arm aiming (xRot -1.5, yRot -0.6).
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:crossbow".into());
+        m.extra.off_hand_charged = true;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + PI / 2.0 - 0.1).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - 0.3).abs() < 1e-6);
+        assert!((p.get("right_arm")[3] + 1.5).abs() < 1e-6);
+        assert!((p.get("right_arm")[4] + 0.6).abs() < 1e-6);
+        // Unloaded, the same crossbow is just an ITEM.
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:crossbow".into());
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + PI / 10.0).abs() < 1e-6);
+        assert_eq!(p.get("left_arm")[4], 0.0);
+        // While the off hand is using it, the use animation wins:
+        // CROSSBOW_CHARGE, not the hold.
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:crossbow".into());
+        m.extra.off_hand_charged = true;
+        m.extra.using_item = 20;
+        m.extra.using_off_hand = true;
+        m.extra.ints[5] = 25;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + 0.970_796_35).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - 0.8).abs() < 1e-6);
+        // Mid-swing, the hold gives way to the ITEM pose, plus the
+        // attack animation's body turn.
+        let swinging = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.5,
+            baby: false,
+            partial: 0.0,
+        };
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:crossbow".into());
+        m.extra.off_hand_charged = true;
+        let mut p = make();
+        setup(&m, &swinging, &mut p, &HashMap::new());
+        let body_y = (0.5f32.sqrt() * PI * 2.0).msin() * 0.2;
+        assert!((p.get("left_arm")[3] - (-PI / 10.0 + body_y)).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - body_y).abs() < 1e-6);
+        // The main hand's hold is the same pose, mirrored.
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:crossbow".into());
+        m.extra.charged = true;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("right_arm")[3] + PI / 2.0 - 0.1).abs() < 1e-6);
+        assert!((p.get("right_arm")[4] + 0.3).abs() < 1e-6);
+        assert!((p.get("left_arm")[3] + 1.5).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - 0.6).abs() < 1e-6);
     }
 
     /// ModelPart.createPartLookup fills the name map with putIfAbsent, so of two
