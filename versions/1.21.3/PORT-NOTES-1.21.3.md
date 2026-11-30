@@ -1372,7 +1372,7 @@ the changed override code. Local verification: forced cargo check -j 1
 -p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
 rustfmt --edition 2024 --check clean on all four touched Rust files;
 item_model tests 9 pass, entity_data tests 11 pass, flight_pose_tests
-13 pass in horizon-client-lib. Rank 2: 160/189.
+13 pass in horizon-client-lib. CI crate-tests 46442610962 SUCCESS on exact head d4db2eef. Rank 2: 160/189.
 
 ## Status
 
