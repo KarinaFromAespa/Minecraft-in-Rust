@@ -1,5 +1,5 @@
 {
- "batch": 27,
+ "batch": 28,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -875,9 +875,34 @@
    "module": "crates/horizon-client-core/src/text.rs",
    "verdict": "no-change",
    "evidence": "Style$Serializer differs by exactly one added field in 1.21.4: shadow_color, via ExtraCodecs.ARGB_COLOR_CODEC, inserted second after color; the record group grows from Products$P10/Function10 (10 fields) to P11/Function11, with a new getter lambda reading Style.shadowColor. Corroborated on Style itself: 1.21.3 has no shadowColor field (create takes exactly 10 Optionals, no getShadowColor/withShadowColor); 1.21.4 adds final Integer shadowColor plus both accessors. shadow_color is a 1.21.4-only addition. The port already matches the 1.21.3 form exactly: Style has exactly the 10 vanilla fields (color, bold, italic, underlined, strikethrough, obfuscated, click, hover, insertion, font), STYLE_KEYS lists exactly the 10 vanilla keys, zero shadow hits in text.rs/component.rs, and hud.rs documents the absence (1.21.3 has no per-style shadow colour; the shadow pass uses the default ARGB.scaleRGB(color, 0.25) shade). All verified by javap on the named jars. Observation for a later era-template port: the 1.21.4 shadow_color field is an Option<Integer> (ARGB), not a TextColor."
+  },
+  "184": {
+   "module": "crates/horizon-client-render/src/packs.rs",
+   "verdict": "no-change",
+   "evidence": "MultiPackResourceManager: javap -p output is identical in both jars (same fields, same 10 methods); the full bytecode diff is exactly one line inside getPackFilterSection, where the getMetadataSection argument type changes from MetadataSectionSerializer to MetadataSectionType - a pure 1.21.4 type rename (the serializer interface is deleted in 1.21.4, where the type is a final record). Same argument, same result, same IOException catch. The Rust code parses pack.mcmeta JSON directly and has no Serializer/Type distinction; filter_of/build_overlay_uncached already implement the 1.21.3 filter/pushFilterOnly semantics, pinned by overlays_and_filters. All verified by javap on the named jars. Carried: if a pack's pack.mcmeta is unreadable, Rust drops the whole pack while vanilla keeps it with no filter - a pack-loading question for a separate item, identical in both versions, not this delta."
+  },
+  "185": {
+   "module": "widely named: sounds",
+   "verdict": "no-change",
+   "evidence": "SoundEvents: method set identical, all byte-identical modulo constant-pool indices; the only change is the static initializer, which gains exactly 15 registrations in 1.21.4 (entity.creaking.twitch, block.eyeblossom open/open_long/close/close_long/idle, block.resin break/fall/place/step, block.resin_bricks break/fall/hit/place/step) - 1628 sounds in 1.21.3, 1643 in 1.21.4, nothing removed or renamed. No assigned file references any of the 15; the protocol layer already maps unmapped 1.21.4 sounds to silent. All verified by javap on the named jars. Carried: timeline.rs eyeblossom_tick emits the 1.21.4-only eyeblossom sounds (eyeblossom/resin have zero entries in the 1.21.3 jar) - unreachable with genuine 1.21.3 data, same family as the existing eyeblossom flags; leads.rs plays minecraft:item.lead.* and minecraft:item.shears.snip, which exist in neither jar (1.21.6-era sounds; vanilla 1.21.3 plays only LEASH_KNOT_BREAK/PLACE) - belongs with the lead/leash items, not this delta; potent_sulfur geyser sounds and the sulfur_cube_bucket mapping reference 26.x-only content absent from both jars."
+  },
+  "186": {
+   "module": "widely named: tags",
+   "verdict": "no-change",
+   "evidence": "ItemTags: bind(String) is byte-identical; the only change is the static initializer, differing by exactly 8 tags - flowers, tall_flowers, trim_templates only in 1.21.3 (172 TagKey fields), skeleton/drowned/piglin/pillager_preferred_weapons and wither_skeleton_disliked_weapons only in 1.21.4 (174 fields), the five consumed by the 1.21.4 AbstractSkeleton/Drowned/Piglin/Pillager/WitherSkeleton classes. The 1.21.3-only tags have no gameplay consumer (only datagen); the FLOWERS gameplay uses reference BlockTags.FLOWERS, present in both. All four assigned files already match the 1.21.3 form. All verified by javap on the named jars and the jars' tag JSONs. Carried: cauldron.rs removes_dye cites minecraft:cauldron_can_remove_dye, which exists in neither jar - vanilla 1.21.3 gates dye-washing on minecraft:dyeable for the six items, so the wash branch is dead in the port; and piglins.rs, mob_looting.rs, mobs/equip.rs reference the 1.21.4-only weapon tags, which miss with 1.21.3 data - those files belong to closed items 16/81/82, and mobs/equip.rs is also listed under open item 190."
+  },
+  "187": {
+   "module": "widely named: util",
+   "verdict": "no-change",
+   "evidence": "ExtraCodecs$LateBoundIdMapper is new in 1.21.4 and absent from both 1.21.3 jars (no such class, zero references in the whole 1.21.3 server jar); it exists in both 1.21.4 jars. Its codec(Codec) method depends on the idResolverCodec(Codec, Function, Function) overload, itself new in 1.21.4. Its only users are the 1.21.4 item-model codec classes (ItemModels, ItemTintSources, Conditional/Select/RangeSelectItemModelProperties, SpecialModelRenderers), none of which exist in 1.21.3. No LateBound/idMapper/idResolver reference exists anywhere in the 1.21.3 Rust tree, so the port already matches the 1.21.3 form - the class correctly does not exist. All verified by javap on the named jars. Sibling note resolved: the other new 1.21.4 ExtraCodecs methods were already covered by item 65 (carry-over)."
+  },
+  "188": {
+   "module": "crates/horizon-client/src/mobs/wither.rs",
+   "verdict": "ported",
+   "evidence": "WitherBoss.createNavigation in 1.21.3 builds a FlyingPathNavigation and calls setCanOpenDoors(false), setCanFloat(true), setCanPassDoors(true); 1.21.4 drops only the setCanPassDoors call, because NodeEvaluator then defaults canPassDoors to true (1.21.4 ctor adds iconst_1; putfield canPassDoors, absent in 1.21.3). The wither already landed on the 1.21.3 form via defaults; register() now states the three flags explicitly, pinned by new test a_wither_flies_a_flying_navigation_that_passes_but_never_opens_doors (7 wither tests pass in horizon-client-lib). All verified by javap on the named jars."
   }
  },
- "note": "Batch 27 (2026-11-30): 5 items - 0 ported, 5 no-change (179, 180, 181, 182, 183). Rank 2: 175/189.",
+ "note": "Batch 28 (2026-11-30): 5 items - 1 ported, 4 no-change (184, 185, 186, 187, 188). Rank 2: 180/189.",
  "rank": 2,
  "release": "1.21.3"
 }

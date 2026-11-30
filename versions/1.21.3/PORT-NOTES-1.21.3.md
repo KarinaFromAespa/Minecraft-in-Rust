@@ -1445,6 +1445,45 @@ fields and the port already matches, with the absence documented in hud.rs.
 Local verification: forced cargo check -j 1 -p horizon-client --lib --bins
 --tests green (0 errors, 0 warnings). CI crate-tests 46458568317 SUCCESS on exact head bdb7c359. Rank 2: 175/189.
 
+Batch 28 (2026-11-30): items 184, 185, 186, 187, 188 - 1 ported, 4 no-change.
+Item 184 (pack resource manager): no-change - the only 1.21.3 to 1.21.4
+difference is the getMetadataSection descriptor changing from
+MetadataSectionSerializer to MetadataSectionType, a pure type rename;
+the Rust pack-filter code already matches 1.21.3. Item 185 (sounds):
+no-change - SoundEvents gains exactly 15 registrations in 1.21.4
+(creaking twitch, eyeblossom x5, resin/resin-bricks x9); no file in the
+batch references any of them. Item 186 (item tags): no-change - the
+delta is 8 tags (flowers, tall_flowers, trim_templates only in 1.21.3;
+five preferred/disliked-weapons tags only in 1.21.4, consumed by the
+1.21.4 mob classes); the four assigned files already match 1.21.3.
+Item 187 (LateBoundIdMapper): no-change - the class is new in 1.21.4
+and absent from both 1.21.3 jars, with its whole item-model codec
+system; the port correctly has no trace of it. Item 188 (wither):
+ported in the pin-it-explicitly sense - 1.21.3 createNavigation sets
+setCanOpenDoors(false), setCanFloat(true), setCanPassDoors(true), and
+1.21.4 drops the last call only because NodeEvaluator then defaults
+canPassDoors to true; register() now states the three flags, pinned by
+a new regression test. Carried: timeline.rs eyeblossom_tick emits
+1.21.4-only eyeblossom sounds (unreachable with genuine 1.21.3 data,
+same family as the existing eyeblossom flags); leads.rs plays
+item.lead.* and item.shears.snip, which exist in neither jar
+(1.21.6-era sounds; vanilla 1.21.3 plays only LEASH_KNOT_BREAK/PLACE);
+potent_sulfur geyser sounds and the sulfur_cube_bucket mapping
+reference 26.x-only content absent from both jars; cauldron.rs
+removes_dye cites minecraft:cauldron_can_remove_dye, which exists in
+neither jar - vanilla 1.21.3 gates dye-washing on minecraft:dyeable,
+so the wash branch is dead in the port; piglins.rs, mob_looting.rs
+and mobs/equip.rs reference the 1.21.4-only weapon tags, which miss
+with 1.21.3 data (those files belong to closed items 16/81/82, and
+mobs/equip.rs is also listed under open item 190); an unreadable
+pack.mcmeta drops the whole pack in the port while vanilla keeps it
+with no filter. Local verification: forced cargo check -j 1 -p
+horizon-client --lib --bins --tests green (0 errors; one pre-existing
+unused-variable warning in entities.rs:5325, untouched since batch 12);
+rustfmt --edition 2024 --check clean on wither.rs; wither tests 7 pass,
+sound_preview tests 2 pass, parrot tests 6 pass, protocol world tests
+13 pass. Rank 2: 180/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
