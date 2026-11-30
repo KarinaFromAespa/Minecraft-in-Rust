@@ -159,7 +159,7 @@ impl Game<'_> {
             .extend(self.be_anims.shulkers.iter().map(|(p, s)| (*p, s.clone())));
     }
     /// `BlockState.getTicker` of every state, for the block entities ticked
-    /// here. A creaking heart keeps its slot while uprooted (see
+    /// here. A creaking heart keeps its slot while disabled (see
     /// `tick_creaking_heart`).
     fn ticking_states(&self) -> Vec<Ticking> {
         let registry = self.pack.assets.registry;

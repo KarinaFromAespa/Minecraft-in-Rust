@@ -236,15 +236,15 @@ def scenarios():
     # Woken while watched, then free to hunt and hit once the player turns away.
     add('creaking_attack', 240, ['player 0.5 -60 -7.5 turn=40,180', 'mob minecraft:creaking 0.5 -60 0.5 180 74 persistent'])
     # A creaking heart in a pale oak trunk: by night it spawns its creaking near a player,
-    # by day it sleeps, without logs it is uprooted, with no player near it waits.
+    # by day it sleeps, without logs it is disabled, with no player near it waits.
     TRUNK = ['block 3 -60 3 minecraft:pale_oak_log[axis=y]', 'block 3 -58 3 minecraft:pale_oak_log[axis=y]']
-    add('heart_night', 300, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking_heart_state=awake,natural=true]', 'player 0.5 -60 -6.5'], 'time=18000 spawning')
-    add('heart_day', 120, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking_heart_state=awake,natural=true]', 'player 0.5 -60 -6.5'], 'spawning')
-    add('heart_uprooted', 60, ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking_heart_state=awake,natural=true]', 'player 0.5 -60 -6.5'], 'time=18000 spawning')
+    add('heart_night', 300, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking=active]', 'player 0.5 -60 -6.5'], 'time=18000 spawning')
+    add('heart_day', 120, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking=active]', 'player 0.5 -60 -6.5'], 'spawning')
+    add('heart_disabled', 60, ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking=active]', 'player 0.5 -60 -6.5'], 'time=18000 spawning')
     # A player hits the heart's creaking: no damage, but the heart bleeds resin and trails.
-    add('heart_hurt', 260, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking_heart_state=awake,natural=true]', 'player 0.5 -60 -6.5',
+    add('heart_hurt', 260, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking=active]', 'player 0.5 -60 -6.5',
                             'hurt 60 0', 'hurt 64 0', 'hurt 200 0'], 'time=18000 spawning')
-    add('heart_far', 120, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking_heart_state=awake,natural=true]', 'player 40.5 -60 0.5'], 'time=18000 spawning')
+    add('heart_far', 120, TRUNK + ['heart 3 -59 3 minecraft:creaking_heart[axis=y,creaking=active]', 'player 40.5 -60 0.5'], 'time=18000 spawning')
     # Llamas and trader llamas: strolling, looking at the player, a baby following its parent and a
     # llama hunting a wolf (LlamaAttackWolfGoal) and spitting at it.
     for species, seed in [('llama', 61), ('trader_llama', 62)]:

@@ -574,7 +574,7 @@ fn print_heart(
 ) {
     let state = registry
         .state(world.block(at[0], at[1], at[2]))
-        .and_then(|s| s.properties.get("creaking_heart_state").cloned())
+        .and_then(|s| s.properties.get("creaking").cloned())
         .unwrap_or_default();
     let _ = writeln!(
         out,
@@ -1515,14 +1515,14 @@ pub fn main() -> horizon_client::Result<()> {
                 horizon_client::mobs::apply_mob_pushes(m, &mut pushes);
             }
             let w = mob_world!(&snapshot);
-            // ServerLevel.tickBlockEntities: the hearts (none ticks once uprooted).
+            // ServerLevel.tickBlockEntities: the hearts (none ticks once disabled).
             heart_events.append(&mut heart_events_later);
             for (at, h) in &mut hearts {
-                let uprooted = registry
+                let disabled = registry
                     .state(w.world.block(at[0], at[1], at[2]))
-                    .and_then(|s| s.properties.get("creaking_heart_state").cloned())
-                    .is_some_and(|v| v == "uprooted");
-                if uprooted {
+                    .and_then(|s| s.properties.get("creaking").cloned())
+                    .is_some_and(|v| v == "disabled");
+                if disabled {
                     continue;
                 }
                 let mut host = Host {

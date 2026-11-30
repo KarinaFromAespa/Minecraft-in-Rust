@@ -89,7 +89,7 @@ impl Game<'_> {
             .assets
             .registry
             .state(state)
-            .and_then(|s| s.properties.get("creaking_heart_state").cloned())
+            .and_then(|s| s.properties.get("creaking").cloned())
             .unwrap_or_default()
     }
     /// Runs `f` on the heart at `key` with the game's mobs and level random,
@@ -223,7 +223,7 @@ impl Game<'_> {
         crumble(
             self,
             "minecraft:creaking_heart",
-            &[("creaking_heart_state", "awake")],
+            &[("creaking", "active")],
             10,
         );
     }
@@ -251,7 +251,7 @@ impl Game<'_> {
             .put(key, BlockEntity::CreakingHeart(heart));
     }
     /// `CreakingHeartBlockEntity.serverTick` of the heart at `key`. Its slot
-    /// stays while uprooted, so that a heart whose block went away is still
+    /// stays while disabled, so that a heart whose block went away is still
     /// found here and lets go of its protector.
     pub(super) fn tick_creaking_heart(&mut self, key: Pos) -> Result<()> {
         let Some(BlockEntity::CreakingHeart(mut heart)) = self.world.block_entities.take(&key)
@@ -267,8 +267,8 @@ impl Game<'_> {
             })?;
             return Ok(());
         }
-        // getTicker: none once uprooted.
-        if self.heart_state_name(state) != "uprooted" {
+        // getTicker: none once disabled.
+        if self.heart_state_name(state) != "disabled" {
             let pos = [key.0, key.1, key.2];
             let others = creaking_heart::tick_updates(&heart);
             self.with_heart(key, &mut heart, others, |h, w, lr, host, out| {

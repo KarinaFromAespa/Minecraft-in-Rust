@@ -1,5 +1,5 @@
 //! The creaking heart's block entity (`CreakingHeartBlockEntity`): at night
-//! an awake heart in a pale oak trunk spawns a creaking that protects it
+//! an active heart in a pale oak trunk spawns a creaking that protects it
 //! (`SpawnUtil.trySpawnMob`), lets it go by day or when it strays too far,
 //! and when that creaking is hurt emits trails from the heart. The game and
 //! the mob AI probe both tick hearts through this module; the host applies
@@ -396,7 +396,7 @@ pub fn tick_updates(heart: &CreakingHeart) -> bool {
     heart.ticker <= 0
 }
 
-/// `CreakingHeartBlockEntity.serverTick` (hearts that are not uprooted).
+/// `CreakingHeartBlockEntity.serverTick` (hearts that are not disabled).
 pub fn server_tick(
     heart: &mut CreakingHeart,
     pos: [i32; 3],
@@ -472,8 +472,8 @@ fn set_state(
     wanted: &str,
     out: &mut Vec<HeartEvent>,
 ) {
-    if b.prop(state, "creaking_heart_state").as_deref() != Some(wanted)
-        && let Some(next) = b.with_prop(state, "creaking_heart_state", wanted)
+    if b.prop(state, "creaking").as_deref() != Some(wanted)
+        && let Some(next) = b.with_prop(state, "creaking", wanted)
     {
         b.set(pos, next, out);
     }
@@ -481,9 +481,8 @@ fn set_state(
 
 /// The rest of [`server_tick`], once [`server_tick_start`] says so:
 /// `updateCreakingState` and the protector checks, in the order 1.21.3's
-/// `serverTick` runs them. The state names are the Rust's own
-/// (`creaking_heart_state`: uprooted/dormant/awake for vanilla's
-/// `creaking` disabled/dormant/active).
+/// `serverTick` runs them. The state names are vanilla 1.21.3's
+/// (`creaking`: disabled/dormant/active).
 pub fn server_tick_update(
     heart: &mut CreakingHeart,
     pos: [i32; 3],
@@ -512,26 +511,26 @@ pub fn server_tick_update(
             creaking = None;
         }
         if !has_logs && creaking.is_none() {
-            set_state(&mut b, pos, state, "uprooted", out);
+            set_state(&mut b, pos, state, "disabled", out);
         }
         return;
     }
     if !has_logs {
-        set_state(&mut b, pos, state, "uprooted", out);
+        set_state(&mut b, pos, state, "disabled", out);
         return;
     }
     if !can_summon {
-        if b.prop(state, "creaking_heart_state").as_deref() == Some("awake") {
+        if b.prop(state, "creaking").as_deref() == Some("active") {
             set_state(&mut b, pos, state, "dormant", out);
         }
         return;
     }
-    if b.prop(state, "creaking_heart_state").as_deref() == Some("dormant") {
+    if b.prop(state, "creaking").as_deref() == Some("dormant") {
         // Waking up takes a tick: the creaking spawns on the next update.
-        set_state(&mut b, pos, state, "awake", out);
+        set_state(&mut b, pos, state, "active", out);
         return;
     }
-    if b.prop(state, "creaking_heart_state").as_deref() != Some("awake") {
+    if b.prop(state, "creaking").as_deref() != Some("active") {
         return;
     }
     if !host.spawning_monsters() {

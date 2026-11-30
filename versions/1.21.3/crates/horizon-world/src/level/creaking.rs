@@ -25,15 +25,14 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 && b.table.text(neighbour, b.props.axis) == axis
         })
     }
-    /// `CreakingHeartBlock.updateState`: an uprooted heart with its logs goes
+    /// `CreakingHeartBlock.updateState`: an disabled heart with its logs goes
     /// dormant; waking to `ACTIVE` is the block entity's server tick, never
     /// this placement/shape update (1.21.4 wakes it here at night).
     pub(crate) fn heart_update_state(&self, state: BlockStateId, pos: BlockPos) -> BlockStateId {
         let b = self.b;
-        let uprooted = b.table.text(state, b.props.creaking_heart_state) == "uprooted";
-        if uprooted && self.heart_has_required_logs(state, pos) {
-            b.table
-                .set_text(state, b.props.creaking_heart_state, "dormant")
+        let disabled = b.table.text(state, b.props.creaking) == "disabled";
+        if disabled && self.heart_has_required_logs(state, pos) {
+            b.table.set_text(state, b.props.creaking, "dormant")
         } else {
             state
         }

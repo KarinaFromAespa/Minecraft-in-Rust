@@ -99,7 +99,7 @@ enum Animate {
     DeadBush,
     /// `ShortDryGrassBlock` and `TallDryGrassBlock`.
     DryGrass,
-    /// A creaking heart that is not uprooted (`CreakingHeartBlock.animateTick`).
+    /// A creaking heart that is not disabled (`CreakingHeartBlock.animateTick`).
     CreakingHeart,
 }
 fn step(facing: &str) -> [i32; 3] {
@@ -235,7 +235,7 @@ fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Animate {
         "suspicious_gravel" => Animate::Falling(0x707070, false),
         "firefly_bush" => Animate::FireflyBush,
         "pale_hanging_moss" => Animate::PaleHangingMoss,
-        "creaking_heart" if prop("creaking_heart_state").as_deref() != Some("uprooted") => {
+        "creaking_heart" if prop("creaking").as_deref() != Some("disabled") => {
             Animate::CreakingHeart
         }
         "dead_bush" => Animate::DeadBush,

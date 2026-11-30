@@ -1485,8 +1485,8 @@ impl LevelAccess for GameLevel<'_> {
         if let Some(signal) = creaking::heart_signal(self.world, pos) {
             return if self.registry.state(state).is_some_and(|s| {
                 s.properties
-                    .get("creaking_heart_state")
-                    .is_some_and(|v| v == "uprooted")
+                    .get("creaking")
+                    .is_some_and(|v| v == "disabled")
             }) {
                 0
             } else {
