@@ -1723,8 +1723,14 @@ pub(crate) fn copy_dir_except(from: &Path, to: &Path, skip: Option<&Path>) -> st
         if Some(entry.path().as_path()) == skip {
             continue;
         }
+        // Security (M-10): never follow a link out of another launcher's
+        // game folder into this instance.
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        if file_type.is_dir() {
             copy_dir_except(&entry.path(), &target, skip)?;
         } else {
             prepare::clone_or_copy(&entry.path(), &target)?;

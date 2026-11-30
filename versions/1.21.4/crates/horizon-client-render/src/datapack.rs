@@ -340,6 +340,18 @@ pub fn copy_pack(path: &Path, dir: &Path) -> bool {
         for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
             let path = entry.path();
             let to = at.join(entry.file_name());
+            // Security (M-10): a dropped pack must not smuggle a link to a
+            // sensitive file (e.g. ~/.ssh/id_ed25519) into the world:
+            // `is_dir` and `fs::copy` both follow links, so links are
+            // skipped outright instead of copied.
+            if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+                log::warn!(
+                    "Horizon: {} is a link and is not copied into the pack",
+                    path.display()
+                );
+                whole = false;
+                continue;
+            }
             let copied = if path.is_dir() {
                 copy_dir(&path, &to)
             } else {
@@ -464,6 +476,14 @@ pub fn for_recreate(world: &Path) -> (Option<PathBuf>, Vec<String>) {
 /// A file, or a folder and everything in it.
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{} -> {}: {e}", from.display(), to.display());
+    // Security (M-10): never follow a link out of a dropped world folder.
+    if std::fs::symlink_metadata(from)
+        .map_err(err)?
+        .file_type()
+        .is_symlink()
+    {
+        return Err(format!("{} is a link and is not copied", from.display()));
+    }
     if !from.is_dir() {
         return std::fs::copy(from, to).map(drop).map_err(err);
     }
