@@ -235,6 +235,88 @@ fn read_at_most(from: impl Read, file: &str) -> Result<Vec<u8>, String> {
     Ok(program)
 }
 
+/// Whether an imported build's program still matches the checksum recorded
+/// when it was imported. Non-imports pass: their programs are Horizon's
+/// signed releases, or builds the launcher made itself.
+pub fn verify(version: &str) -> Result<(), String> {
+    if !is_imported(version) {
+        return Ok(());
+    }
+    verify_in(&backend::version_dir(version))
+}
+
+/// The same, for an import in folder `dir` (the tests' explicit one).
+fn verify_in(dir: &Path) -> Result<(), String> {
+    let record: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(dir.join(RECORD)).map_err(|_| {
+            tr("This imported build has no import record, so it cannot be checked and will not start.")
+                .to_string()
+        })?,
+    )
+    .map_err(|_| {
+        tr("This imported build's record cannot be read, so it cannot be checked and will not start.")
+            .to_string()
+    })?;
+    let expected = record["sha256"].as_str().ok_or_else(|| {
+        tr("This imported build's record has no checksum, so it cannot be checked and will not start.")
+            .to_string()
+    })?;
+    // The program itself, streamed through the hash: a game build is ~100 MB.
+    let unreadable = |e: std::io::Error| {
+        trf(
+            "This imported build's program cannot be read ({error}), so it will not start.",
+            &[("error", &e.to_string())],
+        )
+    };
+    let mut file = fs::File::open(dir.join(CLIENT)).map_err(unreadable)?;
+    let mut hash = Sha256::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = file.read(&mut buf).map_err(unreadable)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    let actual: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if actual != expected {
+        return Err(trf(
+            "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+            &[("actual", &actual)],
+        ));
+    }
+    Ok(())
+}
+
+/// The unsigned-build warning for an import's first launch, or None when the
+/// version is not an import or the warning was already shown. Marks the
+/// import record so the warning is shown once, at first launch rather than
+/// only on the Versions page.
+pub fn warn_unsigned_once(version: &str) -> Option<String> {
+    if !is_imported(version) {
+        return None;
+    }
+    warn_unsigned_once_in(&backend::version_dir(version))
+}
+
+/// The same, for an import in folder `dir` (the tests' explicit one).
+fn warn_unsigned_once_in(dir: &Path) -> Option<String> {
+    let path = dir.join(RECORD);
+    let mut record: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).ok()?).ok()?;
+    if record["warned"].as_bool().unwrap_or(false) {
+        return None;
+    }
+    record["warned"] = serde_json::json!(true);
+    // A record that cannot be marked still warns this once: the next launch
+    // shows it again rather than the launch failing over a notice.
+    let _ = fs::write(&path, record.to_string());
+    Some(
+        tr("Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.")
+            .to_string(),
+    )
+}
+
 /// Whether `program` is a Horizon game for this computer: it starts as this platform's programs
 /// do (PE on Windows, Mach-O on macOS, ELF elsewhere: a Linux build picked on Windows would
 /// only fail to start) and carries the mod API mark every game since 0.2.69 does.
@@ -436,6 +518,47 @@ mod tests {
         );
         assert_eq!(again.unwrap(), tag);
         assert_eq!(listed(&versions), 2);
+        let _ = fs::remove_dir_all(versions);
+    }
+
+    /// An import is checked against its record at launch: a swapped program
+    /// does not start, and the unsigned warning shows once.
+    #[test]
+    fn an_import_is_checked_against_its_record_at_launch() {
+        let versions = dir("verify");
+        let base = versions.join("nightly-2026-11-01-c9d474d");
+        fs::create_dir_all(base.join(".local/horizon-client/26.3")).unwrap();
+        fs::write(
+            base.join(".local/horizon-client/26.3/horizon-resources.json"),
+            b"{}",
+        )
+        .unwrap();
+        fs::write(base.join("research-lock.json"), b"lock").unwrap();
+        fs::write(base.join(CLIENT), b"signed").unwrap();
+        fs::write(base.join(".installed"), b"").unwrap();
+        let built = program(b"fork build");
+        let tag = install_in(
+            &versions,
+            "nightly-2026-11-01-c9d474d",
+            &built,
+            CLIENT,
+            "2026-11-01",
+        )
+        .unwrap();
+        let import_dir = versions.join(&tag);
+        assert!(verify_in(&import_dir).is_ok());
+        // The unsigned warning shows once, then never again.
+        assert!(warn_unsigned_once_in(&import_dir).is_some());
+        assert!(warn_unsigned_once_in(&import_dir).is_none());
+        // A swapped program does not start.
+        fs::write(import_dir.join(CLIENT), program(b"someone else's build")).unwrap();
+        assert!(verify_in(&import_dir).is_err());
+        // Restoring the imported program passes again.
+        fs::write(import_dir.join(CLIENT), &built).unwrap();
+        assert!(verify_in(&import_dir).is_ok());
+        // No record, no launch.
+        fs::remove_file(import_dir.join(RECORD)).unwrap();
+        assert!(verify_in(&import_dir).is_err());
         let _ = fs::remove_dir_all(versions);
     }
 
