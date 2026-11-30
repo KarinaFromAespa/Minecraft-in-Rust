@@ -1,5 +1,5 @@
 {
- "batch": 11,
+ "batch": 12,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -480,9 +480,49 @@
    "module": "crates/horizon-client/src/menu.rs",
    "verdict": "ported",
    "evidence": "StonecutterMenu.clickMenuButton: 1.21.4 adds an early return false when re-clicking the already-selected recipe; 1.21.3 re-selects and returns true (verified by javap on both client jars). Rust implemented the 1.21.4 form; deleted the re-click early return. The existing stonecutter shift-click test selects a fresh recipe and still passes. Brewing-stand FuelSlot/PotionSlot getNoItemIcon: no change (1.21.4-only icons; Rust has none)."
+  },
+  "10": {
+   "module": "crates/horizon-client/src/game/creatures.rs",
+   "verdict": "ported",
+   "evidence": "6 behaviour fixes, all verified by javap against the 1.21.3 jar. Cat/Wolf collar: tame baby's collar is a coin toss of one parent's colour (second random.nextBoolean), not the 1.21.4 DyeColor.getMixedColor recipe mix — breed() now tosses after the variant draw, tame-only. Bee: 1.21.3 has no mobInteract/attractsBees and wither rose is bee food, so the whole Species::Bee interact arm (wither 40 / poison 25) was deleted and the rose falls through to generic Animal.mobInteract and breeds; also the last open_eyeblossom reference in the file. MushroomCow: the flower branch has no baby check in 1.21.3 (bowl/shears do), so the extra !is_baby guard was dropped. SpawnEggItem.getType: reads the egg's minecraft:entity_data id when present (new spawn_egg_data_id/spawn_egg_type, with the ender_dragon special case and fallback to the egg's own type); used in use_spawn_egg, spawn_egg_offspring and the peaceful check (new spawn_egg_kind_allowed). EntityType.create: 1.21.3 plays the mob ambient sound after finalizeSpawn — spawn_egg_ambient added in use_spawn_egg only (not /summon or dispenser paths). spawnOffspringFromSpawnEgg: the baby now takes the egg's minecraft:custom_name. No-change: Sheep getBreedOffspring (dye mix), Egg/Enderpearl use, WitherRose entityInside, LivingEntity.die (deathScore never assigned, always 0), hurtServer killer resolution, hasLineOfSight/isLookingAtMe, EntityType.spawn/create 2-arg, updateCustomEntityTag op-only set. Tests: spawn_egg_type_tests pass locally; 6 item10_fixture_tests #[ignore] (need HORIZON_TEST_RESOURCES)."
+  },
+  "12": {
+   "module": "crates/horizon-client/src/game/lan_actions.rs",
+   "verdict": "ported",
+   "evidence": "2 ports + comment fixes. handlePickItem: 1.21.3 sends createInventoryUpdatePacket(selected), createInventoryUpdatePacket(packet.slot), then SetHeldSlot; the Rust sent only SetHeldSlot and the guest client never applies the pick itself, so added the two C::SetPlayerInventory echoes (via Hub::stack) before the held slot, in vanilla order. handleSetCreativeModeSlot: 1.21.3-only logic (1.21.4 moved it into addBlockDataToItem) — when the stack's minecraft:block_entity_data names a loaded block entity, saveToItem refreshes it before the slot/count branching, including on the drop path; implemented as Game::refresh_creative_slot_stack (pick + decode_components; the refresh replaces components, per the jar's saveCustomOnly/removeComponentsFromTag/clearComponents/setBlockEntityData/applyComponents sequence) with a new block_entity_pos helper; menu_sent[slot] keeps the raw item the client sent so the next broadcast sends the refreshed stack. Two handlePlayerPositionChange citations fixed (method exists in neither version). No-change: handleClientInformation, handleInteract, handlePlayerAction, handlePlayerCommand, handleUseItemOn, handleMovePlayer, handlePickItemFromEntity/tryPickItem, ServerPlayer awardKillScore/die/doCheckFallDamage/tick/teleportTo, BrewingStandMenu/AbstractFurnaceBlock/BrewingStandBlock. NOT ported (out of scope, flagged): hurtServer/isInvulnerableTo 60-tick spawn protection lives in horizon-world damage_immunity.rs (1.21.4 form; needs a Guest spawn timer) and handleMoveVehicle's 1.21.4 form in lan_vehicles.rs:422. Tests: pick_item_echoes_both_swapped_slots_before_the_held_slot and creative_slot_refresh_takes_the_live_chest_contents, both #[ignore] (need prepared resources)."
+  },
+  "13": {
+   "module": "crates/horizon-client/src/entities.rs",
+   "verdict": "ported",
+   "evidence": "ExperienceOrb.tick: 1.21.4 replaced the landing code with a real 0.4 bounce off the pre-move speed; 1.21.3 does setDeltaMovement(getDeltaMovement().multiply(1.0, -0.9, 1.0)) on landing, a no-op because Entity.move's restitution already zeroed the collided y velocity. The Rust implemented the 1.21.4 bounce; removed it so a falling orb comes to rest. Test: a_falling_orb_comes_to_rest_instead_of_bouncing (orb dropped from y=6 ends the landing tick with velocity.y == 0.0 and stays at rest). No-change: all 10 named Entity methods (applyEffectsFromBlocks, awardKillScore, checkInsideBlocks, collidedWithShapeMovingFrom, interact, load, makeBoundingBox, move, removeAfterChangingDimensions, setOnGroundWithMovement), Level.addParticle/getEntities, ServerEntity.sendChanges (the only delta, the tickCount > 0 velocity gate, lives in lan/tracking.rs — flagged), NameTagItem.interactLivingEntity (no canBeNameTagged gate in 1.21.3)."
+  },
+  "14": {
+   "module": "crates/horizon-client/src/game/remote.rs",
+   "verdict": "ported",
+   "evidence": "2 ports. ClientPacketListener.handleMovePlayer: 1.21.3 always sends ServerboundMovePlayerPacket.PosRot first, then ServerboundAcceptTeleportationPacket; 1.21.4 swaps the order. remote_teleport now sends S::MovePlayerPosRot immediately before the Accept in both the riding and non-riding paths. BundleItem.use/onUseTick: 1.21.3 answers CONSUME without startUsingItem (the server starts the use); 1.21.4 always starts it. remote_start_held_use bundle arm true -> false; bundles excluded from remote_use_swings (CONSUME does not swing) and from the 200-tick client-side sustain branch in remote_tick_using. No-change: handleMoveVehicle, handleSetHeldSlot, handleTakeItemEntity, tick/PlayerLoaded, handleParticleEvent, KeyboardInput.tick, Squid, ClientSideMerchant (no stillValid in 1.21.3). Flagged for elsewhere: LocalPlayer.canStartSprinting's 1.21.4 isMovingSlowly gate lives in sprint.rs:82 can_start — belongs in sprint.rs/motion.rs."
+  },
+  "16": {
+   "module": "crates/horizon-client/src/mobs/equip.rs",
+   "verdict": "ported",
+   "evidence": "3 ports. preferred_weapon_tag: 1.21.3 has no getPreferredWeaponType, no skeleton_preferred_weapons/wither_skeleton_disliked_weapons tag files and no spears — now returns None for every species (signatures kept; mob_looting.rs and piglins.rs callers unchanged). can_replace_equal_item: 1.21.3 rule is damage first, then hasAnyComponentExceptDamage(new) && !hasAnyComponentExceptDamage(current) — no enchantment-count comparison; implemented as damage then (enchantments > 0 || custom_name) per side, approximation documented (diverges only for a stack whose only extra component is something else). WitherSkeleton.canHoldItem: 1.21.4-only override; 1.21.3 AbstractSkeleton has no canHoldItem — the disliked-weapon branch was removed from wants_to_pick_up (the ItemTags.disliked_weapon field stays, set by mob_looting.rs, now documented 1.21.4-only and unread). Spear refusal is comment-only (no spears in 1.21.3). No-change: compare_armor, pickup gates, addAdditionalSaveData/readAdditionalSaveData/onLeashRemoved. Residual gap flagged: can_replace_current_item still lacks item classes, so four class-based divergences remain until the caller passes item kinds (mob_looting.rs)."
+  },
+  "24": {
+   "module": "crates/horizon-client/src/game/armor_stands.rs",
+   "verdict": "ported",
+   "evidence": "EquipmentLayerRenderer.getColorForLayer black-dye edge: bytecode identical in both versions — dyeable -> dyed != 0 ? dyed : colorWhenUndyed.orElse(0); not dyeable -> -1. The Rust returned black for dyed 0; layer_color now filters out dyed 0 so black dye falls back to the undyed colour. Test: dyed_color = Some(0) on leather -> 0xFF4065A0 (the asset brown). No-change: renderLayers/HumanoidArmorLayer (Rust matches 1.21.3), ItemInHandLayer transforms, ArmorStandRenderer, WingsLayer, EquipmentAssetManager (1.21.4-only; Rust correctly loads assets/*/models/equipment/*.json, the 1.21.3 location). Flagged: SmithingScreen empty-slot icons use the 1.21.4 gui/sprites/container/slot/ location in inventory_slots.rs:374 + stations.rs:271; 1.21.3 has only textures/item/empty_slot_*.png."
+  },
+  "25": {
+   "module": "crates/horizon-client/src/game/boat_leads.rs",
+   "verdict": "carry-over",
+   "evidence": "Comment-only, verified against the 1.21.3 jar. Held::Gone doc: canInteractWithLevel exists in neither version — reworded to tickLeash's dead-holder branch. release_boat_leash doc: removeLeash does not exist in 1.21.3 — now cites dropLeash(boolean, boolean) only. tick_boat_leash Held::Gone comment: reworded to the 1.21.3 dropLeash(entity, true, doEntityDrops) form. interact_boat_leash untie comment: Entity.interact verified — dropLeash(true, !hasInfiniteMaterials()) when the holder is the player; the Rust behaviour matches, only the removeLeash citation was wrong. No-change: AbstractBoat.remove, readAdditionalSaveData/restore, tickLeash constants (10.0/6.0). Flagged for elsewhere: leads.rs use_knot re-ties a knot's mobs/boats to the player (vanilla never re-ties) and the spectator-holder rule in mobs/leash.rs:342 (vanilla keeps the lead for a live spectator)."
+  },
+  "30": {
+   "module": "crates/horizon-client/examples/probe/mob_ai_probe.rs",
+   "verdict": "ported",
+   "evidence": "Compile fix + named-method checks. The probe was broken since batch 5b with 4 errors: (1) the heart print format string had 7 positional slots for 8 args, so {:x} landed on the linked/none &str — fixed by adding the missing {} for the linked field; the format now matches the 1.21.3 oracle's line (no ticksExisted: 1.21.3 CreakingHeartBlockEntity has no ticksExisted field and no creakingInfo — both 1.21.4-only). (2) creaking_hurt call dropped the &w (MobWorld) argument — the current 5-arg signature (heart, pos, lr, host, out) reads no block state. cargo check -p horizon-client-lib --example client_probe passes; stack_foil_fixture.rs compiles in the same binary. Named methods all no-change in the probe: ServerExplosion.hurtEntities, BeehiveBlockEntity.addOccupant, Bee$BeeEnterHiveGoal.start, Villager.spawnGolemIfNeeded (the 1.21.4 trySpawnMob boolean is passed false, skipping the extra check — exactly 1.21.3). Flagged: the Java oracle's printHeart still reads the 1.21.4-only ticksExisted/creakingInfo fields and will throw against the 1.21.3 jar until ported."
   }
  },
- "note": "Batch 11 (2026-11-30): 7 items - 5 ported (17, 22, 47, 67, 76), 2 no-change (58, 75). Rank 2: 96/189.",
+ "note": "Batch 12 (2026-11-30): 8 items - 7 ported (10, 12, 13, 14, 16, 24, 30), 1 carry-over (25). Rank 2: 104/189.",
  "rank": 2,
  "release": "1.21.3"
 }

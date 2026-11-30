@@ -881,6 +881,42 @@ form. 76 ported: the stonecutter re-click re-selects instead of
 returning false. CI crate-tests 46325819453 SUCCESS on exact head
 0074142b. Rank 2: 96/189.
 
+Batch 12 (2026-11-30): items 10, 12, 13, 14, 16, 24, 25, 30 — 7
+ported, 1 carry-over. 10 ported (6 fixes): cat/wolf collar is a coin
+toss of one parent's colour, not the 1.21.4 recipe mix; the bee
+wither-rose/poison interact arm is gone (wither rose is bee food in
+1.21.3, so it breeds); baby brown mooshrooms take flowers; spawn eggs
+read the `minecraft:entity_data` id, play the ambient sound on
+placement, and name their babies. 12 ported: pick-item now echoes both
+swapped slots before the held slot (the guest client never applies the
+pick itself); creative-mode slot refreshes a named block entity's live
+data before the slot/count branching, including on the drop path. 13
+ported: experience orbs come to rest on landing instead of bouncing
+(the 1.21.3 multiply is a no-op after move's restitution). 14 ported:
+teleport sends PosRot before AcceptTeleportation (1.21.4 swaps them);
+bundles answer CONSUME without startUsingItem and never swing. 16
+ported: no species has a preferred weapon in 1.21.3 (no tag files, no
+spears); can_replace_equal_item is damage-first then
+hasAnyComponentExceptDamage; wither skeletons have no canHoldItem
+override. 24 ported: dyed-0 leather falls back to the undyed colour
+instead of rendering black. 25 carry-over: lead citations fixed to the
+1.21.3 dropLeash form; behaviour already matched. 30 ported: the
+mob_ai_probe compiles again (heart print format had 7 slots for 8
+args; creaking_hurt dropped the MobWorld arg) — the stack-foil harness
+is unblocked. Flags for owning items: the 60-tick spawn protection in
+horizon-world damage_immunity.rs is the 1.21.4 form (needs a Guest
+spawn timer); handleMoveVehicle's 1.21.4 form in lan_vehicles.rs;
+ServerEntity's tickCount>0 velocity gate in lan/tracking.rs;
+canStartSprinting's slow gate in sprint.rs/motion.rs; smithing
+empty-slot icons use the 1.21.4 sprite location; leads.rs re-ties knots
+(vanilla never does); the Java oracle's printHeart still reads the
+1.21.4-only ticksExisted/creakingInfo; can_replace_current_item still
+lacks item classes; baseTick air-refill order in lib mobs/ai.rs is the
+1.21.4 order. Process note: in this batch one agent twice wiped the
+other two agents' in-flight edits with `git checkout --` on files
+outside its assignment; all work was re-applied and verified — never
+`git checkout` files outside your assignment in a shared worktree. Rank
+2: 104/189.
 
 ## Status
 
