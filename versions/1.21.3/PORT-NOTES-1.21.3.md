@@ -941,6 +941,53 @@ the old song in vanilla, while the decode restarts the new song from
 tick 0 — same in the 1.21.4 tree. CI crate-tests 46344273047 SUCCESS
 on exact head 4c7c26d8. Rank 2: 105/189.
 
+Batch 14 (2026-11-30): items 18, 40, 44, 48, 49 — 1 ported, 4
+no-change. The five are the first zero-named rank-2 items (all named
+items closed in batch 13). Methodology note: the batch-2 precedent
+("module identical + no named method changed per jardiff") is
+insufficient for widely-named items — the Rust implements behaviour
+under different names, so these were verified per changed method
+against the 1.21.3 bytecode (regenerated jardiff, /tmp/jardiff14.py;
+the session-1 jardiff is gone). Item 48 is a real defect: armour
+trims never rendered. The Rust read the trim palette from
+trim_material JSON's `palette_id` and loaded it from
+`textures/palettes/` — the 26.3 form; vanilla 1.21.3 has no
+`palette_id` in any of its 10 trim_material files, so
+TrimRegistry.materials was empty and TrimTexture::resolve returned
+None for every named trim. The 1.21.3 rule
+(ArmorTrim.getColorPaletteSuffix/getTexture, bytecode-verified, and
+armor_trims.json's paletted_permutations: palette_key
+trims/color_palettes/trim_palette, 14 permutations incl. the _darker
+variants): suffix = material.overrideArmorMaterials[equipmentAssetId]
+?? assetName; palette file
+textures/trims/color_palettes/<suffix>.png. Fix: TrimRegistry stores
+asset_name + override_armor_materials per material; resolve takes
+the equipment asset id; generate loads palettes from textures/ and
+defaults the base palette to trims/color_palettes/trim_palette
+(1.21.3 trim textures carry no .mcmeta). New hermetic test
+trim_material_files_drive_the_palette builds a synthetic 1.21.3-form
+root (gold on leather recolours gold, gold on gold armour recolours
+gold_darker, iron has no override); 8/8 trims tests pass locally.
+Also fixed the false EquipmentClientInfo.TrimOverride citation (no
+such class in either version; no vanilla code reads `trim_overrides`
+in 1.21.3 or 1.21.4, verified by class-file scan of both client
+jars). Item 18 (client/resources/model): no-change — 1.21.3
+ModelManager has no item-model subsystem and UnbakedModel has no
+getTop* methods; the Rust cites only BlockStateModelLoader, and the
+item-model system was ported in batch 9. Item 40
+(client/renderer/block/model): no-change — 1.21.4's BlockModel is the
+TextureSlots rework; the Rust implements the 1.21.3 classic form
+(parent chain, `#` textures, child-wins slots, FaceBakery bakeQuad).
+Item 44 (world/level/block): no-change — getRenderShape and
+getCloneItemStack are data-driven / already implemented per-block;
+pale oak EXISTS in 1.21.3 (the 1.21.4-only additions are resin +
+eyeblossom). Item 49 (client/renderer): no-change — Sheets atlas
+locations and texture files identical between jars;
+ScreenEffectRenderer differs only by 1.21.4's MultiBufferSource
+plumbing; SectionOcclusionGraph differs only by onChunkLoaded vs
+onChunkReadyToRender; CloudRenderer constants identical (the method
+diffs are constant-pool renumbering). Rank 2: 110/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

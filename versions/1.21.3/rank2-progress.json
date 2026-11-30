@@ -1,5 +1,5 @@
 {
- "batch": 13,
+ "batch": 14,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -525,9 +525,34 @@
    "module": "crates/horizon-client/src/save.rs",
    "verdict": "ported",
    "evidence": "doFireTick plumbing (1.21.4 batch 25 pattern, 2672f07d): 1.21.3 has only RULE_DOFIRETICK - LavaFluid.randomTick, FireBlock.tick and LightningBolt all read it, and no ALLOWFIRE rule exists - so the 26.x fire_spread_radius_around_player rule and its player-proximity gate go: gamerules.rs gains doFireTick, GameRules gains do_fire_tick, can_spread_fire_around is the bare rule read, the save table gains doFireTick (55 to 56) with a round-trip test pinning it false, and the lightning test is reworked to the two doFireTick cases. Item 62's two classes, both javap-verified against the 1.21.3 and 1.21.4 jars: IOWorker.isOldChunk already uses 3441 with a test pinning the boundary (3337 old, 3465 not) - no change. JukeboxBlockEntity.loadAdditional differs from 1.21.4 only in the stop-before-clear: a data load that clears the record leaves the song playing in 1.21.3, so decode_block_entity_at carries the live player's state (playing, ticks, clock), the ghost song keeps ticking while its audio lasts, and its end clears the playing state and posts JUKEBOX_STOP_PLAY once (new test, needs prepared resources). Shared gap noted, not this item's: a record-only load with no clock tag keeps the old song in vanilla, while the decode restarts the new song from tick 0 - same in the 1.21.4 tree."
+  },
+  "18": {
+   "module": "crates/horizon-assets/src/model.rs",
+   "verdict": "no-change",
+   "evidence": "0 named methods changed in all 11 classes (regenerated jardiff: 59 changed + 4 removed vs the report's 72; ModelManager 21, UnbakedModel 14, ReloadState 9, ItemModel is a moved class, present in 1.21.3's resources/model but absent from the 1.21.4 jars). 1.21.3 ModelManager has no item-model subsystem (no getItemModel/getItemProperties/bakedItemStackModels/itemProperties/entityModelSet/specialBlockModelRenderer; loadModels takes no entityModelSet/specialBlockModelRenderer params); UnbakedModel has no getTop* methods and bakeWithTopModelValues is 1.21.4-only; the Rust has no 'top' handling. Model loading cites only BlockStateModelLoader (packs.rs/catalog.rs), unchanged between versions; the item-model system was ported in batch 9. ModelBaker.rootName/sprites changed; the Rust has no rootName."
+  },
+  "40": {
+   "module": "crates/horizon-assets/src/bake.rs",
+   "verdict": "no-change",
+   "evidence": "BlockModel (27 methods), BlockModel$Deserializer (6), BlockModelDefinition (1): 0 named. 1.21.4's BlockModel is the TextureSlots rework (bake takes TextureSlots/ModelBaker/ModelState/booleans/ItemTransforms; no public getOverrides); 1.21.3's is the classic form and the Rust implements it: CuboidModel carries parent/ambient_occlusion/gui_light/textures (# references)/elements/display, resolve.rs follows the parent chain with child-wins slots, bake.rs bakes faces (cull/tint/shade/rotation) under FaceBakery's bakeQuad contract (from/to/face/sprite/direction/modelState/rotation/shade/lightEmission). The override system was ported to the 1.21.3 form in batch 9 (smoke test 0 mismatches over 1876 definitions)."
+  },
+  "44": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "no-change",
+   "evidence": "getRenderShape (14 blocks): data-driven - blocks.json export writes state.getRenderShape().name() from the version's own jar; the Rust reads it into RenderShape. Verified BedBlock/ChestBlock return ENTITYBLOCK_ANIMATED, JukeboxBlock MODEL in 1.21.3. getCloneItemStack: 1.21.4 has the 4-arg form via BlockStateBase delegation; 1.21.3 has the 3-arg form, no BlockStateBase method. The Rust's clone_item already implements all 1.21.3 per-block overrides (sweet_berry_bush->sweet_berries, candle cakes->cake, crops/stems/vines); portals/gateway return ItemStack.EMPTY in 1.21.3 and the Rust's air-filter gives the same no-pick outcome; include_data is handled caller-side as in 1.21.3. ComposterBlock.bootStrap differs only by the 1.21.4-only eyeblossoms; the Rust reads the compostable provider from item data. SoundType.<clinit> only adds RESIN/RESIN_BRICKS in 1.21.4; per-block sounds are data-driven. Blocks.<clinit> registers 1.21.4-only blocks; the block registry is data-driven from blocks.json. Pale oak EXISTS in 1.21.3 (javap-verified; the 1.21.4-only additions are resin + eyeblossom)."
+  },
+  "48": {
+   "module": "crates/horizon-client-render/src/trims.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: armor trims never rendered. The Rust read the trim palette from trim_material JSON's `palette_id` field and loaded it from `textures/palettes/` - the 26.3 form. Vanilla 1.21.3 has no `palette_id` in any of its 10 trim_material files (verified in the jar), so TrimRegistry.materials was empty and TrimTexture::resolve returned None for every named trim. The 1.21.3 rule, bytecode-verified (ArmorTrim.getColorPaletteSuffix/getTexture) and data-verified (armor_trims.json paletted_permutations: palette_key trims/color_palettes/trim_palette, 14 permutations incl. the _darker variants): suffix = material.overrideArmorMaterials[equipmentAssetId] ?? assetName; palette file textures/trims/color_palettes/<suffix>.png. Fix: TrimRegistry now stores asset_name + override_armor_materials per material; resolve takes the equipment asset id and builds the 1.21.3 palette id; generate loads palettes from textures/ and defaults the base palette to trims/color_palettes/trim_palette (1.21.3 trim textures carry no .mcmeta). Tests: updated resolve/override tests to the 1.21.3 ids, plus a hermetic trim_material_files_drive_the_palette test (synthetic 1.21.3-form root: gold on leather recolours gold, gold on gold armour recolours gold_darker, iron has no override) - 8/8 trims tests pass locally. Also fixed the false EquipmentClientInfo.TrimOverride citation (no such class in either version; no vanilla code reads `trim_overrides` in 1.21.3 or 1.21.4, verified by class-file scan of both client jars) and the TrimPredicate.matches citation (1.21.3's ItemTrimPredicate). No-change: EquipmentModel LayerType values identical (HUMANOID, HUMANOID_LEGGINGS, WINGS, WOLF_BODY, HORSE_BODY, LLAMA_BODY); CustomHeadLayer fully implemented in the 1.21.3 form (skull branch via submit_special with scale 1.1875 + profile, non-armor head-item branch via translateToHead + DisplayContext::Head, seed = entity id + 5; villager skullYOffset -0.07421875 in mob_blocks.rs)."
+  },
+  "49": {
+   "module": "crates/horizon-client-render/src/screen_effects.rs",
+   "verdict": "no-change",
+   "evidence": "Sheets (15 methods): atlas locations identical (beds/banner_patterns/shield_patterns/signs/chest/armor_trims/decorated_pot/shulker_boxes.png); render types identical (bed entitySolid, shulker/sign entityCutoutNoCull, banner/shield entityNoOutline, chest entityCutout, trims armorCutoutNoCull/decal). Texture files identical between jars (shulker/shulker_<color>, bed/<color>, signs/<wood> + hanging/); the Rust reads them from the 1.21.3 assets (chest normal/trapped/ender/copper in block_entity_render.rs). ScreenEffectRenderer (8): 1.21.4's differences are the added MultiBufferSource plumbing; the overlay behaviour is the 1.21.3 form in screen_effects.rs (underwater textures/misc/underwater.png, fire block/fire_1, two quads at +/-0.24, -0.3). SectionOcclusionGraph (3): only onChunkLoaded (1.21.3) vs onChunkReadyToRender (1.21.4) differs - a notification-timing rename; the Rust's occlusion.rs implements the full graph (BFS, 60-block/3600-squared distant rule, 28.0 section diagonal, meshed sections propagate). CloudRenderer (1): constants identical (cell 12.0, height 4.0, 0.6 blocks/sec, clouds.png, 0.8/0.9 shades); the method diffs are constant-pool renumbering only; clouds.rs matches (drift 12 blocks per 400 ticks)."
   }
  },
- "note": "Batch 13 (2026-11-30): 1 item - 1 ported (62). Rank 2: 105/189.",
+ "note": "Batch 14 (2026-11-30): 5 items - 1 ported (48), 4 no-change (18, 40, 44, 49). Rank 2: 110/189.",
  "rank": 2,
  "release": "1.21.3"
 }
