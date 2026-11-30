@@ -801,21 +801,20 @@ mod tests {
         let bolt = [8.5, 65.0, 8.5];
         for (do_fire_tick, fires) in [(true, true), (false, false)] {
             game.world.set(8, 65, 8, air).unwrap();
-            game.ui
-                .rules
-                .set("doFireTick", Value::Bool(do_fire_tick));
+            game.ui.rules.set("doFireTick", Value::Bool(do_fire_tick));
             game.player = Some(
-                horizon_client::motion::PlayerMotion::new(
-                    game.motion,
-                    Vec3::new(12.5, 65.0, 8.5),
-                )
-                .unwrap(),
+                horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(12.5, 65.0, 8.5))
+                    .unwrap(),
             );
             let random = game.world.random.clone();
             let mut bolt_random = LegacyRandom::new(0);
             let set = game.bolt_fire(bolt, 4, &mut bolt_random);
             let burning = game.world.block(8, 65, 8) != air;
-            assert_eq!((set > 0, burning), (fires, fires), "doFireTick {do_fire_tick}");
+            assert_eq!(
+                (set > 0, burning),
+                (fires, fires),
+                "doFireTick {do_fire_tick}"
+            );
             if !fires {
                 // No offset draws either: the bolt's own random is untouched,
                 // and a bolt never draws from the level's.

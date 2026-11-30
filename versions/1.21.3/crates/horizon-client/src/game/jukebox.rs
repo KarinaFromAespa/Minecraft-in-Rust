@@ -426,9 +426,7 @@ impl Game<'_> {
                 // would have posted.
                 if matches!(self.world.block_entities.get(&k), Some(BlockEntity::Jukebox(j)) if j.playing && j.record().is_none())
                 {
-                    if let Some(BlockEntity::Jukebox(j)) =
-                        self.world.block_entities.get_mut(&k)
-                    {
+                    if let Some(BlockEntity::Jukebox(j)) = self.world.block_entities.get_mut(&k) {
                         j.playing = false;
                         j.song_clock_present = false;
                         j.ticks = 0;
