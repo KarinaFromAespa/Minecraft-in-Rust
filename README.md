@@ -12,17 +12,11 @@ the same method that produced the 26.3 rewrite.
 
 The 1.21.7 port is in open playtest, and test builds are now available for 1.21.5, 1.21.6, 1.21.8, 1.21.9, 26.1, 26.1.1 and 26.2 as well. The latest test builds are on the **[releases page](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases)**. The launcher is released separately (currently [Launcher build #6](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-6)). No Microsoft account is needed but having one is the correct and proper way to use this application.
 
-The 26.2 port is also in playtest: its latest test build is
-[26.2 test build #1](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/26.2-build-1).
-On the laptop, run `pull-client.bat 26.2`, then `launch-26.2.bat` —
-the multi-version launcher is still in progress, so 26.2 plays from
-the repo for now.
-
 1. Download `horizon-launcher.exe` (Windows) or `horizon-launcher`
    (Linux) from the launcher release, and `horizon-client.exe` from
-   the 1.21.7 test build release. No extraction needed.
+   the test build release for the version you want to play. No extraction needed.
 2. Run `horizon-launcher.exe`.
-3. Press Prepare. The launcher downloads the 1.21.7 game files from
+3. Press Prepare. The launcher downloads that version's game files from
    Mojang and prepares them — a few minutes the first time.
 4. Import a game build: pick `horizon-client.exe`.
 5. Press Play, then create or open a world.
