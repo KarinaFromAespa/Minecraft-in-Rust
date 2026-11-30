@@ -1520,6 +1520,33 @@ mobs::equip 8 pass, block_entity_item 10 pass, tnt 10 pass, creaking level
 test 1 pass (vacuously - no prepared 1.21.3 resources on this VM; needs the
 laptop run for real); adapter unit tests 7 pass. CI crate-tests 46470602878 SUCCESS on exact head a45385b0. Rank 2: 185/189.
 
+Batch 30 (2026-11-30): items 194, 195, 196, 197 - 0 ported, 4 no-change.
+Rank 2 is now complete: 189/189. Item 194 (chunk section storage):
+no-change - 1.21.4 unwraps CompletionException before the IOException
+check in SectionStorage.tryRead, so a wrapped IO failure recovers instead
+of rethrowing; the port has no SectionStorage counterpart and its only
+POI disk read already warns and treats a failed read as absent. Item 195
+(structure BoundingBox): no-change - the six-int constructor's
+inverted-bounds path went from an inline IDE check to a call to the
+existing Util.logAndPauseIfInIde helper; outside an IDE both versions
+log and clamp identically. Item 196 (BlockGetter): no-change -
+boxTraverseBlocks drops the 1e-7 epsilon in 1.21.4; the port has no
+box_traverse_blocks (its sweep is the 26.x forEachBlockIntersectedBetween
+port) and matches 1.21.3 on 8 of 13 probe cases including 6 of the 9
+epsilon-sensitive ones, and 1.21.4 on none. Item 197 (wither effect):
+no-change - 1.21.4 only makes the class public and adds a DAMAGE_INTERVAL
+= 40 constant the bytecode does not even use; the port already ticks
+1.0 wither damage every 40 >> amplifier. Carried: resolve_poi swallows
+all errors (more lenient than vanilla 1.21.3); the port's BoundingBox::new
+lacks vanilla's clamp (identical gap vs both versions); the sweep-vs-
+boxTraverseBlocks residual divergences are a pre-existing algorithm gap,
+and VanillaGeometryOracle.java does not compile against the 1.21.3 jar
+(26.x API), so the geometry harness cannot pin sweep behaviour for
+1.21.3; 1.21.4's Entity.checkInsideBlocks change belongs to an Entity
+item. Local verification: forced cargo check -j 1 -p horizon-client
+--lib --bins --tests green (0 errors, 0 warnings); cargo test -p
+horizon-core --lib geometry 29 pass. Rank 2: 189/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

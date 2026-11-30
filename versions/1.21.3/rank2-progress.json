@@ -1,5 +1,5 @@
 {
- "batch": 29,
+ "batch": 30,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -925,9 +925,29 @@
    "module": "widely named: world/level/block/state",
    "verdict": "no-change",
    "evidence": "BlockBehaviour differs by exactly one method: 1.21.4 adds protected getCloneItemStack(LevelReader, BlockPos, BlockState, boolean) (default body: new ItemStack(asItem())); every other method is byte-identical. 1.21.3 has no getCloneItemStack on BlockStateBase - its client pickBlock calls Block.getCloneItemStack(LevelReader, BlockPos, BlockState) then addCustomNbtData. The port already implements the 1.21.3 form in Game::picked_stack (the block's own item plus per-block overrides, include_data = creative && ctrl), pinned by the decorated-pot tests. Nothing in the assigned files references pick/clone. All verified by javap on the named jars. Carried: copper-golem branches exist in block_items.rs, horizon-assets special.rs, horizon-client-core block_entity_nbt.rs and horizon-client-render block_entity_render.rs, but no CopperGolem* class exists in either jar - dead 26.3 carry-over, needs a cleanup decision; tools/test_pick_block_data_parity.py says it compares against \"vanilla 26.3\" and its oracle runs addBlockDataToItem on 26.3 - worth confirming the oracle version is right for this tree."
+  },
+  "194": {
+   "module": "widely named: world/level/chunk/storage",
+   "verdict": "no-change",
+   "evidence": "SectionStorage differs by exactly one method body: 1.21.4's lambda$tryRead$6 unwraps CompletionException via getCause() before the instanceof IOException check (log 'Error reading chunk {} data from disk', reportChunkLoadFailure, Optional.empty()), while 1.21.3 checks the throwable directly, so a CompletionException-wrapped IOException rethrows instead of recovering - a real 1.21.4-only fix. The port has no SectionStorage/tryRead/exceptionally counterpart (the only vanilla subclass in either jar is PoiManager; POI is derived in-memory from loaded chunks) and its only POI disk read, save.rs resolve_poi, already warns and treats a failed read as absent, i.e. it already degrades to the 1.21.4 outcome and more broadly. All verified by javap on the named jars. Carried: resolve_poi's swallow-all-errors behaviour is strictly more lenient than vanilla 1.21.3 (which rethrows wrapped non-IO failures); a faithful 1.21.3 POI-load failure mode would need a real PoiManager load path first, a separate job."
+  },
+  "195": {
+   "module": "widely named: world/level/levelgen/structure",
+   "verdict": "no-change",
+   "evidence": "BoundingBox differs by exactly one method body: the six-int constructor. 1.21.3 inlines the inverted-bounds path (throw IllegalStateException when SharedConstants.IS_RUNNING_IN_IDE, else log the error and clamp with Math.min/Math.max); 1.21.4 replaces it with one call to Util.logAndPauseIfInIde, which already exists byte-identical in 1.21.3 (log, then doPause only in an IDE - it never throws). Outside an IDE the two versions behave identically: log and clamp. Pure 1.21.4-internal refactor, IDE-only difference. The port's BoundingBox::new stores min/max as given and from_corners orders them; no caller passes inverted bounds to new (growth.rs chunk boxes ordered, stronghold.rs orient_box ordered, enhanced_terrain.rs routes inverted cases through from_corners). All verified by javap on the named jars. Carried: the port's new lacks vanilla's clamp, but that gap is identical against both vanilla versions, so it is not a 1.21.3-vs-1.21.4 difference."
+  },
+  "196": {
+   "module": "widely named: world/level",
+   "verdict": "no-change",
+   "evidence": "BlockGetter differs by exactly one method: boxTraverseBlocks. 1.21.3 extends the swept segment by eps = travel.normalize().scale(1.0E-7) at both ends (start = minPos - travel - eps, end = minPos + eps); 1.21.4 drops the epsilon (start = minPos - travel, end = minPos). The port has no box_traverse_blocks anywhere; its swept enumeration is sweep_intersected_blocks, a port of the 26.x forEachBlockIntersectedBetween, which exists in NEITHER jar. A 13-case probe (Java probe against both jars, Rust horizon-geometry-parity probe) shows Rust == 1.21.3 in 8/13 cases including 6 of the 9 epsilon-sensitive ones (the port's initial/final-box enumeration reproduces the epsilon's main effect) and Rust == 1.21.4 in 0/13 - the port does not carry the 1.21.4 form. The residual divergences (cases 2, 4, 5, 6, 9) are a structural algorithm gap between the 26.x sweep (furthest-corner DDA + initial/final-box enumeration) and 1.21.3's boxTraverseBlocks (min-corner DDA, 16-step cap, unordered set), independent of the epsilon delta; no faithful in-scope fix exists (a 1e-7 nudge would not reproduce the sets, and a true port would need rewiring every checkInsideBlocks call site, which depends on the sweep's ordered step semantics). Tests: cargo test -p horizon-core --lib geometry 29 pass. All verified by javap on the named jars. Carried: VanillaGeometryOracle.java fails to compile against the 1.21.3 jar with 17 errors (written against the 26.x API, including forEachBlockIntersectedBetween and BlockPos.betweenCornersInDirection), so the geometry harness cannot currently pin sweep behaviour for 1.21.3; 1.21.4's Entity.checkInsideBlocks also changed (per-movement makeBoundingBox(movement.to()).deflate(1e-5)) - that belongs to an Entity item, not this BlockGetter item."
+  },
+  "197": {
+   "module": "crates/horizon-client/src/mobs/ai.rs",
+   "verdict": "no-change",
+   "evidence": "WitherMobEffect differs only in access and one added constant: 1.21.4 makes the class public and adds public static final int DAMAGE_INTERVAL = 40; 1.21.3 has no such field and is package-private. Method bytecode is identical in both versions apart from constant-pool indices: applyEffectTick does damageSources().wither() + hurtServer(level, wither, 1.0F) and returns true; shouldApplyEffectTickThisTick is bipush 40; ishr; duration % (40 >> amp) == 0 (true when the shifted interval is <= 0) - the literal 40 is still hardcoded in the 1.21.4 bytecode and DAMAGE_INTERVAL is not even referenced by it. The port already matches 1.21.3 exactly in tick_effects: \\\"minecraft:wither\\\" if count % interval(40) == 0 => damage(1.0, Wither) + hurt_teleports, with interval = base.wrapping_shr(amp).max(1), pinned by the_wither_effect_hurts_with_wither. All verified by javap on the named jars."
   }
  },
- "note": "Batch 29 (2026-11-30): 5 items - 2 ported, 3 no-change (189, 190, 191, 192, 193). Rank 2: 185/189.",
+ "note": "Batch 30 (2026-11-30): 4 items - 0 ported, 4 no-change (194, 195, 196, 197). Rank 2: 189/189.",
  "rank": 2,
  "release": "1.21.3"
 }
