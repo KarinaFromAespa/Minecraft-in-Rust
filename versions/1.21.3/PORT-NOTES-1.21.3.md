@@ -1336,7 +1336,7 @@ dragon (no Species for the dragon), pre-existing. Local verification:
 forced cargo check -j 1 -p horizon-client --lib --bins --tests green
 (0 errors, 0 warnings); rustfmt --edition 2024 --check clean on both
 touched leaf files; parrot tests 10 pass and raider tests 7 pass in
-horizon-client-lib. Rank 2: 155/189.
+horizon-client-lib. CI crate-tests 46436450907 SUCCESS on exact head 2bdd3616. Rank 2: 155/189.
 
 ## Status
 
