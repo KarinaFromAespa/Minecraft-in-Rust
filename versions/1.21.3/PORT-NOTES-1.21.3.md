@@ -1246,7 +1246,7 @@ a_baby_trader_llama_wears_the_trader_blanket). Local verification:
 forced cargo check -j 1 -p horizon-client --lib --bins --tests green (0
 errors, 0 warnings); rustfmt --edition 2024 --check clean on all
 touched leaf files; targeted tests pass (menu::place 6, menu:: 60,
-pick_item 3, llama 4). Rank 2: 140/189.
+pick_item 3, llama 4). CI crate-tests 46419865914 SUCCESS on exact head 6a0c947b. Rank 2: 140/189.
 
 ## Status
 
