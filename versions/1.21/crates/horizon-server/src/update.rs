@@ -510,6 +510,18 @@ pub fn download(install: &Install, release: &Release) -> Result<PathBuf, String>
     use sha2::Digest;
     let folder = install.root.join("downloads");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    // Security (L-16): the asset name is a path component, so it must be a
+    // plain file name; anything with a separator or `..` in it is refused
+    // rather than joined into the downloads folder. (It also has to match
+    // one of ASSETS to be picked at all.)
+    if release.asset.is_empty()
+        || release.asset.contains('\\')
+        || std::path::Path::new(&release.asset)
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(format!("Unsafe release asset name {:?}", release.asset));
+    }
     let path = folder.join(&release.asset);
     let part = folder.join(format!("{}.part", release.asset));
     let result = (|| {

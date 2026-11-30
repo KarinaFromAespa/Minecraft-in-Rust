@@ -539,10 +539,21 @@ pub(crate) fn get(url: &str) -> Result<ureq::Response, String> {
     })
 }
 
+/// A name safe to join as a single path component: no separator, no `..`.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('\\')
+        && std::path::Path::new(name)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 /// A Horizon game tag: `v` then a digit (`v2026.10.13`). Launcher tags never match.
+/// The whole tag must also be a plain file name: it is joined into the versions
+/// folder, so a tag like `v1/../../x` would otherwise escape that folder.
 pub fn is_game_tag(tag: &str) -> bool {
     tag.strip_prefix('v')
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()) && plain_name(tag))
 }
 
 /// The launcher version in a `launcher@X.Y.Z` (or `launcher-vX.Y.Z`) tag, or None for any other tag.
@@ -1181,16 +1192,53 @@ fn write_checked(
     horizon_release_sign::check(name, sha256, &hash.hex())
 }
 
+/// An archive entry path that stays inside its folder: relative, no `..`.
+/// (A leading `./` is fine; the tar/zip crates accept it too.)
+fn enclosed(path: &Path) -> bool {
+    !path.to_string_lossy().contains('\\')
+        && path.components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        })
+}
+
 fn unpack(archive: &Path, url: &str, to: &Path) -> Result<(), String> {
-    let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+    // Security (L-14): the tar/zip crates refuse entries that escape `to`,
+    // but check every entry path ourselves first, before anything is written:
+    // a hostile archive must not write outside the version folder.
     if url.ends_with(".tar.gz") {
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+        for entry in tar::Archive::new(flate2::read::GzDecoder::new(file))
+            .entries()
+            .map_err(|e| e.to_string())?
+        {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path().map_err(|e| e.to_string())?;
+            if !enclosed(&path) {
+                return Err(format!(
+                    "The archive holds {path:?}, which leaves its folder"
+                ));
+            }
+        }
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
         tar::Archive::new(flate2::read::GzDecoder::new(file))
             .unpack(to)
             .map_err(|e| e.to_string())
     } else {
-        zip::ZipArchive::new(file)
-            .and_then(|mut z| z.extract(to))
-            .map_err(|e| e.to_string())
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+        let mut z = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        for i in 0..z.len() {
+            let entry = z.by_index(i).map_err(|e| e.to_string())?;
+            if entry.enclosed_name().is_none() {
+                return Err(format!(
+                    "The archive holds {:?}, which leaves its folder",
+                    entry.name()
+                ));
+            }
+        }
+        z.extract(to).map_err(|e| e.to_string())
     }
 }
 
@@ -1278,6 +1326,12 @@ pub(crate) fn install_as(
     requested_architecture: Option<GameArchitecture>,
     progress: impl Fn(f32),
 ) -> Result<(), String> {
+    // Security (L-15): the tag becomes a folder name twice over (the partial
+    // folder and the installed version), so refuse one that is not a plain
+    // file name rather than letting it escape the versions folder.
+    if !plain_name(tag) {
+        return Err(format!("{tag} is not a plain file name"));
+    }
     let (url, size) = release
         .asset
         .clone()
@@ -2548,6 +2602,12 @@ pub fn preparer(
         let url = json["downloads"]["server"]["url"]
             .as_str()
             .ok_or_else(|| format!("{} has no server download", manifest.display()))?;
+        // Security (M-11): the server jar is code the launcher runs to
+        // prepare the version, so it is checked against the sha1 Mojang's
+        // manifest pins, like the client jar already is.
+        let sha1 = json["downloads"]["server"]["sha1"]
+            .as_str()
+            .ok_or_else(|| format!("{} has no server sha1", manifest.display()))?;
         log(format!("Downloading the {version} server jar from Mojang"));
         fs::create_dir_all(jar.parent().unwrap()).map_err(|e| e.to_string())?;
         let mut body = Vec::new();
@@ -2555,6 +2615,12 @@ pub fn preparer(
             .into_reader()
             .read_to_end(&mut body)
             .map_err(|e| e.to_string())?;
+        let actual = sources::sha1_hex(&body);
+        if actual != sha1 {
+            return Err(format!(
+                "The {version} server jar is not the one Mojang's manifest pins (sha1 {actual})"
+            ));
+        }
         let partial = jar.with_extension("partial");
         fs::write(&partial, body)
             .and_then(|_| fs::rename(&partial, &jar))
