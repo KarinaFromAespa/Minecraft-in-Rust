@@ -69,9 +69,12 @@ pub fn mob_shadow_radius(m: &Mob) -> f32 {
         return radius;
     }
     let age = match species {
-        S::Armadillo | S::Camel | S::CamelHusk => 0.6,
+        // `LivingEntity.getAgeScale` in 1.21.3 (server jar): 0.5, with
+        // overrides Armadillo 0.6, Camel 0.45, Dolphin 0.65, Turtle 0.3.
+        // Goat has no override in 1.21.3, so it takes the 0.5 default.
+        S::Armadillo => 0.6,
+        S::Camel | S::CamelHusk => 0.45,
         S::Dolphin => 0.65,
-        S::Goat => 0.55,
         S::Turtle => 0.3,
         _ => 0.5,
     };
@@ -473,11 +476,20 @@ mod tests {
         assert_eq!(mob_shadow_radius(&villager), 0.125);
         let mut goat = mob("minecraft:goat", S::Goat);
         goat.extra.age = -24000;
-        // Goat.getAgeScale: 0.55.
-        assert_eq!(mob_shadow_radius(&goat), 0.7 * 0.55);
+        // Goat has no getAgeScale override in 1.21.3: LivingEntity's 0.5.
+        assert_eq!(mob_shadow_radius(&goat), 0.7 * 0.5);
+        let mut camel = mob("minecraft:camel", S::Camel);
+        camel.extra.age = -24000;
+        // Camel.getAgeScale: 0.45 (1.21.3 server jar).
+        assert_eq!(mob_shadow_radius(&camel), 0.7 * 0.45);
+        let mut armadillo = mob("minecraft:armadillo", S::Armadillo);
+        armadillo.extra.age = -24000;
+        // Armadillo.getAgeScale: 0.6 (1.21.3 server jar).
+        assert_eq!(mob_shadow_radius(&armadillo), 0.4 * 0.6);
         let mut strider = mob("minecraft:strider", S::Strider);
         strider.extra.age = -24000;
-        // StriderRenderer halves AgeableMobRenderer's 0.5 * 0.5 again.
+        // StriderRenderer halves MobRenderer's 0.5 * 0.5 again
+        // (in 1.21.3 it extends MobRenderer, not AgeableMobRenderer).
         assert_eq!(mob_shadow_radius(&strider), 0.125);
         let mut turtle = mob("minecraft:turtle", S::Turtle);
         turtle.extra.age = -24000;

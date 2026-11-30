@@ -1166,7 +1166,9 @@ impl Title {
             return None;
         }
         let offset = self.scroll.get().amount.trunc();
-        let row = ((y - top - 2.0 + offset) / ROW_HEIGHT).floor();
+        // `getEntryAtPosition`: the row index counts from 4 below the
+        // list's top, after the scroll.
+        let row = ((y - top - 4.0 + offset) / ROW_HEIGHT).floor();
         if row < 0.0 || row as usize >= self.visible_worlds(worlds).count() {
             return None;
         }
@@ -2907,7 +2909,9 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 crate::ui::scrollbar(
                     batch,
                     atlas,
-                    left + ROW_WIDTH + 8.0,
+                    // `getScrollbarPosition`: the row's right edge plus the
+                    // 10-pixel outline padding (`getListOutlinePadding`).
+                    left + ROW_WIDTH + 10.0,
                     top,
                     bottom,
                     content,
@@ -3555,28 +3559,14 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         let next = create_world::next_tab_index(options.tab, key, shift)?;
         Some(self.select_create_tab(next.min(create_world::tab_count() - 1)))
     }
-    /// `AbstractSelectionList.mouseClicked`: the row under the pointer takes
-    /// a click of any button (`ObjectSelectionList.Entry.mouseClicked` accepts
-    /// them all), so a middle click selects a world and its Play, Edit and
-    /// Delete buttons hear of it (`WorldSelectionList.setSelected`), without
-    /// opening it. Only the left button joins, through [`Self::click`].
-    pub fn select_world_at(&mut self, x: f32, y: f32, size: (f32, f32)) -> bool {
-        let index = {
-            let Mode::Select { worlds, .. } = &self.mode else {
-                return false;
-            };
-            let Some((row, _)) = self.world_row_at(worlds, (x, y), size) else {
-                return false;
-            };
-            let Some((index, _)) = self.visible_worlds(worlds).nth(row) else {
-                return false;
-            };
-            index
-        };
-        if let Mode::Select { selected, .. } = &mut self.mode {
-            *selected = Some(index);
-        }
-        true
+    /// `AbstractSelectionList.mouseClicked` in 1.21.3 takes only the left
+    /// button (`isValidMouseClick`: `button == 0`), so a middle click
+    /// selects nothing. (1.21.4's `AbstractContainerWidget.mouseClicked`
+    /// dispatches a click of any button to the row, which is where the
+    /// middle-click selection came from.) The game still routes middle
+    /// clicks here; this stays a no-op until those call sites go.
+    pub fn select_world_at(&mut self, _x: f32, _y: f32, _size: (f32, f32)) -> bool {
+        false
     }
 
     /// The action and whether to play `AbstractWidget.playButtonClickSound`.
@@ -3893,7 +3883,16 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                 if self
                     .scroll
                     .get_mut()
-                    .press((x, y), left + ROW_WIDTH + 8.0, top, bottom, content, crate::ui::LIST_BAR)
+                    .press(
+                        (x, y),
+                        // `getScrollbarPosition`: the row's right edge plus
+                        // the 10-pixel outline padding.
+                        left + ROW_WIDTH + 10.0,
+                        top,
+                        bottom,
+                        content,
+                        crate::ui::LIST_BAR,
+                    )
                 {
                     return Action::None;
                 }
@@ -4640,9 +4639,14 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             return false;
         };
         let size = (size.0.ceil(), size.1.ceil());
+        let (top, bottom, _, content) = self.world_list(worlds, size);
+        let Some((row, _)) = self.world_row_at(worlds, point, size) else {
+            return false;
+        };
         let Some(index) = self
-            .world_row_at(worlds, point, size)
-            .and_then(|(row, _)| self.visible_worlds(worlds).nth(row).map(|(i, _)| i))
+            .visible_worlds(worlds)
+            .nth(row)
+            .map(|(i, _)| i)
         else {
             return false;
         };
@@ -4650,6 +4654,23 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
         if let Mode::Select { selected, .. } = &mut self.mode {
             *selected = Some(index);
         }
+        // `AbstractSelectionList.setFocused`: a focused row is scrolled into
+        // view (`ensureVisible`): above the top it scrolls up by the
+        // overhang, below the bottom it scrolls down until the row and one
+        // more row height fit.
+        let mut scroll = self.scroll.get();
+        let offset = scroll.amount.trunc();
+        let row_top = top + 4.0 - offset + row as f32 * ROW_HEIGHT;
+        let above = row_top - top - 4.0 - ROW_HEIGHT;
+        if above < 0.0 {
+            scroll.amount += above;
+        }
+        let below = bottom - row_top - ROW_HEIGHT - ROW_HEIGHT;
+        if below < 0.0 {
+            scroll.amount -= below;
+        }
+        scroll.clamp(top, bottom, content);
+        self.scroll.set(scroll);
         true
     }
     /// Which screen the title shows (a new one starts the keyboard's focus

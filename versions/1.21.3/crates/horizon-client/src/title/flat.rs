@@ -473,7 +473,10 @@ pub(super) fn buttons(w: f32, h: f32, state: &State) -> Vec<Button> {
     };
     match state.page {
         Page::Layers => {
-            let x = ((w - 308.0) * 0.5).trunc();
+            // `CreateFlatWorldScreen.init` in 1.21.3 puts the two 150-wide
+            // buttons at `width / 2 - 155` and `width / 2 + 5` (a 10-pixel
+            // gap); 1.21.4's footer layout centres a 308-wide row instead.
+            let x = (w / 2.0).floor() - 155.0;
             vec![
                 b(
                     x,
@@ -485,7 +488,7 @@ pub(super) fn buttons(w: f32, h: f32, state: &State) -> Vec<Button> {
                     70,
                 ),
                 b(
-                    x + 158.0,
+                    x + 160.0,
                     h - 52.0,
                     150.0,
                     "createWorld.customize.presets",
@@ -495,7 +498,7 @@ pub(super) fn buttons(w: f32, h: f32, state: &State) -> Vec<Button> {
                 ),
                 b(x, h - 28.0, 150.0, "gui.done", "Done", true, 72)
                     .does(crate::widgets::Action::Done),
-                b(x + 158.0, h - 28.0, 150.0, "gui.cancel", "Cancel", true, 73)
+                b(x + 160.0, h - 28.0, 150.0, "gui.cancel", "Cancel", true, 73)
                     .does(crate::widgets::Action::Cancel),
             ]
         }
@@ -526,8 +529,8 @@ pub(super) fn buttons(w: f32, h: f32, state: &State) -> Vec<Button> {
 /// The layer under the pointer (top-first), and whether the pointer is on the
 /// list at all.
 fn layer_row(state: &State, cursor: (f32, f32), size: (f32, f32)) -> Option<usize> {
-    let (top, bottom, _, _) = list_area(state, size);
-    if cursor.1 < top || cursor.1 >= bottom {
+    let (top, bottom, left, _) = list_area(state, size);
+    if cursor.0 < left || cursor.0 >= left + ROW_WIDTH || cursor.1 < top || cursor.1 >= bottom {
         return None;
     }
     let y = cursor.1 - top - 2.0 + state.scroll.amount;
@@ -538,18 +541,26 @@ fn layer_row(state: &State, cursor: (f32, f32), size: (f32, f32)) -> Option<usiz
     (row < state.settings.layers.len()).then_some(row)
 }
 fn preset_row(state: &State, cursor: (f32, f32), size: (f32, f32)) -> Option<usize> {
-    let (top, bottom, _, _) = list_area(state, size);
-    if cursor.1 < top || cursor.1 >= bottom {
+    let (top, bottom, left, _) = list_area(state, size);
+    if cursor.0 < left || cursor.0 >= left + ROW_WIDTH || cursor.1 < top || cursor.1 >= bottom {
         return None;
     }
-    let row = ((cursor.1 - top - 2.0 + state.preset_scroll.amount) / PRESET_ROW).floor() as usize;
-    (row < state.presets.len()).then_some(row)
+    // `getEntryAtPosition`: the row index counts from 4 below the top.
+    // (A float-to-`usize` cast saturates, so the negative strip needs its
+    // own check.)
+    let row = ((cursor.1 - top - 4.0 + state.preset_scroll.amount) / PRESET_ROW).floor();
+    if row < 0.0 || row as usize >= state.presets.len() {
+        return None;
+    }
+    Some(row as usize)
 }
 
 /// A press on the list, the share box or its scrollbar.
 pub(super) fn click(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let (top, bottom, left, content) = list_area(state, size);
-    let bar = left + ROW_WIDTH + 6.0;
+    // `getScrollbarPosition`: the row's right edge plus the 10-pixel
+    // outline padding.
+    let bar = left + ROW_WIDTH + 10.0;
     match state.page {
         Page::Layers => {
             if state
@@ -614,11 +625,11 @@ pub(super) fn wheel(state: &mut State, delta: f32, cursor: (f32, f32), size: (f3
     if cursor.1 < top || cursor.1 >= bottom {
         return;
     }
+    // `mouseScrolled`: the wheel moves `itemHeight / 2` per step; both
+    // lists use vanilla's 24-pixel rows.
     match state.page {
-        Page::Layers => state.scroll.wheel(delta, LAYER_ROW, top, bottom, content),
-        Page::Presets => state
-            .preset_scroll
-            .wheel(delta, PRESET_ROW, top, bottom, content),
+        Page::Layers => state.scroll.wheel(delta, 12.0, top, bottom, content),
+        Page::Presets => state.preset_scroll.wheel(delta, 12.0, top, bottom, content),
     }
 }
 pub(super) fn drag(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
@@ -806,7 +817,9 @@ fn draw_layers(
     ui::scrollbar(
         batch,
         atlas,
-        left + ROW_WIDTH + 6.0,
+        // `getScrollbarPosition`: the row's right edge plus the 10-pixel
+        // outline padding.
+        left + ROW_WIDTH + 10.0,
         top,
         bottom,
         content,
@@ -911,20 +924,23 @@ fn draw_presets(
                 rgba(255, 255, 255, 25),
             );
         }
+        // `PresetsList.Entry.render`: the slot background sits one pixel
+        // inside the row's left and top, the item one more, and the name
+        // six below the row's top.
         slot(
             atlas,
             items,
             &mut pending,
             batch,
             &preset.display,
-            left + 2.0,
-            y + 2.0,
+            left + 3.0,
+            y + 3.0,
         );
         batch.text(
             atlas,
             &preset_name(&preset.id),
             left + 2.0 + 18.0 + 5.0,
-            y + 7.0,
+            y + 8.0,
             u32::MAX,
             true,
         );
@@ -934,7 +950,9 @@ fn draw_presets(
     ui::scrollbar(
         batch,
         atlas,
-        left + ROW_WIDTH + 6.0,
+        // `getScrollbarPosition`: the row's right edge plus the 10-pixel
+        // outline padding.
+        left + ROW_WIDTH + 10.0,
         top,
         bottom,
         content,
@@ -1088,8 +1106,8 @@ pub(super) fn selection_after_removal(row: usize, remaining: usize) -> Option<us
 #[cfg(test)]
 mod tests {
     use super::{
-        FlatSettings, Page, Preset, State, click, focus_row, layer_item, list_area,
-        selection_after_removal,
+        FlatLayer, FlatSettings, Page, Preset, ROW_WIDTH, State, buttons, click, drag, focus_row,
+        layer_item, list_area, preset_row, selection_after_removal, wheel,
     };
     use crate::item_render::ItemRenderer;
     use std::path::Path;
@@ -1122,7 +1140,8 @@ mod tests {
         state.share = "typed".to_owned();
         let size = (480.0, 262.0);
         let (top, _, left, _) = list_area(&state, size);
-        let row = (left + 1.0, top + 3.0);
+        // Inside the first row: a row starts 4 below the list's top.
+        let row = (left + 1.0, top + 5.0);
         assert!(focus_row(&mut state, row, size));
         assert_eq!(state.selecting(), Some(0));
         assert_eq!(state.share, "typed");
@@ -1150,6 +1169,87 @@ mod tests {
             !tinted.is_empty() && !tinted.contains(&-65281),
             "{tinted:?}"
         );
+    }
+
+    /// `getEntryAtPosition`: a preset row starts 4 below the list's top.
+    #[test]
+    fn a_preset_row_starts_four_pixels_below_the_lists_top() {
+        let mut state = State::new(Path::new("missing"), None);
+        state.presets.push(Preset {
+            id: "minecraft:test".to_owned(),
+            display: "Test".to_owned(),
+            settings: FlatSettings::default(),
+        });
+        state.page = Page::Presets;
+        let size = (480.0, 262.0);
+        let (top, _, left, _) = list_area(&state, size);
+        assert_eq!(preset_row(&state, (left + 1.0, top + 3.0), size), None);
+        assert_eq!(preset_row(&state, (left + 1.0, top + 4.0), size), Some(0));
+    }
+
+    /// `getScrollbarPosition`: the superflat list's scrollbar sits 10 past
+    /// the rows' right edge.
+    #[test]
+    fn the_flat_lists_scrollbar_sits_ten_past_the_rows() {
+        let mut state = State::new(Path::new("missing"), None);
+        state.settings.layers = (0..10)
+            .map(|i| FlatLayer {
+                block: format!("minecraft:stone{i}"),
+                height: 1,
+            })
+            .collect();
+        let size = (480.0, 262.0);
+        let (top, _, left, _) = list_area(&state, size);
+        let bar = left + ROW_WIDTH + 10.0;
+        // Just left of the column (the old +6 column): no hold.
+        click(&mut state, (bar - 4.0, top + 10.0), size);
+        drag(&mut state, (bar - 4.0, top + 50.0), size);
+        assert_eq!(state.scroll.amount, 0.0);
+        // Inside the column: the drag scrolls to the end.
+        click(&mut state, (bar + 1.0, top + 10.0), size);
+        drag(&mut state, (bar + 1.0, top + 90.0), size);
+        // Ten layers hold 14 + 10 * 20 + 4 pixels over a 159-pixel list.
+        assert_eq!(state.scroll.amount, 59.0);
+    }
+
+    /// `CreateFlatWorldScreen.init` in 1.21.3 puts the footer buttons at
+    /// `width / 2 - 155` and `width / 2 + 5`.
+    #[test]
+    fn the_layers_footer_buttons_match_vanilla() {
+        let state = State::new(Path::new("missing"), None);
+        let found = buttons(480.0, 262.0, &state);
+        assert_eq!(found[0].x, 85.0);
+        assert_eq!(found[1].x, 245.0);
+        assert_eq!(found[2].x, 85.0);
+        assert_eq!(found[3].x, 245.0);
+    }
+
+    /// `mouseScrolled`: the wheel moves `itemHeight / 2` per step, and
+    /// both flat lists use vanilla's 24-pixel rows.
+    #[test]
+    fn the_wheel_moves_twelve_pixels_a_step_on_both_flat_lists() {
+        let mut state = State::new(Path::new("missing"), None);
+        state.settings.layers = (0..10)
+            .map(|_| FlatLayer {
+                block: "minecraft:dirt".into(),
+                height: 1,
+            })
+            .collect();
+        let size = (480.0, 262.0);
+        let (top, _, left, _) = list_area(&state, size);
+        wheel(&mut state, -1.0, (left + 1.0, top + 10.0), size);
+        assert_eq!(state.scroll.amount, 12.0);
+        state.page = Page::Presets;
+        for i in 0..10 {
+            state.presets.push(Preset {
+                id: format!("minecraft:test{i}"),
+                display: "Test".into(),
+                settings: FlatSettings::default(),
+            });
+        }
+        let (top, _, left, _) = list_area(&state, size);
+        wheel(&mut state, -1.0, (left + 1.0, top + 10.0), size);
+        assert_eq!(state.preset_scroll.amount, 12.0);
     }
 
     #[test]

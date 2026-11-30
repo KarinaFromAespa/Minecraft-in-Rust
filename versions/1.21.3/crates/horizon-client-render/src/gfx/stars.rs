@@ -213,4 +213,24 @@ mod tests {
         }
         assert_eq!(triangles, star_triangles());
     }
+
+    /// The first star quad exactly as vanilla's `SkyRenderer.drawStars` builds
+    /// it (seed 10842): a Java oracle over the 1.21.3 client jar's own
+    /// `RandomSource` and JOML prints these four vertices, and 780 of the
+    /// 1500 attempts survive the unit-ball test, so 4680 triangles in all.
+    /// The quad pins the RNG draws, the sphere normalisation, the size and
+    /// the `rotateTowards`/`rotateZ` frame, not just their shapes.
+    #[test]
+    fn first_star_matches_vanillas_draw_stars_oracle() {
+        let triangles = star_triangles();
+        assert_eq!(triangles.len(), 4680);
+        let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-3);
+        // The quad triangulates as (0, 1, 2) and (0, 2, 3).
+        assert!(near(triangles[0], [-53.2247124, 70.0560226, 47.5323868]));
+        assert!(near(triangles[1], [-53.0684547, 70.0037003, 47.7835197]));
+        assert!(near(triangles[2], [-53.2690163, 69.7954483, 47.8649292]));
+        assert!(near(triangles[3], [-53.2247124, 70.0560226, 47.5323868]));
+        assert!(near(triangles[4], [-53.2690163, 69.7954483, 47.8649292]));
+        assert!(near(triangles[5], [-53.4252739, 69.8477707, 47.6137962]));
+    }
 }

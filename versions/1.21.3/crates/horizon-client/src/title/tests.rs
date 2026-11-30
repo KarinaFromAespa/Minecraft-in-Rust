@@ -923,7 +923,11 @@ fn classic_world_selection_is_silent_until_the_entry_launches() {
 }
 
 #[test]
-fn middle_clicking_a_world_selects_it_without_joining() {
+fn middle_clicking_a_world_selects_nothing() {
+    // `AbstractSelectionList.mouseClicked` in 1.21.3 takes only the left
+    // button (`isValidMouseClick`: `button == 0`), so a middle click on a
+    // row selects nothing. (1.21.4's `AbstractContainerWidget.mouseClicked`
+    // dispatches a click of any button to the row.)
     let mut f = Fixture::new();
     f.world("World", "World");
     f.title.enter_singleplayer();
@@ -937,7 +941,36 @@ fn middle_clicking_a_world_selects_it_without_joining() {
             .enabled
     };
     assert!(!enabled(&f, "Edit"), "nothing is selected yet");
-    assert!(f.title.select_world_at(240.0, 60.0, size));
+    assert!(!f.title.select_world_at(240.0, 60.0, size));
+    assert!(
+        matches!(f.title.mode, Mode::Select { selected: None, .. }),
+        "no row is selected"
+    );
+    assert!(!enabled(&f, "Edit"), "the selection callback never runs");
+    // Outside the rows nothing happens either.
+    assert!(!f.title.select_world_at(240.0, 250.0, size));
+}
+
+#[test]
+fn a_row_starts_four_pixels_below_the_lists_top() {
+    // `AbstractSelectionList.getEntryAtPosition`: the row index counts from
+    // 4 below the list's top, so the strip just under the top belongs to no
+    // row.
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    f.title.enter_singleplayer();
+    let size = (480.0, 262.0);
+    // Three pixels below the top: no row.
+    assert_eq!(
+        f.title.click(240.0, LIST_TOP + 3.0, size),
+        (Action::None, false)
+    );
+    assert!(matches!(f.title.mode, Mode::Select { selected: None, .. }));
+    // Four pixels below: the first row.
+    assert_eq!(
+        f.title.click(240.0, LIST_TOP + 4.0, size),
+        (Action::None, false)
+    );
     assert!(matches!(
         f.title.mode,
         Mode::Select {
@@ -945,15 +978,59 @@ fn middle_clicking_a_world_selects_it_without_joining() {
             ..
         }
     ));
-    assert!(
-        enabled(&f, "Edit"),
-        "the selection callback reaches the footer"
-    );
-    // Again on the selected row: still only a selection, not a join.
-    assert!(f.title.select_world_at(240.0, 60.0, size));
-    assert!(matches!(f.title.mode, Mode::Select { .. }));
-    // Outside the rows (the footer) nothing is selected.
-    assert!(!f.title.select_world_at(240.0, 250.0, size));
+}
+
+#[test]
+fn the_scrollbar_column_sits_ten_pixels_past_the_rows_right_edge() {
+    // `AbstractSelectionList.getScrollbarPosition`: the row's right edge
+    // plus the 10-pixel outline padding, so the 6-wide column is 385..391
+    // on a 480-wide screen.
+    let mut f = Fixture::new();
+    for i in 0..5 {
+        f.world(&format!("World{i}"), &format!("World {i}"));
+    }
+    f.select();
+    let size = (480.0, 262.0);
+    // Just left of the column: no hold, a drag moves nothing.
+    f.title.click(384.0, 60.0, size);
+    f.title.drag((384.0, 100.0), size);
+    assert_eq!(f.title.scroll.get().amount, 0.0);
+    f.title.release();
+    // Inside the column: the drag scrolls to the end of the list.
+    f.title.click(386.0, 60.0, size);
+    f.title.drag((386.0, 100.0), size);
+    // Five rows hold 5 * 36 + 4 pixels over a 153-pixel list.
+    assert_eq!(f.title.scroll.get().amount, 31.0);
+}
+
+#[test]
+fn focusing_a_half_cut_row_scrolls_it_into_view() {
+    // `AbstractSelectionList.setFocused`: a focused row is scrolled into
+    // view (`ensureVisible`).
+    let mut f = Fixture::new();
+    for i in 0..10 {
+        f.world(&format!("World{i}"), &format!("World {i}"));
+    }
+    f.select();
+    let size = (480.0, 262.0);
+    // Ten rows hold 10 * 36 + 4 pixels over a 153-pixel list; one wheel
+    // step scrolls 18 down, leaving the fifth row's middle visible but
+    // its bottom cut off.
+    f.title.scroll_worlds(-1.0, (240.0, 100.0), size);
+    assert_eq!(f.title.scroll.get().amount, 18.0);
+    // The fifth row's middle: its top is 49 + 4 + 4 * 36 - 18, its middle
+    // 16 below that.
+    assert!(f.title.focus_world_row((240.0, 195.0), size));
+    assert!(matches!(
+        f.title.mode,
+        Mode::Select {
+            selected: Some(4),
+            ..
+        }
+    ));
+    // `ensureVisible`: the bottom is 202 - 179 - 36 - 36 = -49 short, so
+    // the list scrolls 49 further.
+    assert_eq!(f.title.scroll.get().amount, 67.0);
 }
 
 #[test]
@@ -1279,8 +1356,8 @@ fn scrolled_world_list_draws_inside_the_list_and_drags_its_scroller() {
     }
     f.select();
     let size = (480.0, 262.0);
-    // SelectWorldScreen's list: 49 to h - 60, scroller at the row's right + 8.
-    let bar = (480.0 / 2.0 - ROW_WIDTH / 2.0 + ROW_WIDTH + 8.0 + 3.0, 60.0);
+    // SelectWorldScreen's list: 49 to h - 60, scroller at the row's right + 10.
+    let bar = (480.0 / 2.0 - ROW_WIDTH / 2.0 + ROW_WIDTH + 10.0 + 3.0, 60.0);
     f.title.click(bar.0, bar.1, size);
     f.title.drag((bar.0, 120.0), size);
     let moved = f.title.scroll.get().amount;
