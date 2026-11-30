@@ -1421,7 +1421,7 @@ that exists in neither jar - inert 26.x carry-over, removal is a separate
 decision. Local verification: forced cargo check -j 1 -p horizon-client
 --lib --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on both touched leaf files; growth tests 2 pass and key_focus
-lib tests 13 pass. Rank 2: 170/189.
+lib tests 13 pass. CI crate-tests 46455320221 SUCCESS on exact head b1082d5c. Rank 2: 170/189.
 
 ## Status
 
