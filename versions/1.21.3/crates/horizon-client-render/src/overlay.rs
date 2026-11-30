@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn texels_are_vanilla_s() {
-        // OverlayTexture's constructor, printed by the 26.3 JVM.
+        // OverlayTexture's constructor in 1.21.3 (javap-verified).
         let vanilla = [
             255, 242, 229, 216, 203, 191, 178, 165, 152, 140, 127, 114, 101, 89, 76, 63,
         ];

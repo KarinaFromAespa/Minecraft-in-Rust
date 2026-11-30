@@ -359,22 +359,27 @@ impl Game<'_> {
         let drag = self.drag_view();
         for i in self.slots() {
             let (sx, sy) = self.slot_position(i);
+            // 1.21.3's `Slot.getNoItemIcon` returns a (block atlas, sprite)
+            // pair: the empty-slot icons are `item/empty_*` sprites of the
+            // block atlas, not the GUI atlas's `container/slot/*` (1.21.4+).
+            // `InventoryMenu$1` gives the offhand `item/empty_armor_slot_shield`;
+            // `ArmorSlot` gives `item/empty_armor_slot_*` per equipment slot.
             if i == 504 && self.offhand.is_none() {
                 batch.sprite(
                     &self.gui.atlas,
-                    "gui/sprites/container/slot/shield",
+                    "item/empty_armor_slot_shield",
                     ox + sx,
                     oy + sy,
                 );
             }
             if (500..504).contains(&i) && self.armor[i - 500].is_none() {
-                let icon = ["helmet", "chestplate", "leggings", "boots"][i - 500];
-                batch.sprite(
-                    &self.gui.atlas,
-                    &format!("gui/sprites/container/slot/{icon}"),
-                    ox + sx,
-                    oy + sy,
-                );
+                let icon = [
+                    "empty_armor_slot_helmet",
+                    "empty_armor_slot_chestplate",
+                    "empty_armor_slot_leggings",
+                    "empty_armor_slot_boots",
+                ][i - 500];
+                batch.sprite(&self.gui.atlas, &format!("item/{icon}"), ox + sx, oy + sy);
             }
             let stack = self.slot_view(i);
             self.draw_slot_item(batch, drag.as_ref(), i, &stack, ox + sx, oy + sy);

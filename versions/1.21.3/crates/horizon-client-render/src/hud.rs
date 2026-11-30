@@ -2327,7 +2327,6 @@ impl HudBatch {
                     continue;
                 }
                 let shear = |v: f32| if *italic { 1.0 - 0.25 * v } else { 0.0 };
-                let thick = if *bold { 0.1 } else { 0.0 };
                 let draw = |batch: &mut Self, ox: f32| match g.rect {
                     Some(r) => {
                         let (x0, x1, y0, y1) = (
@@ -2338,10 +2337,10 @@ impl HudBatch {
                         );
                         batch.quad(
                             [
-                                [x0 + shear(g.top) - thick, y0 - thick],
-                                [x1 + shear(g.top) + thick, y0 - thick],
-                                [x1 + shear(g.bottom) + thick, y1 + thick],
-                                [x0 + shear(g.bottom) - thick, y1 + thick],
+                                [x0 + shear(g.top), y0],
+                                [x1 + shear(g.top), y0],
+                                [x1 + shear(g.bottom), y1],
+                                [x0 + shear(g.bottom), y1],
                             ],
                             [[r.u0, r.v0], [r.u1, r.v0], [r.u1, r.v1], [r.u0, r.v1]],
                             col,
@@ -2378,13 +2377,17 @@ impl HudBatch {
                     draw(self, g.offset);
                     lift(self, start, base + 0.001);
                 }
-                let x0 = if *first { px - 1.0 } else { px };
+                // `Font.StringRenderOutput.accept`: strike/underline sit at the
+                // glyph's origin plus a flat (1, 1) in the shadow pass, not the
+                // glyph's own shadow offset (0.5 for unihex).
+                let (ex, ey) = if is_shadow { (*gx + 1.0, y + 1.0) } else { (px, py) };
+                let x0 = if *first { ex - 1.0 } else { ex };
                 let start = self.vertices.len();
                 if *strike {
-                    self.rect_uv(x0, py + 3.5, px + *advance - x0, 1.0, white, col);
+                    self.rect_uv(x0, ey + 3.5, ex + *advance - x0, 1.0, white, col);
                 }
                 if *underline {
-                    self.rect_uv(x0, py + 8.0, px + *advance - x0, 1.0, white, col);
+                    self.rect_uv(x0, ey + 8.0, ex + *advance - x0, 1.0, white, col);
                 }
                 lift(self, start, base + 0.01);
                 if !world {
@@ -4464,13 +4467,13 @@ texture=wide",
         // Advances 5 and 8, plus 1 each for bold: Font.width 15, centred.
         let x = -7.5;
         // Each glyph twice (bold), the copy a pixel right; 'й' in its 9x12
-        // box from 3 pixels above the line, each bold quad 0.1 larger.
+        // box from 3 pixels above the line.
         let near = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-4);
         let expected = [
-            [x - 0.1, -0.1, x + 8.1, 8.1],
-            [x + 0.9, -0.1, x + 9.1, 8.1],
-            [x + 5.9, -3.1, x + 15.1, 9.1],
-            [x + 6.9, -3.1, x + 16.1, 9.1],
+            [x, 0.0, x + 8.0, 8.0],
+            [x + 1.0, 0.0, x + 9.0, 8.0],
+            [x + 6.0, -3.0, x + 15.0, 9.0],
+            [x + 7.0, -3.0, x + 16.0, 9.0],
         ];
         for (got, want) in boxes[1..].iter().zip(expected) {
             assert!(near(*got, want), "{got:?} != {want:?}");

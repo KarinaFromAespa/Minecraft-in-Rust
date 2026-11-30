@@ -472,29 +472,16 @@ impl Game<'_> {
                 54.0,
             );
         }
+        // 1.21.3's horse menu has no empty-slot icons: `HorseInventoryMenu$1`
+        // (saddle) does not override `Slot.getNoItemIcon`, and the armour
+        // slot is built with a null icon, so both default to null (the
+        // 1.21.4 `container/slot/{saddle,horse_armor,llama_armor}` sprites
+        // do not exist in 1.21.3's assets). Only the slot frames are drawn.
         if open.show_saddle {
             batch.sprite(atlas, "gui/sprites/container/slot", ox + 7.0, oy + 17.0);
-            if open.saddle.is_none() {
-                batch.sprite(
-                    atlas,
-                    "gui/sprites/container/slot/saddle",
-                    ox + 8.0,
-                    oy + 18.0,
-                );
-            }
         }
         if open.show_armor {
             batch.sprite(atlas, "gui/sprites/container/slot", ox + 7.0, oy + 35.0);
-            if open.armor.is_none() {
-                let sprite = if llama::is_llama(open.species) {
-                    "gui/sprites/container/slot/llama_armor"
-                } else if nautilus::is_nautilus(open.species) {
-                    "gui/sprites/container/slot/nautilus_armor_inventory"
-                } else {
-                    "gui/sprites/container/slot/horse_armor"
-                };
-                batch.sprite(atlas, sprite, ox + 8.0, oy + 36.0);
-            }
         }
         let grey = rgba(64, 64, 64, 255);
         let title = match self.mobs.iter().find(|m| m.id == open.mob) {

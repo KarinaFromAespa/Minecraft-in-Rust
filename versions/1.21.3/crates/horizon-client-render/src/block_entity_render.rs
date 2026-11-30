@@ -789,7 +789,7 @@ fn draw_text(scene: &Scene, call: &TextCall, out: &mut Vec<Vertex>) {
     text_vertices(&glyph, scene.font.map(Font::white), call, out);
 }
 
-/// `BakedSheetGlyph.renderChar` / `Font.PreparedTextBuilder.accept`: the
+/// `BakedGlyph.renderChar` / `Font.PreparedTextBuilder.accept`: the
 /// text of `call` as glyph quads in its matrix's plane, 1 unit a font pixel,
 /// y down as the font's, with its outline when it has one. A native mod's
 /// block entity draws its text this way (`native_draw_text`).
@@ -828,7 +828,9 @@ pub fn text_vertices(
             let y = call.y + dy * g.offset;
             let advance = g.advance + if bold { g.offset } else { 0.0 };
             if let Some(cell) = g.rect {
-                let thick = if bold { 0.1 } else { 0.0 };
+                // 1.21.3 `BakedGlyph.render`: bold is a second copy at
+                // +boldOffset only — no quad expansion (the 0.1 thickening
+                // is the 1.21.4 `render`, which takes a bold flag).
                 let shear = |v| {
                     if call.style.is_italic() {
                         1.0 - 0.25 * v
@@ -837,10 +839,10 @@ pub fn text_vertices(
                     }
                 };
                 for copy in 0..=usize::from(bold) {
-                    let x0 = x + copy as f32 * g.offset + g.left - thick;
-                    let x1 = x + copy as f32 * g.offset + g.right + thick;
-                    let top = y + g.top - thick;
-                    let bottom = y + g.bottom + thick;
+                    let x0 = x + copy as f32 * g.offset + g.left;
+                    let x1 = x + copy as f32 * g.offset + g.right;
+                    let top = y + g.top;
+                    let bottom = y + g.bottom;
                     quad(
                         [
                             (x0 + shear(g.bottom), bottom),
@@ -4325,10 +4327,11 @@ mod tests {
         };
         let mut out = Vec::new();
         text_vertices(&glyph, Some(white), &call, &mut out);
-        // BakedSheetGlyph: bold expands by 0.1, italic shears by 1 - y/4,
-        // the second bold glyph is 0.5 along and 0.001 in front (Unihex).
+        // `BakedGlyph.renderChar`: bold is a second copy 0.5 along and
+        // 0.001 in front (Unihex), italic shears by 1 - y/4; the quads are
+        // not expanded (the 0.1 bold thickening is the 1.21.4 `render`).
         assert_eq!(out.len(), 24);
-        for (got, expected) in out[0].pos.iter().zip([-1.1, 8.1, 0.0]) {
+        for (got, expected) in out[0].pos.iter().zip([-1.0, 8.0, 0.0]) {
             assert!((got - expected).abs() < 1e-6);
         }
         assert!((out[4].pos[0] - out[0].pos[0] - 0.5).abs() < 1e-6);
@@ -4342,7 +4345,7 @@ mod tests {
         text_vertices(&glyph, Some(white), &call, &mut out);
         // Eight outlines contain glyphs only; effects appear once, in front.
         assert_eq!(out.len(), 8 * 8 + 24);
-        assert!((out[0].pos[0] - -1.6).abs() < 1e-6);
+        assert!((out[0].pos[0] - -1.5).abs() < 1e-6);
         assert!(out[64..].iter().all(|v| v.pos[2] >= TEXT_OVER_OUTLINE));
         // The glow tier reaches bold copies, outlines and decoration quads.
         assert!(out.iter().all(|v| v.layer >> 16 == 1));

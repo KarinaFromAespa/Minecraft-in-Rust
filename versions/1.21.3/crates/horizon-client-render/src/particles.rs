@@ -3247,8 +3247,12 @@ impl ParticleEngine {
                 q.set = set;
                 q
             }
+            // 1.21.3 has no `pale_oak_leaves` particle type: `ParticleTypes`
+            // gains `PALE_OAK_LEAVES`, and `ParticleEngine.registerProviders`
+            // its provider, only in 1.21.4. No provider, so `make` returns
+            // `None`, as vanilla's `createParticle` does for an unregistered type.
+            T::PaleOakLeaves => return None,
             T::CherryLeaves
-            | T::PaleOakLeaves
             | T::TintedLeaves
             | T::RedPoplarLeaves
             | T::OrangePoplarLeaves
@@ -5198,6 +5202,24 @@ mod tick_bench;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pale_oak_leaves_has_no_provider() {
+        // 1.21.3 has no `pale_oak_leaves` particle type (its provider is
+        // registered only in 1.21.4), so asking for one makes nothing — as
+        // vanilla's `createParticle` returns null for an unregistered type.
+        let mut engine = ParticleEngine::new(Path::new(""), &HashMap::new(), &HashSet::new());
+        assert!(
+            engine
+                .make(
+                    &ParticleOptions::simple(ParticleType::PaleOakLeaves),
+                    [0.0; 3],
+                    [0.0; 3],
+                    7
+                )
+                .is_none()
+        );
+    }
 
     #[test]
     fn legacy_spell_providers_use_velocity_rgb_and_their_original_alpha_rules() {
