@@ -1085,6 +1085,49 @@ horizon-items -p horizon-protocol -p horizon-client --lib --bins
 (3) targeted tests pass. CI crate-tests 46380771147 SUCCESS on exact
 head 5a5773e9. Rank 2: 120/189.
 
+Batch 17 (2026-11-30): items 104, 105, 107, 108, 110 — 5 ported. Item 104
+(client/gui/components): ported — the text-area scrollbar to the 1.21.3
+AbstractScrollWidget form (FittingMultiLineTextWidget extends
+AbstractScrollWidget in 1.21.3; AbstractTextAreaWidget is 1.21.4-only):
+content height I+4 vs I+8, thumb clamp(H²/(I+4), 32, H) vs
+clamp(H²/(I+8), 32, H−8), bar visible iff I>H, integer drag division for
+text areas. BarStyle gained thumb_slack/min_scroll/integer_drag;
+TEXT_AREA_BAR is 4.0/8.0/true, LIST_BAR unchanged. ChatComponent.render
+and ContainerObjectSelectionList are no-change; stale AbstractScrollArea
+citations corrected to the 1.21.3 AbstractSelectionList methods. Flagged,
+not fixed: multiline_edit SCROLL_RATE 4.0 vs vanilla 4.5 in both versions.
+Item 105 (decorated pot): ported — block_anim hardcoded the non-POSITIVE
+wobble on a false 26.3 claim (extractRenderState never copies
+lastWobbleStyle); neither 1.21.3 nor 1.21.4 has extractRenderState —
+1.21.3 DecoratedPotRenderer.render reads lastWobbleStyle directly, so the
+fix passes the real style through (a successful sherd insert renders the
+POSITIVE tilt). BlockTags.create is byte-identical; 1.21.3 has
+TALL_FLOWERS where 1.21.4 has BEE_ATTRACTIVE. Flagged, not fixed: the
+conduit never activates (the game looks up a minecraft:conduit_effect_block
+tag that exists in neither jar; vanilla uses hardcoded VALID_BLOCKS), and
+the block-entity-anim parity oracle imports blockentity/state APIs that
+exist in neither jar. Item 107 (bee): ported — attracts_bees checked
+minecraft:bee_attractive, the 1.21.4 form; 1.21.3 has no such tag, so bees
+could never find a flower. Now reads minecraft:flowers, with the
+pollinate goal's waterlogged/sunflower-half rules and the validate goal's
+plain-flowers check per the 1.21.3 bytecode; CaveVinesBlock is no-change
+(signature-only clone difference). Item 108 (projectile): ported —
+Projectile.lerpMotion rotation snap for zero-rotation projectiles (new
+projectiles::lerp_motion, called from remote_motion). Deliberately not
+ported: 1.21.3 recreateFromPacket does not set motion (one tick of zero
+velocity, unobservable). Item 110 (special renderer): ported — banner
+layers were the four 1.21.4 keys; 1.21.3 has a single ModelLayers.BANNER,
+so banner items drew nothing and the loom result preview drew nothing.
+Now one banner layer, with the loom preview holding the flag flat per
+LoomScreen. Flagged, not fixed: LayerContent::Special is never
+constructed for 1.21.3 items, so shield/banner/chest items still render
+as nothing in hand/GUI — the routing belongs to the item-29/batch-9
+owner and needs horizon-assets changes. Local verification: forced
+cargo check -j 1 -p horizon-client --lib --bins --tests green (0
+errors, 0 warnings); targeted tests pass (render scroll 28, render lib
+2064 pass with 1 pre-existing GPU-dependent HDR failure on llvmpipe,
+remote_projectiles 7, bee 4 + 2 ignored, special 6, block_entity_anim 2).
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

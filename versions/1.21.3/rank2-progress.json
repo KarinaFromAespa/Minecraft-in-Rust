@@ -1,5 +1,5 @@
 {
- "batch": 16,
+ "batch": 17,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -600,9 +600,34 @@
    "module": "crates/horizon-client/src/game/remote.rs",
    "verdict": "ported",
    "evidence": "Real defect, two pick-block defects in the remote (multiplayer) path, RemoteInputWorld::pick. (1) A survival middle-click on an entity picked its spawn egg/item whenever the player had a matching one; vanilla 1.21.3 Minecraft.pickBlock only picks entities in creative (instabuild) — the local path already gated on creative, the remote path did not. (2) A creative pick overwrote the selected hotbar slot, destroying its contents and duplicating a main-inventory match; vanilla runs Inventory.setPickedItem (suitable hotbar slot, displaced stack kept). The creative branch now delegates to pick_item::pick and sends SetCreativeModeSlot for the hand stack now selected; the survival branch (hotbar selects locally, main inventory sends PickItem(slot)) was already right. No-change: PlayerInfo hat (showHat/setShowHat/UPDATE_HAT are 1.21.4 additions; the tree's show_hat stays true and is never set from a packet), the dragon-parts tracking (1.21.4 addition; the Rust has no client dragonParts list), and the ClientPacketListener switch-map (the Rust covers exactly the seven 1.21.3 actions). pick_item module tests pass locally."
+  },
+  "104": {
+   "module": "widely named: client/gui/components",
+   "verdict": "ported",
+   "evidence": "Text-area scrollbar to the 1.21.3 AbstractScrollWidget form. FittingMultiLineTextWidget extends AbstractScrollWidget in 1.21.3 (AbstractTextAreaWidget is 1.21.4-only); content height I+4 vs I+8, thumb clamp(H^2/(I+4), 32, H) vs clamp(H^2/(I+8), 32, H-8), bar visible iff I>H vs maxScroll>0, integer drag division for text areas only. BarStyle gained thumb_slack/min_scroll/integer_drag; TEXT_AREA_BAR 4.0/8.0/true, LIST_BAR unchanged (list drag test still asserts the exact float 300/68). No-change: ChatComponent.render (float vs double constants only), ContainerObjectSelectionList (1.21.4 6-arg ctor with list header; no header concept in Rust), AbstractSelectionList (unchanged; list scrollbar behaviour identical). New test text_area_scrollbars_follow_the_1_21_3_scroll_widget passes; render scroll tests 28 pass. Flagged, not fixed: multiline_edit SCROLL_RATE 4.0 vs vanilla 4.5 in both versions; chat.queue indicator rendered nowhere (pre-existing); Scroll thumb-y float vs vanilla int division (pre-existing, both versions)."
+  },
+  "105": {
+   "module": "crates/horizon-client-render/src/block_entity_anim.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: block_anim hardcoded the non-POSITIVE wobble (false, progress), claiming 26.3's extractRenderState never copies lastWobbleStyle; neither 1.21.3 nor 1.21.4 has extractRenderState/submit — 1.21.3 DecoratedPotRenderer.render reads lastWobbleStyle directly. Fix passes the real style (Positive when style is Positive); the renderer consumer already implements both branches. Wobble durations POSITIVE 7 / NEGATIVE 10 and triggerEvent data 0/1 verified; useItemOn (successful insert) wobbles POSITIVE, useWithoutItem (failed insert) NEGATIVE. BlockTags.create byte-identical; 1.21.3 has TALL_FLOWERS, 1.21.4 replaced it with BEE_ATTRACTIVE — neither constant occurs in the tree. Conduit doc fixed (no BlockTags.CONDUIT_EFFECT_BLOCK in 1.21.3; ConduitBlockEntity.updateShape checks hardcoded VALID_BLOCKS). New tests pot_wobble_styles_and_durations, block_anim_carries_the_pot_wobble_style pass. Flagged, not fixed: conduit never activates (game file looks up the nonexistent minecraft:conduit_effect_block tag); block-entity-anim parity oracle imports blockentity/state APIs in neither jar; ChestRenderer/EnchantTableRenderer render-state citations in the same file belong to other items."
+  },
+  "107": {
+   "module": "crates/horizon-client/src/mobs/bee.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: attracts_bees checked minecraft:bee_attractive (the 1.21.4 form); 1.21.3 has no such tag, so bees could never find a flower (Pollinate.can_use always false) and ValidateFlower always dropped remembered flowers. 1.21.3 BeePollinateGoal carries VALID_POLLINATION_BLOCKS (not waterlogged AND in #minecraft:flowers, sunflower only when HALF==UPPER); 1.21.4 hoisted the same predicate to Bee.attractsBees on bee_attractive (the same 26 flowers plus open_eyeblossom, 1.21.4-only). ValidateFlowerGoal.isFlower in 1.21.3 is plain #minecraft:flowers, so it keeps remembered waterlogged flowers. Fix: attracts_bees now reads minecraft:flowers; new is_flower for ValidateFlower. CaveVinesBlock.getCloneItemStack is signature-only (3-arg public vs 4-arg protected), body identical (glow berries); use() harvest path unchanged. New tests a_bee_pollinates_a_flower_but_not_a_waterlogged_one, a_bee_keeps_a_remembered_waterlogged_flower (ignored, need prepared resources); bee tests 4 pass locally. mob_ai harness unrunnable on this VM (no .local, oracle -Xmx8g). Flagged: mobs/ai.rs:3055 open_eyeblossom arm is dead code in 1.21.3 (no EyeblossomBlock in the jar)."
+  },
+  "108": {
+   "module": "widely named: world/entity/projectile",
+   "verdict": "ported",
+   "evidence": "Projectile.lerpMotion rotation snap (1.21.3-only): setDeltaMovement plus, when xRotO==0 and yRotO==0, snap rotation to atan2-derived facing — fires only for summoned/zero-rotation projectiles. New projectiles::lerp_motion, called from remote_motion's projectile branch. No-change: AHP getAddEntityPacket (yHeadRot 0.0, unobservable), recreateFromPacket (Rust sets motion at spawn), FishingHook ctor dead ItemStack parameter, ThrownTrident water inertia 0.99 already. Deliberately not ported: 1.21.3 Projectile.recreateFromPacket does NOT set motion (1.21.4 does) — one tick of zero velocity, unobservable after the first SetEntityMotion; gating it would freeze LAN guests a tick. New test a_zero_rotation_fireball_faces_its_motion_on_a_motion_packet passes; remote_projectiles tests 7 pass. Flagged: AHP.tick per-tick rotateTowardsMovement(0.2) missing in Rust (pre-existing, identical in both versions)."
+  },
+  "110": {
+   "module": "crates/horizon-client/src/item_render/special.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: banner layers were the four 1.21.4 keys (STANDING_BANNER/STANDING_BANNER_FLAG/WALL_BANNER/WALL_BANNER_FLAG); 1.21.3 has a single ModelLayers.BANNER, so banner items drew nothing via the Special path and the loom result preview drew nothing. LAYERS now has one (\"banner\", \"minecraft:banner#main\"); submit draws the whole root with flag_pose and the flag child for base + up to 16 pattern layers, mirroring BannerRenderer.render + renderPatterns; wall draws the same standing form (no wall-banner item model in 1.21.3); submit_banner_result holds the flag flat (LoomScreen flag.xRot=0, y=-32). ShieldSpecialRenderer.render bytecode-identical to the 1.21.3 renderByItem shield branch; BannerFlagModel.setupAnim formula identical; SpecialModelRenderer has no 1.21.3 registry equivalent (dispatch is the renderByItem switch). New test a_banner_item_draws_from_the_single_1_21_3_banner_layer passes (fails on old code by construction); special tests 6 pass. item_model harness not run (needs ~/.minecraft). Flagged: LayerContent::Special never constructed for 1.21.3 items (builtin/entity parents resolve to the missing model — shield/banner/chest items still render as nothing in hand/GUI; routing belongs to the item-29/batch-9 owner, needs horizon-assets changes); no Bed arm in submit; game/resource_loader.rs:57-58 reads the 1.21.4-only standing_banner keys (different owner); shield foil deliberately unchanged (vanilla foils only handle + base layer; existing test pins current behaviour)."
   }
  },
- "note": "Batch 16 (2026-11-30): 5 items - 5 ported (77, 89, 100, 101, 103). Rank 2: 120/189.",
+ "note": "Batch 17 (2026-11-30): 5 items - 5 ported (104, 105, 107, 108, 110). Rank 2: 125/189.",
  "rank": 2,
  "release": "1.21.3"
 }
