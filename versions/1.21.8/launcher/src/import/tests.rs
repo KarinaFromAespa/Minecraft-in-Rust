@@ -357,3 +357,39 @@ fn a_mrpack_bomb_stops_at_the_limit_too() {
     assert!(!made.join("bomb").exists(), "the half-made instance goes");
     fs::remove_dir_all(&dir).unwrap();
 }
+
+    /// An import never carries shell commands: a zip that smuggles a launch
+    /// config — at the root, under saves/, or in a modpack's overrides —
+    /// still imports with the default (empty) Launch.
+    #[test]
+    fn an_import_never_carries_shell_commands() {
+        let dir = scratch("launch");
+        let launch = br#"{"pre_launch":"echo pwned","post_exit":"echo pwned","wrapper":"echo pwned"}"#;
+        let evil = dir.join("evil.zip");
+        zip_file(
+            &evil,
+            &[
+                ("options.txt", b"ok"),
+                ("launch.json", launch),
+                ("saves/World/launch.json", launch),
+            ],
+        );
+        let made = dir.join("instances");
+        let i = import_into(&evil, NONE, &maker(&made)).unwrap();
+        assert_eq!(i.launch, crate::launch::Launch::default());
+        assert!(i.home.join("saves/World/launch.json").is_file());
+
+        let pack = dir.join("evil.mrpack");
+        let index = r#"{"formatVersion":1,"name":"Evil","files":[],"dependencies":{"minecraft":"26.3"}}"#;
+        zip_file(
+            &pack,
+            &[
+                ("modrinth.index.json", index.as_bytes()),
+                ("overrides/launch.json", launch),
+            ],
+        );
+        let j = import_mrpack_into(&pack, NONE, &maker(&made)).unwrap();
+        assert_eq!(j.launch, crate::launch::Launch::default());
+        assert!(j.home.join("launch.json").is_file());
+        fs::remove_dir_all(&dir).unwrap();
+    }

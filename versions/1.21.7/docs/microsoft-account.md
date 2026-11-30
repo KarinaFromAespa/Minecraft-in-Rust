@@ -127,6 +127,11 @@ jar the preparation also downloads is checked against its pinned sha1 the same w
 be cancelled and goes on where it stopped. CI, agents, harnesses and the repo never download or
 keep Mojang's files.
 
+This is 1.21.7's behaviour only: the 26.3 and 26.2 launchers refuse to
+download or play without an owning account, so a tester who sees this
+version play offline should not take it for the rule everywhere (see the
+root SECURITY.md).
+
 Refresh: the Minecraft token is renewed from the Microsoft refresh token (steps 2-5 with
 `grant_type=refresh_token`) when it has less than an hour left, before every launch; steps 6-7 run
 at every launch (the owner gate). A refused

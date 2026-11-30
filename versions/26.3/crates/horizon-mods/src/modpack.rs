@@ -118,6 +118,11 @@ impl Modpack {
     pub fn read(path: &Path) -> Result<Modpack, String> {
         let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        Self::read_zip(&mut zip)
+    }
+
+    /// The manifest and override list of an already-open archive.
+    fn read_zip(zip: &mut zip::ZipArchive<std::fs::File>) -> Result<Modpack, String> {
         let mut text = String::new();
         zip.by_name(MANIFEST)
             .map_err(|_| format!("{MANIFEST}: missing"))?
@@ -157,9 +162,12 @@ impl Modpack {
     /// Writes the overrides of the pack at `path` into the game folder
     /// `home`, each checked again.
     pub fn extract_overrides(path: &Path, home: &Path) -> Result<Vec<PathBuf>, String> {
-        let pack = Modpack::read(path)?;
+        // Security (I-9): the archive is opened once and the same handle is
+        // validated and extracted from — a file changed between two opens
+        // could otherwise extract different content than was validated.
         let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        let pack = Self::read_zip(&mut zip)?;
         let mut written = Vec::new();
         let mut total = 0u64;
         for name in &pack.overrides {
