@@ -1082,7 +1082,8 @@ packet, and there is no client dragon-parts list, so both already
 match 1.21.3. Local verification: cargo check -j 1 -p
 horizon-items -p horizon-protocol -p horizon-client --lib --bins
 --tests green; hand, block-items, loot, spawning (6) and pick_item
-(3) targeted tests pass. CI crate-tests TBD. Rank 2: 120/189.
+(3) targeted tests pass. CI crate-tests 46380771147 SUCCESS on exact
+head 5a5773e9. Rank 2: 120/189.
 
 ## Status
 
