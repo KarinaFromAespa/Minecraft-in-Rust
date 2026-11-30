@@ -1309,7 +1309,7 @@ only, and the trim-hash -16620772 oracle confirmation is still owed.
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on all touched leaf files; new view-shape test passes
-and the streaming suite passes 29. Rank 2: 150/189.
+and the streaming suite passes 29. CI crate-tests 46431527754 SUCCESS on exact head b823ef89. Rank 2: 150/189.
 
 ## Status
 
