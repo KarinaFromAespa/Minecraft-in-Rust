@@ -1547,6 +1547,57 @@ item. Local verification: forced cargo check -j 1 -p horizon-client
 --lib --bins --tests green (0 errors, 0 warnings); cargo test -p
 horizon-core --lib geometry 29 pass. CI crate-tests 46476439687 SUCCESS on exact head 1d605385. Rank 2: 189/189.
 
+## Behaviour port — rank 3–5
+
+Group G1 (2026-11-30): items 289, 290, 293, 297, 298, 299 - 5 ported,
+1 no-change. Rank-4 model refactor first: all six items verified present
+in the 1.21.3 jars and absent from the 1.21.4 jars (javap), i.e. the
+1.21.3 old form, not confirm-absent. Item 289 (BakedOverrides /
+ItemOverride): no-change - the Rust already implements the 1.21.3
+override system (overrides array, predicate matching, last match wins,
+unregistered property -inf, single-int custom_model_data). Item 290
+(ItemProperties): ported - the 21 property names, compass wobble and
+clamped calls already matched, but `minecraft:cooldown` was dead:
+player_owner never set cooldown_percent, so no cooldown override could
+match; now wired from Game.cooldowns. Item 293 (BuiltInModel /
+EquipmentModelSet / SpecialModels): ported - `minecraft:builtin/entity`
+was unregistered, so all 11 builtin/entity items (shield, chest,
+trident...) baked as missing cubes; now registered as the block-entity
+marker (Side light, no quads, custom_renderer flag). Item 297
+(ItemColor / ItemColors): ported - the 11-item block branch gave
+everything the grass colour; leaves/vine now use
+FoliageColor.getDefaultColor, spruce evergreen, birch, lily pad the
+null-level value, and an uncoloured filled map now returns
+MapItemColor.DEFAULT opaque. Item 298 (render states): ported -
+holdsChargedCrossbow was main-hand only; the off hand now carries its
+own flag through remote equipment sync and the local perspective, so a
+loaded off-hand crossbow poses CROSSBOW_HOLD; the ominous spawner
+already matched. Item 299 (BlockEntityWithoutLevelRenderer /
+ItemModelShaper): ported - the BEWLR dispatch was unwired
+(LayerContent::Special never constructed), so builtin/entity items
+rendered as nothing in hand/GUI; resolve_with_rule now routes
+custom_renderer items and unfoiled tridents through bewlr_special,
+plus a new SpecialKind::Bed (head + foot pieces). Also fixed a stale
+item_bake expectation (10 -> 8 quads; the jar merges spans). Carried:
+the clock `time` property uses sun_angle / 360.0 and vanilla's side is
+verified (getTimeOfDay = frac(dayTime/24000 - 0.25), getSunAngle = that
+x 2pi) but the port's evaluated visual/sun_angle default comes from
+data-driven environment attributes with no prepared resources on the VM,
+so equality is unconfirmed here; remote players' held-rod cast override
+is unwired (fishing_cast_with_this_item defaults false for non-local
+owners); item_model/special.rs still decodes 1.21.4-form special types
+but has no callers in the game path (inert, delete-vs-keep is a later
+decision); horse_body/llama_body equipment layers are hardcoded, not
+read from models/equipment JSONs; SpecialKind::Bell is dead code for
+vanilla 1.21.3 items (bell is flat, BEWLR has no bell branch);
+ClientItem::dependencies has no callers; a saved off-hand charged
+crossbow loads uncharged until the next SetEquipment sync. Local
+verification: forced cargo check -j 1 -p horizon-client --lib --bins
+--tests green (0 errors, 0 warnings); cargo test -p horizon-assets
+--lib 47 pass, -p horizon-client-lib --lib item_render 49 pass
+(2 ignored), mobs::anim 19 pass, -p horizon-client --lib --bins
+item_draw 3 pass. Rank 3-5 CLOSE: 6/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

@@ -453,13 +453,13 @@
     },
     "289": {
       "module": "New in client/renderer/block/model: 7 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 7/7 classes present in the 1.21.3 jars, 0/7 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. Old item-model system: BakedOverrides/ItemOverride present in 1.21.3, absent from 1.21.4 (model refactor). [G1]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 7/7 classes present in the 1.21.3 jars, 0/7 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. Old item-model system: BakedOverrides/ItemOverride present in 1.21.3, absent from 1.21.4 (model refactor). [G1] G1: NO-CHANGE - Rust already implements the 1.21.3 override system (overrides array, predicate matching, last match wins, unregistered property -inf, single-int custom_model_data); item_model tests 9 pass."
     },
     "290": {
       "module": "New in client/renderer/item: 6 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemProperties/ItemPropertyFunction present in 1.21.3, absent from 1.21.4. [G1]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 6/6 classes present in the 1.21.3 jars, 0/6 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemProperties/ItemPropertyFunction present in 1.21.3, absent from 1.21.4. [G1] G1: PORTED - ItemProperties system already 1.21.3 (all 21 names, compass wobble, clamped calls); fixed dead cooldown wiring: player_owner now sets cooldown_percent from Game.cooldowns, pinned by a_cooling_down_stack_picks_the_cooldown_override."
     },
     "291": {
       "module": "New in world/item/equipment: 6 classes (0 already named in Horizon)",
@@ -473,8 +473,8 @@
     },
     "293": {
       "module": "New in client/resources/model: 5 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BuiltInModel/EquipmentModelSet/SpecialModels present in 1.21.3, absent from 1.21.4. [G1]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 5/5 classes present in the 1.21.3 jars, 0/5 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BuiltInModel/EquipmentModelSet/SpecialModels present in 1.21.3, absent from 1.21.4. [G1] G1: PORTED - minecraft:builtin/entity was unregistered, so the 11 builtin/entity items baked as missing cubes; now registered as the BLOCK_ENTITY_MARKER (Side light, no quads, custom_renderer), pinned by builtin_entity_models tests; also fixed stale item_bake expectation 10 -> 8 quads (jar: createOrExpandSpan merges spans)."
     },
     "294": {
       "module": "New in client/renderer/texture: 3 classes (0 already named in Horizon)",
@@ -493,18 +493,18 @@
     },
     "297": {
       "module": "New in client/color/item: 2 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemColor/ItemColors present in 1.21.3, absent from 1.21.4. [G1]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. ItemColor/ItemColors present in 1.21.3, absent from 1.21.4. [G1] G1: PORTED - the 11-item block branch gave all grass colour; now oak/jungle/acacia/dark-oak leaves + vine use FoliageColor.getDefaultColor (-12_012_264), spruce evergreen (-10_380_959), birch (-8_345_771), lily pad null-level (-9_321_636); uncoloured filled map now MapItemColor.DEFAULT opaque (4_603_950), pinned by item_tints_for_leaves_vine_lily_pad_and_uncoloured_map_follow_1_21_3."
     },
     "298": {
       "module": "New in client/renderer/entity/state: 2 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OminousItemSpawnerRenderState/PlayerRenderState$HandState present in 1.21.3, absent from 1.21.4. [G1]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. OminousItemSpawnerRenderState/PlayerRenderState$HandState present in 1.21.3, absent from 1.21.4. [G1] G1: PORTED - off-hand holdsChargedCrossbow was main-hand only; now per-hand via Extra.off_hand_charged (remote SetEquipment slot 1, local perspective offhand), pinned by an_offhand_charged_crossbow_is_held_up; ominous spawner already 1.21.3."
     },
     "299": {
       "module": "New in client/renderer: 2 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BlockEntityWithoutLevelRenderer/ItemModelShaper present in 1.21.3, absent from 1.21.4. [G1]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars, 0/2 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. BlockEntityWithoutLevelRenderer/ItemModelShaper present in 1.21.3, absent from 1.21.4. [G1] G1: PORTED - BEWLR dispatch was unwired (LayerContent::Special never constructed); resolve_with_rule now routes custom_renderer items and unfoiled tridents through bewlr_special (shield / chest / conduit / pot / trident / skulls / banners / beds / shulker boxes), plus SpecialKind::Bed; pinned by dispatch + bed tests."
     },
     "300": {
       "module": "New in data/loot/packs: 2 classes (0 already named in Horizon)",
