@@ -13,12 +13,36 @@ pub fn generate(root: &Path, out_dir: &Path, target: Target) -> Result<(), Strin
     let outputs = match target {
         Target::Client => {
             render_hooks_current(root, &generated.render)?;
+            println!("cargo:rerun-if-env-changed=RUSTFMT");
             println!("cargo:rerun-if-env-changed=HORIZON_MOD_API_INJECTIONS");
             let hooks = if let Some(path) = std::env::var_os("HORIZON_MOD_API_INJECTIONS") {
                 let path = Path::new(&path);
+                // Security (L-2): the injections file is parsed as Rust
+                // declarations into the generated Hooks trait, so it must
+                // live inside the source tree being built. Resolve it
+                // against the tree root and refuse any path — absolute,
+                // relative with `..`, or through a symlink — that escapes
+                // the tree.
+                let candidate = if path.is_absolute() {
+                    path.to_path_buf()
+                } else {
+                    root.join(path)
+                };
+                let tree = root
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", root.display()))?;
+                let path = candidate
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", candidate.display()))?;
+                if !path.starts_with(&tree) {
+                    return Err(format!(
+                        "HORIZON_MOD_API_INJECTIONS must point inside the source tree: {}",
+                        path.display()
+                    ));
+                }
                 println!("cargo:rerun-if-changed={}", path.display());
                 let injections =
-                    fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                    fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                 inject(&generated.hooks, &injections)?
             } else {
                 generated.hooks
