@@ -1,5 +1,5 @@
 {
- "batch": 23,
+ "batch": 24,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -775,9 +775,34 @@
    "module": "crates/horizon-client/src/mobs/raider.rs",
    "verdict": "ported",
    "evidence": "HoldGroundAttackGoal's flagged delta is behaviourally nil - 1.21.4 only makes the inner class static (constructor loses the synthetic outer this); canUse, start, stop and tick are bytecode-identical. While verifying against the 1.21.3 jar, one real mismatch turned up in tick: vanilla calls getLookControl().setLookAt(target, 30.0F, 30.0F), but the port used look_at with the kind's generic speeds (10 yaw / 40 pitch for a pillager); now look_at_speed(..., 30.0, 30.0), pinned by new test a_holding_raider_turns_its_head_at_thirty_degrees. All verified by javap on the named jars."
+  },
+  "152": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "no-change",
+   "evidence": "ItemTintSources and TeamColor do not exist in 1.21.3 at all - the 1.21.3 client/color/item package holds only ItemColor and ItemColors; the whole tint-source system (ItemTintSource, ItemTintSources.bootstrap registering 8 sources, TeamColor) is new in 1.21.4. The port already implements the 1.21.3 ItemColors.createDefault tint-index form with the matching 9 branches (pinned by item_tints_come_from_the_item_not_the_model). The report's \"removed\": true label is inverted - it means added in 1.21.4, not removed from 1.21.3. All verified by javap on the named jars."
+  },
+  "153": {
+   "module": "crates/horizon-client/src/mobs/anim.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 PlayerModel keeps two getArmPose overloads delegating to PlayerRenderer.getArmPose(state, arm), whose private per-hand helper is hand-symmetric: a used offhand bow/trident/crossbow maps to BOW_AND_ARROW/THROW_SPEAR/CROSSBOW_CHARGE just as the main hand does. 1.21.4 deletes getArmPose from PlayerModel entirely and reads the live entity instead. The port's offhand selection only handled spear/BLOCK/SPYGLASS/TOOT_HORN/BRUSH and fell through to ITEM, so a drawn offhand bow, a thrown offhand trident and a charged offhand crossbow all showed the plain ITEM pose; now mapped in vanilla's order, pinned by three new tests (an_offhand_bow_being_drawn_raises_both_arms, an_offhand_trident_being_thrown_raises_only_that_arm, an_offhand_crossbow_being_charged_pulls_both_arms). All verified by javap on the named jars. Carried: (1) a charged crossbow held at rest in the offhand still shows ITEM, not CROSSBOW_HOLD - extra.charged is main-hand only and plumbing it needs remote.rs + mobs.rs; (2) HumanoidModel.setupAnim poses only the using arm while an item is in use, but the port's humanoid() also poses the non-using arm (the brush test pins main-arm ITEM while brushing offhand where vanilla leaves walk swing) - needs a decision before touching, it would overturn a pinned test; (3) spear items do not exist in 1.21.3 vanilla, so ArmPose::Spear for them is unreachable with genuine 1.21.3 data."
+  },
+  "154": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "ported",
+   "evidence": "The conditional item-model property classes (ConditionalItemModelProperties, CustomModelDataProperty) do not exist in 1.21.3 - the whole client/renderer/item/properties package is absent; they are new in 1.21.4, where CustomModelData becomes a floats/flags/strings/colors record. 1.21.3's CustomModelData is a single-int record and ItemProperties reads it with getOrDefault(CUSTOM_MODEL_DATA, DEFAULT), so a stack without the component evaluates to 0.0. The port returned None for a missing component, which override_layer turned into -Infinity, so an override at threshold 0 never matched a component-less stack; now returns Some(0.0), pinned by new test custom_model_data_is_zero_without_the_component (fails before, passes after) and a new prop_custom_model_data_zero parity-harness definition. All verified by javap on the named jars. Carried: crates/horizon-client-render/src/cit.rs test legacy_enchantment_lists_and_model_data uses the 1.21.4-form custom_model_data={floats:[3.0f]} CIT syntax - whether OptiFine-for-1.21.3 supports that form is a separate CIT question."
+  },
+  "155": {
+   "module": "crates/horizon-protocol/src/entity_data.rs",
+   "verdict": "ported",
+   "evidence": "ParticleTypes differs in exactly two ways: 1.21.4 adds PALE_OAK_LEAVES (SimpleParticleType) at registry id 34, shifting every later id by +1 (111 types in 1.21.3, 112 in 1.21.4), and TRAIL changes option type from TargetColorParticleOption (target, color) to TrailParticleOption (target, color, duration). Particle::read matched the block-state arm as 1|2|28|107|111 and the colour arm as 20|40 - the 1.21.4 ids (its comment even said so), so in native 1.21.3 dust_pillar (106), block_crumble (110) and flash (39) payloads went unread and ominous_spawning (107)/happy_villager (40) wrongly consumed payload bytes, desyncing the entity-data, LevelParticles and Explode streams. Arms now use the pinned 1.21.3 ids (1|2|28|106|110 and 20|39), pinned by new test particle_payloads_use_the_pinned_1_21_3_ids with hand-built wire bytes (fails on the old arms, passes after). All verified by javap on the named jars. Carried: crates/horizon-client/src/animate_tick.rs:141 maps the pale_oak_leaves block to a leaf-particle animation - dead code in 1.21.3 since that block does not exist there."
+  },
+  "156": {
+   "module": "crates/horizon-client/src/lan/data.rs",
+   "verdict": "no-change",
+   "evidence": "RegistryDataLoader is method-identical in both versions with the same WORLDGEN (27), DIMENSION (1) and SYNCHRONIZED (12) registry lists in the same order; the only delta is 1.21.4-only refactor - loadContentsFromManager/loadContentsFromNetwork build the converter via the new FileToIdConverter.registry(key) helper, which is literally Registries.elementsDirPath(key) + FileToIdConverter.json(dir), the same two calls 1.21.3 makes inline. The port's load path already matches: SyncData loads each synchronized registry from data/minecraft/<key-path>, i.e. the elementsDirPath rule. All verified by javap on the named jars. Carried: the port's SYNCHRONIZED list is a 32-entry superset of vanilla 1.21.3's 12 (26.3-era registries); deliberately not trimmed here - world_clock in it is load-bearing for the /time set sky path, so trimming is template/leakage-audit work, not a rank-2 fix."
   }
  },
- "note": "Batch 23 (2026-11-30): 5 items - 2 ported, 3 no-change (140, 142, 144, 146, 147). Rank 2: 155/189.",
+ "note": "Batch 24 (2026-11-30): 5 items - 3 ported, 2 no-change (152, 153, 154, 155, 156). Rank 2: 160/189.",
  "rank": 2,
  "release": "1.21.3"
 }

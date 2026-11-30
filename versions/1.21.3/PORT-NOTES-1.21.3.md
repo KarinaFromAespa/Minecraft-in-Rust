@@ -1338,6 +1338,42 @@ forced cargo check -j 1 -p horizon-client --lib --bins --tests green
 touched leaf files; parrot tests 10 pass and raider tests 7 pass in
 horizon-client-lib. CI crate-tests 46436450907 SUCCESS on exact head 2bdd3616. Rank 2: 155/189.
 
+Batch 24 (2026-11-30): items 152, 153, 154, 155, 156 — 3 ported, 2 no-change.
+Item 152 (item tint sources): no-change — ItemTintSources and
+TeamColor do not exist in 1.21.3; the whole tint-source system is new
+in 1.21.4, and the port already implements 1.21.3's
+ItemColors.createDefault tint-index form. Item 153 (PlayerModel):
+ported — 1.21.3's getArmPose is hand-symmetric, but the port's offhand
+selection fell through to ITEM for a drawn bow, thrown trident and
+charged crossbow; now mapped in vanilla's order, pinned by three new
+tests. Item 154 (conditional item properties): ported — the 1.21.4
+conditional-property classes do not exist in 1.21.3, and 1.21.3 reads
+a missing custom_model_data component as 0.0, not "no property"; the
+port now returns Some(0.0), pinned by a new test and a new parity-
+harness definition. Item 155 (particles): ported — 1.21.4 inserts
+pale_oak_leaves at registry id 34, so Particle::read used the 1.21.4
+ids (107/111/40) instead of the pinned 1.21.3 ones (106/110/39); arms
+fixed, pinned by a new wire-byte test. Item 156 (registry data
+loader): no-change — the class is method-identical in both versions;
+the only delta is a 1.21.4-only refactor helper. Carried: offhand
+charged-crossbow hold still shows ITEM (needs remote.rs + mobs.rs
+plumbing); the HumanoidModel.setupAnim using-branch deviation (the
+port poses the non-using arm too) needs a decision before touching —
+it would overturn the pinned brush test; spear items do not exist in
+1.21.3, so ArmPose::Spear for them is unreachable; the cit.rs test
+uses 1.21.4-form custom_model_data CIT syntax (a separate CIT
+question); animate_tick.rs:141 maps the nonexistent pale_oak_leaves
+block (dead code); the port's 32-entry SYNCHRONIZED list is a 26.3-era
+superset of vanilla 1.21.3's 12 (world_clock in it is load-bearing for
+/time set). Pre-existing on this branch: horizon-assets item_bake test
+baking_by_name_falls_back_to_the_missing_model fails (expects 10
+quads, got 8); item_bake.rs is untouched by this batch and never calls
+the changed override code. Local verification: forced cargo check -j 1
+-p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+rustfmt --edition 2024 --check clean on all four touched Rust files;
+item_model tests 9 pass, entity_data tests 11 pass, flight_pose_tests
+13 pass in horizon-client-lib. Rank 2: 160/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
