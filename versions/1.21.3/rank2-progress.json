@@ -1,5 +1,5 @@
 {
- "batch": 12,
+ "batch": 13,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -520,9 +520,14 @@
    "module": "crates/horizon-client/examples/probe/mob_ai_probe.rs",
    "verdict": "ported",
    "evidence": "Compile fix + named-method checks. The probe was broken since batch 5b with 4 errors: (1) the heart print format string had 7 positional slots for 8 args, so {:x} landed on the linked/none &str — fixed by adding the missing {} for the linked field; the format now matches the 1.21.3 oracle's line (no ticksExisted: 1.21.3 CreakingHeartBlockEntity has no ticksExisted field and no creakingInfo — both 1.21.4-only). (2) creaking_hurt call dropped the &w (MobWorld) argument — the current 5-arg signature (heart, pos, lr, host, out) reads no block state. cargo check -p horizon-client-lib --example client_probe passes; stack_foil_fixture.rs compiles in the same binary. Named methods all no-change in the probe: ServerExplosion.hurtEntities, BeehiveBlockEntity.addOccupant, Bee$BeeEnterHiveGoal.start, Villager.spawnGolemIfNeeded (the 1.21.4 trySpawnMob boolean is passed false, skipping the extra check — exactly 1.21.3). Flagged: the Java oracle's printHeart still reads the 1.21.4-only ticksExisted/creakingInfo fields and will throw against the 1.21.3 jar until ported."
+  },
+  "62": {
+   "module": "crates/horizon-client/src/save.rs",
+   "verdict": "ported",
+   "evidence": "doFireTick plumbing (1.21.4 batch 25 pattern, 2672f07d): 1.21.3 has only RULE_DOFIRETICK - LavaFluid.randomTick, FireBlock.tick and LightningBolt all read it, and no ALLOWFIRE rule exists - so the 26.x fire_spread_radius_around_player rule and its player-proximity gate go: gamerules.rs gains doFireTick, GameRules gains do_fire_tick, can_spread_fire_around is the bare rule read, the save table gains doFireTick (55 to 56) with a round-trip test pinning it false, and the lightning test is reworked to the two doFireTick cases. Item 62's two classes, both javap-verified against the 1.21.3 and 1.21.4 jars: IOWorker.isOldChunk already uses 3441 with a test pinning the boundary (3337 old, 3465 not) - no change. JukeboxBlockEntity.loadAdditional differs from 1.21.4 only in the stop-before-clear: a data load that clears the record leaves the song playing in 1.21.3, so decode_block_entity_at carries the live player's state (playing, ticks, clock), the ghost song keeps ticking while its audio lasts, and its end clears the playing state and posts JUKEBOX_STOP_PLAY once (new test, needs prepared resources). Shared gap noted, not this item's: a record-only load with no clock tag keeps the old song in vanilla, while the decode restarts the new song from tick 0 - same in the 1.21.4 tree."
   }
  },
- "note": "Batch 12 (2026-11-30): 8 items - 7 ported (10, 12, 13, 14, 16, 24, 30), 1 carry-over (25). Rank 2: 104/189.",
+ "note": "Batch 13 (2026-11-30): 1 item - 1 ported (62). Rank 2: 105/189.",
  "rank": 2,
  "release": "1.21.3"
 }

@@ -919,6 +919,27 @@ outside its assignment; all work was re-applied and verified — never
 crate-tests 46339994538 SUCCESS on exact head c98b4cbe. Rank
 2: 104/189.
 
+Batch 13 (2026-11-30): item 62 — 1 ported. doFireTick plumbing
+(1.21.4 batch 25 pattern, 2672f07d): 1.21.3 has only RULE_DOFIRETICK
+— LavaFluid.randomTick, FireBlock.tick and LightningBolt all read it,
+and no ALLOWFIRE rule exists — so the 26.x
+fire_spread_radius_around_player rule and its player-proximity gate
+go: gamerules.rs gains doFireTick, GameRules gains do_fire_tick,
+can_spread_fire_around is the bare rule read, the save table gains
+doFireTick (55 -> 56) with a round-trip test pinning it false, and the
+lightning test is reworked to the two doFireTick cases. Item 62's two
+classes, both javap-verified: IOWorker.isOldChunk already uses 3441
+with a test pinning the boundary (3337 old, 3465 not) — no change.
+JukeboxBlockEntity.loadAdditional differs from 1.21.4 only in the
+stop-before-clear: a data load that clears the record leaves the song
+playing in 1.21.3, so decode_block_entity_at carries the live player's
+state (playing, ticks, clock), the ghost song keeps ticking while its
+audio lasts, and its end clears the playing state and posts
+JUKEBOX_STOP_PLAY once (new test, needs prepared resources). Shared
+gap noted, not this item's: a record-only load with no clock tag keeps
+the old song in vanilla, while the decode restarts the new song from
+tick 0 — same in the 1.21.4 tree. Rank 2: 105/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
