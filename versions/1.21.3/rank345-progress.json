@@ -518,43 +518,43 @@
     },
     "302": {
       "module": "New in client/gui/components: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AbstractScrollWidget present in 1.21.3, absent from 1.21.4. (realms.rs appears only in its widely-named files list; the class is not Realms.) [G3]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. AbstractScrollWidget present in 1.21.3, absent from 1.21.4. (realms.rs appears only in its widely-named files list; the class is not Realms.) [G3] G3: PORTED - the Rust already used the 1.21.3 AbstractScrollWidget form (no 1.21.4 AbstractScrollArea names anywhere), but three behaviours deviated from the 1.21.3 bytecode: MultiLineEditBox scrollRate is 9.0/2.0 = 4.5, not 4.0; scrollbarVisible is the MultiLineEditBox override (bar shows as soon as any scroll range exists), not the base-class inner-height rule; and mouseDragged divides whole by a run that can go negative, so the factor is 1 for a box shorter than the 32-pixel thumb. Fixed all three, plus a thumb_height helper with Mth.clamp semantics (the old f32 clamp panicked on a bar shorter than its thumb); ui tests 197 pass, multiline_edit 8 pass."
     },
     "303": {
       "module": "New in client/model: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. VillagerHeadModel present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. VillagerHeadModel present in 1.21.3, absent from 1.21.4. [G3] G3: NO-CHANGE - Rust already the 1.21.3 form: villager_hats.rs computes exactly vanilla's VillagerProfessionLayer truth table (profession None visible, Partial visible iff type != Full, Full hidden) and hides head+hat+hatRim via Poses::visible, with the layer list matching vanilla (profession layer skipped for babies and profession none, level layer clamped 1..=5 and skipped for nitwit); no VillagerHead/VillagerLike/translateToArms names in the tree, so no 1.21.4 form leaked in. Pinning test added (hat_visibility_matches_the_1_21_3_profession_layer_table, 3x3 table from the bytecode)."
     },
     "304": {
       "module": "New in client/particle: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryParticle present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. CherryParticle present in 1.21.3, absent from 1.21.4. [G3] G3: NO-CHANGE - CherryParticle already exact in the 1.21.3 form: lifetime 300, gravity 7.5E-4, size 0.05/0.075, rotSpeed +-30 deg and spin +-5 deg, the tick flow (pow 1.25, rotSpeed += spin/20, roll += rotSpeed/20, remove on ground or stalled axis), the 1/10 spawn chance from CherryLeavesBlock.animateTick, and the 12-texture cherry_leaves.json sprite set; T::PaleOakLeaves stays unprovided. No dedicated pinning test for the cherry values yet (flag)."
     },
     "305": {
       "module": "New in client/renderer/blockentity: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HangingSignRenderer$HangingSignModel present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. HangingSignRenderer$HangingSignModel present in 1.21.3, absent from 1.21.4. [G3] G3: PORTED - the hanging-sign model was missing entirely: the Rust Kind::Sign arm drew only the text (its 'boards are block models' comment was wrong for hanging signs, whose block model is empty), so a hanging sign showed floating text with no board, chains or plank, and the baked minecraft:hanging_sign/<wood>#main layers were never loaded. Now draws the 1.21.3 HangingSignModel (plank/vChains/normalChains, evaluateVisibleParts per attachment, translateSign transform) with all 12 per-wood layers registered; pinned by hanging_sign_model_shows_the_1_21_3_parts_for_each_attachment (vertex counts and exact corners from the javap geometry); block_entity_render tests 35 pass."
     },
     "306": {
       "module": "New in client/resources/metadata/texture: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TextureMetadataSectionSerializer present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TextureMetadataSectionSerializer present in 1.21.3, absent from 1.21.4. [G3] G3: PORTED - hud.rs and sprites.rs already used the 1.21.3 form, but glint_atlas.rs carried the 1.21.4 strict form: its texture_metadata() rejected the sprite on a malformed texture section, while 1.21.3's TextureMetadataSectionSerializer reads only blur/clamp (both default false) and a bad section never rejects anything (atlas code never reads it; standalone textures fall back to defaults). Gate removed; the two tests that pinned the strict form re-pinned to load-with-defaults; glint tests 5 pass. Correction to the brief: 1.21.3 has NO mipmaps field in the texture section, and no mipmap_strategy/alpha_cutoff_bias exists in either jar."
     },
     "307": {
       "module": "New in core/particles: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TargetColorParticleOption present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. TargetColorParticleOption present in 1.21.3, absent from 1.21.4. [G3] G3: NO-CHANGE - TargetColorParticleOption already exact end to end in the 1.21.3 form: exactly two fields (target Vec3, color int), no duration (the 1.21.4 TrailParticleOption adds it); wire decode reads duration only when the quirk is off, the legacy provider lifetime is level_random.nextInt(40)+10, and the trail tick lerps with 1/(lifetime-age); pinned by legacy_trails_choose_a_lifetime_for_each_particle_from_the_level_random and trail_options_leave_the_lifetime_to_the_legacy_provider; particles 57 pass, protocol trail 5 pass."
     },
     "308": {
       "module": "New in data/worldgen: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDropBiomes present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. WinterDropBiomes present in 1.21.3, absent from 1.21.4. [G3] G3: PORTED - the pale_garden biome definition never reached the game: horizon-prepare built worldgen/biomes.json only from base data, but 1.21.3 keeps pale_garden in the winter_drop datapack (WinterDropBiomes.bootstrap registers a darkForest variant), so the winter_drop preset failed at the biome lookup. worldgen_bundles now merges the winter_drop overlay biome entries into the biomes bundle (server/client agreement checked, generic no-op where the overlay is empty, so 1.21.4 is unaffected); pinned by winter_drop_biome_merges_into_base_biomes with the verbatim 1.21.3 pale_garden JSON (temperature 0.7, forest music, pale_garden_vegetation only, none of the three 1.21.4-only features); horizon-prepare lib 68 pass."
     },
     "309": {
       "module": "New in world/item/crafting: 1 classes (0 already named in Horizon)",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. PlacementInfo$SlotInfo present in 1.21.3, absent from 1.21.4. [G3]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars, 0/1 in the 1.21.4 jars \u2014 1.21.3 old form; batch verifies the Rust uses the 1.21.3 form/location. PlacementInfo$SlotInfo present in 1.21.3, absent from 1.21.4. [G3] G3: PORTED (harness side) / NO-CHANGE (game code) - the Rust game code already implements the 1.21.3 PlacementInfo form (Placement.slots Vec<i32>/-1 mirrors createFromOptionals, impossible() reads the slot list like isImpossibleToPlace()); the tree's recipe parity oracle called the 1.21.4-only slotsToIngredientIndex(), now replaced with the 1.21.3 slotInfo() form (SlotInfo placerOutputPosition, -1 for empty) with the JSON contract unchanged; new placement test placement_slots_follow_the_1_21_3_slot_info added (cargo check passes; its execution is owed on CI, the local run was interrupted by a runtime restart)."
     },
     "310": {
       "module": "New in world/level/biome: 1 classes (0 already named in Horizon)",

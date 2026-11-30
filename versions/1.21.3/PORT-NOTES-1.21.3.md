@@ -1664,6 +1664,67 @@ cargo test -p horizon-client --lib 1278 pass, -p horizon-client-lib
 --lib 2483 pass. CI crate-tests 46508865300 SUCCESS on exact head
 192e3178. Rank 3-5 CLOSE: 15/105.
 
+Group G3 (2026-12-01): items 302, 303, 304, 305, 306, 307, 308, 309 - 5 ported,
+3 no-change. Rank-4 old-form render/datagen: all eight items verified present
+in the 1.21.3 jars and absent from the 1.21.4 jars (javap). Item 302
+(AbstractScrollWidget): ported - the Rust already used the 1.21.3 form (no
+1.21.4 AbstractScrollArea names anywhere), but three behaviours deviated
+from the 1.21.3 bytecode: MultiLineEditBox scrollRate is 9.0/2.0 = 4.5, not
+4.0; scrollbarVisible is the MultiLineEditBox override (bar shows as soon
+as any scroll range exists), not the base-class inner-height rule; and
+mouseDragged divides whole by a run that can go negative, so the factor is
+1 for a box shorter than the 32-pixel thumb. Fixed all three, plus a
+thumb_height helper with Mth.clamp semantics (the old f32 clamp panicked
+on a bar shorter than its thumb). Item 303 (VillagerHeadModel): no-change -
+the Rust already computes vanilla's VillagerProfessionLayer truth table
+and layer list; a pinning test for the 3x3 head-visibility table was
+added. Item 304 (CherryParticle): no-change - lifetime 300, gravity
+7.5E-4, size, tick flow, 1/10 spawn chance and the 12-texture sprite set
+all already exact. Item 305 (HangingSignRenderer$HangingSignModel):
+ported - the hanging-sign model was missing entirely (floating text
+only); now draws the board/plank/chains per attachment with the
+translateSign transform, with all 12 per-wood layers registered, pinned
+by a geometry test with javap-derived corners. Item 306
+(TextureMetadataSectionSerializer): ported - the glint atlas strictly
+rejected sprites on a malformed texture section (1.21.4 form); 1.21.3
+loads them with defaults, so the gate is removed and its tests
+re-pinned. Correction to the brief: 1.21.3 has NO mipmaps field in the
+texture section. Item 307 (TargetColorParticleOption): no-change -
+exactly two fields (target, color), no duration, with the legacy
+provider lifetime and trail lerp already exact and pinned by tests.
+Item 308 (WinterDropBiomes): ported - the pale_garden biome definition
+never reached the game (prepare built biomes only from base data);
+worldgen_bundles now merges the winter_drop overlay biome into the
+biomes bundle, pinned by a test with the verbatim 1.21.3 pale_garden
+JSON. Item 309 (PlacementInfo$SlotInfo): ported (harness side) - the
+game code already implements the 1.21.3 form; the recipe parity oracle
+called the 1.21.4-only slotsToIngredientIndex(), now replaced with the
+1.21.3 slotInfo() form. Carried: standing/wall signs have the same
+missing-model gap as hanging signs (their block models are empty too;
+vanilla renders them from SignRenderer's per-wood SignModel) - a
+separate item; the winter_drop overlay also adds minecraft:pale_garden
+to biome tags (is_forest, is_overworld, stronghold_biased_to,
+has_structure/trial_chambers) and worldgen_bundles builds biome_tags
+from base data only, so those tag memberships are still missing - the
+WinterDropBiomeTagsProvider side, a follow-up; VanillaRecipeOracle.java
+still has 13 compile errors against the 1.21.3 jars from other items'
+1.21.4+ API uses (Recipe.assemble 1-arg form, RecipeHolder.unwrapKey,
+SmithingTransformRecipe.MAP_CODEC), so the recipe-placement harness
+cannot run end-to-end yet; sprites.rs and the mipmap::Strategy parser
+leniently read mipmap_strategy/alpha_cutoff_bias, fields that exist in
+neither jar - a later-version extra sitting in the 1.21.3 tree; the
+cherry values have no dedicated pinning test yet; the shared particle
+lifetime pattern removes a particle one tick later than vanilla
+(lifetime 301 instead of 300) - a pre-existing engine convention across
+behaviours; FittingMultiLineTextWidget and TelemetryEventWidget, the
+other two 1.21.3 AbstractScrollWidget subclasses, have no Rust
+scroll-widget port; MultiLineEdit::hovered() has no callers and the
+dialog code routes wheel/click over the bar column inline, a deliberate
+Rust deviation from vanilla screen-level routing; vanilla renderScrollBar
+truncates scrollAmount to int before the thumb-y math while the Rust
+uses float math, so the thumb y can differ by at most 1 px. Rank 3-5
+CLOSE: 23/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
