@@ -10,7 +10,7 @@ the same method that produced the 26.3 rewrite.
 
 ## Try it
 
-The 1.21.7 port is in open playtest, and test builds are now available for 1.21.5, 1.21.6, 1.21.8, 1.21.9, 26.1, 26.1.1 and 26.2 as well. The latest test builds are on the **[releases page](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases)**. The launcher is released separately (currently [Launcher build #6](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-6)). No Microsoft account is needed but having one is the correct and proper way to use this application.
+The 1.21.7 port is in open playtest, and test builds are now available for 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.9, 26.1, 26.1.1 and 26.2 as well. The latest test builds are on the **[releases page](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases)**. The launcher is released separately (currently [Launcher build #6](https://github.com/KarinaFromAespa/Minecraft-in-Rust/releases/tag/launcher-build-6)). No Microsoft account is needed but having one is the correct and proper way to use this application.
 
 1. Download `horizon-launcher.exe` (Windows) or `horizon-launcher`
    (Linux) from the launcher release, and `horizon-client.exe` from
