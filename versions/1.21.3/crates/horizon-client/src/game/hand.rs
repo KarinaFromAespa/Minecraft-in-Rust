@@ -2,7 +2,7 @@
 //! `horizon_client::first_person` (`Minecraft.startAttack` /
 //! `continueAttack`, `MultiPlayerGameMode` block breaking), the arm swing
 //! (`LivingEntity.SwingState`) and the first-person equip heights
-//! (`FirstPersonHandsAndItems`) with the item swap ticker they read.
+//! (`ItemInHandRenderer`) with the item swap ticker they read.
 use super::{Game, Mining, Screen, minecarts::CartKind};
 use horizon_client::{
     Result,
@@ -65,12 +65,16 @@ fn attack_range_contains(range: &serde_json::Value, distance: f64, creative: boo
     distance >= f64::from(min - margin) && distance <= f64::from(max + margin)
 }
 
-/// `FirstPersonHandsAndItems.shouldInstantlyReplaceVisibleItem`'s
-/// `ItemStack.matchesIgnoringComponents(visible, held,
-/// DataComponentType::ignoreSwapAnimation)` for one hand (every item plays
-/// the swap animation, `ItemModelResolver.shouldPlaySwapAnimation`): the same
-/// stack object, or an equal one, whose damage (the one component built
-/// with `ignoreSwapAnimation`) may differ.
+/// `ItemInHandRenderer.tick`'s `ItemStack.matches(visible, held)` for one
+/// hand: the same stack object, or an equal one — the same count, item and
+/// components, damage included (`isSameItemSameComponents` compares the
+/// whole component map, and `minecraft:damage` is a component in 1.21.3).
+/// There is no `matchesIgnoringComponents` / `ignoreSwapAnimation` in
+/// 1.21.3: that API is a later addition (`DataComponentType.
+/// ignoreSwapAnimation` exists in the 26.3 base), and 1.21.4's
+/// `ItemModelResolver.shouldPlaySwapAnimation` reads the
+/// `minecraft:item_model` component, which does not exist in 1.21.3 either,
+/// so no item can opt out of the swap animation here.
 ///
 /// A stack that stays in its slot with the same item is the same object,
 /// whatever its count or damage (vanilla shrinks, grows and damages it in
@@ -89,13 +93,13 @@ fn shows_held_stack(
     }
 }
 
-/// `ItemStack.matchesIgnoringComponents(a, b,
-/// DataComponentType::ignoreSwapAnimation)`: the same count, item and
-/// components but damage.
+/// `ItemStack.matches(a, b)`: the same count, item, damage and components.
 pub(super) fn matches_for_swap(a: Option<&ItemStack>, b: Option<&ItemStack>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.count == b.count && a.item == b.item && a.extra == b.extra,
+        (Some(a), Some(b)) => {
+            a.count == b.count && a.item == b.item && a.damage == b.damage && a.extra == b.extra
+        }
         _ => false,
     }
 }
@@ -526,7 +530,7 @@ impl Game<'_> {
     }
     /// `LocalPlayer.tick`: the swing (`LivingEntity.baseTick`), the attack
     /// strength and item swap tickers (`Player.tick`), then
-    /// `FirstPersonHandsAndItems.tick`.
+    /// `ItemInHandRenderer.tick`.
     pub(super) fn tick_hand(&mut self) {
         // LocalPlayer.applyInput (the camera is the player's own).
         if self.player.is_some() {
@@ -1038,7 +1042,7 @@ mod tests {
     fn a_swapped_in_stack_of_the_same_item_re_equips() {
         // #2866: F swaps 64 torches into the off hand that held 32. The off
         // hand's slot stays, but the server's slot update puts another stack
-        // object there; a different count fails matchesIgnoringComponents,
+        // object there; a different count fails `ItemStack.matches`,
         // so the hand plays the swap animation.
         let visible = (OFFHAND, stack("minecraft:torch", 32, 0));
         let held = (OFFHAND, stack("minecraft:torch", 64, 0));
@@ -1047,11 +1051,12 @@ mod tests {
         assert!(shows_held_stack(&visible, &held, false));
         // An equal stack replaced it: shown at once.
         assert!(shows_held_stack(&visible, &visible.clone(), true));
-        // DataComponents.DAMAGE ignores the swap animation: a sword with
-        // other damage swapped in shows at once.
+        // DataComponents.DAMAGE is compared by the swap animation: a sword
+        // with other damage swapped in does NOT match, so the hand plays
+        // the swap animation (damage is a component in 1.21.3).
         let sword = (OFFHAND, stack("minecraft:iron_sword", 1, 3));
         let worn = (OFFHAND, stack("minecraft:iron_sword", 1, 40));
-        assert!(shows_held_stack(&sword, &worn, true));
+        assert!(!shows_held_stack(&sword, &worn, true));
         // Another component (an anvil's repair cost) differs.
         let mut named = worn.clone();
         named.1.as_mut().unwrap().extra = Some(Box::new(horizon_client::item_data::StackData {

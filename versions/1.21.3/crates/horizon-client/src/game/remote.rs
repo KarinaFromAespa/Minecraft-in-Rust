@@ -11660,8 +11660,11 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
         // and its inventory slot itself; only a main-inventory match reaches
         // the server, as pick_item(slot). 1.21.4 split this into
         // pick_item_from_block/from_entity; 1.21.3 has neither packet.
+        // An entity is picked only in creative (`instabuild`); in survival
+        // the middle-click on an entity does nothing.
         let stack = match self.0.pick_entity_hit() {
-            Some(entity) => entity.and_then(|id| self.0.entity_pick_result(id)),
+            Some(entity) if self.0.creative => entity.and_then(|id| self.0.entity_pick_result(id)),
+            Some(_) => return,
             None => self.0.pick().and_then(|hit| {
                 let include_data = self.0.creative && self.0.has_control_down();
                 self.0.picked_stack(hit.pos, include_data)
@@ -11674,14 +11677,21 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
             return;
         }
         if self.0.creative {
-            // setPickedItem + handleCreativeModeItemAdd: the selected hotbar
-            // slot takes the stack, and the server hears set_creative_mode_slot.
-            let selected = self.0.selected;
-            self.0.inventory[selected] = Some(stack.clone());
-            let item = self.0.to_network(&Some(stack));
+            // setPickedItem + handleCreativeModeItemAdd: the picked stack
+            // goes to a suitable hotbar slot (a match selects or swaps in,
+            // a new stack takes an empty slot and the displaced stack is
+            // kept), and the server hears set_creative_mode_slot for the
+            // hand stack that is there now.
+            horizon_client::pick_item::pick(
+                &mut self.0.inventory[..36],
+                &mut self.0.selected,
+                &stack,
+                true,
+            );
+            let item = self.0.to_network(&self.0.inventory[self.0.selected]);
             self.0
                 .send(S::SetCreativeModeSlot(play::SetCreativeModeSlot {
-                    slot: creative_sync_slot(selected),
+                    slot: creative_sync_slot(self.0.selected),
                     item,
                 }));
             return;

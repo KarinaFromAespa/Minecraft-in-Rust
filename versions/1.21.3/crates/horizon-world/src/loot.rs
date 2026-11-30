@@ -1787,51 +1787,15 @@ impl<R: RandomSource> Context<'_, R> {
                 stack.names.retain(|(k, _)| *k != id);
                 stack.names.push((id, f["name"].clone()));
             }
-            // SetCustomModelDataFunction: the model data's four lists, each
-            // by a `ListOperation` over the component the stack already has.
-            // Floats and colours come from number providers (drawn with the
-            // loot random), flags and strings as they are written.
+            // SetCustomModelDataFunction: one int (`CustomModelData(int)`),
+            // drawn from the `value` number provider, replacing whatever
+            // the stack had. 1.21.4's four lists (floats/flags/strings/
+            // colors, each by a `ListOperation`) do not exist in 1.21.3.
             "minecraft:set_custom_model_data" => {
                 let id = "minecraft:custom_model_data";
-                let content = stack.components.iter().find(|(k, _)| k == id);
-                let mut content = content
-                    .map(|(_, v)| v.clone())
-                    .filter(Value::is_object)
-                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-                let old = |key: &str| -> Vec<Value> {
-                    content[key].as_array().cloned().unwrap_or_default()
-                };
-                let mut replaced: Vec<(&str, Vec<Value>)> = Vec::new();
-                if f["floats"].is_object() {
-                    let list =
-                        list_operation(&f["floats"], old("floats"), |v| Value::from(self.float(v)));
-                    replaced.push(("floats", list));
-                }
-                if f["flags"].is_object() {
-                    let list = list_operation(&f["flags"], old("flags"), |v| {
-                        Value::Bool(v.as_bool().unwrap_or(false))
-                    });
-                    replaced.push(("flags", list));
-                }
-                if f["strings"].is_object() {
-                    let list = list_operation(&f["strings"], old("strings"), |v| {
-                        Value::String(v.as_str().unwrap_or_default().to_owned())
-                    });
-                    replaced.push(("strings", list));
-                }
-                if f["colors"].is_object() {
-                    let list =
-                        list_operation(&f["colors"], old("colors"), |v| Value::from(self.int(v)));
-                    replaced.push(("colors", list));
-                }
-                let Value::Object(map) = &mut content else {
-                    unreachable!("an object above")
-                };
-                for (key, list) in replaced {
-                    map.insert(key.to_owned(), Value::Array(list));
-                }
+                let value = self.int(&f["value"]);
                 stack.components.retain(|(k, _)| k != id);
-                stack.components.push((id.to_owned(), content));
+                stack.components.push((id.to_owned(), Value::from(value)));
             }
             // SetBannerPatternFunction: the layers a banner or shield gets,
             // replacing the component's own list or added to its end
@@ -2280,23 +2244,18 @@ mod namespace_tests {
         let _ = fs::remove_dir_all(&root);
     }
 
-    /// `SetCustomModelDataFunction`: each of the model data's four lists goes
-    /// through its `ListOperation` over the component the stack already has -
-    /// floats appended, flags and strings replaced, a colour inserted first -
-    /// and the lists no operation names are left as the earlier function wrote
-    /// them.
+    /// `SetCustomModelDataFunction`: one int from the `value` number
+    /// provider, replacing whatever the stack already had — a constant
+    /// here, and a uniform draw stays in its range.
     #[test]
-    fn set_custom_model_data_applies_each_list_operation() {
+    fn set_custom_model_data_sets_one_int_from_its_value_provider() {
         let root = std::env::temp_dir().join(format!("horizon-loot-cmd-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let table = r#"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:stick",
             "modifier": [
-                {"type": "minecraft:set_components", "components": {"minecraft:custom_model_data": {"floats": [1.0], "strings": ["old"]}}},
+                {"type": "minecraft:set_components", "components": {"minecraft:custom_model_data": 3}},
                 {"type": "minecraft:set_custom_model_data",
-                 "floats": {"mode": "append", "values": [{"type": "minecraft:constant", "value": 2.0}]},
-                 "flags": {"mode": "replace_all", "values": [true]},
-                 "strings": {"mode": "replace_all", "values": ["new"]},
-                 "colors": {"mode": "insert", "offset": 0, "values": [{"type": "minecraft:constant", "value": 16711680}]}}
+                 "value": {"type": "minecraft:constant", "value": 7}}
             ]}]}]}"#;
         let files = [
             ("items.json", r#"{"minecraft:stick": {}}"#),
@@ -2317,10 +2276,7 @@ mod namespace_tests {
             .collect();
         assert_eq!(component.len(), 1, "{:?}", stack.components);
         let component = &component[0].1;
-        assert_eq!(component["floats"], serde_json::json!([1.0, 2.0]));
-        assert_eq!(component["flags"], serde_json::json!([true]));
-        assert_eq!(component["strings"], serde_json::json!(["new"]));
-        assert_eq!(component["colors"], serde_json::json!([16711680]));
+        assert_eq!(*component, serde_json::json!(7));
         let _ = fs::remove_dir_all(&root);
     }
 
