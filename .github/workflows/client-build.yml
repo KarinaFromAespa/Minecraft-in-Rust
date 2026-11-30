@@ -60,7 +60,9 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Resolve the version input into the build matrix
         id: matrix
@@ -89,7 +91,9 @@ jobs:
   build:
     needs: resolve
     name: build ${{ matrix.version }} (windows)
-    runs-on: ${{ matrix.runs-on }}
+    # Security (I-6): the runner is hardcoded, never taken from a job
+    # output — the resolve job hardcodes windows-latest in the matrix too.
+    runs-on: windows-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -102,17 +106,18 @@ jobs:
         # as the launcher workflow's (upstream's launcher.yml does this too).
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.95.0
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
         with:
           workspaces: versions/${{ matrix.version }}
           shared-key: client-${{ matrix.version }}-windows
-          cache-on-failure: true
 
       # The laptop's own build command (build-<version>.bat), without
       # --locked: port-verify and the laptop build do not use it.
@@ -129,11 +134,20 @@ jobs:
           [ -s "$BIN" ] || { echo "::error::binary missing or empty: $BIN"; exit 1; }
           ls -l "$BIN"
 
+      - name: Checksum the client binary
+        # Security (I-8): the artifact is a binary the laptop downloads, so
+        # its SHA-256 travels with it.
+        run: |
+          BIN="versions/${{ matrix.version }}/target/release/horizon-client.exe"
+          sha256sum "$BIN" > "$BIN.sha256"
+
       - name: Upload the client binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: horizon-client-${{ matrix.version }}-windows
-          path: versions/${{ matrix.version }}/target/release/horizon-client.exe
+          path: |
+            versions/${{ matrix.version }}/target/release/horizon-client.exe
+            versions/${{ matrix.version }}/target/release/horizon-client.exe.sha256
           if-no-files-found: error
 
       - name: Job summary

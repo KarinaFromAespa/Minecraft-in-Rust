@@ -117,7 +117,12 @@ fn fetch_libraries(
                 };
                 let got = match sha1 {
                     Some(sha1) => fetch_checked(fetch, url, sha1),
-                    None => fetch(url),
+                    // Security (M-12): a library with no sha1 cannot be
+                    // checked, so refuse it instead of downloading it
+                    // unchecked onto the classpath. (Entries with no URL
+                    // never reach here: a processor makes them, or the
+                    // installer carries them.)
+                    None => Err("has no sha1 to check it against".to_string()),
                 }
                 .map_err(|e| format!("{url} {e}"))
                 .and_then(|body| write_file(file, &body));

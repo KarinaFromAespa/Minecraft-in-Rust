@@ -71,21 +71,119 @@ pub fn refuse(spec: &str) -> Option<String> {
 /// The environment's is left to them: they read it per address (`HTTPS_PROXY` for an https jar,
 /// `HTTP_PROXY` for an http one), the way the launcher does for its own.
 pub fn announce(setting: Option<String>) {
-    let spec = setting
-        .map(|p| p.trim().to_owned())
-        .filter(|p| !p.is_empty());
+    let spec = full_spec(
+        setting
+            .map(|p| p.trim().to_owned())
+            .filter(|p| !p.is_empty()),
+    );
     *held() = Some(spec.clone());
     horizon_port_pack::net::set_proxy(spec);
 }
 
+/// The spec as requests use it: the stored setting with its password
+/// reattached from the secret store when the stored spec names the user
+/// but no password. A setting that still carries a password (written
+/// before this change) has it moved to the secret store here, so the
+/// password never needs to sit in settings.json.
+fn full_spec(setting: Option<String>) -> Option<String> {
+    let spec = setting?;
+    let (stripped, password) = split_password(&spec);
+    match password {
+        Some(password) => {
+            remember_password(&stripped, &password);
+            Some(spec)
+        }
+        None => match password_for(&stripped) {
+            Some(password) => Some(join_password(&stripped, &password)),
+            None => Some(stripped),
+        },
+    }
+}
+
+/// The secret store's entry for a proxy password: which proxy it belongs
+/// to, and the password. The proxy is part of the entry so a password is
+/// never reattached to another host.
+const PASSWORD_KEY: &str = "proxy-password";
+
+/// The password for `stripped` (a proxy spec naming its user but no
+/// password), when the secret store holds one for exactly that proxy.
+fn password_for(stripped: &str) -> Option<String> {
+    let entry: serde_json::Value =
+        serde_json::from_str(&crate::account::store().get(PASSWORD_KEY).ok()??).ok()?;
+    if entry["proxy"].as_str() != Some(stripped) {
+        return None;
+    }
+    entry["password"].as_str().map(str::to_owned)
+}
+
+/// Keeps `password` for `stripped` in the secret store. False when the
+/// store would not take it: the caller then keeps the password where it
+/// is rather than lose it.
+fn remember_password(stripped: &str, password: &str) -> bool {
+    let entry = serde_json::json!({"proxy": stripped, "password": password});
+    crate::account::store()
+        .set(PASSWORD_KEY, &entry.to_string())
+        .is_ok()
+}
+
+/// The proxy spec as `settings.json` holds it: the password stripped out.
+/// A password that is still in the spec is moved to the secret store
+/// first; when the store would not take it, the spec is left as it is
+/// rather than the password being lost.
+pub fn strip_for_save(spec: &str) -> String {
+    let (stripped, password) = split_password(spec);
+    match password {
+        Some(password) if remember_password(&stripped, &password) => stripped,
+        Some(_) => spec.to_owned(),
+        None => stripped,
+    }
+}
+
+/// A proxy spec split into the spec without its password (the user, when
+/// there is one, stays: it is not a secret) and the password, if any.
+fn split_password(spec: &str) -> (String, Option<String>) {
+    let Some(after_scheme) = spec.split_once("://").map(|(_, rest)| rest) else {
+        return (spec.to_owned(), None);
+    };
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    let Some(at) = authority.rfind('@') else {
+        return (spec.to_owned(), None);
+    };
+    let (userinfo, _) = authority.split_at(at);
+    let Some((user, password)) = userinfo.split_once(':') else {
+        return (spec.to_owned(), None);
+    };
+    let mut stripped = spec.to_owned();
+    let start = spec.len() - after_scheme.len() + user.len();
+    stripped.replace_range(start..start + password.len() + 1, "");
+    (stripped, Some(password.to_owned()))
+}
+
+/// `stripped` (a proxy spec naming its user but no password) with
+/// `password` put back before the `@`.
+fn join_password(stripped: &str, password: &str) -> String {
+    let Some(after_scheme) = stripped.split_once("://").map(|(_, rest)| rest) else {
+        return stripped.to_owned();
+    };
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    let Some(at) = authority.rfind('@') else {
+        return stripped.to_owned();
+    };
+    let mut joined = stripped.to_owned();
+    let pos = stripped.len() - after_scheme.len() + at;
+    joined.insert_str(pos, &format!(":{password}"));
+    joined
+}
+
 /// The launcher's setting: read from `settings.json` the first time it is needed and kept after
-/// that, so a download doesn't read the file once per file.
+/// that, so a download doesn't read the file once per file. The password
+/// comes from the secret store, never from the file (see [`full_spec`]).
 fn setting() -> Option<String> {
     let mut set = held();
     match set.clone() {
         Some(kept) => kept,
         None => {
-            let read = written();
+            let read = full_spec(written());
             *set = Some(read.clone());
             read
         }
@@ -136,6 +234,35 @@ mod tests {
     }
 
     /// The reason is shown under the field and printed by `horizon-launcher settings set`.
+    /// A proxy password never sits in settings.json: it is stripped on save
+    /// into the secret store and reattached when the proxy is used — and
+    /// only for the proxy it belongs to.
+    #[test]
+    fn a_proxy_password_lives_in_the_secret_store_not_settings() {
+        let spec = "http://user:pass@proxy.local:3128";
+        let (stripped, password) = split_password(spec);
+        assert_eq!(stripped, "http://user@proxy.local:3128");
+        assert_eq!(password.as_deref(), Some("pass"));
+        assert_eq!(join_password(&stripped, "pass"), spec);
+        assert_eq!(split_password("http://user@proxy.local:3128").1, None);
+        assert_eq!(split_password("http://proxy.local:3128").1, None);
+        // Stripping for save moves the password to the store; the use path
+        // reattaches it for the same proxy and no other.
+        assert_eq!(strip_for_save(spec), "http://user@proxy.local:3128");
+        assert_eq!(
+            full_spec(Some("http://user@proxy.local:3128".into())).as_deref(),
+            Some(spec)
+        );
+        assert_eq!(
+            full_spec(Some("http://other@proxy.local:3128".into())).as_deref(),
+            Some("http://other@proxy.local:3128")
+        );
+        assert_eq!(
+            full_spec(Some("http://user@elsewhere.local:3128".into())).as_deref(),
+            Some("http://user@elsewhere.local:3128")
+        );
+    }
+
     #[test]
     fn a_refused_address_keeps_its_credentials_to_itself() {
         let why = refuse("socks3://user:secret@127.0.0.1:7891").unwrap();

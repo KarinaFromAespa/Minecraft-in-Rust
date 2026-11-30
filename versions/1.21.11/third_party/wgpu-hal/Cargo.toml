@@ -204,7 +204,11 @@ version = "30.0.0"
 version = "30.0.0"
 
 [dependencies.ordered-float]
-version = ">=3, <6.0"
+# Security (L-4): upstream's range is `>=3, <6.0`, which floats across
+# majors. Narrowed to the major the locks already resolve (5.5.0 in the
+# workspace, 5.5.1 in the launcher); pin it exactly when this fork is
+# next rebased.
+version = ">=5.5, <6.0"
 optional = true
 default-features = false
 

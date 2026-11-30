@@ -13,3 +13,10 @@ decompiled/
 # Python bytecode (py_compile runs leave these in tools/)
 __pycache__/
 **/__pycache__/
+
+# Credentials and secrets are never committed (L-12).
+.env
+*.pem
+*.key
+credentials*.json
+.netrc

@@ -365,8 +365,6 @@
   "Asking GitHub about {owner}/{repo}…": "GitHubで {owner}/{repo} を確認中…",
   "Downloading {source}…": "{source} をダウンロード中…",
   "Installing…": "インストール中…",
-  "The release file {file} ({source}).": "リリースファイル {file} ({source})。",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "{source} のソースコードです。このリリースにはコンテンツModである {file} が含まれていますが、GitHubからの此类Modのインストールは現在サポートされていません。",
   "The source at commit {commit}.": "コミット {commit} のソースコード。",
   "Not reviewed by the Free Horizon registry": "Horizonレジストリで未審査",
   "Native mods run with full access to this computer. Read the source before you install it.": "ネイティブModはこのコンピューターへのフルアクセス権限を持って実行されます。インストール前にソースコードを確認してください。",
@@ -1286,5 +1284,13 @@
   "Name this build": "Name this build",
   "{tag} is not an imported build, so it cannot be renamed.": "{tag} is not an imported build, so it cannot be renamed.",
   "This build has no import record, so it cannot be renamed.": "This build has no import record, so it cannot be renamed.",
-  "Could not rename the build: {error}": "Could not rename the build: {error}"
+  "Could not rename the build: {error}": "Could not rename the build: {error}",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

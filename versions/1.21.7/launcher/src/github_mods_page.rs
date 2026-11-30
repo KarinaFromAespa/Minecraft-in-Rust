@@ -170,7 +170,7 @@ impl Launcher {
         let tx = self.github.tx.clone();
         let home = self.mods.home();
         std::thread::spawn(move || {
-            let fetched = github_mods::fetch(&found);
+            let fetched = github_mods::fetch(&found, &github_mods::api);
             let result = match fetched {
                 Ok(mods) if mods.len() == 1 || only.is_some() => {
                     let done = finish(&home, &found, &mods, only.as_deref(), false);
@@ -300,12 +300,22 @@ impl Launcher {
         let t = self.theme;
         let what = match (&found.asset, &found.content_only) {
             (Some(asset), _) => trf(
-                "The release file {file} ({source}).",
-                &[("file", &asset.name), ("source", &found.label())],
+                // Security (M-14): the exact commit, in full — the label
+                // names only the release's tag, which can move.
+                "The release file {file} ({source}), at commit {commit}.",
+                &[
+                    ("file", &asset.name),
+                    ("source", &found.label()),
+                    ("commit", &found.commit),
+                ],
             ),
             (None, Some(file)) => trf(
-                "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
-                &[("source", &found.label()), ("file", file)],
+                "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+                &[
+                    ("source", &found.label()),
+                    ("commit", &found.commit),
+                    ("file", file),
+                ],
             ),
             (None, None) => trf(
                 "The source at commit {commit}.",

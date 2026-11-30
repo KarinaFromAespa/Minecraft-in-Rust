@@ -182,22 +182,23 @@ impl PackedStorage {
         Ok(((self.words[word] >> shift) & self.mask) as u32)
     }
 
-    /// Reads `index` without a bounds check. Callers use this once they hold a
-    /// slice length or a section index they have already validated.
-    /// `index` must be less than `len`.
+    /// Reads `index`. Callers use this once they hold a slice length or a
+    /// section index they have already validated; `index` must be less than
+    /// `len`, and the check is enforced in release as well as debug.
     #[inline]
     pub fn read(&self, index: usize) -> u32 {
-        debug_assert!(index < self.len);
+        assert!(index < self.len);
         let (word, shift) = self.slot(index);
         ((self.words[word] >> shift) & self.mask) as u32
     }
 
-    /// Writes `value` at `index` without revalidating either. `index` must be
-    /// less than `len` and `value` must fit `bits`, which holds for a section
-    /// palette index from the same container. Returns the previous value.
+    /// Writes `value` at `index`. `index` must be less than `len` and
+    /// `value` must fit `bits`, which holds for a section palette index from
+    /// the same container; both are enforced in release as well as debug.
+    /// Returns the previous value.
     #[inline]
     pub fn write(&mut self, index: usize, value: u32) -> u32 {
-        debug_assert!(index < self.len && u64::from(value) <= self.mask);
+        assert!(index < self.len && u64::from(value) <= self.mask);
         let (word, shift) = self.slot(index);
         let old = ((self.words[word] >> shift) & self.mask) as u32;
         self.words[word] = (self.words[word] & !(self.mask << shift)) | (u64::from(value) << shift);
@@ -207,10 +208,10 @@ impl PackedStorage {
     /// The word and bit shift of an entry: [`read_at`](Self::read_at) and
     /// [`write_at`](Self::write_at) take it in place of an index, so a read
     /// followed by a write computes the position once. `index` must be less
-    /// than `len`.
+    /// than `len`; enforced in release as well as debug.
     #[inline]
     pub fn slot_of(&self, index: usize) -> Slot {
-        debug_assert!(index < self.len);
+        assert!(index < self.len);
         let (word, shift) = self.slot(index);
         Slot { word, shift }
     }
@@ -240,14 +241,19 @@ impl PackedStorage {
         }
     }
     /// [`read`](Self::read) at a slot `slot_of` returned for the same index.
+    /// The slot must come from this storage; enforced in release as well.
     #[inline]
     pub fn read_at(&self, slot: Slot) -> u32 {
+        assert!(slot.word < self.words.len());
         ((self.words[slot.word] >> slot.shift) & self.mask) as u32
     }
     /// [`write`](Self::write) at a slot `slot_of` returned for the same index.
+    /// The slot must come from this storage and `value` must fit `bits`;
+    /// both are enforced in release as well as debug.
     #[inline]
     pub fn write_at(&mut self, slot: Slot, value: u32) -> u32 {
-        debug_assert!(u64::from(value) <= self.mask);
+        assert!(slot.word < self.words.len());
+        assert!(u64::from(value) <= self.mask);
         let word = &mut self.words[slot.word];
         let old = ((*word >> slot.shift) & self.mask) as u32;
         *word = (*word & !(self.mask << slot.shift)) | (u64::from(value) << slot.shift);

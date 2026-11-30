@@ -152,7 +152,6 @@
   "Open the source": "소스 열기",
   "with {count} variables": "변수 {count}개 포함",
   "The native mods turned on changed since {instance} was built: build again to play them.": "{instance} 빌드 이후 켜져 있는 네이티브 모드가 변경되었습니다. 플레이하려면 다시 빌드하세요.",
-  "The release file {file} ({source}).": "릴리스 파일 {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Tailscale이 설치되어 있습니다. Tailscale에 본인 계정으로 로그인한 후(Horizon은 계정 정보를 볼 수 없습니다) 여기로 돌아오세요.",
   "Dismiss": "무시",
   "Installed versions use {size}.": "설치된 버전이 {size}를 사용합니다.",
@@ -587,7 +586,6 @@
   "Native build · {version}": "네이티브 빌드 · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "켜짐: 모든 AI 기능이 숨겨지고 꺼집니다. 게임에서 제어 소켓을 열지 않으며, horizon-ctl 및 MCP 서버가 거부됩니다.",
   "the port": "포트",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "{source}의 소스입니다. 해당 릴리스에는 콘텐츠 모드인 {file}이(가) 포함되어 있으나, GitHub에서 이러한 모드를 설치하는 기능은 아직 지원되지 않습니다.",
   "Build anyway": "계속 빌드",
   "A name, 3 to 16 letters": "이름 (3~16자)",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "GitHub({source})에서 {mods}을(를) 설치했습니다. 모드 페이지에서 빌드하세요.",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "마지막 빌드: {mods} 때문에 Horizon {commit}에서 ({horizon} 아님)",
   "In the last build, on {horizon}": "마지막 빌드: {horizon}에서",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

@@ -25,6 +25,18 @@ RETIRED_TABLES = {"crates/horizon-world/src/datafix/flat_tables.rs",
 # ItemStackTheFlatteningFix's `id.damage` keys, and BlockStateData's `id<TAB>name<TAB>` rows (raw or JSON-escaped).
 TABLE_FINGERPRINTS = [r"minecraft:[a-z_]+\.[0-9]+", "[0-9]+(\t|\\\\t)minecraft:[a-z_]+(\t|\\\\t)"]
 TABLE_ENTRIES = 50
+# Credential-shaped strings: a committed string of these shapes is a live
+# credential until proved otherwise. The patterns do not match themselves
+# (each needs 20+ credential characters after its prefix, or the full
+# "BEGIN ... PRIVATE KEY" line), so this file stays clean.
+SECRET_PATTERNS = [
+    r"ghp_[A-Za-z0-9]{20,}",
+    r"github_pat_[A-Za-z0-9_]{20,}",
+    r"gho_[A-Za-z0-9]{20,}",
+    r"ghu_[A-Za-z0-9]{20,}",
+    r"AKIA[0-9A-Z]{16}",
+    r"BEGIN [A-Z ]*PRIVATE KEY",
+]
 
 
 def prohibited(path):
@@ -56,6 +68,18 @@ def copied_tables():
             raise RuntimeError(f"git grep failed: {result.stderr.strip()}")
         counts = collections.Counter(line.split("\0", 1)[0] for line in result.stdout.splitlines())
         found.update(path for path, count in counts.items() if count >= TABLE_ENTRIES)
+    return found
+
+
+def secrets():
+    """Tracked files (in the index) holding credential-shaped strings."""
+    found = set()
+    for pattern in SECRET_PATTERNS:
+        result = subprocess.run(["git", "grep", "--cached", "-I", "-z", "-o", "-E", "-e", pattern],
+                                capture_output=True, text=True)
+        if result.returncode not in (0, 1):
+            raise RuntimeError(f"git grep failed: {result.stderr.strip()}")
+        found.update(line.split("\0", 1)[0] for line in result.stdout.splitlines())
     return found
 
 
@@ -97,6 +121,12 @@ def main():
     rejected = sorted({path for path in paths_in_repository(history, revisions)
                        if path and prohibited(path)})
     tables = [] if history else sorted(copied_tables())
+    found_secrets = sorted(secrets())
+    if found_secrets:
+        print("Credential-shaped strings must not be committed:", file=sys.stderr)
+        for path in found_secrets:
+            print(f"  {path}", file=sys.stderr)
+        return 1
     if tables:
         print("Vanilla's data fixer tables come from the player's jar (horizon-prepare), not from Git:",
               file=sys.stderr)

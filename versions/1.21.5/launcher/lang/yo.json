@@ -152,7 +152,6 @@
   "Open the source": "Ṣii orisun",
   "with {count} variables": "pẹlu awọn oniyipada {count}",
   "The native mods turned on changed since {instance} was built: build again to play them.": "Awọn mods abinibi ti wa ni titan yipada lati igba ti a ti kọ {instance}: kọ lẹẹkansi lati mu wọn ṣiṣẹ.",
-  "The release file {file} ({source}).": "Faili itusilẹ naa {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Tailscale ti fi sori ẹrọ. Wọle pẹlu akọọlẹ tirẹ ni Tailscale (Horizon ko ri i), lẹhinna pada wa nibi.",
   "Dismiss": "Yọọ kuro",
   "Installed versions use {size}.": "Awọn ẹya ti a fi sori ẹrọ lo {size}.",
@@ -585,7 +584,6 @@
   "Native build · {version}": "Ipilẹ abinibi · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "Lori: gbogbo ẹya AI ti wa ni pamọ ati pipa. Ere naa ṣii ko si iho iṣakoso, ati horizon-ctl ati awọn olupin MCP kọ.",
   "the port": "ibudo",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "Orisun ti {source}. Awọn ọkọ oju omi itusilẹ rẹ {file}, moodi akoonu: fifi sori awọn wọn lati GitHub ko ni atilẹyin sibẹsibẹ.",
   "Build anyway": "Kọ lonakona",
   "A name, 3 to 16 letters": "Orukọ kan, awọn lẹta 3 si 16",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "Ti fi sori ẹrọ {mods} lati GitHub ({source}) Kọ o lori Mods iwe.",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "Nínú kíkọ́ tó kẹ́yìn, lórí Horizon {commit} fún {mods}, kì í ṣe lórí {horizon}",
   "In the last build, on {horizon}": "Nínú kíkọ́ tó kẹ́yìn, lórí {horizon}",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

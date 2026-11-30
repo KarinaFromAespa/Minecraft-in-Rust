@@ -2348,6 +2348,9 @@ fn github_native(
         return Err("Native mods from GitHub are for Horizon instances.".into());
     }
     println!("{}", found.label());
+    // Security (M-14): the exact commit the install pins, in full — for a
+    // release the label above names only its tag, which can move.
+    println!("Commit: {}", found.commit);
     println!("Source, to read: {}", found.source_url());
     eprintln!("{}", github_mods::WARNING);
     if !trust {
@@ -2356,7 +2359,7 @@ fn github_native(
             found.source_url()
         ));
     }
-    let mods = github_mods::fetch(found)?;
+    let mods = github_mods::fetch(found, &github_mods::api)?;
     let chosen = github_mods::choose(&mods, only, all);
     let done = chosen.and_then(|chosen| {
         chosen

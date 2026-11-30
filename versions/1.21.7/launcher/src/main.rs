@@ -1297,6 +1297,21 @@ impl Launcher {
                 Msg::Session(session) => {
                     self.load_auth_statuses(false);
                     if let Some(tag) = self.starting_client.take() {
+                        // Security (M-13): an imported build is re-checked
+                        // against the checksum recorded when it was imported;
+                        // a swapped binary does not start.
+                        if let Err(e) = build_import::verify(&tag) {
+                            self.client_error = Some(e);
+                            self.starting_pack = None;
+                            self.joining = None;
+                            self.quick_play = None;
+                            continue;
+                        }
+                        // Security (M-13): the unsigned warning, at first
+                        // launch rather than only on the Versions page.
+                        if let Some(warning) = build_import::warn_unsigned_once(&tag) {
+                            self.client_error = Some(warning);
+                        }
                         let mut cmd = backend::client_command(&tag);
                         let account::GameSession { file, offline, env } = match session {
                             Ok(pass) => pass,

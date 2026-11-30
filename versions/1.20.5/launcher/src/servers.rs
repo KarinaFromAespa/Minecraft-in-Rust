@@ -930,18 +930,48 @@ pub struct Api {
     token: String,
 }
 
+/// Whether `address` (host:port) is this computer: loopback by number or name.
+/// Anything else — a remote address, or a name that is not `localhost` — is refused.
+fn is_loopback(address: &str) -> bool {
+    let host = address
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(address);
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host);
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    host.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
 impl Api {
     /// The API of the server running in `dir`, if one runs.
     pub fn open(dir: &Path) -> Option<Self> {
         let text = fs::read_to_string(dir.join(".horizon/api.json")).ok()?;
         let v: Value = serde_json::from_str(&text).ok()?;
+        let address = v["address"].as_str()?.to_string();
+        // Security (L-18): the token is the server's own, but it must only
+        // ever travel to this computer: a crafted server folder naming a
+        // remote address would have the launcher POST it there in cleartext.
+        if !is_loopback(&address) {
+            return None;
+        }
         Some(Self {
-            address: v["address"].as_str()?.to_string(),
+            address,
             token: v["token"].as_str()?.to_string(),
         })
     }
 
     pub fn call(&self, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+        // Security (L-18): the API is this computer's only — a path outside
+        // /api/ is never a local server call.
+        if !path.starts_with("/api/") {
+            return Err(format!("{path} is not a local server API path"));
+        }
         // No proxy here on purpose: the server is on this computer, and this is asked every
         // second (`proxy` never sends a loopback address through one either).
         let agent = ureq::AgentBuilder::new()

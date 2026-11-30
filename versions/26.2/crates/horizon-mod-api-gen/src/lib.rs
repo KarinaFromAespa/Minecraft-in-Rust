@@ -4,7 +4,7 @@ use quote::ToTokens;
 use std::{
     collections::{BTreeMap, HashSet},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
 };
 use syn::{FnArg, ImplItem, Item, Pat, Type, visit::Visit, visit_mut::VisitMut};
@@ -673,8 +673,21 @@ fn filled_hooks(source: &str, fills: &[Fill]) -> Result<Vec<u8>, String> {
 const EDITION: &str = "2024";
 
 /// `code` as `cargo fmt` formats it.
+///
+/// Security (M-7): the formatter is resolved deterministically, never from
+/// `PATH` — an explicit `RUSTFMT` wins, else the `rustfmt` beside the
+/// `CARGO` binary cargo invoked (the toolchain's own). If neither resolves,
+/// the build fails rather than executing whatever `rustfmt` happens to be
+/// first on `PATH`.
 fn rustfmt(code: &str) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("rustfmt")
+    let rustfmt = match std::env::var_os("RUSTFMT") {
+        Some(path) => PathBuf::from(path),
+        None => std::env::var_os("CARGO")
+            .map(PathBuf::from)
+            .and_then(|cargo| cargo.parent().map(|dir| dir.join("rustfmt")))
+            .ok_or("cannot locate rustfmt: set RUSTFMT or build with cargo")?,
+    };
+    let mut child = Command::new(rustfmt)
         .args(["--emit", "stdout", "--edition", EDITION])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())

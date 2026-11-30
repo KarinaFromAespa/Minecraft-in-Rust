@@ -1,0 +1,14 @@
+# Every build of this repo uses stable Rust 1.95.0 — CI pins it in all six
+# workflows, and this file pins it for local checkouts too.
+#
+# Security (H-1): curve25519-dalek 4.1.3 (via spake2, horizon-friends) has an
+# AVX-512 scalar-multiplication bug (RUSTSEC-2026-0620), but that backend is
+# compiled only under a nightly compiler — dalek's build.rs sets the
+# `nightly` cfg only on nightly, and its `Avx512` backend variant is
+# `#[cfg(all(curve25519_dalek_backend = "simd", nightly))]`. On stable the
+# backend can only be AVX2 (`simd`) or `serial`, which the advisory says
+# are unaffected. This pin keeps every build on stable, so the buggy
+# backend stays unreachable; do not switch it to nightly without
+# re-checking H-1 (dalek >= 5.1.0, via spake2 >= 0.5).
+[toolchain]
+channel = "1.95.0"
