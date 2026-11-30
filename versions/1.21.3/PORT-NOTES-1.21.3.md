@@ -1183,6 +1183,40 @@ lan/chunks.rs. Local verification: forced cargo check -j 1 -p horizon-client
 --check clean on all touched leaf files. CI crate-tests 46405307376 SUCCESS
 on exact head 43322b2f. Rank 2: 130/189.
 
+Batch 19 (2026-11-30): items 117, 120, 121, 122, 123 — 1 ported, 4 no-change.
+Item 117 (mesher): no-change — RenderShape ENTITYBLOCK_ANIMATED is
+1.21.3-only (ChestBlock, EnderChestBlock, ShulkerBoxBlock, ConduitBlock
+and BedBlock override getRenderShape; 1.21.4 dropped the constant and
+the BlockRenderDispatcher switch) and the Rust already has
+RenderShape::Animated with the mesher skipping non-Model shapes; the
+BlockColors 1.21.4 change is constant inlining with bytecode-identical
+values, and the BlockElement UVs are identical except the unreachable
+default branch. Item 120 (villager profession layer): no-change — the
+four changed methods differ only by two renames
+(VillagerMetaDataSection, VillagerHeadModel) and the 1.21.4
+metadata-section API migration; the VillagerData 3-int form and the
+defineSynchedData indices (Villager 19, ZombieVillager 20) already
+match. Item 121 (allay): no-change — 1.21.4 moved the canPassDoors
+default from FlyingPathNavigation.createPathFinder into the
+NodeEvaluator constructor, so the allay's effective navigation (pass
+doors, never open, float, 48-block path) is identical in both versions;
+a new test pins the 1.21.3 form. Item 122 (Gui): ported — 1.21.3
+onDisconnected does not clear titles or reset title times (that came
+in 1.21.4 with the clear() -> clearTitles() rename), so
+hud_disconnected() no longer does either (new ignored test
+disconnect_keeps_the_title_and_its_times); and
+getEmptyBubbleDelayDuration returns 4 in 1.21.3, not 1 as in 1.21.4,
+so the underwater air-bubble empty delay is now 4 (new test
+air_bubbles_use_the_1_21_3_empty_delay). The Titles::clear doc naming
+it clearTitles was the 1.21.4 name, fixed. Item 123 (block-entity
+renderers): no-change — the provider-context ItemModelResolver and the
+lazy memoized skull models are 1.21.4-only; the Rust eager layer table
+is the 1.21.3 form, with the same 7 skull type-to-model mappings.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all touched leaf files; targeted tests pass (hud_layout
+air-bubble test 1, allay 8 pass + 4 pre-existing ignored). Rank 2: 135/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

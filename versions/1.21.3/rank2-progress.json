@@ -1,5 +1,5 @@
 {
- "batch": 18,
+ "batch": 19,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -650,9 +650,34 @@
    "module": "crates/horizon-client-render/src/chunk/block_entity.rs",
    "verdict": "ported",
    "evidence": "BlockEntity: 1.21.3 HAS onlyOpCanSetNbt/saveToItem (1.21.4 removed them); TrialSpawnerConfig: 1.21.3 does NOT have withSpawning (1.21.4 added it); applyComponents changed — 1.21.4 additionally forgets BLOCK_STATE. block_entity.rs itself had no 1.21.4-only form (pure data types): one doc fix (TrialSpawnerStateData, a class that exists in neither jar, -> TrialSpawnerData) plus new test trial_spawner_defaults_match_the_1_21_3_jar pinning jar-verified TrialConfig/TrialSpawner defaults. Follow-up fix in block_entity_item.rs place(): the read/forget seed carried the 1.21.4 form (BLOCK_ENTITY_DATA + minecraft:block_state); 1.21.3's applyComponents forgets only BLOCK_ENTITY_DATA (verified: no 1.21.3 applyImplicitComponents override references BLOCK_STATE), so block_state now survives into the entity's components, with new test a_placed_chest_keeps_a_block_state_patch_in_its_components. Flagged, not fixed: TrialSpawnerStateData is still cited in comments in block_entity_nbt.rs:678, mobs/trial_spawner.rs, game/trial_spawner.rs and lan/chunks.rs (comment-only; the class exists in neither jar)."
+  },
+  "117": {
+   "module": "crates/horizon-client-render/src/mesher.rs",
+   "verdict": "no-change",
+   "evidence": "RenderShape ENTITYBLOCK_ANIMATED is 1.21.3-only (ChestBlock, EnderChestBlock, ShulkerBoxBlock, ConduitBlock, BedBlock override getRenderShape; 1.21.4 dropped the constant and the BlockRenderDispatcher switch, always rendering the baked model); the Rust already has RenderShape::Animated and mesher.rs skips non-Model shapes in the chunk mesh (pinned by mod_content_tests). BlockColors 1.21.4 change is constant inlining with bytecode-identical values (birch 0x80A755, spruce 0x619961, lily pad 0x71C35C, in-world 0x208030). BlockElement uvsByFace identical except the unreachable default branch (1.21.3 falls through to NORTH, 1.21.4 throws MatchException). All verified by javap on the named jars."
+  },
+  "120": {
+   "module": "crates/horizon-client/src/game/remote_mob_data.rs",
+   "verdict": "no-change",
+   "evidence": "VillagerProfessionLayer: the 4 changed methods differ only by two renames (VillagerMetaDataSection -> VillagerMetadataSection, VillagerHeadModel -> VillagerLikeModel) and the 1.21.4 metadata-section API migration (SERIALIZER + getSection(MetadataSectionSerializer) -> TYPE + getSection(MetadataSectionType)); bytecode otherwise identical. VillagerData is (type, profession, level) in both versions; defineSynchedData indices verified (Villager 19, ZombieVillager 20, default PLAINS/NONE/1). Rust villager_data() already decodes the 3-int form at those indices."
+  },
+  "121": {
+   "module": "crates/horizon-client/src/mobs/allay.rs",
+   "verdict": "no-change",
+   "evidence": "FlyingPathNavigation: 1.21.3 has canPassDoors/setCanPassDoors/canOpenDoors, which 1.21.4 removed; createPathFinder calls setCanPassDoors(true) in 1.21.3 only. 1.21.4 moved the default into the NodeEvaluator constructor (canPassDoors = true), so the allay's effective navigation is identical in both versions (pass doors, never open, float, required path 48). Rust register() already sets NavKind::Flying + 48.0 with Navigation defaults to match. New test an_allay_flies_a_flying_navigation_that_passes_but_never_opens_doors pins the 1.21.3 form. (Side note: 1.21.3 FlyingPathNavigation.canOpenDoors() returns nodeEvaluator.canPassDoors() -- a vanilla getter quirk, no behaviour impact.)"
+  },
+  "122": {
+   "module": "widely named: client/gui",
+   "verdict": "ported",
+   "evidence": "Gui: 1.21.3 clear() was renamed clearTitles() in 1.21.4, and onDisconnected gained clearTitles() + resetTitleTimes() in 1.21.4. hud_disconnected() in remote.rs carried the 1.21.4 form; the two calls are removed (new ignored test disconnect_keeps_the_title_and_its_times). getEmptyBubbleDelayDuration returns 4 in 1.21.3, 1 in 1.21.4; hud_layout.rs used the 1.21.4 form (delay 0-or-1) and now returns 4 while the player still has air underwater (new test air_bubbles_use_the_1_21_3_empty_delay). Titles::clear doc fixed (clearTitles is the 1.21.4 name). handleTitlesClear already matched 1.21.3. All verified by javap on the named jars."
+  },
+  "123": {
+   "module": "widely named: client/renderer/blockentity",
+   "verdict": "no-change",
+   "evidence": "BlockEntityRendererProvider$Context gains ItemModelResolver in 1.21.4 only (new ctor parameter + getter); no ItemModelResolver is wired into any block-entity renderer path in the Rust. SkullBlockRenderer$1 exists only in 1.21.4: 1.21.4 refactored skull-model lookup from eager (createSkullRenderers returning an ImmutableMap of all 7 types) to lazy (createModel switch + Util.memoize); the 7 type-to-model mappings are identical and render/renderSkull are bytecode-identical. The Rust eager layer table is the 1.21.3 form. diff.json's removed flag on the $1 class is inverted, as in batch 18."
   }
  },
- "note": "Batch 18 (2026-11-30): 5 items - 4 ported, 1 no-change (112, 113, 114, 115, 116). Rank 2: 130/189.",
+ "note": "Batch 19 (2026-11-30): 5 items - 1 ported, 4 no-change (117, 120, 121, 122, 123). Rank 2: 135/189.",
  "rank": 2,
  "release": "1.21.3"
 }
