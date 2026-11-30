@@ -1518,7 +1518,7 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib --bins
 the touched leaf files; carrier_inventory_tests 2 pass (new offers test),
 mobs::equip 8 pass, block_entity_item 10 pass, tnt 10 pass, creaking level
 test 1 pass (vacuously - no prepared 1.21.3 resources on this VM; needs the
-laptop run for real); adapter unit tests 7 pass. Rank 2: 185/189.
+laptop run for real); adapter unit tests 7 pass. CI crate-tests 46470602878 SUCCESS on exact head a45385b0. Rank 2: 185/189.
 
 ## Status
 
