@@ -874,6 +874,10 @@ impl FileStore {
         let sealed = self.seal(&json)?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
+        // Security (L-19): 0600 is Unix-only. On Windows this file relies on
+        // the profile folder's DACL (the launcher's data folder under
+        // %APPDATA%): no other non-admin user can read it, and the sealed
+        // file alone is useless without its key file beside it.
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let written = options.open(&tmp).and_then(|mut file| {
@@ -949,6 +953,9 @@ impl FileStore {
                 let tmp = path.with_extension(format!("key.{}.tmp", std::process::id()));
                 let mut options = std::fs::OpenOptions::new();
                 options.write(true).create_new(true);
+                // Security (L-19): 0600 is Unix-only; on Windows this file
+                // relies on the profile folder's DACL, as the secrets file
+                // beside it does.
                 #[cfg(unix)]
                 std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
                 let written = options.open(&tmp).and_then(|mut file| {

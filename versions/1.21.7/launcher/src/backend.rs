@@ -3418,6 +3418,12 @@ pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, St
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
     }
+    // Security (M-13): an imported build is re-checked against the checksum
+    // recorded when it was imported; a swapped binary does not start.
+    crate::build_import::verify(tag)?;
+    if let Some(warning) = crate::build_import::warn_unsigned_once(tag) {
+        eprintln!("{warning}");
+    }
     play_step("reading the sign-in");
     let hint = |refused: String| format!("{refused} {}", crate::i18n::tr(SIGN_IN_HINT));
     let session = match who {
@@ -3465,6 +3471,12 @@ pub fn join_friend(cmd: &mut Command, code: &str) -> Result<(), String> {
 pub fn server(tag: &str, folder: &Path, accept_eula: bool) -> Result<Command, String> {
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
+    }
+    // Security (M-13): an imported build is re-checked against the checksum
+    // recorded when it was imported; a swapped binary does not start.
+    crate::build_import::verify(tag)?;
+    if let Some(warning) = crate::build_import::warn_unsigned_once(tag) {
+        eprintln!("{warning}");
     }
     need_prepared(tag)?;
     if accept_eula {
@@ -4865,8 +4877,20 @@ impl Settings {
         let dir = data_dir();
         let path = dir.join("settings.json");
         let tmp = dir.join(format!("settings.{}.tmp", std::process::id()));
+        // Security (L-19): the proxy's password never sits in settings.json.
+        // What is written names the user but no password; the password lives
+        // in the secret store, and is moved there first when it is still here.
+        let mut value =
+            serde_json::to_value(self).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(proxy) = value
+            .get("proxy")
+            .and_then(|p| p.as_str())
+            .map(str::to_owned)
+        {
+            value["proxy"] = serde_json::Value::String(crate::proxy::strip_for_save(&proxy));
+        }
         let json =
-            serde_json::to_vec_pretty(self).map_err(|e| format!("{}: {e}", path.display()))?;
+            serde_json::to_vec_pretty(&value).map_err(|e| format!("{}: {e}", path.display()))?;
         let written = fs::create_dir_all(&dir)
             .and_then(|()| fs::write(&tmp, json))
             .and_then(|()| fs::rename(&tmp, &path));

@@ -85,6 +85,18 @@ impl Game<'_> {
         creative: bool,
         create: Option<&horizon_client::title::WorldOptions>,
     ) -> Result<()> {
+        // Security (L-13): the folder names one directory under saves, so it
+        // must be a single plain name: `../` in it would open (or create) a
+        // world outside the saves folder. The title UI already guards its
+        // own path; this covers the control socket's `open` too.
+        if std::path::Path::new(folder).components().count() != 1
+            || !matches!(
+                std::path::Path::new(folder).components().next(),
+                Some(std::path::Component::Normal(_))
+            )
+        {
+            return Err("Invalid world folder".into());
+        }
         // openWorldLoadLevelData: an existing world whose level data does not read opens
         // RecoverWorldDataScreen instead.
         if create.is_none()
