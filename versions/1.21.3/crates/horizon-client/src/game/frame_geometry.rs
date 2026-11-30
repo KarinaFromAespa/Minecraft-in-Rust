@@ -360,8 +360,11 @@ impl Game<'_> {
                 owner.is_carried = false;
             }
             // The hand renderer's copy of the main hand stack.
-            owner.fishing_cast_with_this_item =
-                self.main_hand_rod() && self.cast_rod() == Some(&stack);
+            // 1.21.3 `ItemProperties` `cast` predicate: the rod stack is
+            // cast whenever the hook is out, whichever hand holds it
+            // (main hand, or off hand when the main hand holds no rod).
+            // No main-hand gate: an off-hand rod with the hook out is cast.
+            owner.fishing_cast_with_this_item = self.cast_rod() == Some(&stack);
             let using = owner.using_this_item && owner.use_item_remaining_ticks > 0;
             let ticks_used =
                 owner.use_duration as f32 - (owner.use_item_remaining_ticks as f32 - a + 1.0);

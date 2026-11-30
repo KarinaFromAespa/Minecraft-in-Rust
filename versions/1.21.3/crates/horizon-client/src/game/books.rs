@@ -19,7 +19,7 @@ use horizon_core::position::BlockPos;
 use horizon_protocol::packets::play::{self, Clientbound as C, Serverbound as S};
 use horizon_world::level::flags as level_flags;
 use winit::{
-    event::{ElementState, KeyEvent},
+    event::{ElementState, KeyEvent, MouseButton},
     keyboard::{KeyCode, PhysicalKey},
 };
 
@@ -61,6 +61,9 @@ pub(super) enum BookScreen {
         title_edit: ui::EditBox,
         /// BookEditScreen's page (`MultiLineEditBox`).
         page_edit: ui::EditBox,
+        /// The last press landed on the page, so a drag with the left button
+        /// held extends the selection (`MultiLineEditBox.mouseDragged`).
+        dragging: bool,
     },
     View {
         pages: Vec<Text>,
@@ -222,6 +225,7 @@ impl Game<'_> {
                     title: String::new(),
                     title_edit: book_title_box(),
                     page_edit,
+                    dragging: false,
                 }
             }
             "minecraft:written_book" => BookScreen::View {
@@ -724,6 +728,38 @@ impl Game<'_> {
             page_edit.set_cursor(pos, shift);
         }
     }
+    /// A drag over the open page (`BookEditScreen.mouseDragged` /
+    /// `MultiLineEditBox.mouseDragged`): the selection follows the pointer
+    /// from where the press landed on the page. Called from the window's
+    /// cursor-moved path while the left button is held.
+    pub(super) fn book_drag(&mut self, size: [u32; 2]) {
+        if self.drag_button != Some(MouseButton::Left) {
+            return;
+        }
+        if !matches!(
+            self.book,
+            Some(BookScreen::Edit {
+                dragging: true,
+                signing: false,
+                ..
+            })
+        ) {
+            return;
+        }
+        let b = HudBatch::new(size);
+        let left = ((b.width - 192.0) / 2.0).floor();
+        let (mx, my) = self.cursor;
+        let text = match self.book.as_ref() {
+            Some(BookScreen::Edit { pages, page, .. }) => pages[*page].clone(),
+            _ => return,
+        };
+        // `page_index_at` clamps to the nearest character, as vanilla's
+        // `DisplayCache.getIndexAtPosition` does for a drag past the text.
+        let pos = self.page_index_at(&text, mx - (left + 36.0), my - 32.0);
+        if let Some(BookScreen::Edit { page_edit, .. }) = self.book.as_mut() {
+            page_edit.set_cursor(pos, true);
+        }
+    }
     /// The page buttons (`pageForward` adds a page while editing).
     fn turn_page(&mut self, forward: bool) {
         let mut lectern_page = None;
@@ -1147,6 +1183,11 @@ impl Game<'_> {
             .book_last_click
             .is_some_and(|at| now.duration_since(at).as_millis() < 250);
         self.book_last_click = Some(now);
+        // Only a press on the page starts a drag; every other press ends
+        // one, as vanilla's `MouseHandler` only drags the widget pressed.
+        if let Some(BookScreen::Edit { dragging, .. }) = self.book.as_mut() {
+            *dragging = false;
+        }
         let inside =
             |x: f32, y: f32, bw: f32, bh: f32| mx >= x && my >= y && mx < x + bw && my < y + bh;
         let click = |game: &mut Self| {
@@ -1187,6 +1228,9 @@ impl Game<'_> {
                     click(self);
                     self.save_book(false);
                 } else if inside(left + 36.0, 32.0, 114.0, 14.0 * 9.0) {
+                    if let Some(BookScreen::Edit { dragging, .. }) = self.book.as_mut() {
+                        *dragging = true;
+                    }
                     self.book_page_click(left + 36.0, 32.0, mx, my, double);
                 }
             }
@@ -1784,5 +1828,138 @@ mod lectern_reach_tests {
             game.book.is_none(),
             "the lectern screen stayed open out of reach"
         );
+    }
+}
+
+#[cfg(test)]
+mod book_drag_tests {
+    use super::super::native_machines::tests::server_game;
+    use super::{BookScreen, book_page_box, book_title_box};
+    use horizon_client::hud::HudBatch;
+
+    fn open_page(game: &mut super::super::Game<'_>, text: &str) {
+        let mut page_edit = book_page_box();
+        page_edit.set_value(text);
+        game.book = Some(BookScreen::Edit {
+            slot: 0,
+            pages: vec![text.to_owned()],
+            page: 0,
+            signing: false,
+            title: String::new(),
+            title_edit: book_title_box(),
+            page_edit,
+            dragging: false,
+        });
+    }
+
+    /// `BookEditScreen.mouseDragged` / `MultiLineEditBox.mouseDragged`: a
+    /// drag from the pressed character extends the selection to the pointer,
+    /// and dragging back past the press flips the selection's end.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_drag_over_the_page_extends_the_selection() {
+        let mut game = server_game();
+        open_page(&mut game, "alpha beta");
+        let size = [854, 480];
+        let b = HudBatch::new(size);
+        let left = ((b.width - 192.0) / 2.0).floor();
+        let (ox, oy) = (left + 36.0, 32.0);
+        let (w_prefix, w_full, w_short) = {
+            let font = &game.gui.atlas.font;
+            (
+                font.width("alpha "),
+                font.width("alpha beta"),
+                font.width("al"),
+            )
+        };
+        // The press lands just inside the `b` of `beta` (index 6).
+        game.cursor = (ox + w_prefix + 1.0, oy + 4.0);
+        game.book_click(size);
+        let (cursor, highlight) = match &game.book {
+            Some(BookScreen::Edit {
+                page_edit,
+                dragging,
+                ..
+            }) => {
+                assert!(*dragging, "a press on the page starts a drag");
+                (page_edit.cursor, page_edit.highlight)
+            }
+            _ => panic!("the book closed on a page click"),
+        };
+        assert_eq!((cursor, highlight), (6, 6), "the click placed the caret");
+        // The window's press already recorded the held button; the test
+        // drives `book_click` directly, so it records it here.
+        game.drag_button = Some(winit::event::MouseButton::Left);
+        // Drag past the end of the text: the caret clamps to index 10.
+        game.cursor = (ox + w_full + 5.0, oy + 4.0);
+        game.book_drag(size);
+        let (cursor, highlight, selected) = match &game.book {
+            Some(BookScreen::Edit { page_edit, .. }) => (
+                page_edit.cursor,
+                page_edit.highlight,
+                page_edit.selected_text(),
+            ),
+            _ => panic!("the book closed on a page drag"),
+        };
+        assert_eq!((cursor, highlight), (10, 6), "the drag moved the caret");
+        assert_eq!(selected, "beta", "the drag selected to the pointer");
+        // Drag back before the press: the selection flips around its anchor.
+        game.cursor = (ox + w_short + 1.0, oy + 4.0);
+        game.book_drag(size);
+        let (cursor, highlight, selected) = match &game.book {
+            Some(BookScreen::Edit { page_edit, .. }) => (
+                page_edit.cursor,
+                page_edit.highlight,
+                page_edit.selected_text(),
+            ),
+            _ => panic!("the book closed on a page drag"),
+        };
+        assert_eq!((cursor, highlight), (2, 6), "the drag moved back");
+        assert_eq!(selected, "pha ", "the selection flipped at the anchor");
+    }
+
+    /// A drag that did not start with a press on the page, and a drag while
+    /// signing, select nothing.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_drag_without_a_press_on_the_page_selects_nothing() {
+        let mut game = server_game();
+        open_page(&mut game, "alpha beta");
+        let size = [854, 480];
+        let b = HudBatch::new(size);
+        let left = ((b.width - 192.0) / 2.0).floor();
+        let (ox, oy) = (left + 36.0, 32.0);
+        let w_full = game.gui.atlas.font.width("alpha beta");
+        game.drag_button = Some(winit::event::MouseButton::Left);
+        game.cursor = (ox + w_full + 5.0, oy + 4.0);
+        game.book_drag(size);
+        let (cursor, highlight, selected) = match &game.book {
+            Some(BookScreen::Edit { page_edit, .. }) => (
+                page_edit.cursor,
+                page_edit.highlight,
+                page_edit.selected_text(),
+            ),
+            _ => panic!("the book closed on a page drag"),
+        };
+        assert_eq!((cursor, highlight), (10, 10), "the caret did not move");
+        assert_eq!(selected, "", "nothing was selected");
+        if let Some(BookScreen::Edit {
+            signing, dragging, ..
+        }) = game.book.as_mut()
+        {
+            *signing = true;
+            *dragging = true;
+        }
+        game.book_drag(size);
+        let (cursor, highlight, selected) = match &game.book {
+            Some(BookScreen::Edit { page_edit, .. }) => (
+                page_edit.cursor,
+                page_edit.highlight,
+                page_edit.selected_text(),
+            ),
+            _ => panic!("the book closed on a page drag"),
+        };
+        assert_eq!((cursor, highlight), (10, 10), "signing does not drag");
+        assert_eq!(selected, "", "nothing was selected while signing");
     }
 }

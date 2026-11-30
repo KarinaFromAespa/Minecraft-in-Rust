@@ -1251,8 +1251,9 @@ impl Game<'_> {
         }
         self.lan = Some(host);
     }
-    /// `FishingRodCast`: the stack in the arm holding the rod
-    /// (`FishingHookRenderer.getHoldingArm`) while the hook is out.
+    /// The 1.21.3 `ItemProperties` `cast` predicate's stack: the rod in
+    /// the holding arm (`FishingHookRenderer.getPlayerHandPos` arm rule)
+    /// while the hook is out.
     pub(super) fn cast_rod(&self) -> Option<&ItemStack> {
         self.hook.as_ref()?;
         if self.main_hand_rod() {

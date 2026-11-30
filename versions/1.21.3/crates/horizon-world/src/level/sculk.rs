@@ -6,7 +6,10 @@ use super::{
     classes::Class,
     update::{above, below, rel},
 };
-use crate::{fluid::FluidState, registry::BlockStateId};
+use crate::{
+    fluid::{FluidKind, FluidState},
+    registry::BlockStateId,
+};
 use horizon_core::{geometry::Direction, position::BlockPos, random::RandomSource};
 
 /// `SculkSensorBlock.ACTIVE_TICKS` (calibrated sensors use 10).
@@ -382,7 +385,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 }
                 Some(faces) if !faces.is_empty() => {
                     let b = self.b;
-                    let water = b.is_block(state, b.named.water) && b.fluid(state).is_source();
+                    // `SculkBehaviour$1.attemptSpreadVein` (1.21.3 jar):
+                    // any water counts — `FluidState.is(Fluids.WATER)`,
+                    // still or flowing, waterlogged states included — not
+                    // source water only.
+                    let water = b.fluid(state).kind().same_family(FluidKind::Water);
                     if !b.is_air(state) && !water {
                         return false;
                     }
@@ -507,8 +514,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             }
         }
         let fluid = b.fluid(existing);
-        if fluid != FluidState::EMPTY && !(b.is_block(existing, b.named.water) && fluid.is_source())
-        {
+        // `SculkVeinSpreaderConfig.stateCanBeReplaced` (1.21.3 jar): any
+        // water passes — `FluidState.is(Fluids.WATER)`, still or flowing —
+        // not source water only.
+        if fluid != FluidState::EMPTY && !fluid.kind().same_family(FluidKind::Water) {
             return false;
         }
         if self.sculk_in_tag(existing, "minecraft:fire") {
@@ -872,5 +881,227 @@ impl Behaviours {
     ) {
         self.sim(level, ticks)
             .sculk_update_cursors(spreader, origin, spread_veins);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::data;
+    use super::*;
+    use crate::{
+        block_state_properties::BlockProperties, chunk::BlockState, registry::BlockRegistry,
+    };
+    use horizon_core::{position::ChunkPos, random::LegacyRandom};
+    use std::{collections::HashMap, path::PathBuf, sync::OnceLock};
+
+    struct Fixture {
+        registry: BlockRegistry,
+        behaviours: Behaviours,
+    }
+
+    fn fixture() -> Option<&'static Fixture> {
+        static FIXTURE: OnceLock<Option<Fixture>> = OnceLock::new();
+        FIXTURE
+            .get_or_init(|| {
+                let root = std::env::var_os("HORIZON_RESOURCES")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                            .join("../../.local/horizon-client")
+                            .join(horizon_core::VANILLA_VERSION)
+                    });
+                if !root.join("block-behaviours.json").exists() {
+                    eprintln!("skipping sculk tests: no resources at {}", root.display());
+                    return None;
+                }
+                let registry = data::load_registry(&root).expect("registry");
+                let behaviours = Behaviours::load(&registry, &root).expect("behaviours");
+                Some(Fixture {
+                    registry,
+                    behaviours,
+                })
+            })
+            .as_ref()
+    }
+
+    struct Level {
+        blocks: HashMap<BlockPos, BlockStateId>,
+        air: BlockStateId,
+        random: LegacyRandom,
+    }
+    impl Level {
+        fn new(b: &Behaviours) -> Self {
+            Self {
+                blocks: HashMap::new(),
+                air: b.air(),
+                random: LegacyRandom::new(42),
+            }
+        }
+    }
+    impl LevelAccess for Level {
+        fn block_state(&self, pos: BlockPos) -> BlockStateId {
+            self.blocks.get(&pos).copied().unwrap_or(self.air)
+        }
+        fn set_raw(&mut self, pos: BlockPos, state: BlockStateId) -> Option<BlockStateId> {
+            Some(self.blocks.insert(pos, state).unwrap_or(self.air))
+        }
+        fn is_loaded(&self, _pos: BlockPos) -> bool {
+            true
+        }
+        fn random(&mut self) -> &mut LegacyRandom {
+            &mut self.random
+        }
+        fn game_time(&self) -> i64 {
+            0
+        }
+    }
+
+    fn state_named(f: &Fixture, id: BlockStateId) -> (String, BlockProperties) {
+        let state = f.registry.state(id).unwrap();
+        (state.name.clone(), state.properties.clone())
+    }
+
+    /// `SculkBehaviour$1.attemptSpreadVein` (1.21.3 jar): a cursor with
+    /// facings regrows a vein when the block is air or its fluid is water —
+    /// `FluidState.is(Fluids.WATER)`, still or flowing, waterlogged states
+    /// included — not source water only. A vein regrown in water is
+    /// waterlogged; one regrown in air is not.
+    #[test]
+    fn regrow_accepts_any_water_not_just_source_water() {
+        let Some(f) = fixture() else { return };
+        let b = &f.behaviours;
+        let pos = BlockPos::new(0, 1, 0);
+        let stone = f.registry.default_state("minecraft:stone").unwrap();
+        let water = |level: &str| {
+            let state = BlockState {
+                name: "minecraft:water".to_string(),
+                properties: [("level".to_string(), level.to_string())]
+                    .into_iter()
+                    .collect(),
+            };
+            f.registry
+                .resolve(&state)
+                .unwrap_or_else(|_| panic!("unknown water level {level}"))
+        };
+        let slab = {
+            let state = BlockState {
+                name: "minecraft:oak_slab".to_string(),
+                properties: [
+                    ("type".to_string(), "bottom".to_string()),
+                    ("waterlogged".to_string(), "true".to_string()),
+                ]
+                .into_iter()
+                .collect(),
+            };
+            f.registry.resolve(&state).expect("waterlogged slab")
+        };
+        for (label, at, waterlogged) in [
+            ("flowing water", water("1"), true),
+            ("source water", water("0"), true),
+            ("waterlogged slab", slab, true),
+            ("air", b.air(), false),
+        ] {
+            let mut level = Level::new(b);
+            let mut ticks = Ticks::new(0);
+            for x in -1..=1 {
+                for z in -1..=1 {
+                    ticks.add_empty_chunk(ChunkPos::new(x, z)).unwrap();
+                }
+            }
+            level.blocks.insert(pos, at);
+            // Stone above gives the Up face something to attach to.
+            level.blocks.insert(BlockPos::new(0, 2, 0), stone);
+            let grew = b.sim(&mut level, &mut ticks).sculk_attempt_spread_vein(
+                Behaviour::Default,
+                pos,
+                at,
+                &Some(vec![Direction::Up]),
+            );
+            assert!(grew, "{label}: a vein regrows");
+            let (name, props) = state_named(f, level.block_state(pos));
+            assert_eq!(name, "minecraft:sculk_vein", "{label}");
+            assert_eq!(props["up"], "true", "{label}");
+            assert_eq!(
+                props["waterlogged"],
+                if waterlogged { "true" } else { "false" },
+                "{label}"
+            );
+        }
+        // Stone is neither air nor water: nothing regrows.
+        let mut level = Level::new(b);
+        let mut ticks = Ticks::new(0);
+        for x in -1..=1 {
+            for z in -1..=1 {
+                ticks.add_empty_chunk(ChunkPos::new(x, z)).unwrap();
+            }
+        }
+        level.blocks.insert(pos, stone);
+        level.blocks.insert(BlockPos::new(0, 2, 0), stone);
+        assert!(
+            !b.sim(&mut level, &mut ticks).sculk_attempt_spread_vein(
+                Behaviour::Default,
+                pos,
+                stone,
+                &Some(vec![Direction::Up]),
+            ),
+            "stone does not regrow"
+        );
+        assert_eq!(level.block_state(pos), stone);
+    }
+
+    /// `SculkVeinSpreaderConfig.stateCanBeReplaced` (1.21.3 jar): a vein
+    /// spreads into flowing water — its fluid `is(Fluids.WATER)` and water
+    /// is replaceable (`Blocks.WATER` registers `replaceable()`) — and the
+    /// new vein is dry, since only source water waterlogs
+    /// (`FluidState.isSourceOfType` in `getStateForPlacement`).
+    #[test]
+    fn spread_reaches_flowing_water() {
+        let Some(f) = fixture() else { return };
+        let b = &f.behaviours;
+        let pos = BlockPos::new(0, 1, 0);
+        let stone = f.registry.default_state("minecraft:stone").unwrap();
+        let vein = {
+            let state = BlockState {
+                name: "minecraft:sculk_vein".to_string(),
+                properties: [
+                    ("up".to_string(), "true".to_string()),
+                    ("waterlogged".to_string(), "false".to_string()),
+                ]
+                .into_iter()
+                .collect(),
+            };
+            f.registry.resolve(&state).expect("vein with up face")
+        };
+        let water = {
+            let state = BlockState {
+                name: "minecraft:water".to_string(),
+                properties: [("level".to_string(), "1".to_string())]
+                    .into_iter()
+                    .collect(),
+            };
+            f.registry.resolve(&state).expect("flowing water")
+        };
+        let mut level = Level::new(b);
+        let mut ticks = Ticks::new(0);
+        for x in -1..=1 {
+            for z in -1..=1 {
+                ticks.add_empty_chunk(ChunkPos::new(x, z)).unwrap();
+            }
+        }
+        level.blocks.insert(pos, vein);
+        level.blocks.insert(BlockPos::new(0, 1, -1), water);
+        // Stone above the water gives the new Up face something to attach to.
+        level.blocks.insert(BlockPos::new(0, 2, -1), stone);
+        let placed = b
+            .sim(&mut level, &mut ticks)
+            .sculk_spread_all(vein, pos, &ALL_SPREADS);
+        assert_eq!(placed, 1, "one vein spreads into the flowing water");
+        let (name, props) = state_named(f, level.block_state(BlockPos::new(0, 1, -1)));
+        assert_eq!(name, "minecraft:sculk_vein");
+        assert_eq!(props["up"], "true");
+        assert_eq!(
+            props["waterlogged"], "false",
+            "flowing water does not waterlog"
+        );
     }
 }

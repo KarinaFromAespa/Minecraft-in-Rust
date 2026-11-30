@@ -1411,3 +1411,85 @@ fn memory_connection_first_view_sends_every_ready_column() {
         "an empty queue sends nothing"
     );
 }
+
+/// 1.21.3 `TimeCommand` does not force a sync: a `/time set` jump reaches
+/// clients only on the 20-tick `synchronizeTime` broadcast, which always
+/// carries the day time. 1.21.4 added `forceTimeSynchronization` to
+/// `setTime`/`addTime`, so a jump syncs at once there.
+#[test]
+fn time_set_reaches_clients_only_on_the_twenty_tick_sync() {
+    fn drain_set_time(
+        rx: &std::sync::mpsc::Receiver<crate::lan::Out>,
+    ) -> Vec<(i64, Vec<(i32, i64, f32)>)> {
+        let mut out = Vec::new();
+        while let Ok(msg) = rx.try_recv() {
+            let crate::lan::Out::Packet(body) = msg else {
+                continue;
+            };
+            let mut r = horizon_protocol::buf::Reader::new(&body);
+            let id = r.varint().unwrap();
+            if let C::SetTime(p) = C::decode(id, r.rest()).unwrap() {
+                out.push((
+                    p.game_time,
+                    p.clocks
+                        .iter()
+                        .map(|c| (c.clock, c.total_ticks, c.rate))
+                        .collect(),
+                ));
+            }
+        }
+        out
+    }
+    let (mut hub, rx) = hub_with_a_guest();
+    let mut world = World::new(horizon_world::registry::BlockStateId(0), 0);
+    world.day_time = 1_000;
+    world.game_time = 5_000;
+    let mut next_entity = 2;
+    let border = crate::worldborder::WorldBorder::default();
+    let mut ctx = TickCtx {
+        sea_level: 63,
+        world: &mut world,
+        entities: &[],
+        next_entity: &mut next_entity,
+        spawn: [0.5, 64.0, 0.5],
+        spawn_angle: [0.0; 2],
+        difficulty: 2,
+        difficulty_locked: false,
+        clock_rate: 1.0,
+        tick_rate: 20.0,
+        tick_frozen: false,
+        tick_steps: Default::default(),
+        collision: None,
+        border: &border,
+        streaming: None,
+    };
+    // First tick seeds last_clock; a day jump on a non-sync tick sends
+    // nothing (1.21.3 TimeCommand does not force a sync).
+    hub.ticks = 1;
+    hub.sync_world(&ctx);
+    assert!(drain_set_time(&rx).is_empty());
+    ctx.world.day_time = 13_000;
+    hub.ticks = 2;
+    hub.sync_world(&ctx);
+    assert!(
+        drain_set_time(&rx).is_empty(),
+        "a /time set jump is not forced in 1.21.3"
+    );
+    // The 20-tick sync carries the new day time.
+    hub.ticks = 20;
+    hub.sync_world(&ctx);
+    assert_eq!(
+        drain_set_time(&rx),
+        vec![(5_000, vec![(0, 13_000, 1.0)])],
+        "periodic synchronizeTime carries game time and day time"
+    );
+    // A rate change still syncs immediately, on any tick.
+    ctx.clock_rate = 0.0;
+    hub.ticks = 21;
+    hub.sync_world(&ctx);
+    assert_eq!(
+        drain_set_time(&rx),
+        vec![(5_000, vec![(0, 13_000, 0.0)])],
+        "a clock-rate change still syncs at once"
+    );
+}

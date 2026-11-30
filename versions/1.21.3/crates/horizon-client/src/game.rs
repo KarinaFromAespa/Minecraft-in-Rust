@@ -10491,6 +10491,9 @@ impl Game<'_> {
                 WindowEvent::CursorMoved { position, .. } => {
                     if let Some(r) = &self.renderer {
                         let b = HudBatch::new([r.config.width, r.config.height]);
+                        // Copied up front: the drag calls below borrow
+                        // `self` mutably, so `r` must not be used after them.
+                        let size = [r.config.width, r.config.height];
                         let previous = self.cursor;
                         self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
                         if self.screen == Screen::Playing
@@ -10512,6 +10515,12 @@ impl Game<'_> {
                         }
                         if self.screen_mouse_dragged(previous) {
                             return Ok(());
+                        }
+                        // `BookEditScreen.mouseDragged` /
+                        // `MultiLineEditBox.mouseDragged`: a drag over the open
+                        // page extends the selection from the press.
+                        if self.book.is_some() {
+                            self.book_drag(size);
                         }
                         if self.dialog_open() {
                             self.dialog_drag();

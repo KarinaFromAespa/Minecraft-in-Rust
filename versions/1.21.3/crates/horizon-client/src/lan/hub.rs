@@ -2714,21 +2714,32 @@ impl Hub {
     /// Time and weather (ServerLevel.tickTime / advanceWeatherCycle broadcasts).
     fn sync_world(&mut self, ctx: &TickCtx) {
         let world = &*ctx.world;
-        // MinecraftServer.tickServer: the game time every 20 ticks
-        // (forceGameTimeSynchronization, no clocks).
+        // `MinecraftServer.synchronizeTime` every 20 ticks: the game time and
+        // the day time (`ClientboundSetTimePacket` always carries both). In
+        // 1.21.3 `/time set` / `/time add` do not force a sync — the client
+        // learns the new day time from this periodic broadcast.
+        let (day, rate) = (world.day_time, ctx.clock_rate);
         if self.ticks.is_multiple_of(20) {
+            let overworld = self
+                .sync
+                .id("minecraft:world_clock", "minecraft:overworld")
+                .unwrap_or(0);
             self.broadcast_level(&C::SetTime(play::SetTime {
                 game_time: world.game_time,
-                clocks: Vec::new(),
+                clocks: vec![play::ClockState {
+                    clock: overworld,
+                    total_ticks: day,
+                    partial_tick: 0.0,
+                    rate,
+                }],
             }));
         }
-        // ServerClockManager.modifyClock: a day that jumped (`time set`, `time
-        // add`) or a new rate updates the overworld clock.
-        let (day, rate) = (world.day_time, ctx.clock_rate);
-        let step = i64::from(rate.ceil() as i32).max(1);
-        if self.last_clock != i64::MIN
-            && ((day - self.last_clock).abs() > step || rate != self.last_rate)
-        {
+        // `ServerClockManager.modifyClock`: a new rate updates the overworld
+        // clock. A day that jumped (`time set`, `time add`) does NOT sync
+        // here in 1.21.3 — that immediate force arrived in 1.21.4
+        // (`TimeCommand` calls `forceTimeSynchronization`); the 20-tick
+        // broadcast above carries it instead.
+        if self.last_clock != i64::MIN && rate != self.last_rate {
             let overworld = self
                 .sync
                 .id("minecraft:world_clock", "minecraft:overworld")

@@ -1422,6 +1422,26 @@ mod tests {
         assert!(stack.data().is_none_or(|d| d.written.is_none()));
     }
 
+    /// 1.21.3 `ItemFrameRenderer.shouldShowName` gates on
+    /// `item.has(CUSTOM_NAME)`; 1.21.4's `ItemStack.getCustomName()`
+    /// falls back to a written book's non-blank title. A titled book
+    /// with no `custom_name` component must therefore yield no custom
+    /// name here, or a frame would show its title in 1.21.3.
+    #[test]
+    fn a_titled_written_book_without_a_custom_name_has_no_custom_name() {
+        let mut stack = ItemStack::new("minecraft:written_book", 1);
+        stack.data_mut().set_loot_component(
+            "minecraft:written_book_content",
+            &serde_json::json!({
+                "title": {"raw": "A Guide"},
+                "author": "Cartographer",
+                "generation": 0,
+                "pages": [{"raw": "page one"}],
+            }),
+        );
+        assert_eq!(stack.custom_name(), None);
+    }
+
     #[test]
     fn an_empty_enchanted_book_patch_is_elided_only_when_saved() {
         let stack = parse_stack(r#"{id:"minecraft:enchanted_book",count:1,components:{"minecraft:stored_enchantments":{}}}"#)
