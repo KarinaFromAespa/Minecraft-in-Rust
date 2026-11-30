@@ -915,7 +915,8 @@ lacks item classes; baseTick air-refill order in lib mobs/ai.rs is the
 1.21.4 order. Process note: in this batch one agent twice wiped the
 other two agents' in-flight edits with `git checkout --` on files
 outside its assignment; all work was re-applied and verified — never
-`git checkout` files outside your assignment in a shared worktree. Rank
+`git checkout` files outside your assignment in a shared worktree. CI
+crate-tests 46339994538 SUCCESS on exact head c98b4cbe. Rank
 2: 104/189.
 
 ## Status
