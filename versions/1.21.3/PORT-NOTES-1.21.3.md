@@ -1936,6 +1936,94 @@ test executed and passed on CI; the book_drag (2), block_input (1) and
 trident (1) tests were listed as ignored (need prepared resources).
 Rank 3-5 CLOSE: 37/105.
 
+Group G6 (2026-12-01): items 215, 217, 220, 221, 222, 225, 226, 227 - 3 ported,
+5 no-change. Gameplay named small 2: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored); the coordinator
+spot-verified each load-bearing jar claim personally. Item 215
+(inventory slots / GuiGraphics): ported - inventory_slots.rs itself
+needed no change (the 7 GuiGraphics methods are all live there in their
+1.21.3 forms), but the item's blitNineSlicedSprite delta was ported in
+ui.rs by the coordinator: javap proves the two jars differ by exactly
+one instruction at offset 752 - iload 10 (left) in 1.21.3 vs iload 11
+(right) in 1.21.4 - so the right-middle inner segment's destination
+width is the LEFT border's width in 1.21.3 (a vanilla bug when left !=
+right) and the right border in 1.21.4. draw_nine_slice now uses l for
+the right-middle dest width, with a comment citing the offset. New test
+nine_slice_right_edge_uses_the_left_border_width_in_1_21_3 fails before
+the fix and passes after (expected UV v0 is 0.099999994, not 0.1 - sub()
+multiplies by the reciprocal 1/100, documented in the test comment).
+Item 217 (minecarts): ported - MinecartTNT fuse saved under the 1.21.4
+key 'fuse'; vanilla 1.21.3 uses 'TNTFuse' (read + write, stale 'fuse'
+dropped on save). A vanilla 1.21.3 save's primed cart loaded unprimed;
+a port-written save was unreadable as primed by vanilla. Pinned by
+test a_tnt_cart_saves_and_loads_its_fuse_as_tnt_fuse. Also verified:
+hurtServer gates on AbstractArrow in 1.21.3 vs Projectile in 1.21.4;
+the Rust already carries the 1.21.3 form. Item 220 (body anim): ported
+- rabbit() was the 26.3 keyframe form (RabbitAnimation.HOP /
+IDLE_HEAD_TILT via run()), matching neither version and dead in
+production: no RabbitAnimation / BabyRabbitAnimation classes exist in
+either client jar. Replaced with the 1.21.3 procedural form (head/nose/
+ears follow the look unconditionally; hop from the vanilla clock,
+jumpDuration 10 in both versions, verified in the server jars). 1.21.4
+bakes -21 deg / -11 deg into the part tree and uses += for the sin
+terms, and has no nose/ears/rear-feet handling. strider(): deleted the
+26.3 baby branch - adult values apply unconditionally, as 1.21.3
+setupAnim has no baby branch; 1.21.4 adds static BABY_TRANSFORMER
+(scaling 0.5) plus STRIDER_BABY / STRIDER_BABY_SADDLE layers, while
+1.21.3 scales the whole model by ageScale in StriderRenderer.scale().
+Four new body_anim tests pass; all 11 existing mobs::rabbit tests pass.
+Item 221 (witch): no-change - WitchModel.setupAnim is byte-identical
+between the jars; the only delta is the 1.21.4 model refactor
+(WitchModel gains an arms ModelPart + translateToArms; VillagerHeadModel
+becomes VillagerLikeModel; WitchItemLayer stops doing the hand math
+itself). The Rust reproduces the 1.21.3 result exactly. Only edit: a
+doc comment that cited the 1.21.4-only isHoldingPotion now cites the
+1.21.3 location (WitchItemLayer.render's
+rightHandItem.is(Items.POTION)), plus new test
+only_a_potion_is_held_at_the_nose. Item 222 (Rotation): no-change -
+the three methods differ only in bytecode shape (switch-expression
+restructuring); the Rust north_turned table matches the 1.21.3 jar
+exactly. Item 225 (slider sprites): ported - 1.21.4
+AbstractSliderButton.getSprite gates on isActive(); 1.21.3 has no such
+gate (verified: 0 isActive references in the 1.21.3 getSprite body, 1
+in 1.21.4). Removed the gate from ui.rs; track now focused &&
+!can_change_value, handle hover || can_change_value; test re-pinned to
+vanilla sprite paths. Item 226 (pad menu clicks): no-change - 1.21.4
+mouseClicked calls getChildAt and stops after the first hovered child
+declines; 1.21.3 iterates children and falls through (verified: 0
+getChildAt calls in the 1.21.3 body, 1 in 1.21.4). The Rust's target
+set contains only widgets that accept a hovered left click, so the
+difference cannot manifest. Item 227 (wind charge): no-change - the
+1.21.4 delta is a pure constant extraction (PROJECTILE_SHOOT_POWER =
+1.5f, a public static float field present only in 1.21.4); the Rust
+already uses the literal 1.5. Carried: no renderBundleItem counterpart
+in the GUI draw path (item_render/gui.rs draw_now) - unverified as a
+defect, flag for the bundle item; TNT carts ignore non-default
+explosion_power (both versions read/write it clamped 0..128; Rust
+hardcodes base 4.0); the 1.21.4 updateCustomEntityTag type-equality
+check belongs to a different item; rabbit.rs hop clock uses duration
+15 vs vanilla 10 in both versions, and the port's +2 alignment assumes
+the 10-tick clock (ticks 11-15 render as rest pose via the clamp);
+baby striders get no 0.5 whole-model matrix scale anywhere in the Rust
+render path (render.rs baby_or falls back to the adult model, so babies
+pose correctly now but render at adult size); one unavoidable 1-frame
+hop-start lag (hop state not started until the next tick's base_tick);
+render.rs held_item_transform cites the 1.21.4-only
+WitchItemLayer.applyTranslation in a comment, but net transforms match
+1.21.3; click on a list's scrollbar/empty area focuses the list in
+both versions, pad records origin None - identical in both, not this
+delta; the G4 list-thumb flag does NOT belong to item 225 - left
+untouched. Note: 6 sulfur_cube failures in a broad mobs:: run are
+pre-existing interference - they pass in isolation with and without
+the body_anim change. Local verification: forced cargo check -j 1 -p
+horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+rustfmt --edition 2024 --check clean on all four touched files; ui
+tests 198 pass; minecarts tests 22 pass, 6 ignored (need prepared
+resources); body_anim 4 new tests + 11 rabbit tests pass. The witch
+targeted tests were NOT run locally (VM rebooted mid-build; lib test
+compile is the known OOM path) - execution owed to CI. Rank 3-5 CLOSE:
+45/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
