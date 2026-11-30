@@ -8032,7 +8032,8 @@ trims/color_palettes/trim_palette. New hermetic test
 trim_material_files_drive_the_palette builds a synthetic 1.21.4-form
 root (gold on leather recolours gold, gold on gold armour recolours
 gold_darker, iron on gold armour uses iron, iron on iron armour uses
-iron_darker); 8/8 trims tests pass locally. The false
+iron_darker); 8/8 trims tests pass locally. CI crate-tests 46360415437
+SUCCESS on exact head 18ca3790. The false
 EquipmentClientInfo.TrimOverride citation does not survive in this
 tree (already corrected in the port). Carried flag, not this fix:
 the trim *component* path still reads a `palette_id` key
