@@ -4367,8 +4367,8 @@ impl OptionsUi {
         events
     }
     /// The mouse wheel at the cursor. A vanilla list keeps the wheel for itself:
-    /// `AbstractContainerWidget` inherits `AbstractScrollArea.mouseScrolled`, which
-    /// scrolls and never reaches the list's rows. A cycle button outside a list is
+    /// `AbstractSelectionList.mouseScrolled` scrolls the list and never reaches
+    /// its rows. A cycle button outside a list is
     /// the screen's own child, so it takes the step (`CycleButton.mouseScrolled`: up
     /// goes back). `AbstractSliderButton` does not override it, so a slider outside
     /// a list does nothing.
@@ -7948,7 +7948,7 @@ mod tests {
         assert_eq!(s.horizon.chunk_updates, 11);
     }
 
-    /// Vanilla's wheel scrolls the list (`AbstractScrollArea.mouseScrolled`); with the
+    /// Vanilla's wheel scrolls the list (`AbstractSelectionList.mouseScrolled`); with the
     /// extra on, a widget focused by the keyboard takes the step from anywhere on the
     /// screen. A click focuses its widget for the highlight, and honouring that focus made a
     /// clicked option toggle on every later wheel event while the list never scrolled.

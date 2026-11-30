@@ -1807,7 +1807,7 @@ mod tests {
 
     #[test]
     fn the_scrollbar_can_be_held_and_dragged() {
-        // #3552: AbstractScrollArea.updateScrolling holds the scrollbar on a press over its
+        // #3552: AbstractSelectionList.updateScrollingState holds the scrollbar on a press over its
         // column, mouseDragged moves the list with the pointer, onRelease lets go.
         let mut s = Settings::default();
         let mut ui = ui();

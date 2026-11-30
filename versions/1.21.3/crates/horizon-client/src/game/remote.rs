@@ -6277,7 +6277,9 @@ impl Game<'_> {
             .iter_mut()
             .find(|p| p.id == id as u32)
         {
-            p.velocity = v;
+            // `Projectile.lerpMotion` (1.21.3): sets the motion and, when the
+            // packet's rotation is (0, 0), snaps the rotation to face it.
+            p.lerp_motion(v);
             // AbstractArrow.lerpMotion: the stuck timer restarts, and an
             // arrow the server set moving leaves the block it was stuck in.
             if let Some(st) = p.arrow.as_mut() {

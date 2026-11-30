@@ -6877,14 +6877,14 @@ impl Screen {
         std::mem::take(&mut self.list_clicked)
     }
 
-    /// `AbstractScrollArea.mouseScrolled` over the product page's list, the template and
+    /// `AbstractSelectionList.mouseScrolled` over the product page's list, the template and
     /// upload lists.
     pub fn wheel(&mut self, delta: f32, cursor: (f32, f32), (_, h): (f32, f32)) {
         if let SubScreen::AddRealm {
             scroll, content, ..
         } = &mut self.subscreen
         {
-            // The PdpList fills 44..h-33; `AbstractScrollArea.defaultSettings` scrolls
+            // The PdpList fills 44..h-33; `AbstractSelectionList.mouseScrolled` scrolls
             // it by `entryHeight / 2` = 22.
             let (top, bottom) = (44.0, h - 33.0);
             if cursor.1 < top || cursor.1 >= bottom {

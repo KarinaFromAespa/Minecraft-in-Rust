@@ -233,7 +233,9 @@ impl MultiLineEdit {
         }
     }
 
-    /// `AbstractScrollWidget.getContentHeight` of the text area.
+    /// The scroll range's top: inner height + 8 (`AbstractScrollWidget`'s
+    /// `getMaxScrollAmount` + height), NOT `getContentHeight`, which is
+    /// inner height + 4. The thumb measures against the shorter one.
     fn content_height(&self) -> f32 {
         LINE * self.lines.len() as f32 + 2.0 * PADDING
     }

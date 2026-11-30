@@ -473,16 +473,26 @@ fn drop_flower(m: &mut Mob) {
     let cooldown = next_int(m, 20, 60);
     st(m).flower_cooldown = cooldown;
 }
-/// `Bee.attractsBees`.
+/// `BeePollinateGoal`'s `VALID_POLLINATION_BLOCKS`: a flower the bee can
+/// pollinate — in `#minecraft:flowers`, not waterlogged, and a sunflower
+/// only on its upper half. 1.21.4 hoisted this predicate to
+/// `Bee.attractsBees` on the new `#minecraft:bee_attractive` tag, which
+/// 1.21.3 does not have.
 pub fn attracts_bees(w: &MobWorld, p: [i32; 3]) -> bool {
     let name = w.block_name(p[0], p[1], p[2]);
-    if !w.has_tag("minecraft:bee_attractive", name) {
+    if !w.has_tag("minecraft:flowers", name) {
         return false;
     }
     if w.prop(p[0], p[1], p[2], "waterlogged") == Some("true") {
         return false;
     }
     name != "minecraft:sunflower" || w.prop(p[0], p[1], p[2], "half") == Some("upper")
+}
+/// `Bee$ValidateFlowerGoal.isFlower`: the block is in `#minecraft:flowers`
+/// — the plain tag, without the pollination predicate's waterlogged and
+/// sunflower-half checks (1.21.4's `isFlower` delegates to `attractsBees`).
+fn is_flower(w: &MobWorld, p: [i32; 3]) -> bool {
+    w.has_tag("minecraft:flowers", w.block_name(p[0], p[1], p[2]))
 }
 /// `BlockPos.withinBoxByManhattanDistance`: nearest first by Manhattan
 /// distance, then x, y, and +z before -z.
@@ -705,7 +715,7 @@ impl Goal for ValidateFlower {
     fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
         if let Some(f) = get(m).and_then(|b| b.flower)
             && cx.w.world.loaded(f[0], f[2])
-            && !attracts_bees(cx.w, f)
+            && !is_flower(cx.w, f)
         {
             drop_flower(m);
         }
@@ -1359,6 +1369,137 @@ mod tests {
                 );
             },
         );
+    }
+
+    /// `BeePollinateGoal`'s `VALID_POLLINATION_BLOCKS` (1.21.3): a plain
+    /// flower and a sunflower's upper half count; a waterlogged flower and
+    /// a sunflower's lower half do not, and neither does stone.
+    #[test]
+    #[ignore = "needs prepared vanilla resources"]
+    fn a_bee_pollinates_a_flower_but_not_a_waterlogged_one() {
+        let ran = crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let state = |name: &str, prop: Option<(&str, &str)>| {
+                    let mut s = registry
+                        .state(registry.default_state(name).unwrap())
+                        .unwrap()
+                        .clone();
+                    if let Some((k, v)) = prop {
+                        s.properties.insert(k.into(), v.into());
+                    }
+                    registry.id(&s).unwrap()
+                };
+                world
+                    .set(
+                        0,
+                        63,
+                        0,
+                        registry.default_state("minecraft:dandelion").unwrap(),
+                    )
+                    .unwrap();
+                world
+                    .set(
+                        1,
+                        63,
+                        0,
+                        state("minecraft:pink_petals", Some(("waterlogged", "true"))),
+                    )
+                    .unwrap();
+                world
+                    .set(2, 63, 0, state("minecraft:pink_petals", None))
+                    .unwrap();
+                world
+                    .set(
+                        3,
+                        63,
+                        0,
+                        registry.default_state("minecraft:sunflower").unwrap(),
+                    )
+                    .unwrap();
+                world
+                    .set(
+                        4,
+                        63,
+                        0,
+                        state("minecraft:sunflower", Some(("half", "upper"))),
+                    )
+                    .unwrap();
+                world
+                    .set(5, 63, 0, registry.default_state("minecraft:stone").unwrap())
+                    .unwrap();
+            },
+            |w, _| {
+                assert!(super::attracts_bees(w, [0, 63, 0]), "dandelion");
+                assert!(
+                    !super::attracts_bees(w, [1, 63, 0]),
+                    "waterlogged pink petals"
+                );
+                assert!(super::attracts_bees(w, [2, 63, 0]), "dry pink petals");
+                assert!(!super::attracts_bees(w, [3, 63, 0]), "sunflower lower half");
+                assert!(super::attracts_bees(w, [4, 63, 0]), "sunflower upper half");
+                assert!(!super::attracts_bees(w, [5, 63, 0]), "stone");
+            },
+        );
+        assert!(ran, "the vanilla test resources must be available");
+    }
+
+    /// `Bee$ValidateFlowerGoal.isFlower` (1.21.3): the plain `#flowers`
+    /// tag, so a bee keeps a remembered flower even when it is waterlogged
+    /// — the 1.21.4 form would drop it through `attractsBees`.
+    #[test]
+    #[ignore = "needs prepared vanilla resources"]
+    fn a_bee_keeps_a_remembered_waterlogged_flower() {
+        use crate::mobs::goals::Goal;
+        let ran = crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let mut petals = registry
+                    .state(registry.default_state("minecraft:pink_petals").unwrap())
+                    .unwrap()
+                    .clone();
+                petals
+                    .properties
+                    .insert("waterlogged".into(), "true".into());
+                world.set(0, 63, 0, registry.id(&petals).unwrap()).unwrap();
+                world
+                    .set(1, 63, 0, registry.default_state("minecraft:stone").unwrap())
+                    .unwrap();
+            },
+            |w, _| {
+                let mut m = bee();
+                m.position = Vec3::new(0.5, 64.0, 0.5);
+                let mut random = LegacyRandom::new(1);
+                let mut events = Vec::new();
+                // A remembered waterlogged flower is still a flower.
+                super::st(&mut m).flower = Some([0, 63, 0]);
+                let mut cx = Cx {
+                    w,
+                    lr: &mut random,
+                    events: &mut events,
+                };
+                super::ValidateFlower { last: -1 }.start(&mut m, &mut cx);
+                assert_eq!(super::get(&m).and_then(|b| b.flower), Some([0, 63, 0]));
+                // Stone is not a flower: the bee forgets it.
+                super::st(&mut m).flower = Some([1, 63, 0]);
+                let mut cx = Cx {
+                    w,
+                    lr: &mut random,
+                    events: &mut events,
+                };
+                super::ValidateFlower { last: -1 }.start(&mut m, &mut cx);
+                assert_eq!(super::get(&m).and_then(|b| b.flower), None);
+            },
+        );
+        assert!(ran, "the vanilla test resources must be available");
     }
 
     /// `Bee.doHurtTarget` on Normal: a mob is poisoned for 10 seconds (200 ticks).

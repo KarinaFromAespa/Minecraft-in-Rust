@@ -725,7 +725,7 @@ mod tests {
         );
     }
 
-    /// AbstractScrollArea: a press on the bar holds it, a drag moves the
+    /// AbstractSelectionList: a press on the bar holds it, a drag moves the
     /// list (to the ends past them), a release lets go.
     #[test]
     fn the_scroll_bar_can_be_held_dragged_and_let_go() {

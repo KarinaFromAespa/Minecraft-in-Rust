@@ -278,7 +278,7 @@ impl List {
     fn scroller_height(&self) -> i32 {
         ((self.height * self.height) as f32 / self.content_height() as f32) as i32
     }
-    /// `AbstractScrollArea.mouseDragged` while the scrollbar is held.
+    /// `AbstractSelectionList.mouseDragged` while the scrollbar is held.
     fn drag(&mut self, y: f64) {
         let Some(last) = self.held else { return };
         if y < self.y as f64 {
@@ -822,7 +822,7 @@ impl PackScreen {
         }
         false
     }
-    /// The mouse wheel (`AbstractScrollArea.mouseScrolled`).
+    /// The mouse wheel (`AbstractSelectionList.mouseScrolled`).
     /// The pointer moved with the button held: a held scrollbar follows it.
     pub fn drag(&mut self, y: f64) {
         for l in &mut self.lists {

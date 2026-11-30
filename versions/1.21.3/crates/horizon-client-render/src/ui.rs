@@ -939,10 +939,10 @@ pub(crate) fn scrollbar_thumb(
     bar: BarStyle,
 ) -> Option<(f32, f32)> {
     let height = bottom - top;
-    if content <= height {
+    if content - height <= bar.min_scroll {
         return None;
     }
-    let bar_height = (height * height / content)
+    let bar_height = (height * height / (content - bar.thumb_slack))
         .clamp(32.0, height - bar.max_shortfall)
         .floor();
     let y = top + ((scroll / (content - height)) * (height - bar_height)).floor();
@@ -961,6 +961,17 @@ pub struct BarStyle {
     pub background: bool,
     /// How much shorter than the track the thumb may be at most.
     pub max_shortfall: f32,
+    /// Pixels the thumb's content falls short of `content`: a text area
+    /// measures its thumb against `AbstractScrollWidget.getContentHeight`
+    /// (inner height + 4) while the scroll range runs to inner height + 8.
+    pub thumb_slack: f32,
+    /// How far the content must overflow before the bar shows or holds:
+    /// a text area's `scrollbarVisible` needs its inner height past the
+    /// box, 8 more than any overflow; a list's needs any overflow at all.
+    pub min_scroll: f32,
+    /// Whether dragging divides whole, as `AbstractScrollWidget.mouseDragged`
+    /// does, rather than in doubles as `AbstractSelectionList.mouseDragged` does.
+    pub integer_drag: bool,
 }
 
 /// A text area's bar (`AbstractScrollWidget`).
@@ -968,6 +979,9 @@ pub const TEXT_AREA_BAR: BarStyle = BarStyle {
     width: 8.0,
     background: false,
     max_shortfall: 0.0,
+    thumb_slack: 4.0,
+    min_scroll: 8.0,
+    integer_drag: true,
 };
 
 /// A list's bar (`AbstractSelectionList`).
@@ -975,6 +989,9 @@ pub const LIST_BAR: BarStyle = BarStyle {
     width: 6.0,
     background: true,
     max_shortfall: 8.0,
+    thumb_slack: 0.0,
+    min_scroll: 0.0,
+    integer_drag: false,
 };
 
 /// A scrollbar's scrolling of a list `top..bottom` holding `content`
@@ -1012,7 +1029,7 @@ impl Scroll {
         bar: BarStyle,
     ) -> bool {
         let over = x >= bar_x && x <= bar_x + bar.width && y >= top && y < bottom;
-        self.held = (over && Self::max(top, bottom, content) > 0.0).then_some(y);
+        self.held = (over && Self::max(top, bottom, content) > bar.min_scroll).then_some(y);
         self.held.is_some()
     }
     pub fn held(&self) -> bool {
@@ -1029,9 +1046,15 @@ impl Scroll {
             self.amount = max;
         } else {
             let height = bottom - top;
-            let thumb =
-                ((height * height / content).trunc()).clamp(32.0, height - bar.max_shortfall);
-            self.amount += (y - last) * (max.max(1.0) / (height - thumb)).max(1.0);
+            let thumb = ((height * height / (content - bar.thumb_slack)).trunc())
+                .clamp(32.0, height - bar.max_shortfall);
+            let run = (height - thumb).max(1.0);
+            let factor = if bar.integer_drag {
+                ((max as i32) / (run as i32)).max(1) as f32
+            } else {
+                (max.max(1.0) / run).max(1.0)
+            };
+            self.amount += (y - last) * factor;
         }
         self.clamp(top, bottom, content);
         self.held = Some(y);
@@ -2503,6 +2526,29 @@ mod tests {
         assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0, LIST_BAR));
         s.wheel(-2.0, 18.0, top, bottom, content);
         assert_eq!(s.amount, 36.0);
+    }
+    #[test]
+    fn text_area_scrollbars_follow_the_1_21_3_scroll_widget() {
+        // `AbstractScrollWidget` (1.21.3): the thumb measures against
+        // `getContentHeight` (inner height + 4) while the scroll range runs
+        // to inner height + 8, the bar shows only past the inner height,
+        // and a drag divides whole (`mouseDragged`).
+        let (top, bottom) = (0.0, 100.0);
+        // Eleven 9-pixel lines in a 100-pixel box: 99 of inner height, so
+        // no bar, and the column doesn't take the press.
+        assert!(scrollbar_thumb(top, bottom, 107.0, 0.0, TEXT_AREA_BAR).is_none());
+        let mut s = Scroll::default();
+        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 107.0, TEXT_AREA_BAR));
+        // Twelve lines: the thumb is 100*100/112 = 89 high, up to the full height.
+        assert_eq!(
+            scrollbar_thumb(top, bottom, 116.0, 0.0, TEXT_AREA_BAR),
+            Some((0.0, 89.0))
+        );
+        // A drag divides whole: 300 of range over a 68-pixel run is 4 a pixel.
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, 400.0, TEXT_AREA_BAR));
+        s.drag(20.0, top, bottom, 400.0, TEXT_AREA_BAR);
+        assert_eq!(s.amount, 40.0);
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {

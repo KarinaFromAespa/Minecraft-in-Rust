@@ -973,6 +973,40 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_rotation_fireball_faces_its_motion_on_a_motion_packet() {
+        // `Projectile.lerpMotion` (1.21.3): a `SetEntityMotion` snaps a
+        // projectile whose packet rotation is (0, 0) to face its motion.
+        // A fireball summoned with no rotation flies east: yaw 90, pitch 0.
+        let mut p = tracked(ProjectileKind::LargeFireball { power: 1 }, 12);
+        p.lerp_motion(Vec3::new(1.5, 0.0, 0.0));
+        assert_eq!(p.velocity.x, 1.5);
+        assert_eq!(p.velocity.y, 0.0);
+        assert_eq!(p.velocity.z, 0.0);
+        assert!((p.yaw - 90.0).abs() < 1e-6, "{}", p.yaw);
+        assert_eq!(p.pitch, 0.0);
+        assert!((p.previous_yaw - 90.0).abs() < 1e-6, "{}", p.previous_yaw);
+        assert_eq!(p.previous_pitch, 0.0);
+        // A fireball already facing somewhere keeps its rotation.
+        let mut p = tracked(ProjectileKind::LargeFireball { power: 1 }, 12);
+        p.yaw = 30.0;
+        p.lerp_motion(Vec3::new(1.5, 0.0, 0.0));
+        assert_eq!(p.yaw, 30.0);
+        assert_eq!(p.pitch, 0.0);
+        // An arrow never snaps: `AbstractArrow.lerpMotion` has no rotation part.
+        let mut p = tracked(
+            ProjectileKind::Arrow {
+                base_damage: 2.0,
+                critical: false,
+                effect: None,
+            },
+            3,
+        );
+        p.lerp_motion(Vec3::new(1.5, 0.0, 0.0));
+        assert_eq!(p.yaw, 0.0);
+        assert_eq!(p.pitch, 0.0);
+    }
+
+    #[test]
     fn a_power_packet_ignores_an_arrow_an_unknown_id_and_a_thrown_item() {
         // Vanilla's instanceof AbstractHurtingProjectile: an arrow and a
         // thrown egg are none, and no entity is id 99.

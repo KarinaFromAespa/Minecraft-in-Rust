@@ -861,6 +861,19 @@ impl Projectile {
         self.previous_yaw = self.yaw;
         self.previous_pitch = self.pitch;
     }
+    /// `Projectile.lerpMotion` (1.21.3): a `SetEntityMotion` sets the motion
+    /// and, when the packet's rotation is (0, 0), snaps the rotation to face
+    /// the motion. Vanilla's gate is on `xRotO`/`yRotO`, which
+    /// `Entity.recreateFromPacket`'s `moveTo` copies from the packet rotation;
+    /// in Rust that rotation sits in `yaw`/`pitch` (the previous values are
+    /// still 0 at spawn, so they cannot be the check). Arrows use
+    /// `AbstractArrow.lerpMotion` instead, which has no rotation part.
+    pub fn lerp_motion(&mut self, velocity: Vec3) {
+        self.velocity = velocity;
+        if self.arrow.is_none() && self.yaw == 0.0 && self.pitch == 0.0 {
+            self.update_rotation();
+        }
+    }
     /// `Entity.setOldPosAndRot`: where the renderer interpolates from.
     pub fn set_old_pos_and_rot(&mut self) {
         self.previous = self.position;

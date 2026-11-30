@@ -1070,7 +1070,7 @@ pub(crate) fn scroll_into_view(
 
 // ---- A screen on the shell: it describes its rows, the shell does the rest ----
 
-/// Pixels the list moves per wheel step or stick notch (`AbstractScrollArea`'s rate).
+/// Pixels the list moves per wheel step or stick notch (the shell's own page step).
 const SCROLL_RATE: f32 = 18.0;
 
 /// A row's value, which says how the shell draws and drives it.
