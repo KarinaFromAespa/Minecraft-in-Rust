@@ -1,5 +1,5 @@
 {
- "batch": 24,
+ "batch": 25,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -800,9 +800,34 @@
    "module": "crates/horizon-client/src/lan/data.rs",
    "verdict": "no-change",
    "evidence": "RegistryDataLoader is method-identical in both versions with the same WORLDGEN (27), DIMENSION (1) and SYNCHRONIZED (12) registry lists in the same order; the only delta is 1.21.4-only refactor - loadContentsFromManager/loadContentsFromNetwork build the converter via the new FileToIdConverter.registry(key) helper, which is literally Registries.elementsDirPath(key) + FileToIdConverter.json(dir), the same two calls 1.21.3 makes inline. The port's load path already matches: SyncData loads each synchronized registry from data/minecraft/<key-path>, i.e. the elementsDirPath rule. All verified by javap on the named jars. Carried: the port's SYNCHRONIZED list is a 32-entry superset of vanilla 1.21.3's 12 (26.3-era registries); deliberately not trimmed here - world_clock in it is load-bearing for the /time set sky path, so trimming is template/leakage-audit work, not a rank-2 fix."
+  },
+  "157": {
+   "module": "widely named: server/packs",
+   "verdict": "no-change",
+   "evidence": "VanillaPackResources.getMetadataSection takes MetadataSectionSerializer<T> in 1.21.3 and MetadataSectionType<T> in 1.21.4; the serializer interface is deleted in 1.21.4, where the type is a final record (name, codec). The change is a pure refactor: the method body is otherwise opcode-identical (valid section -> parsed value, missing or malformed -> null), and the section codecs are byte-identical (PackMetadataSection, OverlayMetadataSection, LanguageMetadataSection) - only the TYPE construction differs (fromCodec vs new MetadataSectionType). The port has no Serializer/Codecs duality to convert: it reads pack.mcmeta with serde_json and validates the pack section against exactly the 1.21.3 codec fields (description, pack_format, supported_formats); RESOURCE_PACK_FORMAT is (42, 0), matching 1.21.3, pinned by the compatibility_ranges test. Packs tests 27 pass, 1 ignored. All verified by javap on the named jars. Carried: validate_pack_range and overlay_applies honour min_format/max_format, which exist in neither vanilla version (no PackFormat class in either jar, min_format in no server/packs class) - 26.3-base carry-over; a pack with pack_format 42 plus min_format 50 is Compatible in vanilla but TooNew in the port. Belongs to a PackFormat/minors item or a base-carry-over sweep, not this item."
+  },
+  "159": {
+   "module": "crates/horizon-assets/src/item_model/special.rs",
+   "verdict": "no-change",
+   "evidence": "SpecialModelRenderers and the whole client/renderer/special/ package (17 classes: bed, banner, chest, conduit, decorated pot, hanging sign, shield, skull, shulker box, standing sign, trident and more) exist only in 1.21.4; 1.21.3 has no such package and no assets/minecraft/items/ directory - its item JSONs are old-format (template_bed, builtin/entity). 1.21.3 renders special items via BlockEntityWithoutLevelRenderer.renderByItem. The port already matches: no SpecialKind::Bed anywhere in the 1.21.3 tree, and SpecialKind::PlayerHead for the 1.21.3 ResolvableProfile skull path; ItemModels::resolve emits only LayerContent::Model layers, never LayerContent::Special, and decode/is_foreign/to_json/type_name have zero callers. The remaining 1.21.4/26.x decode arms (bell, book, copper_golem_statue, end_cube) are unreachable dead code shared with the 1.21.4 file - stripping them is cleanup outside this item. All verified by javap on the named jars."
+  },
+  "161": {
+   "module": "crates/horizon-client-render/src/mesher/fluid.rs",
+   "verdict": "no-change",
+   "evidence": "The only signature difference in RenderSystem is overlayBlendFunc(), present in 1.21.3 and absent in 1.21.4 - a one-line GL blend helper blendFuncSeparate(SRC_ALPHA, ONE, ONE, ZERO), called only by SkyRenderer.renderSun/renderMoon/renderStars in 1.21.3; 1.21.4 rewrote SkyRenderer to the MultiBufferSource/RenderType.celestial path with no direct blend calls. The fluid mesher is pure CPU geometry emission and never calls any RenderSystem method (no overlayBlend anywhere in the 1.21.3 Rust tree); the 1.21.3 overlay blend is already implemented in the port's sky module (gfx/core_sky.rs builds the stars pipeline with BlendFunction.OVERLAY). All verified by javap on the named jars."
+  },
+  "167": {
+   "module": "crates/horizon-client/src/mobs/ravager.rs",
+   "verdict": "ported",
+   "evidence": "Ravager.registerGoals is identical in both versions except 1.21.3 registers AvoidEntityGoal(Creaking.class, 8.0F, 1.0D, 1.2D) at priority 3; 1.21.4 dropped that goal. The port carried the 1.21.4 form (no avoid goal). Now adds AvoidEntity(Species(Creaking), 8.0, 1.0, 1.2) at priority 3, pinned by new test a_ravager_flees_creakings (fails before, passes after). All verified by javap on the named jars."
+  },
+  "169": {
+   "module": "crates/horizon-client/src/recipe_book_screen.rs",
+   "verdict": "no-change",
+   "evidence": "RecipeBookPage is byte-identical except render(), which in 1.21.3 draws the page number with the 6-argument drawString(..., -1, false) - no drop shadow - while 1.21.4's 5-argument form delegates with dropShadow true. The port already carries the 1.21.3 form (shadow: false at x - w/2 + 73, y + 141, pages > 1), introduced by batch 10 (6f13aeed), pinned by the_page_number_has_no_drop_shadow; recipe_book_screen tests 4 pass. All verified by javap on the named jars."
   }
  },
- "note": "Batch 24 (2026-11-30): 5 items - 3 ported, 2 no-change (152, 153, 154, 155, 156). Rank 2: 160/189.",
+ "note": "Batch 25 (2026-11-30): 5 items - 1 ported, 4 no-change (157, 159, 161, 167, 169). Rank 2: 165/189.",
  "rank": 2,
  "release": "1.21.3"
 }

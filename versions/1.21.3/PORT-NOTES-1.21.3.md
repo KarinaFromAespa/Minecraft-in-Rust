@@ -1374,6 +1374,31 @@ rustfmt --edition 2024 --check clean on all four touched Rust files;
 item_model tests 9 pass, entity_data tests 11 pass, flight_pose_tests
 13 pass in horizon-client-lib. CI crate-tests 46442610962 SUCCESS on exact head d4db2eef. Rank 2: 160/189.
 
+Batch 25 (2026-11-30): items 157, 159, 161, 167, 169 - 1 ported, 4 no-change.
+Item 157 (pack metadata): no-change - the 1.21.3 to 1.21.4 change is a pure
+refactor: MetadataSectionSerializer becomes the MetadataSectionType record,
+and the section codecs are byte-identical; the port reads pack.mcmeta with
+serde_json against exactly the 1.21.3 codec fields. Item 159 (special item
+models): no-change - SpecialModelRenderers and the whole special/ package
+are 1.21.4-only; 1.21.3 renders special items via
+BlockEntityWithoutLevelRenderer, and the port already has no
+SpecialKind::Bed and keeps PlayerHead for the skull path. Item 161 (fluid
+mesher): no-change - the only RenderSystem difference is overlayBlendFunc,
+a sky helper the fluid mesher never calls; the port's sky module already
+implements that blend. Item 167 (ravager): ported - 1.21.3 registers
+AvoidEntityGoal(Creaking, 8.0, 1.0, 1.2) at priority 3, dropped in 1.21.4;
+now added, pinned by a new test. Item 169 (recipe book): no-change - the
+only difference is the page-number drop shadow, already carried since batch
+10. Carried: validate_pack_range and overlay_applies honour
+min_format/max_format, which exist in neither vanilla version (26.3-base
+carry-over); a pack with pack_format 42 plus min_format 50 is Compatible
+in vanilla but TooNew in the port - belongs to a PackFormat/minors item or
+a base-carry-over sweep. Local verification: forced cargo check -j 1
+-p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+rustfmt --edition 2024 --check clean on the touched leaf file; ravager
+test 1 pass and recipe_book_screen tests 4 pass in horizon-client-lib;
+packs tests 27 pass in horizon-client-render. Rank 2: 165/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
