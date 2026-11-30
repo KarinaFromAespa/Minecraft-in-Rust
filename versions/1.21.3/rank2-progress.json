@@ -1,5 +1,5 @@
 {
- "batch": 26,
+ "batch": 27,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -850,9 +850,34 @@
    "module": "crates/horizon-assets/src/item_model.rs",
    "verdict": "no-change",
    "evidence": "RangeSelectItemModelProperties exists only in 1.21.4 (bootstrap() registers 10 numeric property types); the whole client/renderer/item/properties/numeric package is absent from the 1.21.3 jar. 1.21.3's item-model system is the old overrides/predicate one (ItemProperties, ClampedItemPropertyFunction, CompassItemPropertyFunction), already implemented in item_model.rs with tests (item_model tests 9 pass). Porting the class would leak the 1.21.4 range_dispatch system into the 1.21.3 tree. All verified by javap on the named jars."
+  },
+  "179": {
+   "module": "crates/horizon-client/src/game/packs.rs",
+   "verdict": "no-change",
+   "evidence": "ClientPackSource differs in exactly one line between the jars: the static initializer's BuiltInMetadata.of call takes MetadataSectionSerializer<T> in 1.21.3 and MetadataSectionType<T> in 1.21.4 (the serializer interface is deleted in 1.21.4, where the type is a final record with name and codec). The arguments are identical in both versions (PackMetadataSection.TYPE and the same VERSION_METADATA_SECTION), so BUILT_IN_METADATA has identical content; every other method is byte-identical. A 1.21.4-only internal refactor with zero behavioural effect. The port has no BuiltInMetadata/Serializer/Type model at all, and the 1.21.3 behaviours it does model already match: vanilla_info (vanilla id, required, Bottom), info (built-ins Top, not required), special names programmer_art/high_contrast, packs dir resourcepacks, RESOURCE_PACK_FORMAT (42, 0). All verified by javap on the named jars. Observation, not a defect: the IDE-only dev path in findExplodedAssetPacks has no Rust equivalent, but that method is byte-identical between versions, so it is not part of this item."
+  },
+  "180": {
+   "module": "crates/horizon-client-render/src/sound_engine.rs",
+   "verdict": "no-change",
+   "evidence": "SoundManager differs by exactly one added method in 1.21.4: setVolume(SoundInstance, float), a one-line delegate to SoundEngine.setVolume. SoundEngine.setVolume does not exist in 1.21.3 either (it guards on loaded, looks the instance up in instanceToChannel and re-sets the live channel volume). The sole caller is 1.21.4 MusicManager (two calls, the music fade in/out); 1.21.3 MusicManager has zero setVolume calls. The port has no per-instance set_volume on SoundEngine, Audio or the Sounds trait - correctly matching 1.21.3, where per-instance volume is fixed at play time and only per-category volume changes afterwards (update_category_volume/refresh_category_volume/calculate_volume present); music fading is via tickable-instance fade_in/fade_out as in 1.21.3. Adding setVolume would port a 1.21.4 feature into a 1.21.3 tree. All verified by javap on the named jars. Carried: the 1.21.4 MusicManager music-fade behaviour is a genuine 1.21.4 delta belonging to the 1.21.4 port's rank work."
+  },
+  "181": {
+   "module": "crates/horizon-client-input/src/keybinds.rs",
+   "verdict": "no-change",
+   "evidence": "KeyMapping differs by exactly one added method in 1.21.4: public static KeyMapping get(String), body return ALL.get(name) - a pure convenience accessor over the pre-existing ALL map. No existing method changed at all; after normalising constant-pool indices the full bytecode diff is only those 8 added lines. The change is 1.21.4-only with no 1.21.3 counterpart and no behavioural change to any existing method, so there is no 1.21.3 form to implement. The functional equivalent already exists in the port in its own form: KeyBinds::get(name) (keybinds.rs:346) plus default_of, mapping_for/mappings_for and conflicts. All verified by javap on the named jars."
+  },
+  "182": {
+   "module": "crates/horizon-core/src/geometry/mod.rs",
+   "verdict": "no-change",
+   "evidence": "BlockPos$TraversalNodeStatus does not exist in 1.21.3 at all (class not found in both the client and server-game named jars; the 1.21.3 client jar has only BlockPos, MutableBlockPos and BlockPos$1-$6). It exists in 1.21.4 as a plain 3-variant enum (ACCEPT, SKIP, STOP) with only synthetic enum boilerplate. The one changed method is BlockPos.breadthFirstTraversal, whose 5th parameter changes type: Predicate<BlockPos> in 1.21.3 (false skips the node entirely, true counts and expands) to Function<BlockPos, TraversalNodeStatus> in 1.21.4 (SKIP skips, STOP returns the count immediately, ACCEPT counts and expands) - the queue/visited/count/depth logic is otherwise identical. The report's removed:true label is inverted, as in batches 18-19: the class was added in 1.21.4. The port has no breadthFirstTraversal implementation anywhere (no breadth_first/TraversalNode hits in the tree; geometry/traversal.rs::traverse_blocks is a ray/voxel DDA walk, unrelated), so there is no 1.21.3-form code to fix and adding the enum would back-port a 1.21.4 feature. All verified by javap on the named jars. Carried: the port implements neither the 1.21.3 Predicate form nor the 1.21.4 tri-state form of breadthFirstTraversal - a pre-existing missing-feature gap; if a 1.21.3 vanilla caller of it is later found ported, that caller needs the BFS in its 1.21.3 Predicate form."
+  },
+  "183": {
+   "module": "crates/horizon-client-core/src/text.rs",
+   "verdict": "no-change",
+   "evidence": "Style$Serializer differs by exactly one added field in 1.21.4: shadow_color, via ExtraCodecs.ARGB_COLOR_CODEC, inserted second after color; the record group grows from Products$P10/Function10 (10 fields) to P11/Function11, with a new getter lambda reading Style.shadowColor. Corroborated on Style itself: 1.21.3 has no shadowColor field (create takes exactly 10 Optionals, no getShadowColor/withShadowColor); 1.21.4 adds final Integer shadowColor plus both accessors. shadow_color is a 1.21.4-only addition. The port already matches the 1.21.3 form exactly: Style has exactly the 10 vanilla fields (color, bold, italic, underlined, strikethrough, obfuscated, click, hover, insertion, font), STYLE_KEYS lists exactly the 10 vanilla keys, zero shadow hits in text.rs/component.rs, and hud.rs documents the absence (1.21.3 has no per-style shadow colour; the shadow pass uses the default ARGB.scaleRGB(color, 0.25) shade). All verified by javap on the named jars. Observation for a later era-template port: the 1.21.4 shadow_color field is an Option<Integer> (ARGB), not a TextColor."
   }
  },
- "note": "Batch 26 (2026-11-30): 5 items - 1 ported, 4 no-change (173, 174, 176, 177, 178). Rank 2: 170/189.",
+ "note": "Batch 27 (2026-11-30): 5 items - 0 ported, 5 no-change (179, 180, 181, 182, 183). Rank 2: 175/189.",
  "rank": 2,
  "release": "1.21.3"
 }

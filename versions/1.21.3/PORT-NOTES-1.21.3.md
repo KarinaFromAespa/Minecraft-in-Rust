@@ -1423,6 +1423,28 @@ decision. Local verification: forced cargo check -j 1 -p horizon-client
 --check clean on both touched leaf files; growth tests 2 pass and key_focus
 lib tests 13 pass. CI crate-tests 46455320221 SUCCESS on exact head b1082d5c. Rank 2: 170/189.
 
+Batch 27 (2026-11-30): items 179, 180, 181, 182, 183 - 0 ported, 5 no-change.
+Item 179 (ClientPackSource): no-change - the only difference is the static
+initializer calling BuiltInMetadata.of with MetadataSectionType instead of
+the deleted MetadataSectionSerializer interface; same arguments, identical
+content, a pure 1.21.4 refactor. Item 180 (SoundManager): no-change -
+1.21.4 adds setVolume(SoundInstance, float), delegating to the equally new
+SoundEngine.setVolume, called only by the 1.21.4 MusicManager fade; 1.21.3
+has neither, and the port correctly has no per-instance set_volume. Item
+181 (KeyMapping): no-change - 1.21.4 adds only get(String), a pure ALL.get
+accessor; no existing method changed, and the port already has
+KeyBinds::get. Item 182 (BlockPos traversal): no-change -
+TraversalNodeStatus (ACCEPT/SKIP/STOP) exists only in 1.21.4; 1.21.3
+breadthFirstTraversal takes a Predicate, 1.21.4 a Function returning the
+tri-state (adding STOP early-termination). The port implements no
+breadthFirstTraversal at all - a pre-existing missing-feature gap, carried:
+if a 1.21.3 caller of it is later found ported, the BFS needs its 1.21.3
+Predicate form. Item 183 (Style serializer): no-change - 1.21.4 adds an
+11th style field, shadow_color (ARGB codec); 1.21.3 Style has exactly 10
+fields and the port already matches, with the absence documented in hud.rs.
+Local verification: forced cargo check -j 1 -p horizon-client --lib --bins
+--tests green (0 errors, 0 warnings). Rank 2: 175/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
