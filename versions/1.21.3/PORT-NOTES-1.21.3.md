@@ -1215,7 +1215,8 @@ is the 1.21.3 form, with the same 7 skull type-to-model mappings.
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on all touched leaf files; targeted tests pass (hud_layout
-air-bubble test 1, allay 8 pass + 4 pre-existing ignored). Rank 2: 135/189.
+air-bubble test 1, allay 8 pass + 4 pre-existing ignored). CI crate-tests
+46411367466 SUCCESS on exact head 7047b3a3. Rank 2: 135/189.
 
 ## Status
 
