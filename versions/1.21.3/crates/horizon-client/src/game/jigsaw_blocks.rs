@@ -55,6 +55,23 @@ impl Game<'_> {
         {
             b.joint = JointType::default_for_front(&front);
         }
+        // `JukeboxBlockEntity.loadAdditional` in 1.21.3 does not stop the
+        // player when the loaded tag has no record: the stop-before-clear
+        // is a 1.21.4 addition (its bytecode stops the song player first,
+        // 1.21.3's just clears the item). A record taken off a playing
+        // jukebox by a data load leaves its song playing, so carry the
+        // live player's state onto the decoded entity — the song continues
+        // from its ticks, and the clock still saves (`saveAdditional`
+        // writes it while the player holds a song).
+        if let BlockEntity::Jukebox(new) = &mut entity
+            && new.record().is_none()
+            && let Some(BlockEntity::Jukebox(old)) = self.world.block_entities.get(&pos)
+            && old.playing
+        {
+            new.playing = true;
+            new.ticks = old.ticks;
+            new.song_clock_present = true;
+        }
         Some((key, entity))
     }
 

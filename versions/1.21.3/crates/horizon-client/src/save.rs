@@ -3553,7 +3553,7 @@ pub(crate) fn read_doubles<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]
 }
 
 /// Default game rules of a new 26.3 world (`data/minecraft/game_rules.dat`).
-const GAME_RULES: [(&str, i32); 55] = [
+const GAME_RULES: [(&str, i32); 56] = [
     ("spawn_wandering_traders", 1),
     ("block_drops", 1),
     ("reduced_debug_info", 0),
@@ -3602,6 +3602,7 @@ const GAME_RULES: [(&str, i32); 55] = [
     ("spawn_patrols", 1),
     ("random_tick_speed", 3),
     ("fire_damage", 1),
+    ("doFireTick", 1),
     ("entity_drops", 1),
     ("advance_time", 1),
     ("command_blocks_work", 1),
@@ -8068,17 +8069,17 @@ mod tests {
         assert_eq!(rules, GameRules::default());
         assert!(rules.set("advance_time", Value::Bool(false)));
         assert!(rules.set("advance_weather", Value::Bool(false)));
+        assert!(rules.set("doFireTick", Value::Bool(false)));
         assert!(rules.set("random_tick_speed", Value::Int(0)));
         level.game_rules = rules.by_name();
         level.write(&dir).unwrap();
         assert_eq!(GameRules::load(&dir), rules);
         let read = super::Level::read(&dir).unwrap();
         // The level only persists the rules vanilla 1.21.3 knows
-        // (`GAME_RULES`): `gamerules.rs` still lists three later rules
-        // (`fire_spread_radius_around_player`, `locator_bar`,
-        // `tnt_explodes`, none in 1.21.3's jar), whose removal from the
-        // registry is rank-2 batch-25 scope, so the round trip is checked
-        // against the level's own rule set.
+        // (`GAME_RULES`): `gamerules.rs` still lists two later rules
+        // (`locator_bar`, `tnt_explodes`, none in 1.21.3's jar), whose
+        // removal from the registry is separate scope, so the round trip
+        // is checked against the level's own rule set.
         let mut expected = rules.by_name();
         expected.retain(|name, _| super::GAME_RULES.iter().any(|(n, _)| *n == name.as_str()));
         assert_eq!(read.game_rules, expected);
