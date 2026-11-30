@@ -1036,7 +1036,8 @@ check -j 1 green (0 errors, 0 warnings); horizon-protocol item::
 item_sync 15/15, lan::guest 14/14; render tests name_tag,
 styled_sign_quads_follow_vanilla_glyph_and_effect_bounds,
 pale_oak_leaves_has_no_provider and
-the_icons_of_a_smithing_slot_follow_the_template pass. Rank 2:
+the_icons_of_a_smithing_slot_follow_the_template pass. CI
+crate-tests 46367775379 SUCCESS on exact head 35049b45. Rank 2:
 115/189.
 
 ## Status
