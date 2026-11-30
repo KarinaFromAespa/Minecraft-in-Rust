@@ -242,25 +242,48 @@ fn holder_or(
         id => entry(names, registry, id - 1),
     }
 }
-/// `TrimMaterial.DIRECT_CODEC`.
-pub(super) fn trim_material(r: &mut Reader) -> Option<HashCode> {
-    let palette = string(&r.string(32767).ok()?);
+/// `TrimMaterial.DIRECT_CODEC` in its 1.21.3 form: asset name, ingredient,
+/// item model index (always present: a required field), override armor
+/// materials (absent when empty), description.
+pub(super) fn trim_material(r: &mut Reader, names: &dyn Names) -> Option<HashCode> {
+    let asset = string(&r.string(32767).ok()?);
+    let ingredient = registry_entry("minecraft:item", names, r)?;
+    let index = r.f32().ok()?;
+    let n = r.count(r.remaining()).ok()?;
+    let mut overrides = Vec::with_capacity(n);
+    for _ in 0..n {
+        overrides.push((
+            string(&r.string(32767).ok()?),
+            string(&r.string(32767).ok()?),
+        ));
+    }
     let description = text(&r.nbt().ok()?);
+    let rec = RecordHash::new()
+        .field("asset_name", asset)
+        .field("ingredient", ingredient)
+        .field("item_model_index", HashOps::create_f32(index));
     Some(
-        RecordHash::new()
-            .field("palette_id", palette)
-            .field("description", description)
-            .build(),
+        or_default(
+            rec,
+            "override_armor_materials",
+            overrides.is_empty(),
+            true,
+            HashOps::create_map(overrides),
+        )
+        .field("description", description)
+        .build(),
     )
 }
 /// `TrimPattern.DIRECT_CODEC` (`decal` is always written).
-fn trim_pattern(r: &mut Reader) -> Option<HashCode> {
+fn trim_pattern(r: &mut Reader, names: &dyn Names) -> Option<HashCode> {
     let asset = string(&r.string(32767).ok()?);
+    let template = registry_entry("minecraft:item", names, r)?;
     let description = text(&r.nbt().ok()?);
     let decal = r.bool().ok()?;
     Some(
         RecordHash::new()
             .field("asset_id", asset)
+            .field("template_item", template)
             .field("description", description)
             .field("decal", HashOps::create_boolean(decal))
             .build(),
@@ -362,8 +385,12 @@ pub(super) fn code(kind: i32, bytes: &[u8], names: &dyn Names) -> Option<HashCod
         // holders (a reference stays typed in Horizon but a direct one
         // comes here).
         45 => {
-            let material = holder_or("minecraft:trim_material", names, r, trim_material)?;
-            let pattern = holder_or("minecraft:trim_pattern", names, r, trim_pattern)?;
+            let material = holder_or("minecraft:trim_material", names, r, |r| {
+                trim_material(r, names)
+            })?;
+            let pattern = holder_or("minecraft:trim_pattern", names, r, |r| {
+                trim_pattern(r, names)
+            })?;
             RecordHash::new()
                 .field("material", material)
                 .field("pattern", pattern)
@@ -639,8 +666,18 @@ mod tests {
         (
         "trim",
         45,
-        "000b6d696e6563726166743a700800034d6174000b6d696e6563726166743a610a080005636f6c6f7200037265640800047465787400035061740001",
-        58182709,
+        // The 1.21.3 direct form, not the 26.3 two-field form the old bytes
+        // pinned: material (asset name "p", ingredient id 904, item model
+        // index 0.6, one override armor material, description "Mat"),
+        // pattern (asset id "minecraft:a", template-item id 946,
+        // description {color: "red", text: "Pat"}, decal). The ids are the
+        // ones `Pinned` names (iron_ingot, stick); the hash is the
+        // `HashOps` value of that record, computed from the tag/encoding
+        // scheme in `hash_ops.rs` and cross-checked against the suite's
+        // vanilla-printed vectors (including the old trim hash 58182709) —
+        // a jar-oracle confirmation is still owed.
+        "00017088073f19999a010e6d696e6563726166743a676f6c640b676f6c645f6461726b65720800034d6174000b6d696e6563726166743a61b2070a080005636f6c6f7200037265640800047465787400035061740001",
+        -16620772,
         ),
         (
         "instrument",

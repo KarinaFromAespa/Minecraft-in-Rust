@@ -351,10 +351,36 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                         };
                         Tag::String(name.into())
                     }
-                    TrimHolder::Direct(value) => Tag::compound([
-                        ("palette_id", Tag::String(value.palette_id.as_str().into())),
-                        ("description", value.description.clone()),
-                    ]),
+                    TrimHolder::Direct(value) => {
+                        // `TrimMaterial.DIRECT_CODEC` (1.21.3): the ingredient
+                        // travels as an item id, resolved from the static
+                        // item registry; the map is absent when empty.
+                        let Some(ingredient) = builtin
+                            .get("minecraft:item")
+                            .and_then(|ids| ids.name(value.ingredient))
+                        else {
+                            continue;
+                        };
+                        let mut fields: Vec<(&str, Tag)> = vec![
+                            ("asset_name", Tag::String(value.asset_name.as_str().into())),
+                            ("ingredient", Tag::String(ingredient.into())),
+                            ("item_model_index", Tag::Float(value.item_model_index.to_bits())),
+                        ];
+                        if !value.override_armor_materials.is_empty() {
+                            fields.push((
+                                "override_armor_materials",
+                                Tag::compound(
+                                    value
+                                        .override_armor_materials
+                                        .iter()
+                                        .map(|(k, v)| (k.as_str(), Tag::String(v.as_str().into())))
+                                        .collect::<Vec<_>>(),
+                                ),
+                            ));
+                        }
+                        fields.push(("description", value.description.clone()));
+                        Tag::compound(fields)
+                    }
                 };
                 let pattern = match pattern {
                     TrimHolder::Id(id) => {
@@ -363,11 +389,20 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                         };
                         Tag::String(name.into())
                     }
-                    TrimHolder::Direct(value) => Tag::compound([
-                        ("asset_id", Tag::String(value.asset_id.as_str().into())),
-                        ("description", value.description.clone()),
-                        ("decal", Tag::Byte(i8::from(value.decal))),
-                    ]),
+                    TrimHolder::Direct(value) => {
+                        let Some(template_item) = builtin
+                            .get("minecraft:item")
+                            .and_then(|ids| ids.name(value.template_item))
+                        else {
+                            continue;
+                        };
+                        Tag::compound([
+                            ("asset_id", Tag::String(value.asset_id.as_str().into())),
+                            ("template_item", Tag::String(template_item.into())),
+                            ("description", value.description.clone()),
+                            ("decal", Tag::Byte(i8::from(value.decal))),
+                        ])
+                    }
                 };
                 Tag::compound([("material", material), ("pattern", pattern)])
             }
@@ -1309,11 +1344,36 @@ mod tests {
 
     #[test]
     fn direct_trim_uses_actual_model_on_both_sides_without_cached_wire() {
-        let source = horizon_world::nbt::parse_snbt(r#"{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:trim":{material:{palette_id:"minecraft:gold",description:"Inline material"},pattern:{asset_id:"minecraft:coast",description:"Inline pattern",decal:0b}},"minecraft:custom_data":{keep:284}}}"#).unwrap().0;
+        // The 1.21.3 direct trim form, with gold's values from the 1.21.3 jar
+        // (`data/minecraft/trim_material/gold.json`, `trim_pattern/coast.json`).
+        let source = horizon_world::nbt::parse_snbt(r#"{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:trim":{material:{asset_name:"gold",ingredient:"minecraft:gold_ingot",item_model_index:0.6f,override_armor_materials:{"minecraft:gold":"gold_darker"},description:"Inline material"},pattern:{asset_id:"minecraft:coast",template_item:"minecraft:coast_armor_trim_smithing_template",description:"Inline pattern",decal:0b}},"minecraft:custom_data":{keep:284}}}"#).unwrap().0;
         let modeled = crate::save::item_from_nbt(&source).unwrap();
+        let mut names = vec![String::new(); component::TRIM as usize + 1];
+        names[component::TRIM as usize] = "minecraft:trim".into();
+        names[component::CUSTOM_DATA as usize] = "minecraft:custom_data".into();
+        let builtin = Builtin {
+            registries: [
+                (
+                    "minecraft:item".into(),
+                    Ids::from_names(vec![
+                        "minecraft:air".into(),
+                        "minecraft:diamond_chestplate".into(),
+                        "minecraft:gold_ingot".into(),
+                        "minecraft:coast_armor_trim_smithing_template".into(),
+                    ]),
+                ),
+                (
+                    "minecraft:data_component_type".into(),
+                    Ids::from_names(names),
+                ),
+            ]
+            .into(),
+        };
+        // The direct material's ingredient and template item resolve through
+        // the static item registry, as the real guest's `synced_id` does.
+        let synced_id = |registry: &str, name: &str| builtin.get(registry)?.id(name);
         let network =
-            crate::lan::guest::stack_to_network(|_| 1, |_, _| None, &Some(modeled.clone()))
-                .unwrap();
+            crate::lan::guest::stack_to_network(|_| 1, synced_id, &Some(modeled.clone())).unwrap();
         assert!(matches!(
             network.component(component::TRIM),
             Some(Component::TrimDirect { .. })
@@ -1325,30 +1385,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(reader.remaining(), 0);
-        let mut names = vec![String::new(); component::TRIM as usize + 1];
-        names[component::TRIM as usize] = "minecraft:trim".into();
-        names[component::CUSTOM_DATA as usize] = "minecraft:custom_data".into();
-        let builtin = Builtin {
-            registries: [
-                (
-                    "minecraft:item".into(),
-                    Ids::from_names(vec![
-                        "minecraft:air".into(),
-                        "minecraft:diamond_chestplate".into(),
-                    ]),
-                ),
-                (
-                    "minecraft:data_component_type".into(),
-                    Ids::from_names(names),
-                ),
-            ]
-            .into(),
-        };
         let mut back = from_network(&decoded, &builtin, &Dynamic::default());
         back.data_mut().wire = Default::default();
         assert_eq!(back, modeled);
         assert_eq!(crate::save::item_to_nbt(&back), source);
-        let again = crate::lan::guest::stack_to_network(|_| 1, |_, _| None, &Some(back)).unwrap();
+        let again = crate::lan::guest::stack_to_network(|_| 1, synced_id, &Some(back)).unwrap();
         assert!(matches!(
             again.component(component::TRIM),
             Some(Component::TrimDirect { .. })

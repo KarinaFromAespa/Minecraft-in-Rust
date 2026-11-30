@@ -1297,12 +1297,20 @@ mod tests {
             ),
             Some(("minecraft:copper", "minecraft:coast"))
         );
-        // An inline definition is the addition's material too.
+        // An inline definition is the addition's material too: the 1.21.3
+        // direct form (asset name, ingredient, item model index, override
+        // map, description), with gold's values from the 1.21.3 jar.
         let mut inline = ItemStack::new("minecraft:gold_ingot", 1);
         inline.data_mut().set_other(
             "minecraft:provides_trim_material",
             Some(Tag::compound([
-                ("palette_id", Tag::String("minecraft:gold".into())),
+                ("asset_name", Tag::String("gold".into())),
+                ("ingredient", Tag::String("minecraft:gold_ingot".into())),
+                ("item_model_index", Tag::Float(0.6_f32.to_bits())),
+                (
+                    "override_armor_materials",
+                    Tag::compound([("minecraft:gold", Tag::String("gold_darker".into()))]),
+                ),
                 ("description", Tag::String("Gold".into())),
             ])),
         );
@@ -2170,6 +2178,7 @@ mod tests {
                 "addition": "minecraft:gold_ingot",
                 "pattern": {
                     "asset_id": "minecraft:coast",
+                    "template_item": "minecraft:coast_armor_trim_smithing_template",
                     "description": { "text": "Coast" },
                     "decal": false
                 }
@@ -2196,6 +2205,7 @@ mod tests {
             trim.1,
             crate::item_data::trim::Holder::Direct(crate::item_data::trim::Pattern {
                 asset_id: "minecraft:coast".into(),
+                template_item: "minecraft:coast_armor_trim_smithing_template".into(),
                 description: Tag::String("Coast".into()),
                 decal: false,
             })

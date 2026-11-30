@@ -70,14 +70,12 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
             varint(r)?;
             varint(r)
         }),
-        // ArmorTrim: material, then Holder<TrimPattern> (assetId, description, decal).
+        // ArmorTrim: material (assetName, ingredient, itemModelIndex,
+        // overrideArmorMaterials, description), then Holder<TrimPattern>
+        // (assetId, templateItem, description, decal).
         45 => {
             trim_material(r)?;
-            holder(r, |r| {
-                ident(r)?;
-                nbt(r)?;
-                boolean(r)
-            })
+            trim_pattern(r)
         }
         // TypedEntityData (entity_data, block_entity_data): the type id, then a compound.
         47 | 49 => {
@@ -221,11 +219,28 @@ pub(super) fn sound(r: &mut Reader) -> Result<()> {
         optional(r, f32)
     })
 }
-/// TrimMaterial.STREAM_CODEC: a holder of a palette id and a description.
+/// TrimMaterial.STREAM_CODEC: a holder of an asset name, an ingredient id,
+/// an item model index, an override-armor-materials map and a description.
 fn trim_material(r: &mut Reader) -> Result<()> {
     holder(r, |r| {
         ident(r)?;
+        varint(r)?;
+        f32(r)?;
+        list(r, |r| {
+            ident(r)?;
+            string(r)
+        })?;
         nbt(r)
+    })
+}
+/// TrimPattern.STREAM_CODEC: a holder of an asset id, a template-item id,
+/// a description and a decal flag.
+fn trim_pattern(r: &mut Reader) -> Result<()> {
+    holder(r, |r| {
+        ident(r)?;
+        varint(r)?;
+        nbt(r)?;
+        boolean(r)
     })
 }
 /// MobEffectInstance: the effect id, then its Details.
