@@ -104,6 +104,10 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.proc-macro2]
 opt-level = 3
+[profile.release.package.horizon-protocol]
+overflow-checks = true
+[profile.release.package.horizon-world]
+overflow-checks = true
 
 [profile.release]
 lto = "thin"

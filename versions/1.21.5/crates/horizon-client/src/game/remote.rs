@@ -2482,7 +2482,7 @@ impl Game<'_> {
             let id = r.varint()?;
             let start = r.varint()?;
             let length = r.varint()?;
-            let n = r.count(usize::MAX)?;
+            let n = r.count(usize::MAX)?.min(r.remaining());
             let mut list = Vec::with_capacity(n.min(1000));
             for _ in 0..n {
                 let text = r.string(32767)?;

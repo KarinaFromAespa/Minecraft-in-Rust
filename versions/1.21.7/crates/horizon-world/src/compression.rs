@@ -146,7 +146,13 @@ fn zlib_into(bytes: &[u8], max_output: usize, output: &mut Vec<u8>) -> io::Resul
         loop {
             if output.capacity() == output.len() {
                 let want = first.take().unwrap_or(output.len() - start).max(8192);
-                output.reserve_exact(want.min((start + room).saturating_add(1) - output.len()));
+                output.reserve_exact(
+                    want.min(
+                        (start + room)
+                            .saturating_add(1)
+                            .saturating_sub(output.len()),
+                    ),
+                );
             }
             let before_in = decoder.total_in();
             let before_out = output.len();

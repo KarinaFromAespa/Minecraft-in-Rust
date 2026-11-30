@@ -181,7 +181,12 @@ impl<'a> Reader<'a> {
         (0..n).map(|_| self.i64()).collect()
     }
     pub fn fixed_longs(&mut self, n: usize) -> Result<Vec<i64>> {
-        if self.remaining() < n * 8 {
+        // `n * 8` wraps in release (overflow-checks off) for huge `n`, which
+        // would let the bounds check pass for a truncated frame.
+        let bytes = n
+            .checked_mul(8)
+            .ok_or_else(|| Error::new("fixed long array past the end"))?;
+        if self.remaining() < bytes {
             return Err(Error::new("fixed long array past the end"));
         }
         (0..n).map(|_| self.i64()).collect()
