@@ -1,5 +1,5 @@
 {
- "batch": 15,
+ "batch": 16,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -575,9 +575,34 @@
    "module": "crates/horizon-client/src/game/inventory_slots.rs",
    "verdict": "ported",
    "evidence": "Real defect: in 1.21.3 Slot.getNoItemIcon() returns a (BLOCK_ATLAS, sprite) pair; in 1.21.4 a single ResourceLocation. The Rust drew every empty-slot icon with the 1.21.4 GUI-atlas path (gui/sprites/container/slot/*), which does not exist in 1.21.3 assets - and batch.sprite silently draws nothing for a missing sprite, so all empty-slot icons were invisibly absent. Fixed to block-atlas item/empty_* sprites: offhand shield to item/empty_armor_slot_shield; armour to item/empty_armor_slot_*; smithing template/base/addition to the full 1.21.3 names; netherite base list cut from 11 to 9 (dropping 26.3-only nautilus_armor + spear, javap-verified order); lapis to item/empty_slot_lapis_lazuli; brewing potion/fuel icon block removed (1.21.4 addition); saddle + armour icon draws removed from the horse menu (1.21.3: no $1 override, armour slot built with null icon). No-change: BeaconMenu.<init> (only inner-vs-static PaymentSlot nesting), MerchantMenu.stillValid (already the 1.21.3 form in lan_trading.rs), SmithingMenu byte-identical. Test the_icons_of_a_smithing_slot_follow_the_template updated to assert the exact javap-derived 1.21.3 lists and passes locally. Flags: screen_layout.rs loom() still draws container/slot/{banner,dye,banner_pattern} (1.21.4 form; 1.21.3 uses container/loom/{banner_slot,dye_slot,pattern_slot}); BrewingStandMenu/LoomMenu appear in no jardiff15 item - their menu-class changes may belong to another batch; the local-player merchant screen has no per-tick stillValid check (only the LAN-guest path does) - possible gap, fixing touches game.rs, outside the item files."
+  },
+  "77": {
+   "module": "crates/horizon-client/src/game/hand.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: matches_for_swap compared count, item and extra components only, so a differently-damaged sword swapped into a hand showed at once with no swap animation. Vanilla 1.21.3 ItemStack.matches compares the whole component map including minecraft:damage, so the hand dips and snaps; the fix adds a.damage == b.damage and flips the test. The damage-ignoring rule was a 26.3-base leak (DataComponentType.ignoreSwapAnimation exists only in the 26.3 jar; matchesIgnoringComponents and FirstPersonHandsAndItems exist in neither 1.21.3 nor 1.21.4); doc citations corrected to ItemInHandRenderer.tick / ItemStack.matches. The 1.21.4 item-model overhaul needs nothing: all 13 classes are absent from the 1.21.3 jar, and the override system was already ported in batch 9. Test a_swapped_in_stack_of_the_same_item_re_equips passes locally."
+  },
+  "89": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: picked_stack kept only minecraft:pot_decorations on a plain pick — the 1.21.4 sherds-only clone — while vanilla 1.21.3 DecoratedPotBlock.getCloneItemStack returns getPotAsItem(), whose components are both the sherds and the contained item; only Ctrl+Pick adds block_entity_data. New pot_clone_patch helper retains both on a plain pick. Test a_plain_pick_of_a_pot_keeps_its_item_but_not_its_data passes locally. Rest no-change: banner constructors differ only in delegation; furnace ContainerData indices differ only in field renames (litTime/litDuration/cookingProgress vs litTimeRemaining/litTotalTime/cookingTimer); the op-only NBT gate is implemented for all four types plus hanging sign and trial spawner; the shrieker summon is identical in effect."
+  },
+  "100": {
+   "module": "crates/horizon-world/src/loot.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: set_custom_model_data implemented the 1.21.4 four-list form (floats, flags, strings, colours by list operation), while vanilla 1.21.3 sets one int from its value number provider — CustomModelData is a single-int record in 1.21.3 (field name value confirmed in the loot-function CODEC). The arm now writes that int, matching how the item model reads the component elsewhere in the tree. No vanilla 1.21.3 loot table uses the function, so the defect was latent for vanilla tables and live for datapacks. Test set_custom_model_data_sets_one_int_from_its_value_provider passes locally."
+  },
+  "101": {
+   "module": "crates/horizon-client/src/mobs/spawning.rs",
+   "verdict": "ported",
+   "evidence": "Real defect, three 26.3-base leaks in the spawn armour tables. populate_armor used nextInt(3) with three 0.1087 rolls over six materials including copper; vanilla 1.21.3 Mob.populateDefaultEquipmentSlots uses nextInt(2) with three 0.095 rolls over leather, golden, chainmail, iron, diamond (getEquipmentForSlot, javap-verified; copper armour does not exist in 1.21.3 or 1.21.4). armor_stats had a copper arm (removed; all seven real rows already matched the 1.21.3 table, iron toughness already 0.0). horse_armor_stats had copper (4.0) and netherite (19.0) arms for items that do not exist in 1.21.3 (removed; the four real arms verified against createAttributes(BODY), which adds BODY defense and toughness, so diamond is (11.0, 2.0)). New tests armor_tables_have_no_copper and spawned_mobs_never_wear_copper pass locally (the latter runs for real only with prepared resources). Flagged, not fixed: worn_armor returns (0, 0) for wolves, but vanilla gives an armored wolf +11 from the wolf-armor item's BODY modifiers — visible only for thorns damage (in bypasses_wolf_armor but not bypasses_armor); the fix site is mobs.rs, outside this item's files."
+  },
+  "103": {
+   "module": "crates/horizon-client/src/game/remote.rs",
+   "verdict": "ported",
+   "evidence": "Real defect, two pick-block defects in the remote (multiplayer) path, RemoteInputWorld::pick. (1) A survival middle-click on an entity picked its spawn egg/item whenever the player had a matching one; vanilla 1.21.3 Minecraft.pickBlock only picks entities in creative (instabuild) — the local path already gated on creative, the remote path did not. (2) A creative pick overwrote the selected hotbar slot, destroying its contents and duplicating a main-inventory match; vanilla runs Inventory.setPickedItem (suitable hotbar slot, displaced stack kept). The creative branch now delegates to pick_item::pick and sends SetCreativeModeSlot for the hand stack now selected; the survival branch (hotbar selects locally, main inventory sends PickItem(slot)) was already right. No-change: PlayerInfo hat (showHat/setShowHat/UPDATE_HAT are 1.21.4 additions; the tree's show_hat stays true and is never set from a packet), the dragon-parts tracking (1.21.4 addition; the Rust has no client dragonParts list), and the ClientPacketListener switch-map (the Rust covers exactly the seven 1.21.3 actions). pick_item module tests pass locally."
   }
  },
- "note": "Batch 15 (2026-11-30): 5 items - 4 ported (63, 68, 70, 71), 1 no-change (52). Rank 2: 115/189.",
+ "note": "Batch 16 (2026-11-30): 5 items - 5 ported (77, 89, 100, 101, 103). Rank 2: 120/189.",
  "rank": 2,
  "release": "1.21.3"
 }

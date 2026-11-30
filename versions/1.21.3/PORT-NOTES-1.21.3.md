@@ -1040,6 +1040,50 @@ the_icons_of_a_smithing_slot_follow_the_template pass. CI
 crate-tests 46367775379 SUCCESS on exact head 35049b45. Rank 2:
 115/189.
 
+Batch 16 (2026-11-30): items 77, 89, 100, 101, 103 — 5 ported. Item 77
+(hand-swap): ported — matches_for_swap ignored damage, so a
+differently-damaged sword swapped into a hand showed at once; vanilla
+1.21.3 ItemStack.matches compares the whole component map including
+minecraft:damage, so the hand dips and snaps. The rule came from the
+26.3 base (ignoreSwapAnimation exists only there;
+matchesIgnoringComponents and FirstPersonHandsAndItems exist in
+neither 1.21.3 nor 1.21.4); doc citations corrected to
+ItemInHandRenderer.tick / ItemStack.matches. The 1.21.4 item-model
+system itself needs nothing: all 13 classes are absent from the
+1.21.3 jar. Item 89 (decorated pot): ported — plain Pick Block kept
+only minecraft:pot_decorations (the 1.21.4 sherds-only clone) while
+1.21.3 getCloneItemStack returns getPotAsItem(), sherds plus the
+contained item; only Ctrl+Pick adds block entity data. The rest of
+the item is already 1.21.3: banner constructors differ only in
+delegation, furnace ContainerData indices only in field renames, the
+op-only NBT gate covers all four types plus hanging sign and trial
+spawner, the shrieker summon is identical in effect. Item 100
+(loot): ported — set_custom_model_data implemented 1.21.4's
+four-list form while 1.21.3 sets one int from its value number
+provider (CustomModelData is a single-int record); the arm now
+writes that int. Item 101 (ArmorMaterial): ported — populate_armor
+used the 26.3 distribution (nextInt(3), 0.1087, six-material table
+with copper) where 1.21.3 uses nextInt(2), 0.095 and five materials
+(leather, golden, chainmail, iron, diamond); the copper arm of
+armor_stats and the copper/netherite arms of horse_armor_stats were
+removed (neither item exists in 1.21.3; the diamond horse armor
+toughness 2.0 is genuine, from createAttributes(BODY)). Flagged, not
+fixed: worn_armor returns (0, 0) for wolves, but vanilla gives an
+armored wolf +11 from the wolf-armor item's BODY modifiers — visible
+only for thorns damage; the fix site is mobs.rs, outside this
+item's files. Item 103 (client/multiplayer): ported — two pick-block
+defects in the remote path: a survival middle-click on an entity
+picked its spawn egg/item where vanilla only picks entities in
+creative, and a creative pick overwrote the selected hotbar slot
+where vanilla runs Inventory.setPickedItem. The PlayerInfo hat
+(showHat/UPDATE_HAT) and the dragon-parts tracking are 1.21.4
+additions: the tree's hat field stays true and is never set from a
+packet, and there is no client dragon-parts list, so both already
+match 1.21.3. Local verification: cargo check -j 1 -p
+horizon-items -p horizon-protocol -p horizon-client --lib --bins
+--tests green; hand, block-items, loot, spawning (6) and pick_item
+(3) targeted tests pass. CI crate-tests TBD. Rank 2: 120/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
