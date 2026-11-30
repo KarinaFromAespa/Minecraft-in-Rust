@@ -1273,7 +1273,7 @@ implements the 1.21.3 form. Local verification: forced cargo check -j 1
 -p horizon-client --lib --bins --tests green (0 errors, 0 warnings);
 rustfmt --edition 2024 --check clean on the touched leaf file; phantom
 tests 5 pass in horizon-client-lib, and the new test fails with
-LookKind::Default. Rank 2: 145/189.
+LookKind::Default. CI crate-tests 46425435706 SUCCESS on exact head 04bedd15. Rank 2: 145/189.
 
 ## Status
 
