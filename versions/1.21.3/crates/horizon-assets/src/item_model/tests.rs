@@ -152,6 +152,64 @@ fn last_matching_override_wins_and_an_unregistered_property_never_matches() {
 }
 
 #[test]
+fn custom_model_data_is_zero_without_the_component() {
+    // Vanilla `ItemProperties.lambda$static$7` reads the property with
+    // `getOrDefault(CUSTOM_MODEL_DATA, DEFAULT)`, so a stack without the
+    // component evaluates to 0: an override at threshold 0 matches it,
+    // while a stack carrying -1 does not. (The 1.21.4
+    // `CustomModelDataProperty` boolean-flag form does not exist in
+    // 1.21.3.)
+    let definition = ClientItem::decode_with_base(
+        &serde_json::from_str(
+            r#"{"overrides": [
+                {"predicate": {"minecraft:custom_model_data": 0}, "model": "minecraft:item/zero"}
+            ]}"#,
+        )
+        .unwrap(),
+        "minecraft:item/stick",
+    )
+    .unwrap();
+    let mut models = ItemModels::default();
+    models
+        .definitions
+        .insert("minecraft:item/stick".into(), definition);
+    models.prototypes.insert(
+        "minecraft:stick".into(),
+        Components::from_iter([("minecraft:item_model".into(), json!("minecraft:item/stick"))]),
+    );
+    let context = Context {
+        display: DisplayContext::Gui,
+        owner: None,
+        level: None,
+        seed: 0,
+    };
+    let chosen = |stack: &StackView| {
+        let resolved = models.resolve(stack, &context, &NoEnv);
+        assert_eq!(resolved.layers.len(), 1);
+        let LayerContent::Model { model } = &resolved.layers[0].content else {
+            panic!("expected model leaf")
+        };
+        model.clone()
+    };
+    // No component at all: the property reads 0, so threshold 0 holds.
+    let stack = StackView::new("minecraft:stick", 1);
+    assert_eq!(chosen(&stack), "minecraft:item/zero");
+    let mut stack = StackView::new("minecraft:stick", 1);
+    stack
+        .patch
+        .insert("minecraft:custom_model_data".into(), Some(json!(-1)));
+    assert_eq!(chosen(&stack), "minecraft:item/stick");
+    stack
+        .patch
+        .insert("minecraft:custom_model_data".into(), Some(json!(0)));
+    assert_eq!(chosen(&stack), "minecraft:item/zero");
+    stack
+        .patch
+        .insert("minecraft:custom_model_data".into(), Some(json!(3)));
+    assert_eq!(chosen(&stack), "minecraft:item/zero");
+}
+
+#[test]
 fn a_mods_override_predicate_is_evaluated_per_stack() {
     struct Env;
     impl ItemEnv for Env {

@@ -877,11 +877,14 @@ impl Resolve<'_> {
             }
             "minecraft:custom_model_data" => {
                 // 1.21.3's `CustomModelData` is a single int, not the
-                // 1.21.4 floats/flags/strings/colors form.
-                return self
-                    .component("minecraft:custom_model_data")
-                    .and_then(|v| int(v).ok())
-                    .map(|v| v as f32);
+                // 1.21.4 floats/flags/strings/colors form. Vanilla reads it
+                // with `getOrDefault(CUSTOM_MODEL_DATA, DEFAULT)`, so a
+                // stack without the component evaluates to 0, not "no
+                // property" (`ItemProperties.lambda$static$7`).
+                return match self.component("minecraft:custom_model_data") {
+                    None => Some(0.0),
+                    Some(v) => int(v).ok().map(|v| v as f32),
+                };
             }
             "minecraft:pull" => match self.stack.item.as_str() {
                 "minecraft:bow" => {

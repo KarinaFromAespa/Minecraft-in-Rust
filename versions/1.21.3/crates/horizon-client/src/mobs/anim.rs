@@ -983,6 +983,14 @@ fn vanilla_setup(
                     ArmPose::Spear
                 } else if using_off && m.extra.blocking {
                     ArmPose::Block
+                } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:bow") {
+                    ArmPose::Bow
+                } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:trident") {
+                    ArmPose::ThrowTrident
+                } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:crossbow") {
+                    // No `charged` guard: vanilla's use-animation branch has
+                    // none, and `extra.charged` is the main hand's flag.
+                    ArmPose::CrossbowCharge
                 } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:spyglass") {
                     ArmPose::Spyglass
                 } else if using_off && m.extra.off_hand.as_deref() == Some("minecraft:goat_horn") {
@@ -1647,6 +1655,134 @@ mod flight_pose_tests {
         assert_eq!(p.get("left_arm")[4], 0.0);
         assert!((p.get("right_arm")[3] + PI / 10.0).abs() < 1e-6);
         assert_eq!(p.get("right_arm")[4], 0.0);
+    }
+
+    #[test]
+    fn an_offhand_bow_being_drawn_raises_both_arms() {
+        // PlayerRenderer.getArmPose builds the pose per hand: the private
+        // helper takes the hand, so a bow drawn in the off hand is
+        // BOW_AND_ARROW on the off arm, and HumanoidModel.poseLeftArm's
+        // BOW_AND_ARROW case raises both arms (xRot -PI/2, the left arm's
+        // yRot 0.1 and the right arm's -0.1 - 0.4).
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let make = || Poses {
+            map: ["head", "right_arm", "left_arm"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:bow".into());
+        m.extra.using_item = 20;
+        m.extra.using_off_hand = true;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("right_arm")[3] + PI / 2.0).abs() < 1e-6);
+        assert!((p.get("right_arm")[4] + 0.5).abs() < 1e-6);
+        assert!((p.get("left_arm")[3] + PI / 2.0).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - 0.1).abs() < 1e-6);
+        // A bow held in the off hand but not drawn is just an ITEM.
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:bow".into());
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + PI / 10.0).abs() < 1e-6);
+        assert_eq!(p.get("left_arm")[4], 0.0);
+    }
+
+    #[test]
+    fn an_offhand_trident_being_thrown_raises_only_that_arm() {
+        // PlayerRenderer.getArmPose: the SPEAR use animation maps to
+        // THROW_SPEAR for the hand using it, and HumanoidModel.setupAnim
+        // poses only the using arm while an item is in use, so the main
+        // arm keeps its walk swing (xRot 0 here).
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let make = || Poses {
+            map: ["head", "right_arm", "left_arm"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:trident".into());
+        m.extra.using_item = 20;
+        m.extra.using_off_hand = true;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + PI).abs() < 1e-6);
+        assert_eq!(p.get("left_arm")[4], 0.0);
+        assert_eq!(p.get("right_arm")[3], 0.0);
+        assert_eq!(p.get("right_arm")[4], 0.0);
+    }
+
+    #[test]
+    fn an_offhand_crossbow_being_charged_pulls_both_arms() {
+        // PlayerRenderer.getArmPose: the CROSSBOW use animation maps to
+        // CROSSBOW_CHARGE for the hand using it, and
+        // AnimationUtils.animateCrossbowCharge holds the charging arm at
+        // xRot -0.97079635 with yRot 0.8 and pulls the other arm to
+        // xRot -1.45079635 (20 of 25 ticks) with yRot -0.76.
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let make = || Poses {
+            map: ["head", "right_arm", "left_arm"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let mut m = player();
+        m.extra.main_hand = Some("minecraft:stick".into());
+        m.extra.off_hand = Some("minecraft:crossbow".into());
+        m.extra.using_item = 20;
+        m.extra.using_off_hand = true;
+        m.extra.ints[5] = 25;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("left_arm")[3] + 0.970_796_35).abs() < 1e-6);
+        assert!((p.get("left_arm")[4] - 0.8).abs() < 1e-6);
+        assert!((p.get("right_arm")[3] + 1.450_796_4).abs() < 1e-6);
+        assert!((p.get("right_arm")[4] + 0.76).abs() < 1e-6);
     }
 
     /// ModelPart.createPartLookup fills the name map with putIfAbsent, so of two

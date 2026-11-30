@@ -159,6 +159,11 @@ def definitions():
     put('prop_damage', gen('item/stick', [ov(bow0, damage=0.5)]))
     put('prop_broken', gen('item/stick', [ov(bow0, broken=1)]))
     put('prop_custom_model_data', gen('item/stick', [ov(bow0, custom_model_data=1)]))
+    # Threshold 0: vanilla reads a missing component as 0
+    # (`getOrDefault(CUSTOM_MODEL_DATA, DEFAULT)`), so this matches every
+    # stack without the component, and only those carrying a negative
+    # value escape it.
+    put('prop_custom_model_data_zero', gen('item/stick', [ov(bow0, custom_model_data=0)]))
     put('prop_cooldown', gen('item/stick', [ov(bow0, cooldown=0.5)]))
     put('prop_lefthanded', gen('item/stick', [ov(bow0, lefthanded=1)]))
     put('prop_trim_type', gen('item/stick', [ov(bow0, trim_type=0.5)]))
