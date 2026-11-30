@@ -1,5 +1,5 @@
 {
- "batch": 21,
+ "batch": 22,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -725,9 +725,34 @@
    "module": "widely named: client/renderer/entity/state",
    "verdict": "no-change",
    "evidence": "1.21.4's LivingEntityRenderState change is a pure refactor: getMainHandItem/getMainHandItemModel move byte-identical (mainArm == RIGHT ? right : left) into the new 1.21.4-only subclass ArmedEntityRenderState, and the worn-head fields move from layer reads to state fields filled from the same sources (skull type, PROFILE component). The Rust already implements the 1.21.3 form: per-arm hand stacks, head_item_geometry reading the profile from the stack, worn-head animation from the mount's walk position else the wearer's own. Pinned by villagers_and_traders_hold_items_in_crossed_arms and offhand_does_not_inherit_mainhand_components. All verified by javap on the named jars."
+  },
+  "135": {
+   "module": "widely named: client/renderer/item/properties/select",
+   "verdict": "no-change",
+   "evidence": "The select item-model properties are wholly new in 1.21.4: the entire properties/select package (13 classes) is absent from the 1.21.3 jars (javap class not found; zero matches in the jar listing), and SelectItemModelProperties.bootstrap registers 9 select property types in 1.21.4. The port has no SelectItemModelProperty, SelectItemModel, range_dispatch or minecraft:select anywhere and keeps the 1.21.3 override/predicate system in item_model.rs (custom_model_data is a single int, not the 1.21.4 floats/flags/strings/colors form). All verified by javap on the named jars."
+  },
+  "136": {
+   "module": "widely named: server/level",
+   "verdict": "ported",
+   "evidence": "ChunkTrackingView.isWithinDistance(..., true) differs: 1.21.3 uses a max/min formula (a column of slack per axis, the longer reach loses one more, the shorter counts whole) sending 609 chunks at view distance 12 and 45 at 2, while 1.21.4 shrinks both axes by two and sends 637/49 (the diagonal corners). hub.rs tracked now implements the 1.21.3 formula, the streaming.rs test oracle is corrected to it, and the new test tracked_is_1_21_3s_view_shape pins the counts (609/45) and the diagonal corners, with expected values enumerated from the 1.21.3 jar formula. DistanceManager.removeTicketsOnClosing differs only in the keep-set (POST_TELEPORT kept in 1.21.3) - no-change, the port has no live ticket map. TicketType POST_TELEPORT (5-tick timeout) is 1.21.3-only - no-change, the port has no TicketType abstraction. All verified by javap on the named jars."
+  },
+  "137": {
+   "module": "widely named: world/item/crafting",
+   "verdict": "no-change",
+   "evidence": "RecipeManager signatures are identical in both jars; the 3 differing methods are behaviour-neutral refactors: prepare passes a hoisted FileToIdConverter instead of the directory string (same recipe dir, same .json files, same parse), isIngredientEnabled differs only because Ingredient.items() returns a Stream in 1.21.4 instead of a List (same elements, same predicate), and clinit only adds the RECIPE_LISTER constant. The port reads data/minecraft/recipe via json_folder in 1.21.3 registration order and keeps the 1.21.3 Ingredient List form. All verified by javap on the named jars."
+  },
+  "138": {
+   "module": "widely named: world/item/equipment/trim",
+   "verdict": "no-change",
+   "evidence": "ArmorTrim's 3 methods are texture resolution (getTexture, getColorPaletteSuffix, its lambda), present in 1.21.3 and moved verbatim to EquipmentLayerRenderer TrimSpriteKey in 1.21.4, now reading the renamed overrideArmorAssets map keyed by EquipmentAsset (1.21.3 has itemModelIndex plus overrideArmorMaterials keyed by armor-material location). Codec, stream codec and hash shape are unchanged. The port's trim code is already in the 1.21.3 form (no palette_id, no override_armor_assets) and trims.rs resolve implements getTexture; trim model indices verified value-for-value against the 1.21.3 trim_material data. Trim hash -16620772 oracle confirmation still owed. All verified by javap on the named jars."
+  },
+  "139": {
+   "module": "widely named: world/item",
+   "verdict": "no-change",
+   "evidence": "CrossbowItem$ChargeType (NONE/ARROW/ROCKET) is 1.21.4-only model selection, referenced only by client item-model code; CrossbowItem itself is byte-identical across versions. The Items differences are 1.21.4-only additions: resin/eyeblossom items, spawn-egg colours moving off the item, the bundle constructor losing its model ids, spyglass/trident model overrides going data-driven - all correctly absent from the port. Spawn-egg colours verified 81/81 against the 1.21.3 jar; crossbow charge behaviour matches 1.21.3 (25 ticks, Quick Charge, power 1.6/3.15). Carried: the stew-effects table still lists the two eyeblossom entries and mobs/ai.rs still has an open-eyeblossom bee branch (both unreachable in 1.21.3), and trim_model_index resolves Named materials only. All verified by javap on the named jars."
   }
  },
- "note": "Batch 21 (2026-11-30): 5 items - 1 ported, 4 no-change (129, 130, 132, 133, 134). Rank 2: 145/189.",
+ "note": "Batch 22 (2026-11-30): 5 items - 1 ported, 4 no-change (135, 136, 137, 138, 139). Rank 2: 150/189.",
  "rank": 2,
  "release": "1.21.3"
 }

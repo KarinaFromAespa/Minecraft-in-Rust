@@ -1275,6 +1275,42 @@ rustfmt --edition 2024 --check clean on the touched leaf file; phantom
 tests 5 pass in horizon-client-lib, and the new test fails with
 LookKind::Default. CI crate-tests 46425435706 SUCCESS on exact head 04bedd15. Rank 2: 145/189.
 
+Batch 22 (2026-11-30): items 135, 136, 137, 138, 139 — 1 ported, 4 no-change.
+Item 135 (select item-model properties): no-change — the whole
+properties/select package is new in 1.21.4 (9 types registered in
+bootstrap) and absent from the 1.21.3 jars; the port has no trace of
+it and keeps the 1.21.3 override/predicate system (custom_model_data
+is a single int). Item 136 (server chunk tracking): ported —
+ChunkTrackingView.isWithinDistance with the neighbours' buffer
+differs: 1.21.3's max/min formula sends 609 chunks at view distance
+12 where 1.21.4's shrink-2 form sends 637; hub.rs tracked now
+implements the 1.21.3 formula, the streaming test oracle is
+corrected, and the new test tracked_is_1_21_3s_view_shape pins the
+counts (609/45) and the diagonal corners. DistanceManager's
+removeTicketsOnClosing keep-set and TicketType's 1.21.3-only
+POST_TELEPORT are no-change (the port has no live ticket map or
+TicketType abstraction). Item 137 (RecipeManager): no-change — the
+3 differing methods are behaviour-neutral refactors (a
+FileToIdConverter hoist, List-to-Stream in Ingredient.items); the
+port reads recipes in 1.21.3 order and keeps the List form. Item 138
+(ArmorTrim): no-change — its 3 methods are texture resolution that
+moved verbatim to 1.21.4's EquipmentLayerRenderer, reading the
+renamed overrideArmorAssets map; the port's trim code is already in
+the 1.21.3 form (itemModelIndex plus overrideArmorMaterials, no
+palette_id). Item 139 (Items, CrossbowItem): no-change —
+CrossbowItem$ChargeType is 1.21.4-only model selection and
+CrossbowItem is byte-identical; the Items differences are 1.21.4-only
+additions (resin/eyeblossom, spawn-egg colours, bundle constructor);
+spawn-egg colours verified 81/81 against the 1.21.3 jar. Carried:
+the stew-effects table still lists the two eyeblossom entries and
+mobs/ai.rs still has an open-eyeblossom bee branch (both
+unreachable in 1.21.3), trim_model_index resolves Named materials
+only, and the trim-hash -16620772 oracle confirmation is still owed.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all touched leaf files; new view-shape test passes
+and the streaming suite passes 29. Rank 2: 150/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
