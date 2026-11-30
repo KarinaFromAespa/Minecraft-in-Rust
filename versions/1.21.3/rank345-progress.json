@@ -23,13 +23,13 @@
     },
     "203": {
       "module": "crates/horizon-client/src/game/fishing.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/3 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: FishingRodCast; 3 named, 3/3 live in fishing.rs. FishingRodCast is 1.21.4-only (absent from both 1.21.3 jars); 1.21.3 hook is FishingHook. [G5]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/3 classes present in the 1.21.3 jars; 1 1.21.4-only class(es) absent: FishingRodCast; 3 named, 3/3 live in fishing.rs. FishingRodCast is 1.21.4-only (absent from both 1.21.3 jars); 1.21.3 hook is FishingHook. [G5] G5: NO-CHANGE - FishingRodCast is 1.21.4-only (absent from both 1.21.3 jars); 1.21.3 hook is FishingHook. FishingHookRenderer.getHoldingArm is 1.21.4-only; 1.21.3 inlines the same logic in getPlayerHandPos. FishingRodItem.use differs only by a dead 5th constructor arg. Rust implements the 1.21.3 form. Fix found while verifying: an off-hand rod with the hook out rendered the uncast model (frame_geometry.rs dropped a wrong self.main_hand_rod() conjunct; the 1.21.3 ItemProperties cast predicate has no hand condition) and the cast_rod() doc cited the 1.21.4-only FishingRodCast class. Carried: remote players' held-rod cast override still unwired (G1 flag); remote hook line always draws to the right arm; rod_hand_position / remote_hook_ends omit vanilla's player-scale factor (1.0 in normal play)."
     },
     "204": {
       "module": "crates/horizon-client/src/game/books.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in books.rs. onDrag NOT in books.rs \u2014 flag for batch. [G5]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 1/2 live in books.rs. onDrag NOT in books.rs \u2014 flag for batch. [G5] G5: PORTED - drag-to-select on the book page was missing entirely from the Rust. 1.21.3 MultiLineEditBox extends AbstractScrollWidget with mouseClicked/mouseDragged; 1.21.4 extends AbstractTextAreaWidget with onClick/onDrag; the click/drag logic is identical across versions (setSelecting(true), seekCursorScreen, setSelecting(hasShiftDown)). Implemented book_drag in books.rs (dragging flag set when a press lands on the page, cleared on every other press; no-op unless the left button is held and the screen is not signing) and wired it into the CursorMoved arm in game.rs. Click already matched 1.21.3 and BookEditScreen's one changed method is render-only (dropShadow false). Correction: BookEditScreen lives at screens/inventory/BookEditScreen in both jars, not screens/BookEditScreen as the worker's report cited. Two new #[ignore] book_drag tests (CI gate). Carried: double-click word select in book_page_click fires on any second click within 250 ms, while vanilla requires the second click on the same index, and a third click while selecting selects all - identical in 1.21.4, so a base gap, not a version delta; G3's scroll behaviour untouched."
     },
     "205": {
       "module": "crates/horizon-client-render/src/screen_effects.rs",
@@ -38,13 +38,13 @@
     },
     "206": {
       "module": "crates/horizon-world/src/level/sculk.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 2 named, 2/2 live in sculk.rs [G5]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 3/3 classes present in the 1.21.3 jars; 2 named, 2/2 live in sculk.rs [G5] G5: PORTED - the 1.21.4 vs 1.21.3 delta for the three sculk classes is behaviourally empty (SculkVeinBlock superclass refactor to MultifaceSpreadeableBlock; regrow 4-arg to 3-arg canAttachTo delegation; catalyst getRenderShape override dropped because BaseEntityBlock dropped INVISIBLE; spreader configs byte-identical), but the Rust required source water where the 1.21.3 jar requires any water: SculkBehaviour$1.attemptSpreadVein gates on state.isAir() or getFluidState().is(Fluids.WATER), still or flowing. Fixed both gates in sculk.rs (attemptSpreadVein and the spreader's stateCanBeReplaced) to any-water; verified WATER is replaceable in Blocks.<clinit>. Two new sculk tests; their assertions skip locally (no prepared resources) - CI gate. Carried: the canChange boolean is unmodelled in sculk_spread_all (vanilla uses it only for chunk markPosForPostprocessing); vein updateShape water-tick scheduling lives outside sculk.rs; pre-existing clippy blocker in horizon-core (unknown lint clippy::chunks_exact_to_as_chunks)."
     },
     "207": {
       "module": "crates/horizon-client/src/game/item_use.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in item_use.rs [G5]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in item_use.rs [G5] G5: PORTED - 1.21.3 TridentItem.releaseUsing awards the ITEM_USED stat only on the riptide path (a thrown trident returns before the award); 1.21.4 moved the award before the throw block. Rust had the 1.21.4 order; moved the award into the riptide branch only (still gated on self.remote.is_none()). ItemInHandRenderer.renderArmWithItem differences are pure refactor (extracted swingArm, BUNDLE case added, shield-only BLOCK translate) - Rust already 1.21.3-correct. Pinning assertion in trident_release_rechecks_stack_durability_after_charge (stat stays 0 after a throw at ticks 10), #[ignore] - CI gate. Carried: the 'trident poses as Spear at rest' flag was checked and NOT reproduced (Kinetic::of returns None for trident; non-using trident gets ArmPose::Item/Empty) - do not overturn anything on it; riptide-while-riding refusal appears in neither version's bytecode, left alone."
     },
     "208": {
       "module": "crates/horizon-protocol/src/item/hash/exact.rs",
@@ -53,13 +53,13 @@
     },
     "209": {
       "module": "crates/horizon-client/src/game/commands.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in commands.rs [G5]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 2 named, 2/2 live in commands.rs [G5] G5: PORTED - both halves carried the 1.21.4 form. BlockInput: 1.21.3 has no overwriteWithDefinedProperties and no copyProperty; 1.21.4 adds them and place restores explicit properties after neighbour normalization. Removed the restore loop from block_input_state (covers /setblock and /fill). TimeCommand: 1.21.4 inserts forceTimeSynchronization in setTime/addTime; 1.21.3 relies on the 20-tick synchronizeTime, which always carries dayTime (ClientboundSetTimePacket getGameTime(), getDayTime(), doDaylightCycle). hub.rs sync_world now carries the overworld clock in the 20-tick broadcast and the day-jump branch fires on rate changes only. New tests: block_input_place_tests (#[ignore]) and time_set_reaches_clients_only_on_the_twenty_tick_sync (lib test, CI gate). The /time set sky fix (world_clock registry synthesis) was left alone - separate owner decision. Carried: /setblock strict is in neither jar's SetBlockCommand; cmd_time sets only the named clock while vanilla sets all levels (identical in both versions, not this delta)."
     },
     "210": {
       "module": "crates/horizon-client/src/game/native_biome_colors.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in native_biome_colors.rs [G5]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in native_biome_colors.rs [G5] G5: NO-CHANGE - the report says 14 methods; javap proves only 10 substantive differences (count discrepancy - flag for the report generator). allChanged differs only in the camera-reposition tail (getCameraEntity() in 1.21.3 vs getMainCamera() in 1.21.4); Rust carries the 1.21.3 form (no MainCamera/getMainCamera anywhere in the tree). 3 native_biome tests pass."
     },
     "211": {
       "module": "crates/horizon-client-render/src/post_chain.rs",
@@ -68,13 +68,13 @@
     },
     "212": {
       "module": "crates/horizon-client/src/menu/place.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in place.rs [G5]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 1 named, 1/1 live in place.rs [G5] G5: NO-CHANGE - all RecipePicker/ServerPlaceRecipe diffs are behaviour-neutral refactors except moveItemToGrid (1-arg slot finder in 1.21.3 vs 2-arg same-components check in 1.21.4), which was already ported in rank-2 batch 20 item 125. Two stale 1.21.4 method names survive in comments only (place.rs:87 getResultUpperBound, :528 clampToMaxStackSize)."
     },
     "213": {
       "module": "crates/horizon-client/src/game/names.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in names.rs [G5]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 1 named, 1/1 live in names.rs [G5] G5: NO-CHANGE - 1.21.3 shouldShowName = renderNames() && !isEmpty && has(CUSTOM_NAME) && crosshairPickEntity == frame; 1.21.4 uses getCustomName() != null, which falls back to a written book's non-blank title (verified in bytecode). ItemStack.getCustomName() does not exist in 1.21.3. Rust's custom_name() reads only the component - already the 1.21.3 form. New pinning test a_titled_written_book_without_a_custom_name_has_no_custom_name ran locally, 1 pass. 9 existing names tests pass. Carried: the render/extract half of 213 lives in frames.rs (outside the worker's file set) and was only eyeballed, not verified method-by-method."
     },
     "214": {
       "module": "crates/horizon-assets/src/item_bake.rs",

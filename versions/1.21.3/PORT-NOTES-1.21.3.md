@@ -1847,6 +1847,91 @@ post_chain 17 pass, gfx::entity_batch 8 pass, 1 ignored; -p
 horizon-assets --lib bake 16 pass, full crate 57 pass. CI crate-tests
 46528042461 SUCCESS on exact head d169223a. Rank 3-5 CLOSE: 29/105.
 
+Group G5 (2026-12-01): items 203, 204, 206, 207, 209, 210, 212, 213 - 4 ported,
+4 no-change. Gameplay named small: all eight items verified
+against the 1.21.3 jars with javap (diff.json labels ignored). Item 203
+(fishing): no-change - FishingRodCast is 1.21.4-only (absent from both
+1.21.3 jars), FishingHookRenderer.getHoldingArm is 1.21.4-only, and
+FishingRodItem.use differs only by a dead 5th constructor arg; the Rust
+already implements the 1.21.3 form. Fix found while verifying: an
+off-hand rod with the hook out rendered the uncast model
+(frame_geometry.rs dropped a wrong self.main_hand_rod() conjunct; the
+1.21.3 ItemProperties cast predicate has no hand condition), and the
+cast_rod() doc cited the 1.21.4-only FishingRodCast class. Item 204
+(books): ported - drag-to-select on the book page was missing entirely
+from the Rust. 1.21.3 MultiLineEditBox extends AbstractScrollWidget with
+mouseClicked/mouseDragged; 1.21.4 extends AbstractTextAreaWidget with
+onClick/onDrag, with identical logic (setSelecting(true),
+seekCursorScreen, setSelecting(hasShiftDown)). Implemented book_drag in
+books.rs and wired it into the CursorMoved arm in game.rs (the hook
+needed the window size copied up front: the drag calls borrow self
+mutably, so the renderer borrow must end before them). Click already
+matched 1.21.3 and BookEditScreen's one changed method is render-only.
+Correction: BookEditScreen lives at screens/inventory/BookEditScreen in
+both jars, not screens/BookEditScreen as the worker's report cited. Item
+206 (sculk): ported - the 1.21.4 vs 1.21.3 delta for the three sculk
+classes is behaviourally empty (superclass refactor, regrow 4-arg to
+3-arg canAttachTo delegation, catalyst getRenderShape override dropped
+because BaseEntityBlock dropped INVISIBLE, spreader configs
+byte-identical), but the Rust required source water where the 1.21.3 jar
+requires any water (SculkBehaviour$1.attemptSpreadVein gates on
+state.isAir() or getFluidState().is(Fluids.WATER)). Fixed both gates in
+sculk.rs to any-water; verified WATER is replaceable in
+Blocks.<clinit>. Item 207 (item use / trident): ported - 1.21.3
+releaseUsing awards the ITEM_USED stat only on the riptide path; 1.21.4
+moved the award before the throw block. Rust had the 1.21.4 order; moved
+the award into the riptide branch only. ItemInHandRenderer differences
+are pure refactor. Item 209 (commands): ported - both halves carried the
+1.21.4 form. BlockInput: 1.21.3 has no overwriteWithDefinedProperties;
+1.21.4 adds it and place restores explicit properties after neighbour
+normalization (removed the restore loop; covers /setblock and /fill).
+TimeCommand: 1.21.4 inserts forceTimeSynchronization in setTime/addTime;
+1.21.3 relies on the 20-tick synchronizeTime, which always carries
+dayTime. hub.rs sync_world now carries the overworld clock in the
+20-tick broadcast and the day-jump branch fires on rate changes only.
+The /time set sky fix (world_clock registry synthesis) was left alone -
+separate owner decision. Item 210 (biome colors / LevelRenderer):
+no-change - the report says 14 methods but javap proves only 10
+substantive differences (count discrepancy, flag for the report
+generator); allChanged differs only in the camera-reposition tail
+(getCameraEntity() vs getMainCamera()) and the Rust carries the 1.21.3
+form. Item 212 (recipe placement): no-change - all diffs are
+behaviour-neutral refactors except moveItemToGrid, already ported in
+rank-2 batch 20 item 125. Item 213 (item frame names): no-change -
+1.21.3 shouldShowName requires the CUSTOM_NAME component and the frame
+under the crosshair; 1.21.4's getCustomName() != null falls back to a
+written book's non-blank title, and getCustomName() does not exist in
+1.21.3. The Rust already reads only the component. Carried: remote
+players' held-rod cast override still unwired (G1 flag); remote hook
+line always draws to the right arm; rod_hand_position /
+remote_hook_ends omit vanilla's player-scale factor (1.0 in normal
+play); double-click word select in book_page_click fires on any second
+click within 250 ms while vanilla requires the second click on the same
+index, and a third click while selecting selects all - identical in
+1.21.4, so a base gap; the canChange boolean is unmodelled in
+sculk_spread_all (vanilla uses it only for chunk
+markPosForPostprocessing); vein updateShape water-tick scheduling lives
+outside sculk.rs; pre-existing clippy blocker in horizon-core (unknown
+lint clippy::chunks_exact_to_as_chunks); the 'trident poses as Spear at
+rest' flag was checked and NOT reproduced (Kinetic::of returns None for
+trident; non-using trident gets ArmPose::Item/Empty) - do not overturn
+anything on it; riptide-while-riding refusal appears in neither
+version's bytecode, left alone; /setblock strict is in neither jar's
+SetBlockCommand; cmd_time sets only the named clock while vanilla sets
+all levels (identical in both versions, not this delta); two stale
+1.21.4 method names survive in comments only (place.rs:87
+getResultUpperBound, :528 clampToMaxStackSize); the render/extract half
+of 213 lives in frames.rs and was only eyeballed, not verified
+method-by-method. Local verification: forced cargo check -j 1 -p
+horizon-client --lib --bins --tests green (0 errors, 0 warnings);
+cargo test -p horizon-world --lib sculk 5 pass (the 2 new sculk tests
+pass vacuously locally - no prepared resources, so their assertions
+did not execute; CI is the gate); -p horizon-items --lib
+a_titled_written_book_without_a_custom_name_has_no_custom_name 1 pass.
+The new book_drag (2 tests), block_input (1 test) and trident tests are
+#[ignore] (need HORIZON_TEST_RESOURCES); the new hub SetTime test runs
+in the lib test target - all four await CI. Rank 3-5 CLOSE: 37/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
