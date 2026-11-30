@@ -59,7 +59,9 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       test-matrix: ${{ steps.matrix.outputs.test-matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Resolve the version input into the build matrix
         id: matrix
@@ -112,17 +114,18 @@ jobs:
         # same on both OSes (upstream's launcher.yml does the same).
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.95.0
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
         with:
           workspaces: versions/${{ matrix.version }}/launcher
           shared-key: launcher-${{ matrix.version }}-${{ matrix.os }}
-          cache-on-failure: true
 
       # The Linux libraries GPUI links to (upstream's launcher.yml list,
       # minus libasound2-dev and patchelf: the launcher's lockfile has no
@@ -160,11 +163,20 @@ jobs:
           EXPECTED="horizon-launcher $(sed -n 's/^version = "\(.*\)"/\1/p' "versions/${{ matrix.version }}/launcher/Cargo.toml" | head -1)"
           [ "$OUT" = "$EXPECTED" ] || { echo "::error::expected '$EXPECTED'"; exit 1; }
 
+      - name: Checksum the launcher binary
+        # Security (I-8): the artifact is a binary the laptop downloads, so
+        # its SHA-256 travels with it.
+        run: |
+          BIN="versions/${{ matrix.version }}/launcher/target/release/${{ matrix.binary }}"
+          sha256sum "$BIN" > "$BIN.sha256"
+
       - name: Upload the launcher binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: horizon-launcher-${{ matrix.version }}-${{ matrix.os }}
-          path: versions/${{ matrix.version }}/launcher/target/release/${{ matrix.binary }}
+          path: |
+            versions/${{ matrix.version }}/launcher/target/release/${{ matrix.binary }}
+            versions/${{ matrix.version }}/launcher/target/release/${{ matrix.binary }}.sha256
           if-no-files-found: error
 
       - name: Job summary
@@ -199,17 +211,18 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.95.0
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
         with:
           workspaces: versions/${{ matrix.version }}/launcher
           shared-key: launcher-test-${{ matrix.version }}
-          cache-on-failure: true
 
       # Same libraries as the build job (libxkbcommon-x11-dev is what the
       # tests need that a bare runner lacks).
@@ -257,7 +270,7 @@ jobs:
 
       - name: Upload the test output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: launcher-test-output-${{ matrix.version }}
           path: test-output-${{ matrix.version }}.txt

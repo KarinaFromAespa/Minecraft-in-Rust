@@ -93,7 +93,9 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Resolve the version input into the test matrix
         id: matrix
@@ -128,17 +130,18 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.resolve.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.95.0
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
         with:
           workspaces: versions/${{ matrix.version }}
           shared-key: crate-tests-${{ matrix.version }}-linux
-          cache-on-failure: true
 
       # The Linux libraries the GUI crates link to (winit/wgpu via
       # horizon-client and horizon-client-render) — the launcher
@@ -205,7 +208,7 @@ jobs:
 
       - name: Upload the test logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crate-tests-${{ matrix.version }}
           path: ci-out/crate-tests/
@@ -251,7 +254,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.resolve.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       # The suite's oracles are the version's own vanilla jars: the
       # server jar (loot tables, advancements, tags, component
@@ -328,7 +333,7 @@ jobs:
 
       - name: Upload the defect-suite report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: defect-suite-${{ matrix.version }}
           path: defect-suite-${{ matrix.version }}.json
