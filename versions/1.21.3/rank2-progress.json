@@ -1,5 +1,5 @@
 {
- "batch": 17,
+ "batch": 18,
  "items": {
   "15": {
    "module": "crates/horizon-client/src/game/block_items.rs",
@@ -625,9 +625,34 @@
    "module": "crates/horizon-client/src/item_render/special.rs",
    "verdict": "ported",
    "evidence": "Real defect: banner layers were the four 1.21.4 keys (STANDING_BANNER/STANDING_BANNER_FLAG/WALL_BANNER/WALL_BANNER_FLAG); 1.21.3 has a single ModelLayers.BANNER, so banner items drew nothing via the Special path and the loom result preview drew nothing. LAYERS now has one (\"banner\", \"minecraft:banner#main\"); submit draws the whole root with flag_pose and the flag child for base + up to 16 pattern layers, mirroring BannerRenderer.render + renderPatterns; wall draws the same standing form (no wall-banner item model in 1.21.3); submit_banner_result holds the flag flat (LoomScreen flag.xRot=0, y=-32). ShieldSpecialRenderer.render bytecode-identical to the 1.21.3 renderByItem shield branch; BannerFlagModel.setupAnim formula identical; SpecialModelRenderer has no 1.21.3 registry equivalent (dispatch is the renderByItem switch). New test a_banner_item_draws_from_the_single_1_21_3_banner_layer passes (fails on old code by construction); special tests 6 pass. item_model harness not run (needs ~/.minecraft). Flagged: LayerContent::Special never constructed for 1.21.3 items (builtin/entity parents resolve to the missing model — shield/banner/chest items still render as nothing in hand/GUI; routing belongs to the item-29/batch-9 owner, needs horizon-assets changes); no Bed arm in submit; game/resource_loader.rs:57-58 reads the 1.21.4-only standing_banner keys (different owner); shield foil deliberately unchanged (vanilla foils only handle + base layer; existing test pins current behaviour)."
+  },
+  "112": {
+   "module": "widely named: client/gui/screens/worldselection",
+   "verdict": "ported",
+   "evidence": "WorldSelectionList$WorldListEntry.render draws its three text lines with shadow false in 1.21.3 (6-arg drawString with iconst_0, javap-verified); 1.21.4 uses the 5-arg overload, which shadows. Ported in title.rs (three row draws now shadow false) with new test world_list_rows_draw_their_text_without_a_shadow. CreateWorldScreen no-change: the ctor lambda-vs-method-reference is the same TabManager wiring, and the 1.21.3 addWidget/addRenderableWidget overrides are pure super pass-throughs. NOTE: diff-1.21.4-1.21.3/diff.json's added/removed labels are INVERTED vs the jars ('added' = present in 1.21.3, removed in 1.21.4) — verified by javap on the named jars for all five batch-18 items; read the jars, not the labels."
+  },
+  "113": {
+   "module": "widely named: client/gui/screens",
+   "verdict": "no-change",
+   "evidence": "LoadingOverlay/LogoTexture: 1.21.3 has registerTextures(Minecraft) + SimpleTexture/getTextureImage (lazy register); 1.21.4 has registerTextures(TextureManager) + ReloadableTexture/loadContents (eager registerAndLoad). Same source image, same metadata, same drawn pixels; replaceAlpha identical. The Rust port has no LogoTexture (level_loading.rs draws gui/title/mojangstudios from the HUD atlas), so there is no 1.21.4-only form to port. Flagged, not fixed: the atlas sprite can be overridden by a resource pack while vanilla always shows the vanilla logo in both versions — pre-existing deviation, separate fix."
+  },
+  "114": {
+   "module": "widely named: world/entity/animal",
+   "verdict": "ported",
+   "evidence": "Salmon$Variant: 1.21.3 is the String-type form (field type, ctor (String,float), DATA_TYPE String, byName defaults MEDIUM); 1.21.4 is the int-id form (name/id/BY_ID). Wire, NBT save/load, spawn weights (30/50/15 over 95) and scales (0.5/1.0/1.5) already matched 1.21.3. Real defect: bucket handling carried the later version's separate minecraft:salmon/size component; vanilla 1.21.3 Salmon.saveToBucketTag writes 'type' into minecraft:bucket_entity_data. Fixed in entity_nbt.rs (bucket_data writes type, bucket_components drops the component, apply_item_components reads type from the bucket data with byName MEDIUM default) with new test salmon_bucket_carries_its_size_in_the_bucket_data. Flagged, not fixed: the same wrong separate-component pattern for axolotl (minecraft:axolotl/variant) and tropical fish (minecraft:tropical_fish/*), plus a spurious AgeLocked in bucket_data."
+  },
+  "115": {
+   "module": "widely named: world/level/biome",
+   "verdict": "ported",
+   "evidence": "MultiNoiseBiomeSourceParameterList$Preset: 1.21.3 HAS OVERWORLD_WINTER_DROP (Preset$3, Modifier.WINTER_DROP, 2-arg generateOverworldBiomes) and MultiNoiseBiomeSourceParameterLists.winterDrop; 1.21.4 removed the preset and the Modifier. The tree carried the 1.21.4 two-name form: codec.rs rejected minecraft:overworld_winter_drop in the inline preset-object form. Fixed by adding it to the allow-list (string form and resolve path already worked; the winter_drop datapack overrides overworld.json to the winter-drop preset, off by default since FeatureFlags DEFAULT is VANILLA only). One plateau slot differs: PALE_GARDEN instead of ERODED_BADLANDS under WINTER_DROP. New tests in codec.rs (5 pass locally; horizon-world lib suite 451 pass / 0 fail / 3 ignored). Flagged, not fixed: no winter-drop experiment plumbing (an experiment-enabled world still generates the plain overworld list) and the rust-material-stage-parity presets.json fallback was not checked for an overworld_winter_drop entry."
+  },
+  "116": {
+   "module": "crates/horizon-client-render/src/chunk/block_entity.rs",
+   "verdict": "ported",
+   "evidence": "BlockEntity: 1.21.3 HAS onlyOpCanSetNbt/saveToItem (1.21.4 removed them); TrialSpawnerConfig: 1.21.3 does NOT have withSpawning (1.21.4 added it); applyComponents changed — 1.21.4 additionally forgets BLOCK_STATE. block_entity.rs itself had no 1.21.4-only form (pure data types): one doc fix (TrialSpawnerStateData, a class that exists in neither jar, -> TrialSpawnerData) plus new test trial_spawner_defaults_match_the_1_21_3_jar pinning jar-verified TrialConfig/TrialSpawner defaults. Follow-up fix in block_entity_item.rs place(): the read/forget seed carried the 1.21.4 form (BLOCK_ENTITY_DATA + minecraft:block_state); 1.21.3's applyComponents forgets only BLOCK_ENTITY_DATA (verified: no 1.21.3 applyImplicitComponents override references BLOCK_STATE), so block_state now survives into the entity's components, with new test a_placed_chest_keeps_a_block_state_patch_in_its_components. Flagged, not fixed: TrialSpawnerStateData is still cited in comments in block_entity_nbt.rs:678, mobs/trial_spawner.rs, game/trial_spawner.rs and lan/chunks.rs (comment-only; the class exists in neither jar)."
   }
  },
- "note": "Batch 17 (2026-11-30): 5 items - 5 ported (104, 105, 107, 108, 110). Rank 2: 125/189.",
+ "note": "Batch 18 (2026-11-30): 5 items - 4 ported, 1 no-change (112, 113, 114, 115, 116). Rank 2: 130/189.",
  "rank": 2,
  "release": "1.21.3"
 }

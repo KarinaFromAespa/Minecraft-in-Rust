@@ -1129,6 +1129,59 @@ errors, 0 warnings); targeted tests pass (render scroll 28, render lib
 remote_projectiles 7, bee 4 + 2 ignored, special 6, block_entity_anim 2).
 CI crate-tests 46398080790 SUCCESS on exact head 3a064618. Rank 2: 125/189.
 
+Batch 18 (2026-11-30): items 112, 113, 114, 115, 116 — 4 ported, 1 no-change.
+Correction that runs through the whole batch: diff-1.21.4-1.21.3/diff.json's
+added/removed labels are INVERTED relative to the jars ("added" = present in
+1.21.3, removed in 1.21.4) — verified by javap on the named jars for all five
+items, so every item below was grounded in the jars, not the labels. Item 112
+(worldselection): ported — WorldSelectionList$WorldListEntry.render draws its
+three text lines with shadow false in 1.21.3 (6-arg drawString with false;
+1.21.4 uses the 5-arg overload, which shadows); title.rs now draws the name,
+date and details lines shadowless, with a new test
+world_list_rows_draw_their_text_without_a_shadow. CreateWorldScreen is
+no-change (ctor lambda vs method reference is the same TabManager wiring;
+the addWidget overrides are pure super pass-throughs). Item 113 (loading
+overlay): no-change — 1.21.3 has registerTextures(Minecraft) +
+SimpleTexture/getTextureImage (lazy), 1.21.4 has
+registerTextures(TextureManager) + ReloadableTexture/loadContents (eager);
+same image, same metadata, same pixels, and the Rust port has no LogoTexture
+at all. Flagged, not fixed: the atlas loading-logo sprite can be overridden
+by a resource pack while vanilla always shows the vanilla logo in both
+versions. Item 114 (salmon): ported — Salmon$Variant is the String-type form
+in 1.21.3 (field type, DATA_TYPE String) and the int-id form in 1.21.4; the
+wire, NBT, spawn weights and scales already matched 1.21.3, but bucket
+handling carried the later version's separate minecraft:salmon/size
+component. Vanilla 1.21.3 writes "type" into minecraft:bucket_entity_data,
+so entity_nbt.rs now does that (new test
+salmon_bucket_carries_its_size_in_the_bucket_data). Flagged, not fixed: the
+same wrong separate-component pattern for axolotl and tropical fish buckets,
+plus a spurious AgeLocked in bucket_data. Item 115 (biome presets): ported
+— 1.21.3 HAS OVERWORLD_WINTER_DROP (Preset$3, Modifier.WINTER_DROP, 2-arg
+generateOverworldBiomes) and winterDrop bootstrap; 1.21.4 removed them. The
+tree carried the 1.21.4 two-name form, so codec.rs rejected
+minecraft:overworld_winter_drop in the inline preset-object form; the
+allow-list now accepts it (5 new codec tests; horizon-world lib suite 451
+pass / 0 fail / 3 ignored). The winter-drop list differs from overworld in
+one plateau slot (PALE_GARDEN instead of ERODED_BADLANDS) and is off by
+default (VANILLA-only feature flags). Flagged, not fixed: no winter-drop
+experiment plumbing (an experiment-enabled world still generates the plain
+overworld list) and the presets.json fallback was not checked for the entry.
+Item 116 (block entities): ported — 1.21.3 HAS BlockEntity.onlyOpCanSetNbt /
+saveToItem (1.21.4 removed them) and does NOT have
+TrialSpawnerConfig.withSpawning (1.21.4 added it); block_entity.rs itself had
+no 1.21.4-only form, so the change there is a doc fix (TrialSpawnerStateData,
+a class that exists in neither jar, -> TrialSpawnerData) plus a test pinning
+the jar-verified trial-spawner defaults. The applyComponents delta did bite:
+place() in block_entity_item.rs seeded its forget-set with the 1.21.4 form
+(BLOCK_ENTITY_DATA + block_state); 1.21.3 forgets only BLOCK_ENTITY_DATA, so
+block_state now survives into the placed entity's components (new test
+a_placed_chest_keeps_a_block_state_patch_in_its_components). Flagged, not
+fixed: TrialSpawnerStateData is still cited in comments in
+block_entity_nbt.rs:678, mobs/trial_spawner.rs, game/trial_spawner.rs and
+lan/chunks.rs. Local verification: forced cargo check -j 1 -p horizon-client
+--lib --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all touched leaf files. Rank 2: 130/189.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
