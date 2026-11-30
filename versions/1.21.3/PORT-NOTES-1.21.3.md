@@ -938,7 +938,8 @@ audio lasts, and its end clears the playing state and posts
 JUKEBOX_STOP_PLAY once (new test, needs prepared resources). Shared
 gap noted, not this item's: a record-only load with no clock tag keeps
 the old song in vanilla, while the decode restarts the new song from
-tick 0 — same in the 1.21.4 tree. Rank 2: 105/189.
+tick 0 — same in the 1.21.4 tree. CI crate-tests 46344273047 SUCCESS
+on exact head 4c7c26d8. Rank 2: 105/189.
 
 ## Status
 
