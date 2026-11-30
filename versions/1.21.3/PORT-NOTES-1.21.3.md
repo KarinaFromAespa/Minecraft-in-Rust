@@ -1596,7 +1596,8 @@ verification: forced cargo check -j 1 -p horizon-client --lib --bins
 --tests green (0 errors, 0 warnings); cargo test -p horizon-assets
 --lib 47 pass, -p horizon-client-lib --lib item_render 49 pass
 (2 ignored), mobs::anim 19 pass, -p horizon-client --lib --bins
-item_draw 3 pass. Rank 3-5 CLOSE: 6/105.
+item_draw 3 pass. CI crate-tests 46494888751 SUCCESS on exact head
+9757838f. Rank 3-5 CLOSE: 6/105.
 
 ## Status
 
