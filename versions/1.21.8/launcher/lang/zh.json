@@ -152,7 +152,6 @@
   "Open the source": "打开源代码",
   "with {count} variables": "含 {count} 个变量",
   "The native mods turned on changed since {instance} was built: build again to play them.": "自 {instance} 上次构建以来，开启的原生模组已变化：重新构建后即可使用。",
-  "The release file {file} ({source}).": "发布文件 {file}（{source}）。",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Tailscale 已安装。请在 Tailscale 中登录你自己的账号（Horizon 绝不会接触该账号），然后返回此处。",
   "Dismiss": "关闭",
   "Installed versions use {size}.": "已安装的版本共占用 {size}。",
@@ -587,7 +586,6 @@
   "Native build · {version}": "原生构建 · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "开启：所有 AI 功能均被隐藏并关闭。游戏不会打开控制套接字，horizon-ctl 和 MCP 服务器也会拒绝连接。",
   "the port": "端口",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "{source} 的源代码。其发布版包含内容模组 {file}：暂不支持从 GitHub 安装此类模组。",
   "Build anyway": "仍然构建",
   "A name, 3 to 16 letters": "名称，3 到 16 个字母",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "已从 GitHub（{source}）安装 {mods}。请在“模组”页面中构建。",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "上次构建：因 {mods} 在 Horizon {commit} 上，而非 {horizon}",
   "In the last build, on {horizon}": "上次构建：在 {horizon} 上",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

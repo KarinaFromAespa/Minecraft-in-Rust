@@ -152,7 +152,6 @@
   "Open the source": "Buka sumber",
   "with {count} variables": "dengan {count} pembolehubah",
   "The native mods turned on changed since {instance} was built: build again to play them.": "Mod asli yang dihidupkan telah berubah sejak {instance} dibina: bina semula untuk memainkannya.",
-  "The release file {file} ({source}).": "Fail keluaran {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Skala ekor dipasang. Log masuk dengan akaun anda sendiri dalam Tailscale (Horizon tidak pernah melihatnya), kemudian kembali ke sini.",
   "Dismiss": "Tolak",
   "Installed versions use {size}.": "Versi yang dipasang menggunakan {size}.",
@@ -585,7 +584,6 @@
   "Native build · {version}": "Binaan asli · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "Hidup: setiap ciri AI disembunyikan dan dimatikan. Permainan ini tidak membuka soket kawalan, dan horizon-ctl dan pelayan MCP menolak.",
   "the port": "pelabuhan itu",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "Sumber {source}. Keluarannya dihantar {file}, mod kandungan: memasang mod dari GitHub belum disokong lagi.",
   "Build anyway": "Bina pula",
   "A name, 3 to 16 letters": "Nama, 3 hingga 16 huruf",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "Dipasang {mods} daripada GitHub ({source}). Bina pada halaman Mods.",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "Dalam binaan terakhir, pada Horizon {commit} untuk {mods}, bukan pada {horizon}",
   "In the last build, on {horizon}": "Dalam binaan terakhir, pada {horizon}",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

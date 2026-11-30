@@ -152,7 +152,6 @@
   "Open the source": "Viert la font",
   "with {count} variables": "cun variabilis {count}",
   "The native mods turned on changed since {instance} was built: build again to play them.": "I mods natîfs cjapâts sù a son cambiâts di cuant che {instance} al è stât costruît: costruî di gnûf par zuiâju.",
-  "The release file {file} ({source}).": "Il file di rilassement {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Tailscale al è instalât. Accedi cul to conto in Tailscale (Horizon no lu viôt mai), daspò tornâ culì.",
   "Dismiss": "Licenziâ",
   "Installed versions use {size}.": "Lis versions instaladis a doprin {size}.",
@@ -587,7 +586,6 @@
   "Native build · {version}": "Costruzion native · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "Su: ogni carateristiche de AI e je scuindûde e spente. Il zûc nol vierç nissune prese di control, e horizon-ctl e i servidôrs MCP a refudin.",
   "the port": "il puart",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "La font di {source}. La sô version e spedi {file}, un mod di contignût: instalâ chei di GitHub nol è ancjemò supuartât.",
   "Build anyway": "Costruî in ogni câs",
   "A name, 3 to 16 letters": "Un non, di 3 a 16 letaris",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "Instalât {mods} di GitHub ({source}). Costruîlu su la pagjine Mods.",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "Te ultime costruzion, su Horizon {commit} par {mods}, no su {horizon}",
   "In the last build, on {horizon}": "Te ultime costruzion, su {horizon}",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

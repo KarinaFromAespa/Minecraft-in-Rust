@@ -177,7 +177,6 @@
   "Open the source": "Öppna källan",
   "with {count} variables": "med {count} variabler",
   "The native mods turned on changed since {instance} was built: build again to play them.": "De inbyggda mods som aktiverats har ändrats sedan {instance} byggdes: bygg igen för att spela dem.",
-  "The release file {file} ({source}).": "Utgivningsfilen {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Free Horizon never sees it), then come back here.": "Tailscale är installerad. Logga in med ditt eget konto i Tailscale (Horizon ser det aldrig), kom sedan tillbaka hit.",
   "Dismiss": "Avvisa",
   "Installed versions use {size}.": "Installerade versioner använder {size}.",
@@ -605,7 +604,6 @@
   "Native build · {version}": "Nativt bygge · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "På: alla AI-funktioner är dolda och avstängda. Spelet öppnar ingen kontrolluttag, och horizon-ctl och MCP-servrarna vägrar.",
   "the port": "hamnen",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "Källan till {source}. Dess release levereras {file}, en innehållsmod: installation av dem från GitHub stöds inte ännu.",
   "Build anyway": "Bygg i alla fall",
   "A name, 3 to 16 letters": "Ett namn, 3 till 16 bokstäver",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "Installerade {mods} från GitHub ({source}). Bygg den på Mods-sidan.",
@@ -1286,5 +1284,13 @@
   "Name this build": "Name this build",
   "{tag} is not an imported build, so it cannot be renamed.": "{tag} is not an imported build, so it cannot be renamed.",
   "This build has no import record, so it cannot be renamed.": "This build has no import record, so it cannot be renamed.",
-  "Could not rename the build: {error}": "Could not rename the build: {error}"
+  "Could not rename the build: {error}": "Could not rename the build: {error}",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }

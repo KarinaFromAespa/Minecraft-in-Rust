@@ -152,7 +152,6 @@
   "Open the source": "Avage allikas",
   "with {count} variables": "{count} muutujaga",
   "The native mods turned on changed since {instance} was built: build again to play them.": "Sisselülitatud algmoodulid on pärast {instance} ehitamist muutunud: nende esitamiseks ehitage uuesti.",
-  "The release file {file} ({source}).": "Väljalaskefail {file} ({source}).",
   "Tailscale is installed. Sign in with your own account in Tailscale (Horizon never sees it), then come back here.": "Tailscale on paigaldatud. Logige sisse oma kontoga Tailscale'is (Horizon ei näe seda kunagi), seejärel tulge siia tagasi.",
   "Dismiss": "Loobu",
   "Installed versions use {size}.": "Installitud versioonid kasutavad {size}.",
@@ -585,7 +584,6 @@
   "Native build · {version}": "Algversioon · {version}",
   "On: every AI feature is hidden and off. The game opens no control socket, and horizon-ctl and the MCP servers refuse.": "Sees: kõik AI-funktsioonid on peidetud ja välja lülitatud. Mäng ei ava ühtegi juhtpesa ning horizon-ctl ja MCP-serverid keelduvad.",
   "the port": "sadamasse",
-  "The source of {source}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "{source} allikas. Selle väljalase tarnitakse sisu modi {file}: nende installimist GitHubist veel ei toetata.",
   "Build anyway": "Ehitage ikkagi",
   "A name, 3 to 16 letters": "Nimi, 3 kuni 16 tähte",
   "Installed {mods} from GitHub ({source}). Build it on the Mods page.": "Installitud {mods} GitHubist ({source}). Ehitage see lehel Modifikatsioonid.",
@@ -1266,5 +1264,13 @@
   "In the last build, on Horizon {commit} for {mods}, not on {horizon}": "Viimases ehituses Horizon {commit} peal {mods} pärast, mitte {horizon} peal",
   "In the last build, on {horizon}": "Viimases ehituses {horizon} peal",
   "Duplicate native mod {id}.": "Duplicate native mod {id}.",
-  "Native and content mod ids differ.": "Native and content mod ids differ."
+  "Native and content mod ids differ.": "Native and content mod ids differ.",
+  "The release file {file} ({source}), at commit {commit}.": "The release file {file} ({source}), at commit {commit}.",
+  "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.": "The source of {source}, at commit {commit}. Its release ships {file}, a content mod: installing those from GitHub is not supported yet.",
+  "This imported build has no import record, so it cannot be checked and will not start.": "This imported build has no import record, so it cannot be checked and will not start.",
+  "This imported build's program cannot be read ({error}), so it will not start.": "This imported build's program cannot be read ({error}), so it will not start.",
+  "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.": "This imported build's program no longer matches the checksum recorded when it was imported (sha256 {actual}), so it will not start. Import it again to play it.",
+  "This imported build's record cannot be read, so it cannot be checked and will not start.": "This imported build's record cannot be read, so it cannot be checked and will not start.",
+  "This imported build's record has no checksum, so it cannot be checked and will not start.": "This imported build's record has no checksum, so it cannot be checked and will not start.",
+  "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it.": "Unsigned: you picked this program yourself, and Horizon can't check where it came from. It runs with your rights; updates never replace it."
 }
