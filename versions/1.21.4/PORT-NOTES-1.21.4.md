@@ -8007,3 +8007,37 @@ game/ so it goes to CI with the rest of horizon-client. Rank 4 now
 38/39; total 544/548. The triage batch order is complete: batches
 84-124 closed. Remaining open: 359 (gametest subsystem port, owns
 rank-4 item 511 too) and deferred Realms 362 + 497.
+
+Armour-trims fix (2026-11-30, branch fix/1.21.4-armor-trims): armour
+trims never rendered — the same defect batch 14 found in 1.21.3 (item
+48). The Rust read the trim palette from trim_material JSON's
+`palette_id` and loaded it from `textures/palettes/` — the 26.3 form;
+vanilla 1.21.4 has no `palette_id` in any of its 11 trim_material
+files, so TrimRegistry.materials was empty and
+TrimTexture::resolve returned None for every named trim. The 1.21.4
+rule (bytecode-verified in
+`EquipmentLayerRenderer$TrimSpriteKey.getColorPaletteSuffix` /
+`textureId`, and armor_trims.json's paletted_permutations:
+palette_key trims/color_palettes/trim_palette, 15 permutations
+incl. the _darker variants and resin): suffix =
+material.overrideArmorAssets[equipmentAssetId] ?? assetName; palette
+file textures/trims/color_palettes/<suffix>.png. Fix mirrors the
+1.21.3 fix (314c1300) with the one key difference: 1.21.4 reads
+`override_armor_assets`, not 1.21.3's `override_armor_materials` (a
+straight copy would read a key that does not exist in 1.21.4 data).
+TrimMaterial's record is assetName, ingredient, overrideArmorAssets,
+description — no palette_id, no item_model_index. Trim textures
+carry no .mcmeta, so generate defaults the base palette to
+trims/color_palettes/trim_palette. New hermetic test
+trim_material_files_drive_the_palette builds a synthetic 1.21.4-form
+root (gold on leather recolours gold, gold on gold armour recolours
+gold_darker, iron on gold armour uses iron, iron on iron armour uses
+iron_darker); 8/8 trims tests pass locally. The false
+EquipmentClientInfo.TrimOverride citation does not survive in this
+tree (already corrected in the port). Carried flag, not this fix:
+the trim *component* path still reads a `palette_id` key
+(item_data/trim.rs material_from_nbt, horizon-protocol item/trim.rs)
+that vanilla 1.21.4's TrimMaterial DIRECT_CODEC does not have
+(asset_name, ingredient, override_armor_assets, description) — inline
+materials fail to parse; the named-holder path the renderer uses is
+unaffected.
