@@ -1443,7 +1443,7 @@ Predicate form. Item 183 (Style serializer): no-change - 1.21.4 adds an
 11th style field, shadow_color (ARGB codec); 1.21.3 Style has exactly 10
 fields and the port already matches, with the absence documented in hud.rs.
 Local verification: forced cargo check -j 1 -p horizon-client --lib --bins
---tests green (0 errors, 0 warnings). Rank 2: 175/189.
+--tests green (0 errors, 0 warnings). CI crate-tests 46458568317 SUCCESS on exact head bdb7c359. Rank 2: 175/189.
 
 ## Status
 
