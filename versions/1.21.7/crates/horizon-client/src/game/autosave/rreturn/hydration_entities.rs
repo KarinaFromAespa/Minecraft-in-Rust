@@ -11,7 +11,7 @@ use horizon_core::{
     position::BlockPos,
     random::LegacyRandom,
 };
-use horizon_gameplay::{
+use crate::game::{
     boats::Boat,
     minecarts::Minecart,
     tnt::PrimedTnt,
@@ -65,11 +65,11 @@ pub struct HydratedEntitiesResult {
     pub mobs: horizon_client::join_seq::JoinList<Mob>,
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
-    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
@@ -620,7 +620,7 @@ pub fn hydrate_entities_from_disk(
         });
         for tnt_val in disk_tnts {
             if game.tnts.iter().all(|t| t.id != tnt_val.id) {
-                game.tnts.push(horizon_gameplay::tnt::PrimedTnt {
+                game.tnts.push(crate::game::tnt::PrimedTnt {
                     attachment_lifetime: Default::default(),
                     id: tnt_val.id,
                     position: tnt_val.pos,

@@ -46,7 +46,7 @@ pub fn restore_stopwatches_elapsed(
     if let Some(parent) = dat_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let map: horizon_core::nbt::Compound = elapsed
+    let map: horizon_world::nbt::Compound = elapsed
         .iter()
         .map(|(k, &ms)| (k.as_str().into(), Tag::Long(ms)))
         .collect();
@@ -779,7 +779,7 @@ pub fn create_slot_checkpoint_on_server(
         .block_entities
         .keys()
         .copied()
-        .filter(|k| k.1 == horizon_gameplay::minecarts::CART_KEY_Y)
+        .filter(|k| k.1 == crate::game::minecarts::CART_KEY_Y)
         .collect();
     for key in open_cart_keys {
         game.store_cart_items(key);

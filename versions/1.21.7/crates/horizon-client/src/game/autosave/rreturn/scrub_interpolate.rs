@@ -608,7 +608,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 && let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt)
             {
                 let mut tr =
-                    horizon_gameplay::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
+                    crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
                 tr.id = id;
                 tr.position = Vec3::new(pose.pos[0], pose.pos[1], pose.pos[2]);
                 tr.previous = tr.position;
@@ -630,7 +630,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 && let Some(rn) =
                     horizon_client::entity_nbt::firework_rocket_from_nbt(&rs.nbt, None)
             {
-                let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+                let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
                 r.id = id;
                 r.position = Vec3::new(pose.pos[0], pose.pos[1], pose.pos[2]);
                 r.previous = r.position;

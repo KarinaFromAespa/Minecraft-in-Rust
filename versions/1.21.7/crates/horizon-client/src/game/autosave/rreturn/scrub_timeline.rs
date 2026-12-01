@@ -19,7 +19,7 @@ use horizon_client::{
     worldborder::WorldBorder,
 };
 use horizon_core::geometry::Vec3;
-use horizon_gameplay::{
+use crate::game::{
     boats::Boat,
     minecarts::Minecart,
     tnt::PrimedTnt,

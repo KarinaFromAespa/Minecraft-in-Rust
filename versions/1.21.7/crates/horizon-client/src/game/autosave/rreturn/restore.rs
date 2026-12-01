@@ -462,7 +462,7 @@ pub fn apply_timeline_snapshot_on_server(
                             for ts in &ent.tridents {
                                 if let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt)
                                 {
-                                    let mut t = horizon_gameplay::trident::ThrownTrident::from_nbt(
+                                    let mut t = crate::game::trident::ThrownTrident::from_nbt(
                                         n, &ts.nbt, registry,
                                     );
                                     t.id = ts.id;
@@ -480,7 +480,7 @@ pub fn apply_timeline_snapshot_on_server(
                                         &rs.nbt, None,
                                     )
                                 {
-                                    let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+                                    let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
                                     r.id = rs.id;
                                     r.attached = rs.attached;
                                     r.guest = rs.guest;

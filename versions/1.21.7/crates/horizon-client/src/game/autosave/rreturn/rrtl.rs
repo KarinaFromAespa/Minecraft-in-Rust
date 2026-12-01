@@ -1,9 +1,9 @@
 use horizon_client::fast_hash::FxHashMap;
 use horizon_core::{
     geometry::Vec3,
-    nbt::{self, Limits as NbtLimits, Tag},
     random::LegacyRandom,
 };
+use horizon_world::nbt::{self, Limits as NbtLimits, Tag};
 use horizon_world::compression::Compression;
 use std::{
     collections::{HashMap, VecDeque},

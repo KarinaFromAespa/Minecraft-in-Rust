@@ -4,7 +4,7 @@ use super::super::{
     dragon::{Crystal, Dragon},
     machines::HopperState,
 };
-use horizon_gameplay::{
+use crate::game::{
     boats::Boat,
     minecarts::Minecart,
     tnt::PrimedTnt,
@@ -259,11 +259,11 @@ pub struct LevelSnapshot {
     pub mobs: horizon_client::join_seq::JoinList<Mob>,
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
-    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,

@@ -65,6 +65,8 @@ naga = { version = "30.0.1", features = ["wgsl-in", "hlsl-out"] }
 miniz_oxide = "0.8"
 ab_glyph = "0.2.32"
 log = "0.4"
+# RReturn's scrub audio decodes ogg/vorbis checkpoints (native mod, 1.21.7 port).
+symphonia = { version = "=0.5.5", default-features = false, features = ["ogg", "vorbis"] }
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 horizon-theme = { path = "../horizon-theme" }

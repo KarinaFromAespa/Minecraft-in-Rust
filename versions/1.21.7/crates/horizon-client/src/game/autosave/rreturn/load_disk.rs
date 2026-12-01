@@ -281,14 +281,14 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
                 })
                 .unwrap_or_default();
 
-            let guest_attachments = match horizon_mod_runtime::attachments::attachment_compound(
+            let guest_attachments = match horizon_world::attachments::attachment_compound(
                 player_tag
                     .as_ref()
-                    .and_then(|tag| tag.get(horizon_mod_runtime::attachments::ATTACHMENTS_KEY)),
+                    .and_then(|tag| tag.get(horizon_world::attachments::ATTACHMENTS_KEY)),
             ) {
                 Ok(Some(data)) => {
                     let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                    *a = horizon_mod_runtime::attachments::Attachments::from_nbt(data.clone());
+                    *a = horizon_world::attachments::Attachments::from_nbt(data.clone());
                     a
                 }
                 _ => horizon_mod_runtime::attachments::ResidentAttachments::default(),
@@ -582,7 +582,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
         .and_then(|t| match t.get("player_attachments") {
             Some(Tag::Compound(c)) => {
                 let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                *a = horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone());
+                *a = horizon_world::attachments::Attachments::from_nbt(c.clone());
                 Some(a)
             }
             _ => None,
@@ -599,7 +599,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
             {
                 guest_attachments.insert(
                     u,
-                    horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone()),
+                    horizon_world::attachments::Attachments::from_nbt(c.clone()),
                 );
             }
         }
@@ -616,7 +616,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
             {
                 entity_attachments.insert(
                     *id as u32,
-                    horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone()),
+                    horizon_world::attachments::Attachments::from_nbt(c.clone()),
                 );
             }
         }

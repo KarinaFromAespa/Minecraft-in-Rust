@@ -25,7 +25,7 @@ use horizon_client::{
     world::Weather,
     worldborder::WorldBorder,
 };
-use horizon_gameplay::{
+use crate::game::{
     boats::Boat,
     minecarts::Minecart,
     tnt::PrimedTnt,
@@ -50,11 +50,11 @@ pub struct AnchorClientState {
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub projectiles:
-        horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
+        horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
     pub crystals: horizon_client::join_seq::JoinList<Crystal>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
@@ -239,7 +239,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     game.tridents.clear();
     for ts in &anchor.tridents {
         if let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt) {
-            let mut t = horizon_gameplay::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
+            let mut t = crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
             t.id = ts.id;
             t.previous = ts.previous;
             t.in_ground_time = ts.in_ground_time;
@@ -252,7 +252,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     game.rockets.clear();
     for rs in &anchor.rockets {
         if let Some(rn) = horizon_client::entity_nbt::firework_rocket_from_nbt(&rs.nbt, None) {
-            let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+            let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
             r.id = rs.id;
             r.attached = rs.attached;
             r.guest = rs.guest;

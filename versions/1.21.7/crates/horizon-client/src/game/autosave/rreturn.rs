@@ -6,7 +6,7 @@ use super::super::{
     lan::LanHost,
     machines::HopperState,
 };
-use horizon_gameplay::{
+use crate::game::{
     boats::Boat,
     minecarts::Minecart,
     tnt::PrimedTnt,
@@ -18,7 +18,8 @@ use crate::game::fishing::rreturn_fishing::{GameFishingExt, HookExt};
 use crate::game::potions::rreturn_potions::{PotionStateExt, ThrownPotionsSnapshot};
 use crate::game::remote::rreturn_remote::RemoteExt;
 use crate::game::stats::rreturn_stats::StatsExt;
-use horizon_mod_runtime::attachments::Attachments;
+use horizon_world::nbt::{self, Limits as NbtLimits, Tag};
+use horizon_world::attachments::Attachments;
 use horizon_client::{
     advancements::Progress,
     block_entity_anim::{BlockEntityAnims, ChestLid},
@@ -49,7 +50,6 @@ use horizon_client::{
 };
 use horizon_core::{
     geometry::{Direction, Vec3},
-    nbt::{self, Limits as NbtLimits, Tag},
     position::{BlockPos, ChunkPos},
     random::{LegacyRandom, LevelRandom, RandomSource},
     ticks::ChunkTicks,
@@ -880,11 +880,11 @@ pub struct LevelSnapshot {
     pub mobs: horizon_client::join_seq::JoinList<Mob>,
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
-    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
@@ -1843,7 +1843,7 @@ pub fn restore_stopwatches_elapsed(
     if let Some(parent) = dat_path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let map: horizon_core::nbt::Compound = elapsed
+    let map: horizon_world::nbt::Compound = elapsed
         .iter()
         .map(|(k, &ms)| (k.as_str().into(), Tag::Long(ms)))
         .collect();
@@ -2576,7 +2576,7 @@ pub fn create_slot_checkpoint_on_server(
         .block_entities
         .keys()
         .copied()
-        .filter(|k| k.1 == horizon_gameplay::minecarts::CART_KEY_Y)
+        .filter(|k| k.1 == crate::game::minecarts::CART_KEY_Y)
         .collect();
     for key in open_cart_keys {
         game.store_cart_items(key);
@@ -4082,14 +4082,14 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
                 })
                 .unwrap_or_default();
 
-            let guest_attachments = match horizon_mod_runtime::attachments::attachment_compound(
+            let guest_attachments = match horizon_world::attachments::attachment_compound(
                 player_tag
                     .as_ref()
-                    .and_then(|tag| tag.get(horizon_mod_runtime::attachments::ATTACHMENTS_KEY)),
+                    .and_then(|tag| tag.get(horizon_world::attachments::ATTACHMENTS_KEY)),
             ) {
                 Ok(Some(data)) => {
                     let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                    *a = horizon_mod_runtime::attachments::Attachments::from_nbt(data.clone());
+                    *a = horizon_world::attachments::Attachments::from_nbt(data.clone());
                     a
                 }
                 _ => horizon_mod_runtime::attachments::ResidentAttachments::default(),
@@ -4383,7 +4383,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
         .and_then(|t| match t.get("player_attachments") {
             Some(Tag::Compound(c)) => {
                 let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                *a = horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone());
+                *a = horizon_world::attachments::Attachments::from_nbt(c.clone());
                 Some(a)
             }
             _ => None,
@@ -4400,7 +4400,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
             {
                 guest_attachments.insert(
                     u,
-                    horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone()),
+                    horizon_world::attachments::Attachments::from_nbt(c.clone()),
                 );
             }
         }
@@ -4417,7 +4417,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
             {
                 entity_attachments.insert(
                     *id as u32,
-                    horizon_mod_runtime::attachments::Attachments::from_nbt(c.clone()),
+                    horizon_world::attachments::Attachments::from_nbt(c.clone()),
                 );
             }
         }
@@ -5137,11 +5137,11 @@ pub struct HydratedEntitiesResult {
     pub mobs: horizon_client::join_seq::JoinList<Mob>,
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
-    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
@@ -5692,7 +5692,7 @@ pub fn hydrate_entities_from_disk(
         });
         for tnt_val in disk_tnts {
             if game.tnts.iter().all(|t| t.id != tnt_val.id) {
-                game.tnts.push(horizon_gameplay::tnt::PrimedTnt {
+                game.tnts.push(crate::game::tnt::PrimedTnt {
                     attachment_lifetime: Default::default(),
                     id: tnt_val.id,
                     position: tnt_val.pos,
@@ -6337,7 +6337,7 @@ pub fn apply_level_snapshot_in_place(
         let mut by_chunk: BTreeMap<(i32, i32), Vec<((i32, i32, i32), BlockEntity)>> =
             BTreeMap::new();
         for (&pos, be) in &snap.block_entities {
-            if pos.1 == horizon_gameplay::minecarts::CART_KEY_Y {
+            if pos.1 == crate::game::minecarts::CART_KEY_Y {
                 continue;
             }
             by_chunk
@@ -6519,7 +6519,7 @@ pub fn apply_level_snapshot_in_place(
         let registry = game.pack.assets.registry;
         for ts in &snap.tridents {
             if let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt) {
-                let mut t = horizon_gameplay::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
+                let mut t = crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
                 t.id = ts.id;
                 t.previous = ts.previous;
                 t.in_ground_time = ts.in_ground_time;
@@ -6537,7 +6537,7 @@ pub fn apply_level_snapshot_in_place(
         game.rockets.clear();
         for rs in &snap.rockets {
             if let Some(rn) = horizon_client::entity_nbt::firework_rocket_from_nbt(&rs.nbt, None) {
-                let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+                let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
                 r.id = rs.id;
                 r.attached = rs.attached;
                 r.guest = rs.guest;
@@ -8516,7 +8516,7 @@ pub fn apply_timeline_snapshot_on_server(
                             for ts in &ent.tridents {
                                 if let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt)
                                 {
-                                    let mut t = horizon_gameplay::trident::ThrownTrident::from_nbt(
+                                    let mut t = crate::game::trident::ThrownTrident::from_nbt(
                                         n, &ts.nbt, registry,
                                     );
                                     t.id = ts.id;
@@ -8534,7 +8534,7 @@ pub fn apply_timeline_snapshot_on_server(
                                         &rs.nbt, None,
                                     )
                                 {
-                                    let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+                                    let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
                                     r.id = rs.id;
                                     r.attached = rs.attached;
                                     r.guest = rs.guest;
@@ -14365,11 +14365,11 @@ struct CowLevelRecord {
     dropped: Arc<horizon_client::join_seq::JoinList<super::super::ItemEntity>>,
     orbs: Arc<horizon_client::join_seq::JoinList<super::super::ExperienceOrb>>,
     projectiles:
-        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>,
-    boats: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>,
-    carts: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>,
-    tnts: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::tnt::PrimedTnt>>,
-    falling: Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>,
+        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>,
+    boats: Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>,
+    carts: Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>,
+    tnts: Arc<horizon_client::join_seq::JoinList<crate::game::tnt::PrimedTnt>>,
+    falling: Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>,
     paintings: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>,
     item_frames: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>>,
     armor_stands: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>>,
@@ -14550,17 +14550,17 @@ struct CowLevelPrev {
     orbs_stamp: Option<horizon_client::join_seq::ListStamp>,
     orbs: Option<Arc<horizon_client::join_seq::JoinList<super::super::ExperienceOrb>>>,
     tnts_stamp: Option<horizon_client::join_seq::ListStamp>,
-    tnts: Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::tnt::PrimedTnt>>>,
+    tnts: Option<Arc<horizon_client::join_seq::JoinList<crate::game::tnt::PrimedTnt>>>,
     proj_stamp: Option<horizon_client::join_seq::ListStamp>,
     projectiles:
-        Option<Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>>,
+        Option<Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>>,
     boats_stamp: Option<horizon_client::join_seq::ListStamp>,
-    boats: Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>>,
+    boats: Option<Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>>,
     carts_stamp: Option<horizon_client::join_seq::ListStamp>,
     carts:
-        Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>>,
+        Option<Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>>,
     falling_stamp: Option<horizon_client::join_seq::ListStamp>,
-    falling: Option<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>>,
+    falling: Option<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>>,
     paintings_stamp: Option<horizon_client::join_seq::ListStamp>,
     paintings: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>>,
     frames_stamp: Option<horizon_client::join_seq::ListStamp>,
@@ -14609,30 +14609,30 @@ struct CowGlobalPrev {
 }
 
 fn empty_proj(
-) -> Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>> {
+) -> Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>,
+        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_boats() -> Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>> {
+fn empty_boats() -> Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>,
+        Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
 fn empty_carts(
-) -> Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>> {
+) -> Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>,
+        Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>> {
-    static E: OnceLock<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>> =
+fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>> {
+    static E: OnceLock<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>> =
         OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
@@ -17874,7 +17874,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 && let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt)
             {
                 let mut tr =
-                    horizon_gameplay::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
+                    crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
                 tr.id = id;
                 tr.position = Vec3::new(pose.pos[0], pose.pos[1], pose.pos[2]);
                 tr.previous = tr.position;
@@ -17896,7 +17896,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 && let Some(rn) =
                     horizon_client::entity_nbt::firework_rocket_from_nbt(&rs.nbt, None)
             {
-                let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+                let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
                 r.id = id;
                 r.position = Vec3::new(pose.pos[0], pose.pos[1], pose.pos[2]);
                 r.previous = r.position;
@@ -18466,11 +18466,11 @@ pub struct AnchorClientState {
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
     pub orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
-    pub falling: horizon_client::join_seq::JoinList<FallingBlock, false>,
-    pub boats: horizon_client::join_seq::JoinList<Boat, false>,
-    pub carts: horizon_client::join_seq::JoinList<Minecart, false>,
+    pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
+    pub boats: horizon_client::join_seq::JoinList<Boat>,
+    pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub projectiles:
-        horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>,
+        horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
     pub crystals: horizon_client::join_seq::JoinList<Crystal>,
     pub paintings: horizon_client::join_seq::JoinList<Painting>,
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
@@ -18655,7 +18655,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     game.tridents.clear();
     for ts in &anchor.tridents {
         if let Some(n) = horizon_client::entity_nbt::trident_from_nbt(&ts.nbt) {
-            let mut t = horizon_gameplay::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
+            let mut t = crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
             t.id = ts.id;
             t.previous = ts.previous;
             t.in_ground_time = ts.in_ground_time;
@@ -18668,7 +18668,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     game.rockets.clear();
     for rs in &anchor.rockets {
         if let Some(rn) = horizon_client::entity_nbt::firework_rocket_from_nbt(&rs.nbt, None) {
-            let mut r = horizon_gameplay::fireworks::Rocket::from_nbt(rn);
+            let mut r = crate::game::fireworks::Rocket::from_nbt(rn);
             r.id = rs.id;
             r.attached = rs.attached;
             r.guest = rs.guest;

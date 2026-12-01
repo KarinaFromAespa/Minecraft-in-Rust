@@ -25,7 +25,7 @@ use horizon_core::{
     random::LevelRandom,
     ticks::ChunkTicks,
 };
-use horizon_mod_runtime::attachments::Attachments;
+use horizon_world::attachments::Attachments;
 use horizon_world::level::{BlockEventData, MovingPiston, Ticks};
 use std::{
     cell::RefCell,
@@ -1214,11 +1214,11 @@ struct CowLevelRecord {
     dropped: Arc<horizon_client::join_seq::JoinList<super::super::ItemEntity>>,
     orbs: Arc<horizon_client::join_seq::JoinList<super::super::ExperienceOrb>>,
     projectiles:
-        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>,
-    boats: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>,
-    carts: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>,
-    tnts: Arc<horizon_client::join_seq::JoinList<horizon_gameplay::tnt::PrimedTnt>>,
-    falling: Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>,
+        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>,
+    boats: Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>,
+    carts: Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>,
+    tnts: Arc<horizon_client::join_seq::JoinList<crate::game::tnt::PrimedTnt>>,
+    falling: Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>,
     paintings: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>,
     item_frames: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>>,
     armor_stands: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>>,
@@ -1399,17 +1399,17 @@ struct CowLevelPrev {
     orbs_stamp: Option<horizon_client::join_seq::ListStamp>,
     orbs: Option<Arc<horizon_client::join_seq::JoinList<super::super::ExperienceOrb>>>,
     tnts_stamp: Option<horizon_client::join_seq::ListStamp>,
-    tnts: Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::tnt::PrimedTnt>>>,
+    tnts: Option<Arc<horizon_client::join_seq::JoinList<crate::game::tnt::PrimedTnt>>>,
     proj_stamp: Option<horizon_client::join_seq::ListStamp>,
     projectiles:
-        Option<Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>>,
+        Option<Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>>,
     boats_stamp: Option<horizon_client::join_seq::ListStamp>,
-    boats: Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>>,
+    boats: Option<Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>>,
     carts_stamp: Option<horizon_client::join_seq::ListStamp>,
     carts:
-        Option<Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>>,
+        Option<Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>>,
     falling_stamp: Option<horizon_client::join_seq::ListStamp>,
-    falling: Option<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>>,
+    falling: Option<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>>,
     paintings_stamp: Option<horizon_client::join_seq::ListStamp>,
     paintings: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>>,
     frames_stamp: Option<horizon_client::join_seq::ListStamp>,
@@ -1458,30 +1458,30 @@ struct CowGlobalPrev {
 }
 
 fn empty_proj(
-) -> Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>> {
+) -> Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile, false>>,
+        Arc<horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_boats() -> Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>> {
+fn empty_boats() -> Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_gameplay::boats::Boat, false>>,
+        Arc<horizon_client::join_seq::JoinList<crate::game::boats::Boat>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
 fn empty_carts(
-) -> Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>> {
+) -> Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::JoinList<horizon_gameplay::minecarts::Minecart, false>>,
+        Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>> {
-    static E: OnceLock<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock, false>>> =
+fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>> {
+    static E: OnceLock<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>> =
         OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }

@@ -11,7 +11,7 @@ use horizon_core::{
     position::{BlockPos, ChunkPos},
     ticks::ChunkTicks,
 };
-use horizon_mod_runtime::attachments::Attachments;
+use horizon_world::attachments::Attachments;
 use horizon_world::{
     level::{BlockEventData, BlockId, MovingPiston},
     nbt::Tag,
