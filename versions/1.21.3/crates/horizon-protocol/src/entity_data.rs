@@ -132,12 +132,15 @@ impl Particle {
                 data: Some(ParticleData::Mod(r.string(32767)?)),
             });
         }
-        // `minecraft:particle_type` registry order as of 1.21.4: block,
-        // block_marker, falling_dust, dust_pillar and block_crumble carry a
-        // block state; entity_effect and flash a colour.
+        // `minecraft:particle_type` registry order as of the pinned 1.21.3
+        // (from the named jar's `ParticleTypes` `<clinit>` register calls):
+        // block, block_marker, falling_dust, dust_pillar and block_crumble
+        // carry a block state; entity_effect and flash a colour. 1.21.4
+        // inserts `pale_oak_leaves` at 34, so its dust_pillar (107),
+        // block_crumble (111) and flash (40) are each one higher there.
         let data = match id {
-            1 | 2 | 28 | 107 | 111 => Some(ParticleData::State(ids::block_state(r.varint()?))),
-            20 | 40 => Some(ParticleData::Color(r.i32()?)),
+            1 | 2 | 28 | 106 | 110 => Some(ParticleData::State(ids::block_state(r.varint()?))),
+            20 | 39 => Some(ParticleData::Color(r.i32()?)),
             13 => {
                 let color = if ids::quirks().components_before_1_21_2 {
                     legacy_rgb(r)?
@@ -831,6 +834,15 @@ mod tests {
             // The pin's trail carries no duration: it reads back as -1.
             (46, Some(ParticleData::Trail([1.5, -2.0, 3.25], 9, -1))),
             (100, Some(ParticleData::Delay(6))),
+            // 1.21.4 inserts `pale_oak_leaves` at 34, so the ids after it
+            // are one higher there: dust_pillar is 106 (not 107),
+            // block_crumble 110 (not 111), flash 39 (not 40), and 107
+            // (ominous_spawning) and 40 (happy_villager) carry no payload.
+            (106, Some(ParticleData::State(2))),
+            (110, Some(ParticleData::State(2))),
+            (39, Some(ParticleData::Color(0x7f00ff00))),
+            (107, None),
+            (40, None),
             (0, None),
         ]
         .map(|(id, data)| Particle { id, data });
@@ -855,5 +867,41 @@ mod tests {
                 (12, serializer::BYTE, Value::Byte(4)),
             ]
         );
+    }
+
+    /// The particle ids after the 1.21.4 `pale_oak_leaves` insertion are the
+    /// pinned ones, not 1.21.4's: dust_pillar is 106, block_crumble 110,
+    /// flash 39, and 107 (ominous_spawning) and 40 (happy_villager) carry
+    /// no payload. Wire bytes are hand-built from the 1.21.3 jar's
+    /// `ParticleTypes` `<clinit>` register order; each particle is followed
+    /// by a BYTE entry, so a mis-sized payload desyncs the read.
+    #[test]
+    fn particle_payloads_use_the_pinned_1_21_3_ids() {
+        for (id, payload, data) in [
+            (106, vec![2u8], Some(ParticleData::State(2))),
+            (110, vec![2u8], Some(ParticleData::State(2))),
+            (
+                39,
+                vec![0x7Fu8, 0x00, 0xFF, 0x00],
+                Some(ParticleData::Color(0x7f00ff00)),
+            ),
+            (107, vec![], None),
+            (40, vec![], None),
+        ] {
+            let mut bytes = vec![10, serializer::PARTICLE as u8, id as u8];
+            bytes.extend_from_slice(&payload);
+            bytes.extend_from_slice(&[12, 0, 4, 0xFF]);
+            assert_eq!(
+                EntityData::read(&mut Reader::new(&bytes)).unwrap(),
+                vec![
+                    (
+                        10,
+                        serializer::PARTICLE,
+                        Value::Particle(Particle { id, data })
+                    ),
+                    (12, serializer::BYTE, Value::Byte(4)),
+                ]
+            );
+        }
     }
 }

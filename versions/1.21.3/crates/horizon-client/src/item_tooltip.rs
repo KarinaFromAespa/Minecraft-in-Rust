@@ -26,7 +26,9 @@ impl<'a> TooltipDisplay<'a> {
         }
     }
 
-    fn hides_tooltip(&self) -> bool {
+    /// `ItemStack.getTooltipLines`: whether `hide_tooltip` is set, in which
+    /// case the tooltip is no lines at all unless the flag is creative.
+    pub fn hides_tooltip(&self) -> bool {
         matches!(
             self.component.and_then(|display| display.get("hide_tooltip")),
             Some(Tag::Byte(value)) if *value != 0

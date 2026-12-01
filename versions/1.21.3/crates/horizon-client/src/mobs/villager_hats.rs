@@ -65,6 +65,58 @@ impl VillagerHats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mobs::Part;
+    use serde_json::json;
+
+    /// The 1.21.3 `VillagerProfessionLayer` truth table, read off its
+    /// bytecode: the head is hidden exactly when the profession hat is full,
+    /// or when it is partial and the type hat is full; a profession with no
+    /// hat never hides it. `VillagerHeadModel.hatVisible` sets the head, hat
+    /// and hat rim together, and `Poses::visible("head", ..)` hides the head
+    /// and its children, so the head's hidden state is the observable.
+    #[test]
+    fn hat_visibility_matches_the_1_21_3_profession_layer_table() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-villager-hats-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (group, name, hat) in [
+            ("type", "plains", "full"),
+            ("type", "desert", "partial"),
+            ("type", "savanna", "none"),
+            ("profession", "farmer", "full"),
+            ("profession", "librarian", "partial"),
+            ("profession", "armorer", "none"),
+        ] {
+            let path = root.join(format!(
+                "assets/minecraft/textures/entity/villager/{group}/{name}.png.mcmeta"
+            ));
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, format!("{{\"villager\": {{\"hat\": \"{hat}\"}}}}")).unwrap();
+        }
+        let hats = VillagerHats::load(&root);
+        let model = Part::parse("root", &json!({"children": {"head": {}}}));
+        // (type hat, profession hat, head visible).
+        for (variant, profession, visible) in [
+            ("plains", "farmer", false),
+            ("plains", "librarian", false),
+            ("plains", "armorer", true),
+            ("desert", "farmer", false),
+            ("desert", "librarian", true),
+            ("desert", "armorer", true),
+            ("savanna", "farmer", false),
+            ("savanna", "librarian", true),
+            ("savanna", "armorer", true),
+        ] {
+            let mut poses = Poses::new(&model);
+            hats.apply("entity/villager", variant, profession, &mut poses);
+            assert_eq!(
+                poses.is_hidden_named("head"),
+                !visible,
+                "{variant}/{profession}"
+            );
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     #[ignore = "requires prepared 26.3 models and textures in HORIZON_TEST_RESOURCES"]

@@ -242,25 +242,48 @@ fn holder_or(
         id => entry(names, registry, id - 1),
     }
 }
-/// `TrimMaterial.DIRECT_CODEC`.
-pub(super) fn trim_material(r: &mut Reader) -> Option<HashCode> {
-    let palette = string(&r.string(32767).ok()?);
+/// `TrimMaterial.DIRECT_CODEC` in its 1.21.3 form: asset name, ingredient,
+/// item model index (always present: a required field), override armor
+/// materials (absent when empty), description.
+pub(super) fn trim_material(r: &mut Reader, names: &dyn Names) -> Option<HashCode> {
+    let asset = string(&r.string(32767).ok()?);
+    let ingredient = registry_entry("minecraft:item", names, r)?;
+    let index = r.f32().ok()?;
+    let n = r.count(r.remaining()).ok()?;
+    let mut overrides = Vec::with_capacity(n);
+    for _ in 0..n {
+        overrides.push((
+            string(&r.string(32767).ok()?),
+            string(&r.string(32767).ok()?),
+        ));
+    }
     let description = text(&r.nbt().ok()?);
+    let rec = RecordHash::new()
+        .field("asset_name", asset)
+        .field("ingredient", ingredient)
+        .field("item_model_index", HashOps::create_f32(index));
     Some(
-        RecordHash::new()
-            .field("palette_id", palette)
-            .field("description", description)
-            .build(),
+        or_default(
+            rec,
+            "override_armor_materials",
+            overrides.is_empty(),
+            true,
+            HashOps::create_map(overrides),
+        )
+        .field("description", description)
+        .build(),
     )
 }
 /// `TrimPattern.DIRECT_CODEC` (`decal` is always written).
-fn trim_pattern(r: &mut Reader) -> Option<HashCode> {
+fn trim_pattern(r: &mut Reader, names: &dyn Names) -> Option<HashCode> {
     let asset = string(&r.string(32767).ok()?);
+    let template = registry_entry("minecraft:item", names, r)?;
     let description = text(&r.nbt().ok()?);
     let decal = r.bool().ok()?;
     Some(
         RecordHash::new()
             .field("asset_id", asset)
+            .field("template_item", template)
             .field("description", description)
             .field("decal", HashOps::create_boolean(decal))
             .build(),
@@ -362,8 +385,12 @@ pub(super) fn code(kind: i32, bytes: &[u8], names: &dyn Names) -> Option<HashCod
         // holders (a reference stays typed in Horizon but a direct one
         // comes here).
         45 => {
-            let material = holder_or("minecraft:trim_material", names, r, trim_material)?;
-            let pattern = holder_or("minecraft:trim_pattern", names, r, trim_pattern)?;
+            let material = holder_or("minecraft:trim_material", names, r, |r| {
+                trim_material(r, names)
+            })?;
+            let pattern = holder_or("minecraft:trim_pattern", names, r, |r| {
+                trim_pattern(r, names)
+            })?;
             RecordHash::new()
                 .field("material", material)
                 .field("pattern", pattern)
@@ -639,8 +666,18 @@ mod tests {
         (
         "trim",
         45,
-        "000b6d696e6563726166743a700800034d6174000b6d696e6563726166743a610a080005636f6c6f7200037265640800047465787400035061740001",
-        58182709,
+        // The 1.21.3 direct form, not the 26.3 two-field form the old bytes
+        // pinned: material (asset name "p", ingredient id 904, item model
+        // index 0.6, one override armor material, description "Mat"),
+        // pattern (asset id "minecraft:a", template-item id 946,
+        // description {color: "red", text: "Pat"}, decal). The ids are the
+        // ones `Pinned` names (iron_ingot, stick); the hash is the
+        // `HashOps` value of that record, computed from the tag/encoding
+        // scheme in `hash_ops.rs` and cross-checked against the suite's
+        // vanilla-printed vectors (including the old trim hash 58182709) —
+        // a jar-oracle confirmation is still owed.
+        "00017088073f19999a010e6d696e6563726166743a676f6c640b676f6c645f6461726b65720800034d6174000b6d696e6563726166743a61b2070a080005636f6c6f7200037265640800047465787400035061740001",
+        -16620772,
         ),
         (
         "instrument",
@@ -913,7 +950,12 @@ mod tests {
     /// `HashOps.CRC32C_INSTANCE`).
     #[test]
     fn exact_components_in_predicates_hash_as_vanilla_does() {
-        let cases: [(&str, &str, i32); 21] = [
+        // The `model_data` and `nested_container` cases were 1.21.4-form
+        // `custom_model_data` (`floats` / `flags` / `strings` / `colors`
+        // lists); 1.21.3's component is a single int, so they do not belong
+        // here. The int form is pinned by
+        // `exact::tests::custom_model_data_hashes_as_the_1_21_3_int`.
+        let cases: [(&str, &str, i32); 19] = [
             (
                 "glint_true",
                 "01000000000101050a0a00056974656d73090008636f6e7461696e730a000000010a000a636f6d706f6e656e74730100246d696e6563726166743a656e6368616e746d656e745f676c696e745f6f7665727269646501000800056974656d73000f6d696e6563726166743a73746f6e65000000",
@@ -938,11 +980,6 @@ mod tests {
                 "equippable",
                 "01000000000101050a0a00056974656d73090008636f6e7461696e730a000000010a000a636f6d706f6e656e74730a00146d696e6563726166743a65717569707061626c6501000b64697370656e7361626c6500080004736c6f74000468656164010009737761707061626c650001000e63616e5f62655f736865617265640100000800056974656d73000f6d696e6563726166743a73746f6e65000000",
                 560962810,
-            ),
-            (
-                "model_data",
-                "01000000000101050a0a00056974656d73090008636f6e7461696e730a000000010a000a636f6d706f6e656e74730a001b6d696e6563726166743a637573746f6d5f6d6f64656c5f64617461090006666c6f61747305000000013f800000090007737472696e67730800000001000161090005666c61677301000000020100090006636f6c6f727303000000010000000500000800056974656d73000f6d696e6563726166743a73746f6e65000000",
-                -378751391,
             ),
             (
                 "tooltip",
@@ -993,11 +1030,6 @@ mod tests {
                 "modifiers",
                 "01000000000101050a0a00056974656d73090008636f6e7461696e730a000000010a000a636f6d706f6e656e747309001d6d696e6563726166743a6174747269627574655f6d6f646966696572730a00000001060006616d6f756e743ff00000000000000a0007646973706c61790800047479706500086f766572726964650a000576616c756508000474657874000178010004626f6c640100000800026964000b6d696e6563726166743a6108000474797065000f6d696e6563726166743a61726d6f720800096f7065726174696f6e00096164645f76616c756500000800056974656d73000f6d696e6563726166743a73746f6e65000000",
                 -1960494218,
-            ),
-            (
-                "nested_container",
-                "01000000000101050a0a00056974656d73090008636f6e7461696e730a000000010a000a636f6d706f6e656e74730900136d696e6563726166743a636f6e7461696e65720a000000010a00046974656d0a000a636f6d706f6e656e74730a001b6d696e6563726166743a637573746f6d5f6d6f64656c5f64617461090005666c616773010000000101000100246d696e6563726166743a656e6368616e746d656e745f676c696e745f6f76657272696465010a0011216d696e6563726166743a64616d6167650000030005636f756e74000000020800026964000f6d696e6563726166743a73746f6e6500030004736c6f740000000000000800056974656d73000f6d696e6563726166743a73746f6e65000000",
-                -1517206508,
             ),
             (
                 "nested_bundle",

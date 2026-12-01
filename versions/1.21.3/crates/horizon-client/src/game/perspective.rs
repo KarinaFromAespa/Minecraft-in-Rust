@@ -482,6 +482,12 @@ impl Game<'_> {
         let charged = self.inventory[self.selected]
             .as_ref()
             .is_some_and(|s| s.data().is_some_and(|d| !d.charged.is_empty()));
+        // PlayerRenderer.extractHandState fills `holdsChargedCrossbow` per
+        // hand: the off hand's loaded crossbow holds up too.
+        let off_hand_charged = self
+            .offhand
+            .as_ref()
+            .is_some_and(|s| s.data().is_some_and(|d| !d.charged.is_empty()));
         let charge_duration = self.inventory[self.selected]
             .as_ref()
             .map_or(25, |s| Self::charge_ticks(s).max(1)) as i32;
@@ -624,6 +630,7 @@ impl Game<'_> {
         m.extra.using_off_hand = using_off_hand;
         m.extra.blocking = blocking;
         m.extra.charged = charged;
+        m.extra.off_hand_charged = off_hand_charged;
         m.extra.ints[5] = charge_duration;
         m.extra.elytra.tick(fall_flying, crouching, velocity);
         m.extra.swim.tick(visually_swimming, in_water);
@@ -1045,7 +1052,7 @@ impl Game<'_> {
             return;
         };
         let assets = &self.armor_stand_assets;
-        let Some((texture, _)) = assets
+        let Some(layer) = assets
             .equipment
             .get(&asset)
             .and_then(|k| k.get("wings"))
@@ -1053,6 +1060,11 @@ impl Game<'_> {
         else {
             return;
         };
+        let texture = &layer.texture;
+        // The cape replaces the wings only on a layer that uses the player
+        // texture (`Layer.usePlayerTexture`, the elytra's); a wings layer
+        // that does not keeps its own texture under a cape.
+        let cape = layer.use_player_texture.then_some(cape).flatten();
         let sprites = &self.gui.atlas.sprites;
         let rule = stack.and_then(|s| self.cit_worn_rule(horizon_client::cit::Kind::Elytra, s));
         let rect = horizon_client::cit_armor::wings(rule, cape, |s| sprites.get(s));

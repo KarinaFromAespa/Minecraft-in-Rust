@@ -834,7 +834,7 @@ impl Game<'_> {
                     y,
                     // A multiline box answers over its scroll bar too.
                     w + if matches!(open.fields.get(input), Some(Some(Field::Multi(_)))) {
-                        6.0
+                        8.0
                     } else {
                         0.0
                     },
@@ -912,8 +912,6 @@ impl Game<'_> {
                 Some(ClickEvent::SuggestCommand(command)) => Click::SuggestCommand(command),
                 Some(ClickEvent::RunCommand(command)) => Click::RunCommand(command),
                 Some(ClickEvent::CopyToClipboard(value)) => Click::CopyToClipboard(value),
-                Some(ClickEvent::ShowDialog(dialog)) => Click::ShowDialog(dialog),
-                Some(ClickEvent::Custom { id, payload }) => Click::Custom { id, payload },
                 Some(ClickEvent::OpenFile(_)) | None => return Ok(()),
             };
             let after = open.dialog.after_action;
@@ -964,7 +962,7 @@ impl Game<'_> {
                     cycle(open, input, if delta > 0.0 { -1 } else { 1 });
                     return;
                 }
-                // AbstractScrollArea.mouseScrolled: a multiline box takes the wheel.
+                // AbstractScrollWidget.mouseScrolled: a multiline box takes the wheel.
                 let text = layout
                     .placed(open.scroll.amount)
                     .find_map(|(part, _)| match part {
@@ -974,7 +972,7 @@ impl Game<'_> {
                                     cursor,
                                     rect[0],
                                     rect[1],
-                                    rect[2] + 6.0,
+                                    rect[2] + 8.0,
                                     rect[3],
                                 ) =>
                             {

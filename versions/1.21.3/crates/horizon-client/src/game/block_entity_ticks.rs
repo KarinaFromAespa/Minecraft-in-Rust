@@ -159,7 +159,7 @@ impl Game<'_> {
             .extend(self.be_anims.shulkers.iter().map(|(p, s)| (*p, s.clone())));
     }
     /// `BlockState.getTicker` of every state, for the block entities ticked
-    /// here. A creaking heart keeps its slot while uprooted (see
+    /// here. A creaking heart keeps its slot while disabled (see
     /// `tick_creaking_heart`).
     fn ticking_states(&self) -> Vec<Ticking> {
         let registry = self.pack.assets.registry;
@@ -432,6 +432,81 @@ mod jukebox_stop_tests {
             return;
         };
         assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    /// `JukeboxBlockEntity.loadAdditional` in 1.21.3 does not stop the
+    /// player when the loaded tag has no record: the stop-before-clear is
+    /// a 1.21.4 addition. A record taken off a playing jukebox by a data
+    /// load leaves its song playing from its ticks, and the song ends
+    /// cleanly — once — when its audio does.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_jukebox_cleared_by_a_data_load_keeps_playing() {
+        use horizon_client::containers::BlockEntity;
+        use horizon_world::nbt::Tag;
+        let Some(lines) = with_jukebox(|game, disc| {
+            assert!(game.use_jukebox([0, 64, 0], Some(disc)), "the disc goes in");
+            for _ in 0..40 {
+                game.tick_jukebox((0, 64, 0));
+            }
+            let (was_playing, ticks) = match game.world.block_entities.get(&(0, 64, 0)) {
+                Some(BlockEntity::Jukebox(j)) => (j.playing, j.ticks),
+                _ => panic!("no jukebox"),
+            };
+            assert!(was_playing, "playing before the load");
+            assert!(ticks > 0, "ticks advanced before the load");
+            // `/data remove block` the record: the merged tag has no RecordItem.
+            let mut tag = game.block_entity_nbt([0, 64, 0]).unwrap();
+            if let Tag::Compound(map) = &mut tag {
+                map.remove(&"RecordItem".into());
+            }
+            assert!(
+                game.load_block_entity_tag([0, 64, 0], tag),
+                "the load applies"
+            );
+            let j = match game.world.block_entities.get(&(0, 64, 0)) {
+                Some(BlockEntity::Jukebox(j)) => j,
+                _ => panic!("no jukebox after the load"),
+            };
+            assert!(j.record().is_none(), "the record is gone");
+            assert!(j.playing, "1.21.3: the load does not stop the player");
+            assert_eq!(j.ticks, ticks, "the song continues from its ticks");
+            assert!(
+                j.song_clock_present,
+                "the clock still saves while the player holds the song"
+            );
+            // The ghost song still ticks while its audio lasts.
+            for _ in 0..20 {
+                game.tick_jukebox((0, 64, 0));
+            }
+            let j = match game.world.block_entities.get(&(0, 64, 0)) {
+                Some(BlockEntity::Jukebox(j)) => j,
+                _ => panic!("no jukebox after ticking"),
+            };
+            assert!(j.playing, "still playing after ticking");
+            assert_eq!(j.ticks, ticks + 20, "the ghost song's ticks advance");
+            // When its audio ends, the song ends cleanly: the playing state
+            // clears and JUKEBOX_STOP_PLAY posts once.
+            let id = *game
+                .jukebox_sounds
+                .get(&(0, 64, 0))
+                .expect("the song is audible");
+            game.audio.stop_and_release(id);
+            game.update_song_volumes();
+            let j = match game.world.block_entities.get(&(0, 64, 0)) {
+                Some(BlockEntity::Jukebox(j)) => j,
+                _ => panic!("no jukebox after the end"),
+            };
+            assert!(!j.playing, "the ended ghost song clears");
+            assert_eq!(j.ticks, 0);
+        }) else {
+            return;
+        };
+        assert_eq!(
+            stops(&lines).len(),
+            1,
+            "the ghost song's end posts it once: {lines:?}"
+        );
     }
 }
 

@@ -555,8 +555,11 @@ pub struct Conduit {
 pub type Particle = ([f64; 3], [f64; 3]);
 
 impl Conduit {
-    /// `updateShape`: water all around, then the frame blocks
-    /// (`BlockTags.CONDUIT_EFFECT_BLOCK`) in the three 5x5 rings.
+    /// `updateShape`: water all around, then the frame blocks in the
+    /// three 5x5 rings. 1.21.3 has no `BlockTags` entry for the frame:
+    /// `ConduitBlockEntity.updateShape` checks the state against its
+    /// `VALID_BLOCKS` (prismarine, prismarine bricks, sea lantern,
+    /// dark prismarine); `is_frame` is the caller's test for those.
     fn update_shape(
         &mut self,
         pos: [i32; 3],
@@ -758,7 +761,8 @@ impl PotWobble {
             false
         }
     }
-    /// `DecoratedPotRenderer.extractRenderState`'s `wobbleProgress`.
+    /// `DecoratedPotRenderer.render`'s `wobbleProgress` (1.21.3):
+    /// `(gameTime - wobbleStartedAtTick + partialTick) / style.duration`.
     pub fn progress(&self, game_time: i64, partial: f32) -> f32 {
         match self.style {
             Some(style) => {
@@ -1027,11 +1031,67 @@ impl BlockEntityAnims {
         if let Some(w) = self.pots.get(&pos)
             && w.style.is_some()
         {
-            // extractRenderState never copies lastWobbleStyle into the render
-            // state, so DecoratedPotRenderer.submit always takes the
-            // non-POSITIVE branch (with the style's own duration).
-            anim.wobble = Some((false, w.progress(game_time, partial)));
+            // `DecoratedPotRenderer.render` (1.21.3) reads
+            // `lastWobbleStyle` directly and takes the POSITIVE branch
+            // (the XP/ZP tilt) when it is POSITIVE, else the NEGATIVE
+            // branch (the YP spin); the progress is
+            // `(gameTime - wobbleStartedAtTick + partial) / duration`,
+            // gated to [0, 1] by the renderer.
+            anim.wobble = Some((
+                w.style == Some(WobbleStyle::Positive),
+                w.progress(game_time, partial),
+            ));
         }
         anim
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pot_wobble_styles_and_durations() {
+        // `DecoratedPotBlockEntity$WobbleStyle` (1.21.3): POSITIVE lasts
+        // 7 ticks, NEGATIVE 10; `triggerEvent` takes data 0 and 1 only.
+        let mut w = PotWobble::default();
+        assert!(!w.trigger_event(2, 0, 100));
+        assert!(!w.trigger_event(1, 2, 100));
+        assert!(!w.trigger_event(1, -1, 100));
+        assert!(w.trigger_event(1, 0, 100));
+        assert_eq!(w.style, Some(WobbleStyle::Positive));
+        assert_eq!(w.progress(103, 0.5), 0.5);
+        assert!(w.trigger_event(1, 1, 200));
+        assert_eq!(w.style, Some(WobbleStyle::Negative));
+        assert_eq!(w.progress(203, 0.5), 0.35);
+    }
+
+    #[test]
+    fn block_anim_carries_the_pot_wobble_style() {
+        // `DecoratedPotRenderer.render` (1.21.3) branches on
+        // `lastWobbleStyle`: POSITIVE tilts, NEGATIVE spins.
+        let mut anims = BlockEntityAnims::default();
+        let pos = [1, 2, 3];
+        anims.pots.insert(
+            pos,
+            PotWobble {
+                started_at: 100,
+                style: Some(WobbleStyle::Positive),
+            },
+        );
+        let a = anims.block_anim(pos, 103, 0.5, [None, None, None, None]);
+        assert_eq!(a.wobble, Some((true, 0.5)));
+        anims.pots.insert(
+            pos,
+            PotWobble {
+                started_at: 200,
+                style: Some(WobbleStyle::Negative),
+            },
+        );
+        let a = anims.block_anim(pos, 203, 0.5, [None, None, None, None]);
+        assert_eq!(a.wobble, Some((false, 0.35)));
+        anims.pots.insert(pos, PotWobble::default());
+        let a = anims.block_anim(pos, 203, 0.5, [None, None, None, None]);
+        assert_eq!(a.wobble, None);
     }
 }

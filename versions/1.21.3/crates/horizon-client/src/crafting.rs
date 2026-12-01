@@ -232,8 +232,9 @@ impl Ingredient {
     }
 }
 /// `PlacementInfo`: the ingredients to find and, per recipe slot, the index
-/// of its ingredient (`slotsToIngredientIndex`, -1 for an empty slot). Empty
-/// when the recipe is impossible to place.
+/// of its ingredient (`slotInfo`: `Some` of the ingredient index, `None` for
+/// an empty slot — `SlotInfo` holds that one int). Empty when the recipe is
+/// impossible to place.
 #[derive(Clone, Debug, Default)]
 pub struct Placement {
     pub ingredients: Vec<Ingredient>,
@@ -2680,6 +2681,32 @@ mod tests {
         assert!(matches_all(&[any.clone(), only_a.clone()], &[&a, &b]));
         assert!(!matches_all(&[only_a.clone(), only_a], &[&a, &b]));
         assert!(!matches_all(&[any], &[&a, &b]));
+    }
+    /// `PlacementInfo.createFromOptionals` (1.21.3): a hole writes no
+    /// ingredient and the next present cell takes the next ingredient
+    /// index (`SlotInfo.placerOutputPosition`); a present but empty
+    /// ingredient makes the recipe impossible to place, while all-empty
+    /// cells leave a placeable (if vacuous) placement, since
+    /// `isImpossibleToPlace` reads the slot list, not the ingredients.
+    #[test]
+    fn placement_slots_follow_the_1_21_3_slot_info() {
+        let planks = ingredient(&["minecraft:oak_planks"]);
+        let stick = ingredient(&["minecraft:stick"]);
+        let placed = Placement::of(
+            vec![Some(planks.clone()), None, Some(stick.clone())],
+            Some((3, 1)),
+        );
+        assert_eq!(placed.ingredients.len(), 2);
+        assert_eq!(placed.slots, vec![0, -1, 1]);
+        assert_eq!(placed.shaped, Some((3, 1)));
+        assert!(!placed.impossible());
+        // An empty ingredient anywhere is NOT_PLACEABLE.
+        let empty = Ingredient::of(Vec::new());
+        assert!(Placement::of(vec![Some(planks), Some(empty)], None).impossible());
+        // All-empty cells: the slot list is not empty, so it stays placeable.
+        let vacuous = Placement::of(vec![None, None], None);
+        assert!(!vacuous.impossible());
+        assert!(vacuous.ingredients.is_empty());
     }
     #[test]
     fn dyes_blend_like_dyed_item_color() {

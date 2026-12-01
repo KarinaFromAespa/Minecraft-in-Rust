@@ -328,7 +328,11 @@ fn draw_nine_slice(
     part(batch, sw - rr, sh - b, [x + w - rr, y + h - b, rr, b]);
     inner(batch, [x, y + t, l, ch], [0.0, t, l, sch]);
     inner(batch, [x + l, y + t, cw, ch], [l, t, scw, sch]);
-    inner(batch, [x + w - rr, y + t, rr, ch], [sw - rr, t, rr, sch]);
+    // 1.21.3 draws the right edge with the LEFT border's width here
+    // (javap: blitNineSlicedSprite offset 752 loads local 10, left);
+    // 1.21.4 fixed it to the right border's width. The texture width
+    // stays the right border in both versions.
+    inner(batch, [x + w - rr, y + t, l, ch], [sw - rr, t, rr, sch]);
 }
 /// Repeat a whole texture with each copy drawn `size` GUI pixels square.
 pub fn tiled(
@@ -812,26 +816,28 @@ fn slider_sprites(hover: bool, active: bool, dragging: bool) -> (&'static str, &
 
 /// `AbstractSliderButton.getSprite` and `getHandleSprite`: the track outline
 /// lights while the slider is focused and its value cannot change
-/// (`isActive() && isFocused() && !canChangeValue`), the handle while it is
-/// hovered or its value can change (`isActive() && (isHovered || canChangeValue)`).
+/// (`isFocused() && !canChangeValue`), the handle while it is hovered or its
+/// value can change (`isHovered || canChangeValue`). 1.21.3 has no `isActive()`
+/// gate on either: 1.21.4 added one to both methods, so an inactive slider
+/// still lights here.
 /// `canChangeValue` is set when the slider is focused with the mouse or Tab and
 /// flipped by Enter (`setFocused`, `keyPressed`): Horizon's `can_change_value`
 /// for the keyboard, and a drag for the mouse, which focuses it with the value
 /// free to change. So a dragged slider keeps its plain track.
 fn slider_sprites_ext(
     hover: bool,
-    active: bool,
+    _active: bool,
     focused: bool,
     can_change_value: bool,
     dragging: bool,
 ) -> (&'static str, &'static str) {
     let can_change_value = can_change_value || dragging;
-    let track = if active && focused && !can_change_value {
+    let track = if focused && !can_change_value {
         "gui/sprites/widget/slider_highlighted"
     } else {
         "gui/sprites/widget/slider"
     };
-    let handle = if active && (hover || can_change_value) {
+    let handle = if hover || can_change_value {
         "gui/sprites/widget/slider_handle_highlighted"
     } else {
         "gui/sprites/widget/slider_handle"
@@ -929,26 +935,95 @@ pub fn list_background(
         u32::MAX,
     );
 }
+/// `Mth.clamp(value, 32, max)`: the lower bound wins when the range is
+/// empty — a bar shorter than its 32-pixel thumb still gets a 32-pixel
+/// thumb — where Rust's `clamp` would panic.
+fn thumb_height(raw: f32, max: f32) -> f32 {
+    if raw < 32.0 {
+        32.0
+    } else if raw > max {
+        max
+    } else {
+        raw
+    }
+}
+
 /// The visible scrollbar thumb, shared by painting and pointer input.
+/// A text area's thumb may fill the track; a list's stops 8 short.
 pub(crate) fn scrollbar_thumb(
     top: f32,
     bottom: f32,
     content: f32,
     scroll: f32,
+    bar: BarStyle,
 ) -> Option<(f32, f32)> {
     let height = bottom - top;
-    if content <= height {
+    if content - height <= bar.min_scroll {
         return None;
     }
-    let bar = (height * height / content)
-        .clamp(32.0, height - 8.0)
-        .floor();
-    let y = top + ((scroll / (content - height)) * (height - bar)).floor();
-    Some((y, bar))
+    let bar_height = thumb_height(
+        height * height / (content - bar.thumb_slack),
+        height - bar.max_shortfall,
+    )
+    .floor();
+    // `renderScrollBar`: the thumb never starts above the bar's top.
+    let y = top
+        + ((scroll / (content - height)) * (height - bar_height))
+            .floor()
+            .max(0.0);
+    Some((y, bar_height))
 }
 
-/// `AbstractScrollArea`'s scrolling of a list `top..bottom` holding `content`
-/// pixels: the amount, the mouse wheel and the held scrollbar.
+/// A scrollbar's shape: which vanilla widget family draws it.
+/// `AbstractScrollWidget` (a text area) is 8 wide with no track and a
+/// thumb up to the full height; `AbstractSelectionList` (a list) is 6
+/// wide with a track and a thumb up to height − 8.
+#[derive(Clone, Copy, Debug)]
+pub struct BarStyle {
+    /// The column's width in pixels.
+    pub width: f32,
+    /// Whether a track is drawn behind the thumb.
+    pub background: bool,
+    /// How much shorter than the track the thumb may be at most.
+    pub max_shortfall: f32,
+    /// Pixels the thumb's content falls short of `content`: a text area
+    /// measures its thumb against `AbstractScrollWidget.getContentHeight`
+    /// (inner height + 4) while the scroll range runs to inner height + 8.
+    pub thumb_slack: f32,
+    /// How far the content must overflow before the bar shows or holds:
+    /// a text area's `scrollbarVisible` is `MultiLineEditBox`'s override,
+    /// which shows it as soon as there is any scroll range at all; a list's
+    /// needs any overflow at all.
+    pub min_scroll: f32,
+    /// Whether dragging divides whole, as `AbstractScrollWidget.mouseDragged`
+    /// does, rather than in doubles as `AbstractSelectionList.mouseDragged` does.
+    pub integer_drag: bool,
+}
+
+/// A text area's bar (`AbstractScrollWidget`, as `MultiLineEditBox` drives it).
+pub const TEXT_AREA_BAR: BarStyle = BarStyle {
+    width: 8.0,
+    background: false,
+    max_shortfall: 0.0,
+    thumb_slack: 4.0,
+    min_scroll: 0.0,
+    integer_drag: true,
+};
+
+/// A list's bar (`AbstractSelectionList`).
+pub const LIST_BAR: BarStyle = BarStyle {
+    width: 6.0,
+    background: true,
+    max_shortfall: 8.0,
+    thumb_slack: 0.0,
+    min_scroll: 0.0,
+    integer_drag: false,
+};
+
+/// A scrollbar's scrolling of a list `top..bottom` holding `content`
+/// pixels: the amount, the mouse wheel and the held scrollbar. The bar
+/// shape is the caller's (`TEXT_AREA_BAR` for a text area, `LIST_BAR`
+/// for a list).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Scroll {
     pub amount: f32,
@@ -977,9 +1052,10 @@ impl Scroll {
         top: f32,
         bottom: f32,
         content: f32,
+        bar: BarStyle,
     ) -> bool {
-        let over = x >= bar_x && x <= bar_x + 6.0 && y >= top && y < bottom;
-        self.held = (over && Self::max(top, bottom, content) > 0.0).then_some(y);
+        let over = x >= bar_x && x <= bar_x + bar.width && y >= top && y < bottom;
+        self.held = (over && Self::max(top, bottom, content) > bar.min_scroll).then_some(y);
         self.held.is_some()
     }
     pub fn held(&self) -> bool {
@@ -987,7 +1063,7 @@ impl Scroll {
     }
     /// `mouseDragged` while held: above or below the list jumps to an end,
     /// otherwise the thumb follows the pointer.
-    pub fn drag(&mut self, y: f32, top: f32, bottom: f32, content: f32) {
+    pub fn drag(&mut self, y: f32, top: f32, bottom: f32, content: f32, bar: BarStyle) {
         let Some(last) = self.held else { return };
         let max = Self::max(top, bottom, content);
         if y < top {
@@ -996,8 +1072,25 @@ impl Scroll {
             self.amount = max;
         } else {
             let height = bottom - top;
-            let bar = ((height * height / content).trunc()).clamp(32.0, height - 8.0);
-            self.amount += (y - last) * (max.max(1.0) / (height - bar)).max(1.0);
+            let thumb = thumb_height(
+                (height * height / (content - bar.thumb_slack)).trunc(),
+                height - bar.max_shortfall,
+            );
+            let run = (height - thumb).max(1.0);
+            let factor = if bar.integer_drag {
+                // `AbstractScrollWidget.mouseDragged` divides whole by the
+                // thumb's run; a run of nothing (a box shorter than the
+                // 32-pixel thumb) divides by a negative, so the factor is 1.
+                let raw_run = height - thumb;
+                if raw_run <= 0.0 {
+                    1.0
+                } else {
+                    ((max as i32) / (raw_run as i32)).max(1) as f32
+                }
+            } else {
+                (max.max(1.0) / run).max(1.0)
+            };
+            self.amount += (y - last) * factor;
         }
         self.clamp(top, bottom, content);
         self.held = Some(y);
@@ -1008,7 +1101,7 @@ impl Scroll {
     }
 }
 
-/// Vertical scroll bar of a list (AbstractScrollArea): the sprites, and the
+/// Vertical scroll bar of a list (`AbstractSelectionList`): the sprites, and the
 /// list is registered for the controller's focus (`widgets::scroll_area`).
 pub fn scrollbar(
     batch: &mut HudBatch,
@@ -1021,12 +1114,12 @@ pub fn scrollbar(
 ) {
     if content > bottom - top {
         crate::widgets::scroll_area(
-            [0.0, top, x + 6.0, bottom - top],
+            [0.0, top, x + LIST_BAR.width, bottom - top],
             scroll,
             content - (bottom - top),
         );
     }
-    scrollbar_sprites(batch, atlas, x, top, bottom, content, scroll);
+    scrollbar_sprites(batch, atlas, x, top, bottom, content, scroll, LIST_BAR);
 }
 
 /// The scroll bar's background and scroller sprites.
@@ -1038,29 +1131,32 @@ pub fn scrollbar_sprites(
     bottom: f32,
     content: f32,
     scroll: f32,
+    bar: BarStyle,
 ) {
-    let Some((y, bar)) = scrollbar_thumb(top, bottom, content, scroll) else {
+    let Some((y, thumb)) = scrollbar_thumb(top, bottom, content, scroll, bar) else {
         return;
     };
     let height = bottom - top;
-    nine_slice(
-        batch,
-        atlas,
-        "gui/sprites/widget/scroller_background",
-        x,
-        top,
-        6.0,
-        height,
-        u32::MAX,
-    );
+    if bar.background {
+        nine_slice(
+            batch,
+            atlas,
+            "gui/sprites/widget/scroller_background",
+            x,
+            top,
+            bar.width,
+            height,
+            u32::MAX,
+        );
+    }
     nine_slice(
         batch,
         atlas,
         "gui/sprites/widget/scroller",
         x,
         y,
-        6.0,
-        bar,
+        bar.width,
+        thumb,
         u32::MAX,
     );
 }
@@ -2210,10 +2306,19 @@ mod tests {
         let (track, handle) = slider_sprites(false, true, false);
         assert_eq!(track, "gui/sprites/widget/slider");
         assert_eq!(handle, "gui/sprites/widget/slider_handle");
-        // An inactive slider highlights neither, even when focused.
+        // 1.21.3 has no `isActive()` gate (added in 1.21.4): an inactive
+        // slider still lights its handle when hovered and its track when
+        // focused with a value that cannot change. The sprite paths are the
+        // vanilla ones from both versions' `<clinit>`.
         let (track, handle) = slider_sprites_ext(true, false, true, true, true);
         assert_eq!(track, "gui/sprites/widget/slider");
+        assert_eq!(handle, "gui/sprites/widget/slider_handle_highlighted");
+        let (track, handle) = slider_sprites_ext(false, false, true, false, false);
+        assert_eq!(track, "gui/sprites/widget/slider_highlighted");
         assert_eq!(handle, "gui/sprites/widget/slider_handle");
+        let (track, handle) = slider_sprites(true, false, false);
+        assert_eq!(track, "gui/sprites/widget/slider");
+        assert_eq!(handle, "gui/sprites/widget/slider_handle_highlighted");
     }
     #[test]
     fn separator_tiles_sample_both_rows_and_clip_the_last_column() {
@@ -2343,6 +2448,37 @@ mod tests {
         assert_quad(q[0], ([0.0, 0.0, 27.0, 18.0], [0.0, 0.0, 1.0, 1.0]));
     }
     #[test]
+    fn nine_slice_right_edge_uses_the_left_border_width_in_1_21_3() {
+        // 1.21.3's blitNineSlicedSprite draws the right edge with the
+        // LEFT border's width (javap offset 752 loads local 10, left);
+        // 1.21.4 fixed it to the right border's width. Asymmetric
+        // borders expose the difference.
+        let n = NineSlice {
+            width: 100,
+            height: 100,
+            border: [20, 10, 6, 10],
+            stretch_inner: true,
+        };
+        let mut batch = HudBatch::new([640, 480]);
+        draw_nine_slice(
+            &mut batch,
+            sprite(100, 100),
+            n,
+            [0.0, 0.0, 300.0, 40.0],
+            u32::MAX,
+        );
+        let q = quads(&batch);
+        assert_eq!(q.len(), 9);
+        // Right-middle segment: dest x at the right edge, dest width 20
+        // (the left border), texture width 6 (the right border).
+        // (The 0.099999994 is sub()'s multiply-by-reciprocal f32
+        // rounding of 10/100, not a typo.)
+        assert_quad(
+            q[8],
+            ([294.0, 10.0, 314.0, 30.0], [0.94, 0.099999994, 1.0, 0.9]),
+        );
+    }
+    #[test]
     fn borders_shrink_to_half_the_drawn_size() {
         let n = NineSlice {
             width: 20,
@@ -2448,24 +2584,64 @@ mod tests {
     #[test]
     fn held_scrollbars_follow_the_pointer_and_stop_at_the_ends() {
         // A 100-pixel list holding 400: the thumb is 25 -> 32 high, so a
-        // pixel of drag scrolls 300 / 68 pixels (AbstractScrollArea.mouseDragged).
+        // pixel of drag scrolls 300 / 68 pixels (AbstractSelectionList.mouseDragged).
         let (top, bottom, content) = (0.0, 100.0, 400.0);
         let mut s = Scroll::default();
-        assert!(!s.press((50.0, 10.0), 100.0, top, bottom, content));
-        assert!(s.press((103.0, 10.0), 100.0, top, bottom, content));
-        s.drag(20.0, top, bottom, content);
+        assert!(!s.press((50.0, 10.0), 100.0, top, bottom, content, LIST_BAR));
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, content, LIST_BAR));
+        s.drag(20.0, top, bottom, content, LIST_BAR);
         assert!((s.amount - 10.0 * 300.0 / 68.0).abs() < 1e-3);
-        s.drag(150.0, top, bottom, content);
+        s.drag(150.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 300.0);
-        s.drag(-5.0, top, bottom, content);
+        s.drag(-5.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 0.0);
         s.release();
-        s.drag(50.0, top, bottom, content);
+        s.drag(50.0, top, bottom, content, LIST_BAR);
         assert_eq!(s.amount, 0.0);
         // Nothing to scroll: the column doesn't take the press.
-        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0));
+        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 90.0, LIST_BAR));
         s.wheel(-2.0, 18.0, top, bottom, content);
         assert_eq!(s.amount, 36.0);
+    }
+    #[test]
+    fn text_area_scrollbars_follow_the_1_21_3_scroll_widget() {
+        // `AbstractScrollWidget` (1.21.3): the thumb measures against
+        // `getContentHeight` (inner height + 4) while the scroll range runs
+        // to inner height + 8, and a drag divides whole (`mouseDragged`).
+        // The bar itself follows `MultiLineEditBox`'s `scrollbarVisible`
+        // override: it shows as soon as there is any scroll range, not
+        // only once the inner height passes the box.
+        let (top, bottom) = (0.0, 100.0);
+        // Ten 9-pixel lines in a 100-pixel box: 98 of content height, so
+        // no range, no bar, and the column doesn't take the press.
+        assert!(scrollbar_thumb(top, bottom, 98.0, 0.0, TEXT_AREA_BAR).is_none());
+        let mut s = Scroll::default();
+        assert!(!s.press((103.0, 10.0), 100.0, top, bottom, 98.0, TEXT_AREA_BAR));
+        // Eleven lines: 11 > (100 - 8) / 9, so the bar shows even though
+        // the inner height (99) is still inside the box; the thumb is
+        // 100*100/103 = 97 high.
+        assert_eq!(
+            scrollbar_thumb(top, bottom, 107.0, 0.0, TEXT_AREA_BAR),
+            Some((0.0, 97.0))
+        );
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, 107.0, TEXT_AREA_BAR));
+        // Twelve lines: the thumb is 100*100/112 = 89 high, up to the full height.
+        assert_eq!(
+            scrollbar_thumb(top, bottom, 116.0, 0.0, TEXT_AREA_BAR),
+            Some((0.0, 89.0))
+        );
+        // A drag divides whole: 300 of range over a 68-pixel run is 4 a pixel.
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, top, bottom, 400.0, TEXT_AREA_BAR));
+        s.drag(20.0, top, bottom, 400.0, TEXT_AREA_BAR);
+        assert_eq!(s.amount, 40.0);
+        // A box shorter than the 32-pixel thumb: the thumb fills it, the
+        // run is negative, and a drag moves one pixel a pixel.
+        let mut s = Scroll::default();
+        assert!(s.press((103.0, 10.0), 100.0, 0.0, 20.0, 100.0, TEXT_AREA_BAR));
+        s.drag(15.0, 0.0, 20.0, 100.0, TEXT_AREA_BAR);
+        assert_eq!(s.amount, 5.0);
     }
     #[test]
     fn edit_box_clicks_place_the_cursor_and_select() {

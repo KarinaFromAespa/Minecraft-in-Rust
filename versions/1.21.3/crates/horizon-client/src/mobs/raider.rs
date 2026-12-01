@@ -680,7 +680,10 @@ impl Goal for HoldGroundAttack {
     fn tick(&mut self, m: &mut Mob, cx: &mut Cx) {
         let Some(t) = m.target_info(cx.w) else { return };
         if m.distance_sqr(t.position) > self.hostile_radius_sqr {
-            m.look_at([t.position.x, t.eye_y, t.position.z]);
+            // `HoldGroundAttackGoal.tick`: `getLookControl().setLookAt(target,
+            // 30.0F, 30.0F)` — the 30-degree caps, not the kind's usual look
+            // speeds (10 yaw, 40 pitch for a pillager).
+            m.look_at_speed([t.position.x, t.eye_y, t.position.z], 30.0, 30.0);
             if m.random.next_int_bound(50).unwrap_or(1) == 0 {
                 let sound = m.kind.sounds[0];
                 if !sound.is_empty() {
@@ -805,6 +808,51 @@ mod tests {
         let at = Vec3::new(10.5, 64.5, 10.5);
         assert!(close_to_center([10, 64, 10], at, 1.0));
         assert!(!close_to_center([30, 64, 10], at, 10.0));
+    }
+
+    /// `Raider.HoldGroundAttackGoal.tick` looks at a distant target with
+    /// `setLookAt(target, 30.0F, 30.0F)` — the 30-degree caps, not the kind's
+    /// usual look speeds (10 yaw, 40 pitch for a pillager).
+    #[test]
+    fn a_holding_raider_turns_its_head_at_thirty_degrees() {
+        use crate::mobs::world::{test_player, with_test_world};
+        use std::sync::Arc;
+        let mut look = None;
+        let ran = with_test_world(&[], |w, types| {
+            let mut m = Mob::new(
+                1,
+                Arc::new(types.types["minecraft:pillager"].clone()),
+                Vec3::new(0.5, 64.0, 0.5),
+                0.0,
+            );
+            m.ai.target = Some(Who::Player);
+            let mut world = w.clone();
+            // 20 blocks away: outside the 10-block hostile radius, so the
+            // goal watches instead of going aggressive.
+            world.player = Some(test_player(Vec3::new(20.5, 64.0, 0.5)));
+            let mut goal = HoldGroundAttack::new(10.0);
+            let mut lr = horizon_core::random::LegacyRandom::new(0);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w: &world,
+                lr: &mut lr,
+                events: &mut events,
+            };
+            goal.tick(&mut m, &mut cx);
+            look = Some((
+                m.ai.look.wanted,
+                m.ai.look.y_max_rot_speed,
+                m.ai.look.x_max_rot_angle,
+            ));
+            assert!(!m.ai.aggressive, "a distant target is watched, not charged");
+        });
+        if !ran {
+            return;
+        }
+        let (wanted, y_speed, x_max) = look.unwrap();
+        assert_eq!(wanted, [20.5, 64.0 + 1.62, 0.5]);
+        assert_eq!(y_speed, 30.0);
+        assert_eq!(x_max, 30.0);
     }
 
     /// `RaiderCelebration.tick` jumps only when the raider is not a passenger.

@@ -1003,24 +1003,67 @@ fn builtin_component(
                 w.varint(id.checked_add(1)?);
             }
             Tag::Compound(map) => {
+                // `TrimMaterial.DIRECT_STREAM_CODEC` (1.21.3): asset name,
+                // ingredient id, item model index, override map, description.
+                // `provides_trim_material` is a 1.21.5 component, so only a
+                // test or a newer save can carry a direct definition here;
+                // the bytes it sends are still the 1.21.3 record.
                 if map.keys().any(|k| {
                     !matches!(
                         k.to_string().ok().as_deref(),
-                        Some("palette_id" | "description")
+                        Some(
+                            "asset_name"
+                                | "ingredient"
+                                | "item_model_index"
+                                | "override_armor_materials"
+                                | "description"
+                        )
                     )
                 }) {
                     return None;
                 }
-                let Tag::String(palette) = value.get("palette_id")? else {
+                let Tag::String(asset_name) = value.get("asset_name")? else {
+                    return None;
+                };
+                let Tag::String(ingredient) = value.get("ingredient")? else {
+                    return None;
+                };
+                let Tag::Float(index) = value.get("item_model_index")? else {
                     return None;
                 };
                 let description @ Tag::String(_) = value.get("description")? else {
                     return None;
                 };
+                let ingredient_id = ids(
+                    "minecraft:item",
+                    &horizon_world::datafix::dynamic::namespaced(&ingredient.to_string().ok()?),
+                )?;
+                if ingredient_id < 0 {
+                    return None;
+                }
+                let overrides: Vec<(String, String)> = match value.get("override_armor_materials") {
+                    None => Vec::new(),
+                    Some(Tag::Compound(entries)) => entries
+                        .iter()
+                        .map(|(k, v)| {
+                            let key = k.to_string().ok()?;
+                            let Tag::String(suffix) = v else {
+                                return None;
+                            };
+                            Some((key, suffix.to_string_lossy()))
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                    Some(_) => return None,
+                };
                 w.varint(0);
-                w.string(&horizon_world::datafix::dynamic::namespaced(
-                    &palette.to_string().ok()?,
-                ));
+                w.string(&asset_name.to_string().ok()?);
+                w.varint(ingredient_id);
+                w.f32(f32::from_bits(*index));
+                w.varint(overrides.len() as i32);
+                for (key, suffix) in &overrides {
+                    w.string(&horizon_world::datafix::dynamic::namespaced(key));
+                    w.string(suffix);
+                }
                 w.bytes(&horizon_world::nbt::write_network(description, Default::default()).ok()?);
             }
             _ => return None,
@@ -1283,7 +1326,14 @@ fn trim_component(
     let material = match &trim.0 {
         Holder::Named(name) => TrimHolder::Id(id("minecraft:trim_material", name)?),
         Holder::Direct(value) => TrimHolder::Direct(TrimMaterial {
-            palette_id: value.palette_id.to_string(),
+            asset_name: value.asset_name.to_string(),
+            ingredient: id("minecraft:item", &value.ingredient)?,
+            item_model_index: value.item_model_index,
+            override_armor_materials: value
+                .override_armor_materials
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             description: value.description.clone(),
         }),
     };
@@ -1291,6 +1341,7 @@ fn trim_component(
         Holder::Named(name) => TrimHolder::Id(id("minecraft:trim_pattern", name)?),
         Holder::Direct(value) => TrimHolder::Direct(TrimPattern {
             asset_id: value.asset_id.to_string(),
+            template_item: id("minecraft:item", &value.template_item)?,
             description: value.description.clone(),
             decal: value.decal,
         }),
@@ -2087,8 +2138,16 @@ mod tests {
     }
 
     #[test]
-    fn the_client_has_loaded_once_it_says_so_or_after_60_ticks_and_not_while_dead() {
+    fn the_client_counts_as_loaded_from_the_moment_it_joins_in_1_21_3() {
+        // 1.21.3 has no player-loaded packet (`ServerboundPlayerLoadedPacket`
+        // arrived in 1.21.4: no such class in 1.21.3's jar, and no
+        // `handleAcceptPlayerLoad` on its `ServerGamePacketListenerImpl`), so
+        // a guest counts as loaded from the moment it joins.
         let mut g = guest_at([0.0; 3]);
+        assert!(g.client_loaded());
+        // The load timer still gates it while it runs (respawn and dimension
+        // travel set it): 60 ticks of waiting, and never while dead.
+        g.load_timeout = super::CLIENT_LOADED_TIMEOUT;
         assert!(!g.client_loaded());
         g.load_timeout -= 59;
         assert!(!g.client_loaded());

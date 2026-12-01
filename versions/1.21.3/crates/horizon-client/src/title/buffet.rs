@@ -165,10 +165,16 @@ pub(super) fn click(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let (top, bottom, left, content) = list_area(size, rows.len());
     let field = search_box(size.0.ceil());
     state.query_focused = ui::hovered(cursor, field[0], field[1], field[2], field[3]);
-    if state
-        .scroll
-        .press(cursor, left + ROW_WIDTH + 6.0, top, bottom, content)
-    {
+    if state.scroll.press(
+        cursor,
+        // `getScrollbarPosition`: the row's right edge plus the 10-pixel
+        // outline padding.
+        left + ROW_WIDTH + 10.0,
+        top,
+        bottom,
+        content,
+        crate::ui::LIST_BAR,
+    ) {
         return;
     }
     if let Some(row) = row_at(state, cursor, size) {
@@ -191,12 +197,16 @@ pub(super) fn wheel(state: &mut State, delta: f32, cursor: (f32, f32), size: (f3
     if cursor.1 < top || cursor.1 >= bottom {
         return;
     }
-    state.scroll.wheel(delta, ROW_HEIGHT, top, bottom, content);
+    // `mouseScrolled`: the wheel moves `itemHeight / 2` per step, and
+    // vanilla's biome list uses 16-pixel rows.
+    state.scroll.wheel(delta, 8.0, top, bottom, content);
 }
 pub(super) fn drag(state: &mut State, cursor: (f32, f32), size: (f32, f32)) {
     let rows = state.rows();
     let (top, bottom, _, content) = list_area(size, rows.len());
-    state.scroll.drag(cursor.1, top, bottom, content);
+    state
+        .scroll
+        .drag(cursor.1, top, bottom, content, crate::ui::LIST_BAR);
 }
 pub(super) fn release(state: &mut State) {
     state.scroll.release();
@@ -330,10 +340,55 @@ pub(super) fn draw(
     ui::scrollbar(
         batch,
         atlas,
-        left + ROW_WIDTH + 6.0,
+        // `getScrollbarPosition`: the row's right edge plus the 10-pixel
+        // outline padding.
+        left + ROW_WIDTH + 10.0,
         top,
         bottom,
         content,
         state.scroll.amount,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Biome, State, click, drag, wheel};
+    use std::path::Path;
+
+    fn state_with(rows: usize) -> State {
+        let mut state = State::new(Path::new("missing"), "minecraft:plains");
+        state.biomes = (0..rows)
+            .map(|i| Biome {
+                id: format!("minecraft:biome{i}"),
+                name: format!("Biome {i}"),
+            })
+            .collect();
+        state
+    }
+
+    /// `mouseScrolled`: the wheel moves `itemHeight / 2` per step, and
+    /// vanilla's biome list uses 16-pixel rows.
+    #[test]
+    fn the_wheel_moves_eight_pixels_a_step() {
+        let mut state = state_with(10);
+        let size = (480.0, 262.0);
+        wheel(&mut state, -1.0, (200.0, 60.0), size);
+        assert_eq!(state.scroll.amount, 8.0);
+    }
+
+    /// `getScrollbarPosition`: the biome list's scrollbar sits 10 past the
+    /// rows' right edge.
+    #[test]
+    fn the_scrollbar_sits_ten_past_the_rows() {
+        let mut state = state_with(10);
+        let size = (480.0, 262.0);
+        // Ten rows hold 10 * 20 + 4 pixels over a 189-pixel list, and the
+        // 6-wide column is 360..366 on a 480-wide screen.
+        click(&mut state, (356.0, 60.0), size);
+        drag(&mut state, (356.0, 100.0), size);
+        assert_eq!(state.scroll.amount, 0.0, "just left of the column");
+        click(&mut state, (361.0, 60.0), size);
+        drag(&mut state, (361.0, 100.0), size);
+        assert_eq!(state.scroll.amount, 15.0, "dragged to the end");
+    }
 }

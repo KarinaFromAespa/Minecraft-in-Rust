@@ -390,6 +390,24 @@ mod tests {
     }
 
     #[test]
+    fn no_material_for_the_render_types_added_in_1_21_4() {
+        // javap on the 1.21.3 client jar vs the 1.21.4 client jar: 1.21.4 adds
+        // worldBorder, opaqueParticle, translucentParticle, weather, sky,
+        // endSky, sunriseSunset, stars, celestial, blockScreenEffect and
+        // fireScreenEffect (plus the createWorldBorder/createWeather helpers),
+        // and every RenderType built in 1.21.3 is built identically in 1.21.4.
+        // None of the added types has an overlay or material here: an
+        // unassigned overlay stays an ordinary entity (material 0), so no
+        // 1.21.4-only render type can ever claim a dedicated draw slot.
+        for layer in [36u32, 46, 100, 999] {
+            for oit in [false, true] {
+                assert_eq!(material(layer, oit), 0);
+                assert_eq!(material(layer | 4 << 16, oit), 0);
+            }
+        }
+    }
+
+    #[test]
     fn oit_entity_quads_are_a_last_material_only_when_on() {
         let quad = |layer: u32, x: f32| {
             (0..4).map(move |_| Vertex {

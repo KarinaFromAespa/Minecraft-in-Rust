@@ -1,7 +1,11 @@
 //! Situational music: `MusicManager.tick` choosing tracks from
-//! `Minecraft.getSituationalMusic`, with the `minecraft:audio/background_music`
-//! and `minecraft:audio/music_volume` environment attributes of dimension
-//! types and biomes (a biome value overrides its dimension's).
+//! `Minecraft.getSituationalMusic`.
+//!
+//! 1.21.3 has no environment attributes: a biome's music is its
+//! `effects.music` (one `Music` object), and there is no per-biome volume.
+//! The `minecraft:audio/background_music` and `minecraft:audio/music_volume`
+//! attributes the layer parser also reads are the form a data pack the
+//! port-pack upgrade already moved takes; the 1.21.3 jar data never has them.
 use crate::options_ui::{MusicGroup, MusicTrack};
 use crate::sound_engine::{InstanceId, MUSIC, PlayResult, SoundEngine, SoundInstance, Sounds};
 use crate::sound_events::{Sentinel, SoundRegistry};
@@ -194,16 +198,40 @@ struct Layer {
 impl Layer {
     fn parse(json: &Value) -> Self {
         let attributes = &json["attributes"];
-        let music = &attributes["minecraft:audio/background_music"];
+        let attr_music = &attributes["minecraft:audio/background_music"];
+        // 1.21.3 has no environment attributes: a biome's music is its
+        // `effects.music`, one `Music` object, and its volume (absent in
+        // 1.21.3) is `effects.music_volume`. A data pack the port-pack
+        // upgrade already moved to attributes keeps that form.
+        let music = if !attr_music.is_null() {
+            Some(BackgroundMusic::parse(attr_music))
+        } else {
+            effects_music(&json["effects"]["music"]).map(|m| BackgroundMusic {
+                default: Some(m),
+                creative: None,
+                underwater: None,
+            })
+        };
         Self {
-            music: (!music.is_null()).then(|| BackgroundMusic::parse(music)),
+            music,
             volume: attributes["minecraft:audio/music_volume"]
                 .as_f64()
+                .or_else(|| json["effects"]["music_volume"].as_f64())
                 .map(|v| v.clamp(0.0, 1.0) as f32),
         }
     }
 }
-/// What `Minecraft.getSituationalMusic` and `getMusicVolume` read.
+/// `Biome`'s `effects.music`: one `Music` object in 1.21.3. A weighted list
+/// (`[{data, weight}]`) is the 1.21.4+ form, which no 1.21.3 data has; its
+/// first entry is the best-effort answer for out-of-version data.
+fn effects_music(v: &Value) -> Option<Music> {
+    match v {
+        Value::Array(list) => list.first().and_then(|e| Music::parse(&e["data"])),
+        _ => Music::parse(v),
+    }
+}
+/// What `Minecraft.getSituationalMusic` reads (1.21.3 has no
+/// `getMusicVolume`; the manager plays at full relative volume).
 #[derive(Clone, Debug)]
 pub struct Situation<'a> {
     /// `Screen.getBackgroundMusic` of the open screen.
@@ -212,6 +240,8 @@ pub struct Situation<'a> {
     pub in_world: bool,
     /// The player's level is the End.
     pub in_end: bool,
+    /// The player's level is the Nether: the creative track never plays there.
+    pub in_nether: bool,
     /// `BossHealthOverlay.shouldPlayMusic`: a boss bar asks for music.
     pub boss_music: bool,
     /// `BACKGROUND_MUSIC` at the camera.
@@ -222,9 +252,18 @@ pub struct Situation<'a> {
     pub creative: bool,
     /// `LocalPlayer.isUnderWater`.
     pub underwater: bool,
+    /// `MusicManager.isPlayingMusic(Musics.UNDER_WATER)`: the underwater
+    /// track already playing is not re-chosen.
+    pub playing_underwater: bool,
+    /// The camera's biome is in `minecraft:plays_underwater_music`.
+    pub biome_plays_underwater_music: bool,
 }
 impl Situation<'_> {
-    /// `Minecraft.getSituationalMusic`.
+    /// `Minecraft.getSituationalMusic` (1.21.3): screen music, menu without
+    /// a player, the End boss track, the End track, the underwater track,
+    /// the creative track, then the biome's music, falling back to `GAME`.
+    /// A biome has one music in 1.21.3, so the final step reads `default`
+    /// only: the creative and underwater situations never reach it.
     pub fn music(&self) -> Option<Music> {
         if let Some(music) = &self.screen_music {
             return Some(music.clone());
@@ -235,11 +274,20 @@ impl Situation<'_> {
         if self.in_end && self.boss_music {
             return Some(Music::end_boss());
         }
-        self.background
-            .select(self.creative, self.underwater)
-            .cloned()
+        if self.in_end {
+            return Some(Music::end());
+        }
+        if self.underwater && !self.playing_underwater && self.biome_plays_underwater_music {
+            return Some(Music::under_water());
+        }
+        if self.creative && !self.in_nether {
+            return Some(Music::creative());
+        }
+        Some(self.background.default.clone().unwrap_or_else(Music::game))
     }
-    /// `Minecraft.getMusicVolume`.
+    /// The relative volume the manager fades the track toward. 1.21.3 has
+    /// no `getMusicVolume` and no per-biome volume, so this is 1.0 for
+    /// 1.21.3 data (the `music` category's own volume applies on top).
     pub fn volume(&self) -> f32 {
         if self.screen_music.is_some() {
             1.0
@@ -957,6 +1005,99 @@ mod tests {
         assert_eq!(bg.select(true, true).unwrap().sound, "c");
         assert_eq!(bg.select(true, false).unwrap().sound, "b");
         assert_eq!(bg.select(false, false).unwrap().sound, "a");
+    }
+
+    /// 1.21.3 has no environment attributes: the layer reads the biome's
+    /// `effects.music` (and `effects.music_volume` when present).
+    #[test]
+    fn layer_parse_reads_effects_music_in_1_21_3() {
+        let json: Value = serde_json::from_str(
+            r#"{"effects": {"music": {"sound": "minecraft:music.overworld.desert",
+                "min_delay": 12000, "max_delay": 24000,
+                "replace_current_music": false}}}"#,
+        )
+        .unwrap();
+        let layer = Layer::parse(&json);
+        assert_eq!(
+            layer.music.unwrap().default.unwrap(),
+            Music::new("minecraft:music.overworld.desert", 12000, 24000, false)
+        );
+        assert_eq!(layer.volume, None);
+        // A data pack the port-pack upgrade already moved keeps its
+        // attributes form, and its volume comes from `effects.music_volume`.
+        let json: Value = serde_json::from_str(
+            r#"{"attributes": {"minecraft:audio/background_music":
+                {"default": {"sound": "minecraft:music.game", "min_delay": 0,
+                "max_delay": 0, "replace_current_music": false}}},
+                "effects": {"music_volume": 0.5}}"#,
+        )
+        .unwrap();
+        let layer = Layer::parse(&json);
+        assert_eq!(
+            layer.music.unwrap().default.unwrap().sound,
+            "minecraft:music.game"
+        );
+        assert_eq!(layer.volume, Some(0.5));
+    }
+
+    fn situation<'a>(background: &'a BackgroundMusic) -> Situation<'a> {
+        Situation {
+            screen_music: None,
+            in_world: true,
+            in_end: false,
+            in_nether: false,
+            boss_music: false,
+            background,
+            probe_volume: 1.0,
+            creative: false,
+            underwater: false,
+            playing_underwater: false,
+            biome_plays_underwater_music: false,
+        }
+    }
+
+    /// `Minecraft.getSituationalMusic` in 1.21.3: the End track without a
+    /// boss bar, the underwater and creative tracks with their gates, and
+    /// `GAME` when the biome has no music.
+    #[test]
+    fn situational_music_follows_the_1_21_3_order() {
+        let biome = BackgroundMusic {
+            default: Some(Music::new(
+                "minecraft:music.overworld.forest",
+                12000,
+                24000,
+                false,
+            )),
+            creative: None,
+            underwater: None,
+        };
+        let empty = BackgroundMusic::default();
+        // The End track, not the boss track, without a boss bar.
+        let mut s = situation(&empty);
+        s.in_end = true;
+        assert_eq!(s.music(), Some(Music::end()));
+        s.boss_music = true;
+        assert_eq!(s.music(), Some(Music::end_boss()));
+        // The underwater track needs the biome in the tag, and is not
+        // re-chosen while it already plays.
+        let mut s = situation(&biome);
+        s.underwater = true;
+        s.biome_plays_underwater_music = true;
+        assert_eq!(s.music(), Some(Music::under_water()));
+        s.playing_underwater = true;
+        assert_eq!(s.music().unwrap().sound, "minecraft:music.overworld.forest");
+        // The creative track never plays in the Nether.
+        let mut s = situation(&biome);
+        s.creative = true;
+        assert_eq!(s.music(), Some(Music::creative()));
+        s.in_nether = true;
+        assert_eq!(s.music().unwrap().sound, "minecraft:music.overworld.forest");
+        // No biome music falls back to GAME, not to silence.
+        assert_eq!(situation(&empty).music(), Some(Music::game()));
+        // Without a player it is the menu track, whatever the biome says.
+        let mut s = situation(&biome);
+        s.in_world = false;
+        assert_eq!(s.music(), Some(Music::menu()));
     }
 
     #[test]

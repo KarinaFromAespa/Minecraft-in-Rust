@@ -24,6 +24,11 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
         // A VarInt (VAR_INT, an idMapper, a registry or holderRegistry id):
         // enchantable, ominous_bottle_amplifier, base_color.
         27 | 51 | 60 => varint(r),
+        // Horizon's synthetic mob-variant ids (72-95, not 1.21.3 components):
+        // a DyeColor, a registry entry or an enum id, each a single VarInt
+        // (`raw::code` hashes them the same way). 89 is the painting variant
+        // holder, handled above.
+        72..=88 | 90..=95 => varint(r),
         // Identifier.STREAM_CODEC: tooltip_style, note_block_sound.
         31 | 58 => ident(r),
         // AdventureModePredicate: can_place_on, can_break.
@@ -65,14 +70,12 @@ pub(super) fn component(kind: i32, r: &mut Reader) -> Result<()> {
             varint(r)?;
             varint(r)
         }),
-        // ArmorTrim: material, then Holder<TrimPattern> (assetId, description, decal).
+        // ArmorTrim: material (assetName, ingredient, itemModelIndex,
+        // overrideArmorMaterials, description), then Holder<TrimPattern>
+        // (assetId, templateItem, description, decal).
         45 => {
             trim_material(r)?;
-            holder(r, |r| {
-                ident(r)?;
-                nbt(r)?;
-                boolean(r)
-            })
+            trim_pattern(r)
         }
         // TypedEntityData (entity_data, block_entity_data): the type id, then a compound.
         47 | 49 => {
@@ -216,11 +219,28 @@ pub(super) fn sound(r: &mut Reader) -> Result<()> {
         optional(r, f32)
     })
 }
-/// TrimMaterial.STREAM_CODEC: a holder of a palette id and a description.
+/// TrimMaterial.STREAM_CODEC: a holder of an asset name, an ingredient id,
+/// an item model index, an override-armor-materials map and a description.
 fn trim_material(r: &mut Reader) -> Result<()> {
     holder(r, |r| {
         ident(r)?;
+        varint(r)?;
+        f32(r)?;
+        list(r, |r| {
+            ident(r)?;
+            string(r)
+        })?;
         nbt(r)
+    })
+}
+/// TrimPattern.STREAM_CODEC: a holder of an asset id, a template-item id,
+/// a description and a decal flag.
+fn trim_pattern(r: &mut Reader) -> Result<()> {
+    holder(r, |r| {
+        ident(r)?;
+        varint(r)?;
+        nbt(r)?;
+        boolean(r)
     })
 }
 /// MobEffectInstance: the effect id, then its Details.

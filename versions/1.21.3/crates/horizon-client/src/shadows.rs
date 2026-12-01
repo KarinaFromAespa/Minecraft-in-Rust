@@ -2,10 +2,7 @@
 //! `misc/shadow.png` projected onto block collision bounds under
 //! an entity, faded by camera distance, depth below the entity and the light
 //! at each block.
-use crate::{
-    blocks::BlockFacts, hud::Rect, mesher::Vertex, mobs::Mob, text_display::TextDisplayData,
-    world::World,
-};
+use crate::{blocks::BlockFacts, hud::Rect, mesher::Vertex, mobs::Mob, world::World};
 use glam::DVec3;
 
 /// Vanilla renderer shadow radius and strength for an entity type id.
@@ -36,7 +33,6 @@ pub fn shadow_params(entity: &str) -> (f32, f32) {
         // GiantMobRenderer: 0.5 times its scale of 6.
         "giant" => 3.0,
         "elder_guardian" => 1.2,
-        "happy_ghast" => 2.0,
         // ShulkerRenderer: none.
         "shulker" => 0.0,
         "wither" => 1.0,
@@ -73,10 +69,12 @@ pub fn mob_shadow_radius(m: &Mob) -> f32 {
         return radius;
     }
     let age = match species {
-        S::Armadillo | S::Camel | S::CamelHusk => 0.6,
+        // `LivingEntity.getAgeScale` in 1.21.3 (server jar): 0.5, with
+        // overrides Armadillo 0.6, Camel 0.45, Dolphin 0.65, Turtle 0.3.
+        // Goat has no override in 1.21.3, so it takes the 0.5 default.
+        S::Armadillo => 0.6,
+        S::Camel | S::CamelHusk => 0.45,
         S::Dolphin => 0.65,
-        S::Goat => 0.55,
-        S::HappyGhast => 0.2375,
         S::Turtle => 0.3,
         _ => 0.5,
     };
@@ -102,20 +100,6 @@ pub fn mob_casters(mobs: &[Mob], alpha: f64) -> impl Iterator<Item = (DVec3, f32
         );
         (pos, mob_shadow_radius(m), shadow_params(&m.kind.id).1)
     })
-}
-
-/// `DisplayRenderer.getShadowRadius` and `DisplayRenderer.getShadowStrength`:
-/// the display's radius and strength interpolated by `t`, the two fields of
-/// its render state. `EntityRenderer.extractShadow` draws nothing at a radius
-/// of 0 or less, and text, block and item displays all go through this renderer.
-pub fn display_caster(
-    pos: DVec3,
-    from: &TextDisplayData,
-    shown: &TextDisplayData,
-    t: f32,
-) -> Option<(DVec3, f32, f32)> {
-    let d = shown.blend(from, t);
-    (d.shadow_radius > 0.0).then_some((pos, d.shadow_radius, d.shadow_strength))
 }
 
 /// `EntityRenderer.extractShadow`'s gates: the radius clamped to
@@ -492,11 +476,20 @@ mod tests {
         assert_eq!(mob_shadow_radius(&villager), 0.125);
         let mut goat = mob("minecraft:goat", S::Goat);
         goat.extra.age = -24000;
-        // Goat.getAgeScale: 0.55.
-        assert_eq!(mob_shadow_radius(&goat), 0.7 * 0.55);
+        // Goat has no getAgeScale override in 1.21.3: LivingEntity's 0.5.
+        assert_eq!(mob_shadow_radius(&goat), 0.7 * 0.5);
+        let mut camel = mob("minecraft:camel", S::Camel);
+        camel.extra.age = -24000;
+        // Camel.getAgeScale: 0.45 (1.21.3 server jar).
+        assert_eq!(mob_shadow_radius(&camel), 0.7 * 0.45);
+        let mut armadillo = mob("minecraft:armadillo", S::Armadillo);
+        armadillo.extra.age = -24000;
+        // Armadillo.getAgeScale: 0.6 (1.21.3 server jar).
+        assert_eq!(mob_shadow_radius(&armadillo), 0.4 * 0.6);
         let mut strider = mob("minecraft:strider", S::Strider);
         strider.extra.age = -24000;
-        // StriderRenderer halves AgeableMobRenderer's 0.5 * 0.5 again.
+        // StriderRenderer halves MobRenderer's 0.5 * 0.5 again
+        // (in 1.21.3 it extends MobRenderer, not AgeableMobRenderer).
         assert_eq!(mob_shadow_radius(&strider), 0.125);
         let mut turtle = mob("minecraft:turtle", S::Turtle);
         turtle.extra.age = -24000;
@@ -544,26 +537,14 @@ mod tests {
     /// `EntityRenderer.extractShadow`: a display casts a shadow only above a
     /// radius of 0, with the radius clamped to 32 and the strength faded by
     /// the camera distance.
+    /// The shadow gates, on their own: 1.21.3 displays cast no shadow, so
+    /// there is no display caster to test — only the shared gate math
+    /// (radius clamped to 32, strength faded over 256 blocks squared).
     #[test]
-    fn displays_cast_a_gated_shadow() {
-        let pos = DVec3::new(4.0, 64.0, 4.0);
-        let empty = TextDisplayData::default();
-        assert_eq!(display_caster(pos, &empty, &empty, 0.5), None);
-        let shown = TextDisplayData {
-            shadow_radius: 40.0,
-            shadow_strength: 0.5,
-            ..TextDisplayData::default()
-        };
-        // Halfway from the default (no radius, full strength).
-        assert_eq!(
-            display_caster(pos, &empty, &shown, 0.5),
-            Some((pos, 20.0, 0.75))
-        );
-        let (_, radius, strength) = display_caster(pos, &empty, &shown, 1.0).unwrap();
-        assert_eq!((radius, strength), (40.0, 0.5));
+    fn shadow_gates_clamp_radius_and_fade_strength() {
         // Math.min(radius, 32) and (1 - distanceSq / 256) * strength.
-        assert_eq!(shadow_gates(radius, strength, 64.0), Some((32.0, 0.375)));
-        assert_eq!(shadow_gates(radius, strength, 256.0), None);
-        assert_eq!(shadow_gates(radius, 0.0, 0.0), None);
+        assert_eq!(shadow_gates(40.0, 0.5, 64.0), Some((32.0, 0.375)));
+        assert_eq!(shadow_gates(40.0, 0.5, 256.0), None);
+        assert_eq!(shadow_gates(40.0, 0.0, 0.0), None);
     }
 }

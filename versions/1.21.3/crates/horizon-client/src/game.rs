@@ -175,7 +175,7 @@ mod functions;
 mod game_mode;
 mod game_tests;
 mod gamemode_switcher;
-mod ghasts;
+mod entity_collisions;
 mod glowing;
 mod golems;
 mod growth;
@@ -830,9 +830,6 @@ struct GameLevel<'w> {
     rules: horizon_world::level::GameRules,
     /// `Difficulty.getId()` (peaceful 0 .. hard 3).
     difficulty: i32,
-    /// The feet of the players who keep fire spreading around them: the local
-    /// player and the LAN guests in this level, spectators aside.
-    fire_players: Vec<[f64; 3]>,
     /// Block loot random sequences (`ServerLevel.getRandomSequence`).
     rand_sequences: &'w mut horizon_client::random_sequences::RandomSequences,
     pending: &'w mut spill::Pending,
@@ -1488,8 +1485,8 @@ impl LevelAccess for GameLevel<'_> {
         if let Some(signal) = creaking::heart_signal(self.world, pos) {
             return if self.registry.state(state).is_some_and(|s| {
                 s.properties
-                    .get("creaking_heart_state")
-                    .is_some_and(|v| v == "uprooted")
+                    .get("creaking")
+                    .is_some_and(|v| v == "disabled")
             }) {
                 0
             } else {
@@ -1554,20 +1551,14 @@ impl LevelAccess for GameLevel<'_> {
     fn difficulty(&self) -> i32 {
         self.difficulty
     }
-    /// `ServerLevel.canSpreadFireAround`: a player (not a spectator) closer
-    /// than the `fire_spread_radius_around_player` rule to the block's corner
-    /// (`ChunkMap.anyPlayerCloseEnoughTo`); -1 spreads everywhere.
-    fn can_spread_fire_around(&self, pos: BlockPos) -> bool {
-        let radius = self.rules.fire_spread_radius_around_player;
-        radius == -1
-            || self.fire_players.iter().any(|p| {
-                let d = [
-                    p[0] - f64::from(pos.x),
-                    p[1] - f64::from(pos.y),
-                    p[2] - f64::from(pos.z),
-                ];
-                d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < f64::from(radius) * f64::from(radius)
-            })
+    /// `ServerLevel.canSpreadFireAround` in 1.21.3 is just `doFireTick`:
+    /// `LavaFluid.randomTick`, `FireBlock.tick` and lightning fire all
+    /// spread only while the rule is on. (1.21.5 added
+    /// `RULE_ALLOWFIRETICKAWAYFROMPLAYERS` plus the player-proximity
+    /// gate, and 26.x replaced it with the
+    /// `fire_spread_radius_around_player` rule.)
+    fn can_spread_fire_around(&self, _pos: BlockPos) -> bool {
+        self.rules.do_fire_tick
     }
     fn increased_fire_burnout(&self, pos: BlockPos) -> bool {
         self.world
@@ -2142,6 +2133,9 @@ struct Game<'a> {
     /// A pack reload staged on a worker (`LoadingOverlay`): the frame draws
     /// its progress until `drive_pack_reload` applies it.
     pack_reload: Option<packs::PackReload>,
+    /// The staged selection reload is `clearResourcePacksOnError`'s retry:
+    /// its success shows the load-failure toast (`thenRun`), not its start.
+    pack_recovery_toast: bool,
     /// A server's resource packs (game/server_packs.rs).
     server_packs: server_packs::ServerPackState,
     /// The link a chat click asks to open (`ConfirmLinkScreen`).
@@ -3846,19 +3840,6 @@ impl Game<'_> {
             Dim::End => LevelDimension::End,
         };
         let rules = self.level_rules();
-        let fire_players: Vec<[f64; 3]> = self
-            .player
-            .iter()
-            .filter(|_| !spectator)
-            .map(|p| [p.position.x, p.position.y, p.position.z])
-            .chain(self.lan.iter().flat_map(|h| {
-                h.hub
-                    .guests
-                    .iter()
-                    .filter(|g| h.hub.here(g) && !g.spectator())
-                    .map(|g| g.position)
-            }))
-            .collect();
         let mut trigger_hooks: Vec<(Aabb, bool)> = self
             .hook
             .iter()
@@ -3952,7 +3933,6 @@ impl Game<'_> {
             registry: self.pack.assets.registry,
             rules,
             difficulty: i32::from(self.ui.difficulty),
-            fire_players,
             rand_sequences: &mut self.rand_sequences,
             pending: &mut self.pending,
             spill: &mut self.spill,
@@ -4743,11 +4723,6 @@ impl Game<'_> {
                     kind: "portal_spawn",
                     ..
                 } => self.portal_spawn([pos.x, pos.y, pos.z]),
-                LevelEvent::BlockEvent {
-                    pos,
-                    state,
-                    kind: "spawn_ghastling",
-                } => self.spawn_ghastling([pos.x, pos.y, pos.z], state),
                 LevelEvent::GameEvent { pos, event, state } => {
                     self.sculk_level_event(pos, event, state)
                 }
@@ -5049,7 +5024,7 @@ impl Game<'_> {
         } else if let Some(tag) = spill::saved_entity(&self.world, pos) {
             self.pending.record_saved(pos, &tag);
         }
-        self.creaking_heart_broken(pos, true);
+        self.creaking_heart_broken(pos);
         let hive = match self.world.block_entities.get(&key) {
             Some(BlockEntity::Beehive(h)) => self.hive_state(pos).map(|s| ((**h).clone(), s)),
             _ => None,
@@ -10516,6 +10491,9 @@ impl Game<'_> {
                 WindowEvent::CursorMoved { position, .. } => {
                     if let Some(r) = &self.renderer {
                         let b = HudBatch::new([r.config.width, r.config.height]);
+                        // Copied up front: the drag calls below borrow
+                        // `self` mutably, so `r` must not be used after them.
+                        let size = [r.config.width, r.config.height];
                         let previous = self.cursor;
                         self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
                         if self.screen == Screen::Playing
@@ -10537,6 +10515,12 @@ impl Game<'_> {
                         }
                         if self.screen_mouse_dragged(previous) {
                             return Ok(());
+                        }
+                        // `BookEditScreen.mouseDragged` /
+                        // `MultiLineEditBox.mouseDragged`: a drag over the open
+                        // page extends the selection from the press.
+                        if self.book.is_some() {
+                            self.book_drag(size);
                         }
                         if self.dialog_open() {
                             self.dialog_drag();
@@ -11795,6 +11779,7 @@ impl<'a> Game<'a> {
             frame_attempted: render_settings::FrameAttempt::default(),
             pack_folder: None,
             pack_reload: None,
+            pack_recovery_toast: false,
             server_packs: Default::default(),
             link_prompt: None,
             command_prompt: None,

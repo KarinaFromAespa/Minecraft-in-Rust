@@ -504,11 +504,13 @@ impl Game<'_> {
         if stack.damage >= self.trident_max_damage(&stack).saturating_sub(1) {
             return;
         }
-        // Counted (on the server) before the throw or the spin.
-        if self.remote.is_none() {
-            self.award_stat("used", "minecraft:trident", 1);
-        }
         if riptide > 0 {
+            // 1.21.3 `releaseUsing` awards `minecraft.used:minecraft.trident`
+            // only on the riptide path: a thrown trident returns before the
+            // award (1.21.4 moved it before the throw).
+            if self.remote.is_none() {
+                self.award_stat("used", "minecraft:trident", 1);
+            }
             // `hurtWithoutBreaking` and the sound belong to the server; a server's
             // client only launches.
             let server_client = self.remote.is_some();
@@ -1591,6 +1593,9 @@ mod tests {
         assert_eq!(game.held().unwrap().damage, 249);
         game.release_trident(10);
         assert_eq!(game.tridents.len(), 1);
+        // 1.21.3 `releaseUsing` returns before the stat award on a throw;
+        // only a riptide launch counts `minecraft.used:minecraft.trident`.
+        assert_eq!(game.stats.get("used", "minecraft:trident"), 0);
         assert_eq!(game.tridents[0].stack.damage, 250);
         assert!(game.held().is_none());
         assert_eq!(game.tridents[0].pickup, super::Pickup::Allowed);

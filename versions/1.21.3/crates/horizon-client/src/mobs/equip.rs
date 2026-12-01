@@ -102,7 +102,8 @@ pub struct Facts {
 
 /// `Mob.canReplaceCurrentItem`: whether the stack the mob could take beats
 /// what it has in `slot`. `preferred` is `getPreferredWeaponType`'s tag
-/// answer for the two stacks, `(new, current)`; `None` when the mob has none.
+/// answer for the two stacks, `(new, current)`; 1.21.3 has no such hook, so
+/// it is always `None` (see `preferred_weapon_tag`).
 pub fn can_replace_current_item(
     new: &Facts,
     current: Option<&Facts>,
@@ -140,6 +141,9 @@ pub fn compare_armor(new: &Facts, current: &Facts) -> bool {
 
 /// `Mob.compareWeapons`: a weapon in the mob's preferred tag beats one
 /// outside it, then more attack damage wins, then `canReplaceEqualItem`.
+/// 1.21.3 has no preferred-weapon hook, so callers always pass `None` here
+/// and the damage comparison decides; the tag branch runs only if a caller
+/// supplies one.
 pub fn compare_weapons(new: &Facts, current: &Facts, preferred: Option<(bool, bool)>) -> bool {
     if let Some((new_is, current_is)) = preferred {
         if current_is && !new_is {
@@ -155,28 +159,30 @@ pub fn compare_weapons(new: &Facts, current: &Facts, preferred: Option<(bool, bo
     can_replace_equal_item(new, current)
 }
 
-/// `Mob.canReplaceEqualItem`: more enchantments wins, then less damage, then a
-/// custom name.
+/// `Mob.canReplaceEqualItem` in 1.21.3: less damage wins first, then a stack
+/// with any component other than damage beats one without
+/// (`hasAnyComponentExceptDamage`). 1.21.4 compares enchantment counts first
+/// and then a custom name; 1.21.3 has neither comparison. `Facts` tracks only
+/// two components, so "has any component" here is `enchantments > 0 ||
+/// custom_name`: an approximation that diverges only for a stack whose only
+/// extra component is something else (unbreakable, attribute modifiers).
 pub fn can_replace_equal_item(new: &Facts, current: &Facts) -> bool {
-    if new.enchantments != current.enchantments {
-        return new.enchantments > current.enchantments;
-    }
     if new.damage != current.damage {
         return new.damage < current.damage;
     }
-    new.custom_name && !current.custom_name
+    let new_has = new.enchantments > 0 || new.custom_name;
+    let current_has = current.enchantments > 0 || current.custom_name;
+    new_has && !current_has
 }
 
-/// `Mob.getPreferredWeaponType` of the species that have one; the wither
-/// skeleton overrides it back to null.
-pub fn preferred_weapon_tag(species: Species) -> Option<&'static str> {
-    match species {
-        Species::Skeleton | Species::Stray | Species::Bogged | Species::Parched => {
-            Some("minecraft:skeleton_preferred_weapons")
-        }
-        Species::Drowned => Some("minecraft:drowned_preferred_weapons"),
-        _ => None,
-    }
+/// `Mob.getPreferredWeaponType`: 1.21.3 has no such hook and no
+/// preferred-weapon tag files (`minecraft:skeleton_preferred_weapons` is
+/// 1.21.4-only), so no species has one — always `None`, and
+/// `compare_weapons` falls through to the attack-damage comparison. The
+/// drowned trident preference is hard-coded in `Drowned.canReplaceCurrentItem`
+/// instead (see `game/mob_looting.rs`).
+pub fn preferred_weapon_tag(_species: Species) -> Option<&'static str> {
+    None
 }
 
 fn is_skeleton(s: Species) -> bool {
@@ -203,7 +209,10 @@ pub struct ItemTags {
     pub spear: bool,
     /// `#minecraft:eggs`.
     pub egg: bool,
-    /// `#minecraft:wither_skeleton_disliked_weapons`.
+    /// `#minecraft:wither_skeleton_disliked_weapons`, 1.21.4-only: the tag
+    /// does not exist in 1.21.3 and 1.21.3's `WitherSkeleton` has no
+    /// `canHoldItem` override, so the 1.21.3 gate never reads this field
+    /// (it is still filled in by the caller).
     pub disliked_weapon: bool,
 }
 
@@ -236,7 +245,9 @@ pub fn wants_to_pick_up(
     if species == Species::PiglinBrute && item != "minecraft:golden_axe" {
         return false;
     }
-    // `AbstractSkeleton.wantsToPickUp` and `Drowned.wantsToPickUp`.
+    // No spear exists in 1.21.3 (no `#spears` tag, no spear items), so this
+    // never fires; the `AbstractSkeleton`/`Drowned` spear refusal is
+    // 1.21.4-only.
     if (is_skeleton(species) || species == Species::Drowned) && tags.spear {
         return false;
     }
@@ -250,10 +261,9 @@ pub fn wants_to_pick_up(
     {
         return false;
     }
-    // `WitherSkeleton.canHoldItem`.
-    if species == Species::WitherSkeleton && tags.disliked_weapon {
-        return false;
-    }
+    // 1.21.3's `WitherSkeleton` has no `canHoldItem` override (the
+    // `WITHER_SKELETON_DISLIKED_WEAPONS` refusal is 1.21.4-only), so a wither
+    // skeleton takes a bow or a sword like any skeleton.
     true
 }
 
@@ -305,26 +315,40 @@ mod tests {
     }
 
     #[test]
-    fn an_equal_weapon_with_enchantments_wins() {
+    fn an_equal_weapon_with_components_wins_after_damage() {
         let plain = sword(7.0);
         let sharp = Facts {
             enchantments: 2,
             ..sword(7.0)
         };
+        // Same damage: the stack with components beats the bare one.
         assert!(replaces_weapon(&sharp, &plain));
         assert!(!replaces_weapon(&plain, &sharp));
-        // Same enchantment count: the less damaged one wins, then a named one.
-        let worn = Facts {
+        // Damage decides before components: a plain undamaged sword beats a
+        // damaged enchanted one (1.21.4 would keep the enchanted one, counting
+        // enchantments first).
+        let worn_sharp = Facts {
             damage: 40,
             ..sharp
         };
-        assert!(replaces_weapon(&sharp, &worn));
+        assert!(replaces_weapon(&plain, &worn_sharp));
+        assert!(!replaces_weapon(&worn_sharp, &plain));
+        // Same enchantment count: the less damaged one wins.
+        assert!(replaces_weapon(&sharp, &worn_sharp));
+        // A name counts as a component, but only against a bare stack: a named
+        // enchanted sword does not beat an enchanted one (both have components).
         let named = Facts {
             custom_name: true,
             ..sharp
         };
-        assert!(replaces_weapon(&named, &sharp));
+        assert!(!replaces_weapon(&named, &sharp));
         assert!(!replaces_weapon(&sharp, &named));
+        let named_plain = Facts {
+            custom_name: true,
+            ..plain
+        };
+        assert!(replaces_weapon(&named_plain, &plain));
+        assert!(!replaces_weapon(&plain, &named_plain));
     }
 
     #[test]
@@ -346,35 +370,25 @@ mod tests {
     }
 
     #[test]
-    fn a_preferred_weapon_beats_a_stronger_one_outside_the_tag() {
+    fn no_species_has_a_preferred_weapon_in_1_21_3() {
+        // 1.21.3 has no `getPreferredWeaponType` hook and no preferred-weapon
+        // tag files, so a skeleton's bow is just a weak weapon: damage decides.
+        for s in [
+            Species::Skeleton,
+            Species::Stray,
+            Species::Bogged,
+            Species::Parched,
+            Species::WitherSkeleton,
+            Species::Zombie,
+        ] {
+            assert_eq!(preferred_weapon_tag(s), None);
+        }
         let (axe, bow) = (sword(9.0), sword(1.0));
-        // The skeleton's bow counts as a preferred weapon, both ways round.
         let main = Slot::MainHand;
-        assert!(!can_replace_current_item(
-            &axe,
-            Some(&bow),
-            main,
-            Some((false, true))
-        ));
-        assert!(can_replace_current_item(
-            &bow,
-            Some(&axe),
-            main,
-            Some((true, false))
-        ));
-        // Both in the tag: the damage decides.
-        assert!(can_replace_current_item(
-            &axe,
-            Some(&bow),
-            main,
-            Some((true, true))
-        ));
-        assert!(!can_replace_current_item(
-            &bow,
-            Some(&axe),
-            main,
-            Some((true, true))
-        ));
+        // A strong sword replaces a weak bow, and a weak bow never replaces a
+        // strong sword — no tag rescues the bow either way round.
+        assert!(can_replace_current_item(&axe, Some(&bow), main, None));
+        assert!(!can_replace_current_item(&bow, Some(&axe), main, None));
     }
 
     #[test]
@@ -459,8 +473,16 @@ mod tests {
         ));
         assert!(gate(Species::Zombie, true, "minecraft:egg", eggs));
         assert!(gate(Species::Husk, false, "minecraft:egg", eggs));
-        // The wither skeleton and its disliked weapons.
-        assert!(!gate(
+        // 1.21.3's wither skeleton has no `canHoldItem` override: it takes a
+        // bow or a sword even when the 1.21.4-only disliked-weapons tag would
+        // flag it.
+        assert!(gate(
+            Species::WitherSkeleton,
+            false,
+            "minecraft:bow",
+            tags(false, false, true)
+        ));
+        assert!(gate(
             Species::WitherSkeleton,
             false,
             "minecraft:iron_sword",

@@ -277,14 +277,21 @@ impl RulesScreen {
     /// A press on the scrollbar holds it (AbstractSelectionList.updateScrolling).
     pub fn press_scrollbar(&mut self, cursor: (f32, f32), (w, h): (f32, f32)) -> bool {
         let content = self.content();
-        self.scroll
-            .press(cursor, Self::bar(w), HEADER, h - FOOTER, content)
+        self.scroll.press(
+            cursor,
+            Self::bar(w),
+            HEADER,
+            h - FOOTER,
+            content,
+            crate::ui::LIST_BAR,
+        )
     }
     /// The pointer moved while the scrollbar is held.
     pub fn drag(&mut self, y: f32, h: f32) {
         if self.scroll.held() {
             let content = self.content();
-            self.scroll.drag(y, HEADER, h - FOOTER, content);
+            self.scroll
+                .drag(y, HEADER, h - FOOTER, content, crate::ui::LIST_BAR);
         }
     }
     /// The button came up: the scrollbar lets go.
@@ -692,8 +699,9 @@ mod tests {
         for s in ["", "+3", " 3", "3 ", "3.0", "x"] {
             assert_eq!(parse(r, s), None, "{s:?}");
         }
-        let r = gamerules::rule("fire_spread_radius_around_player").unwrap();
-        assert_eq!(parse(r, "-1"), Some(-1));
+        let r = gamerules::rule("random_tick_speed").unwrap();
+        assert_eq!(parse(r, "0"), Some(0));
+        assert_eq!(parse(r, "-1"), None);
     }
 
     #[test]
@@ -717,7 +725,7 @@ mod tests {
         );
     }
 
-    /// AbstractScrollArea: a press on the bar holds it, a drag moves the
+    /// AbstractSelectionList: a press on the bar holds it, a drag moves the
     /// list (to the ends past them), a release lets go.
     #[test]
     fn the_scroll_bar_can_be_held_dragged_and_let_go() {

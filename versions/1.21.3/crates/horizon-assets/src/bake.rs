@@ -97,16 +97,36 @@ impl ElementMatrix {
                 }
             }
         };
-        if rotation.rescale && !matrix.identity {
-            let scales: [f32; 3] = std::array::from_fn(|axis| {
-                let basis = std::array::from_fn(|i| if i == axis { 1.0 } else { 0.0 });
-                let column = matrix.direction(basis);
-                let maximum = java_max(java_max(column[0].abs(), column[1].abs()), column[2].abs());
-                1.0 / maximum
-            });
-            for (axis, scale) in scales.into_iter().enumerate() {
-                for row in &mut matrix.rows {
-                    row[axis] *= scale;
+        if rotation.rescale {
+            if matrix.identity {
+                // `FaceBakery.applyElementRotation`: a zero angle still takes
+                // the rescale branch, whose else arm uses RESCALE_45, so the
+                // face stretches by 1/cos(45) on the two components off the
+                // rotation axis. No vanilla 1.21.3 model does this (all 89
+                // `rescale` elements use 22.5 or 45), but a pack could.
+                if let RotationValue::SingleAxis { axis, angle: 0.0 } = &rotation.value {
+                    let stretch = 1.0 / sin_cos(45.0 * DEG).1;
+                    for row in &mut matrix.rows {
+                        for (component, value) in row.iter_mut().enumerate() {
+                            if component != *axis as usize {
+                                *value *= stretch;
+                            }
+                        }
+                    }
+                    matrix.identity = false;
+                }
+            } else {
+                let scales: [f32; 3] = std::array::from_fn(|axis| {
+                    let basis = std::array::from_fn(|i| if i == axis { 1.0 } else { 0.0 });
+                    let column = matrix.direction(basis);
+                    let maximum =
+                        java_max(java_max(column[0].abs(), column[1].abs()), column[2].abs());
+                    1.0 / maximum
+                });
+                for (axis, scale) in scales.into_iter().enumerate() {
+                    for row in &mut matrix.rows {
+                        row[axis] *= scale;
+                    }
                 }
             }
         }
@@ -666,5 +686,119 @@ mod loader_tests {
         assert_eq!(quads.len(), 1);
         assert_eq!(quads[0].facing, Direction::Down);
         assert_eq!(bake(&library, "t:restoring").len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn close(a: [f32; 3], b: [f32; 3]) -> bool {
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6)
+    }
+    fn rotated_up(angle: f32, rescale: bool) -> [f32; 3] {
+        let rotation = ElementRotation {
+            origin: [0.5, 0.5, 0.5],
+            value: RotationValue::SingleAxis {
+                axis: Axis::X,
+                angle,
+            },
+            rescale,
+        };
+        let element = Element {
+            from: [0.0, 0.0, 0.0],
+            to: [16.0, 16.0, 16.0],
+            faces: BTreeMap::new(),
+            rotation: Some(rotation.clone()),
+            shade_direction_override: None,
+            light_emission: 0,
+            neoforge_data: None,
+        };
+        let face = Face {
+            cull: None,
+            tint_index: -1,
+            texture: String::new(),
+            uv: None,
+            rotation: 0,
+            light_emission: None,
+            neoforge_data: None,
+        };
+        let quad = bake_face(
+            &element,
+            &face,
+            Direction::Up,
+            Some(ElementMatrix::from_rotation(&rotation)),
+            Material {
+                sprite: "minecraft:block/stone".to_owned(),
+                force_translucent: false,
+            },
+            BlockModelTransform::new([0; 3], false),
+            None,
+        )
+        .unwrap();
+        assert_eq!(quad.facing, Direction::Up);
+        quad.positions[0]
+    }
+
+    /// `FaceBakery.calculateFacing`, 1.21.3 client jar: the normal is
+    /// (v2-v1) x (v0-v1), normalized; the direction with the largest
+    /// non-negative dot wins, first in DOWN, UP, NORTH, SOUTH, WEST, EAST
+    /// order; a non-finite normal is UP. The vertex orders are FaceInfo's.
+    #[test]
+    fn facing_matches_vanilla_calculate_facing() {
+        assert_eq!(
+            facing(&[
+                [0.0, 16.0, 0.0],
+                [0.0, 16.0, 16.0],
+                [16.0, 16.0, 16.0],
+                [16.0, 16.0, 0.0]
+            ]),
+            Some(Direction::Up)
+        );
+        assert_eq!(
+            facing(&[
+                [0.0, 0.0, 16.0],
+                [0.0, 0.0, 0.0],
+                [16.0, 0.0, 0.0],
+                [16.0, 0.0, 16.0]
+            ]),
+            Some(Direction::Down)
+        );
+        assert_eq!(
+            facing(&[
+                [16.0, 16.0, 0.0],
+                [16.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0],
+                [0.0, 16.0, 0.0]
+            ]),
+            Some(Direction::North)
+        );
+        // North and East tie at 1/sqrt(2): North wins, first in order.
+        assert_eq!(
+            facing(&[
+                [0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 1.0, 1.0],
+                [0.0, 0.0, 0.0]
+            ]),
+            Some(Direction::North)
+        );
+        // Degenerate quad: the normal is not finite.
+        assert_eq!(facing(&[[1.0, 2.0, 3.0]; 4]), None);
+    }
+
+    /// `FaceBakery.applyElementRotation`, 1.21.3 client jar: rescale
+    /// multiplies the scale vector (1 on the rotation axis, RESCALE on the
+    /// other two) and adds one, so a 45-degree X rotation about the cube
+    /// centre moves the up face's first corner to (0, 1.5, 0.5). A zero
+    /// angle still takes the rescale branch, whose else arm uses
+    /// RESCALE_45, so the corner stretches by 1/cos(45) = sqrt(2) on y
+    /// and z: (0, 0.5 + sqrt(2)/2, 0.5 - sqrt(2)/2).
+    #[test]
+    fn element_rotation_rescale_matches_vanilla() {
+        assert!(close(rotated_up(45.0, true), [0.0, 1.5, 0.5]));
+        assert!(close(rotated_up(0.0, true), [0.0, 1.2071068, -0.20710678]));
+        assert_eq!(rotated_up(0.0, false), [0.0, 1.0, 0.0]);
     }
 }

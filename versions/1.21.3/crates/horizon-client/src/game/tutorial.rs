@@ -359,6 +359,17 @@ impl super::Game<'_> {
     }
 }
 
+/// The lines of a tutorial toast: the title, then the message, each as one
+/// line. Kept as a function so the no-wrap decision is testable: 1.21.3's
+/// `TutorialToast.render` draws both with `GuiGraphics.drawString`, never
+/// splitting them, while 1.21.4 splits the text into lines.
+fn toast_lines(
+    title: horizon_client::text::Text,
+    message: horizon_client::text::Text,
+) -> Vec<(horizon_client::text::Text, bool)> {
+    vec![(title, true), (message, false)]
+}
+
 pub(super) struct HintToast {
     hint: Hint,
     lines: Vec<(horizon_client::text::Text, bool)>,
@@ -466,22 +477,22 @@ impl super::Game<'_> {
             _ => vec![],
         };
         let description = substitute(self.translate(description_key, description), &desc_args);
-        let font = &self.gui.atlas.font;
-        let mut lines = font.split_lines(&Text::literal(title), 126.0);
-        let title_lines = lines.len();
-        lines.extend(font.split_lines(&Text::literal(description), 126.0));
-        let height = 10 + 11 * lines.len().max(2);
-        let slots = height.div_ceil(32);
+        // 1.21.3's `TutorialToast.render` draws the title and the message
+        // each as one line (`GuiGraphics.drawString`), never wrapped: the
+        // toast is 32 tall (`Toast.height()` default), one slot, title at
+        // y 7, message at y 18, progress bar at y 28. 1.21.4 splits the text
+        // into lines and grows the toast (`height() = 7 + contentHeight() + 3`).
+        let lines = toast_lines(Text::literal(title), Text::literal(description));
         HintToast {
             hint,
             lines,
-            title_lines,
+            title_lines: 1,
             progress,
             smooth: 0.0,
             last_smooth: 0,
             wanted: true,
             slot: None,
-            slots,
+            slots: 1,
             slide: Default::default(),
             cancelled: false,
         }
@@ -558,7 +569,8 @@ impl super::Game<'_> {
                 t.last_smooth = t.slide.fully_for;
             }
             if !hidden {
-                let height = (10 + 11 * t.lines.len().max(2)) as f32;
+                // 1.21.3's fixed toast: 32 tall, title at y 7, message at y 18.
+                let height = 32.0;
                 let x = batch.width - 160.0 * t.slide.portion;
                 let y = 32.0 * t.slot.unwrap_or_default() as f32;
                 horizon_client::ui::nine_slice(
@@ -588,7 +600,7 @@ impl super::Game<'_> {
                     20.0,
                     u32::MAX,
                 );
-                let text_y = y + 7.0 + ((t.lines.len().max(2) - t.lines.len()) * 11) as f32 / 2.0;
+                let text_y = y + 7.0;
                 for (n, (line, _)) in t.lines.iter().enumerate() {
                     batch.text_styled(
                         atlas,
@@ -644,6 +656,32 @@ mod tests {
         assert_eq!(social_hint_progress(4000), (true, 0.5));
         assert_eq!(social_hint_progress(8000), (true, 1.0));
         assert_eq!(social_hint_progress(8001), (false, 1.0));
+    }
+
+    #[test]
+    fn tutorial_toasts_keep_one_title_line_and_one_message_line() {
+        // 1.21.3 draws the title and the message each as one line, however
+        // wide they are; 1.21.4 splits them at the toast's 126px text column
+        // and grows the toast. Both strings here are far wider than 126px.
+        let lines = toast_lines(
+            horizon_client::text::Text::literal(
+                "Move with W, A, S, D, and a very long remapped key name here",
+            ),
+            horizon_client::text::Text::literal(
+                "Punch it to collect wood, and a very long description here",
+            ),
+        );
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].1, "first line is the title");
+        assert!(!lines[1].1, "second line is the message");
+        assert_eq!(
+            lines[0].0.plain(),
+            "Move with W, A, S, D, and a very long remapped key name here"
+        );
+        assert_eq!(
+            lines[1].0.plain(),
+            "Punch it to collect wood, and a very long description here"
+        );
     }
 
     #[test]

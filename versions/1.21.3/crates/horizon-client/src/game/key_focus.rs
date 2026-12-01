@@ -106,7 +106,9 @@ pub(super) fn act(nav: Nav, focus: Option<Target>, targets: &[Target], ctx: Cont
         }
         (Nav::Arrow(b), Some(_)) => Act::Step(b),
         // No focus: from the screen's edge behind the arrow
-        // (`getBorderForArrowNavigation(direction.getOpposite())`).
+        // (`ContainerEventHandler.handleArrowNavigation`: the border of
+        // the screen's rectangle on the side opposite the arrow,
+        // `getRectangle().getBorder(direction.getOpposite())`).
         (Nav::Arrow(b), None) => {
             let rects: Vec<Rect> = targets.iter().map(|t| t.rect).collect();
             gamepad::focus_step_rect(edge(ctx.gui, b), b, &rects).map_or(Act::Pass, Act::Focus)
@@ -510,6 +512,10 @@ mod tests {
         assert_eq!(up, Act::Focus(2));
         let right = act(Nav::Arrow(Button::DPadRight), None, &targets, CTX);
         assert_eq!(right, Act::Focus(2));
+        // Left: the strip is the screen's right edge, so the nearest in
+        // that direction is the rightmost column's topmost button.
+        let left = act(Nav::Arrow(Button::DPadLeft), None, &targets, CTX);
+        assert_eq!(left, Act::Focus(0));
     }
 
     #[test]

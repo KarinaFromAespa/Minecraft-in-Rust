@@ -477,13 +477,21 @@ impl Game<'_> {
             }
             use horizon_assets::item_model::DisplayContext as Context;
             // PandaHoldsItemLayer, FoxHeldItemLayer and DolphinCarryingItemLayer
-            // show the item as it lies on the ground.
+            // show the item as it lies on the ground, and so does the
+            // crossed-arms layer (villagers, wandering traders, and a witch's
+            // non-potion item): `CrossedArmsItemLayer.render` uses GROUND.
             let (context, ordinal) = match (mob.species(), left) {
                 // The spyglass held to the eye is the HEAD display.
                 _ if spyglass_to_eye => (Context::Head, 5),
-                (Species::Panda | Species::Fox | Species::Witch | Species::Dolphin, _) => {
-                    (Context::Ground, 7)
-                }
+                (
+                    Species::Panda
+                    | Species::Fox
+                    | Species::Witch
+                    | Species::Dolphin
+                    | Species::Villager
+                    | Species::WanderingTrader,
+                    _,
+                ) => (Context::Ground, 7),
                 (_, true) => (Context::ThirdPersonLeftHand, 1),
                 (_, false) => (Context::ThirdPersonRightHand, 2),
             };

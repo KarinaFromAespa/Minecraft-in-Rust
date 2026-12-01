@@ -225,10 +225,13 @@ fn style_fields(map: &Compound) -> R {
             return partial("Not a number");
         }
     }
-    if let Some(v) = get(map, "click_event") {
+    // 1.21.3's `Style.Serializer` spells these `clickEvent` / `hoverEvent`;
+    // the snake_case spellings are 1.21.5's. Both are accepted (the parse
+    // side accepts both), either spelling is validated.
+    if let Some(v) = get(map, "clickEvent").or_else(|| get(map, "click_event")) {
         action_event(v, CLICK_ACTIONS)?;
     }
-    if let Some(v) = get(map, "hover_event") {
+    if let Some(v) = get(map, "hoverEvent").or_else(|| get(map, "hover_event")) {
         action_event(v, HOVER_ACTIONS)?;
     }
     if let Some(v) = get(map, "insertion")

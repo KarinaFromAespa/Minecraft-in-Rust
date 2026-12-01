@@ -94,14 +94,12 @@ enum Animate {
     /// `WetSpongeBlock.animateTick`.
     WetSponge,
     FireflyBush,
-    /// An open eyeblossom (`Type.OPEN.emitSounds()`).
-    OpenEyeblossom,
     PaleHangingMoss,
     /// `DryVegetationBlock`: a dead bush.
     DeadBush,
     /// `ShortDryGrassBlock` and `TallDryGrassBlock`.
     DryGrass,
-    /// A creaking heart that is not uprooted (`CreakingHeartBlock.animateTick`).
+    /// A creaking heart that is not disabled (`CreakingHeartBlock.animateTick`).
     CreakingHeart,
 }
 fn step(facing: &str) -> [i32; 3] {
@@ -236,9 +234,8 @@ fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Animate {
         "suspicious_sand" => Animate::Falling(0xF7E9A3, false),
         "suspicious_gravel" => Animate::Falling(0x707070, false),
         "firefly_bush" => Animate::FireflyBush,
-        "open_eyeblossom" => Animate::OpenEyeblossom,
         "pale_hanging_moss" => Animate::PaleHangingMoss,
-        "creaking_heart" if prop("creaking_heart_state").as_deref() != Some("uprooted") => {
+        "creaking_heart" if prop("creaking").as_deref() != Some("disabled") => {
             Animate::CreakingHeart
         }
         "dead_bush" => Animate::DeadBush,
@@ -1287,35 +1284,16 @@ fn block_animate_tick(
                 }
             }
         }
-        Animate::OpenEyeblossom => {
-            // EyeblossomBlock.animateTick: pale moss below.
-            if next_int(engine.random(), 700) == 0 {
-                let below = ctx.state([pos[0], pos[1] - 1, pos[2]]);
-                if ctx
-                    .registry
-                    .state(below)
-                    .is_some_and(|s| s.name == "minecraft:pale_moss_block")
-                {
-                    let name = "minecraft:block.eyeblossom.idle";
-                    sound(engine, name, [fx, fy, fz], 1.0, 1.0);
-                }
-            }
-        }
         Animate::PaleHangingMoss => {
-            // HangingMossBlock.animateTick: under pale oak logs or leaves.
+            // HangingMossBlock.animateTick: under a pale oak log or leaves
+            // (1.21.3 checks the exact log block, not the `pale_oak_logs`
+            // tag, which 1.21.4 uses and which would also match stripped
+            // logs and wood).
             if next_int(engine.random(), 500) == 0 {
                 let above = ctx.state([pos[0], pos[1] + 1, pos[2]]);
-                let pale_leaves = ctx
-                    .registry
-                    .state(above)
-                    .is_some_and(|s| s.name == "minecraft:pale_oak_leaves");
-                if pale_leaves
-                    || tables
-                        .pale_oak_logs
-                        .get(above.0 as usize)
-                        .copied()
-                        .unwrap_or(false)
-                {
+                if ctx.registry.state(above).is_some_and(|s| {
+                    s.name == "minecraft:pale_oak_log" || s.name == "minecraft:pale_oak_leaves"
+                }) {
                     let name = "minecraft:block.pale_hanging_moss.idle";
                     sound(engine, name, [fx, fy, fz], 1.0, 1.0);
                 }
@@ -2102,6 +2080,17 @@ mod tests {
         assert_eq!(
             classify("minecraft:red_candle_cake", &lit),
             Animate::CandleCake
+        );
+        // `CherryLeavesBlock.animateTick`: cherry petals at 1 in 10, on top of
+        // the rain drip the other leaves share — its own class, not the
+        // generic leaf chance.
+        assert_eq!(
+            classify("minecraft:cherry_leaves", &none),
+            Animate::Leaves(Some((T::CherryLeaves, 0.1)), None, false)
+        );
+        assert_eq!(
+            classify("minecraft:oak_leaves", &none),
+            Animate::Leaves(Some((T::TintedLeaves, 0.01)), None, false)
         );
     }
     #[test]

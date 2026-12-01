@@ -483,12 +483,10 @@ pub fn canonical(tag: &Tag) -> Option<Tag> {
             };
             f.put("SpawnPotentials", potentials);
         }
-        "minecraft:creaking_heart" => {
-            f.keep(
-                "creaking",
-                |t| matches!(t, Tag::IntArray(v) if v.len() == 4),
-            );
-        }
+        // 1.21.3 saves no protector link: the heart keeps nothing (the
+        // fixup drops everything else, including a `creaking` tag from a
+        // newer save).
+        "minecraft:creaking_heart" => {}
         "minecraft:piston" => {
             f.put(
                 "blockState",
@@ -743,13 +741,27 @@ pub fn canonical(tag: &Tag) -> Option<Tag> {
     out.insert("y".into(), Tag::Int(y));
     out.insert("z".into(), Tag::Int(z));
     out.insert("keepPacked".into(), Tag::Byte(0));
-    out.insert(
-        "components".into(),
-        match tag.get("components") {
-            Some(c @ Tag::Compound(_)) => c.clone(),
-            _ => Tag::Compound(Compound::new()),
-        },
-    );
+    // No "components" key: 1.21.3's `BlockEntity.saveWithoutMetadata`
+    // merges the encoded components into the tag itself (1.21.5 stores
+    // them under "components"), so a 1.21.3 save never carries the key —
+    // but the components are still there, as top-level `minecraft:*` keys.
+    // A tag that already carries them merged keeps them; a `components`
+    // compound (the live form) is merged in on top of them.
+    if let Tag::Compound(map) = tag {
+        for (k, v) in map {
+            let key = k.to_string_lossy();
+            if key.starts_with("minecraft:") && !key.starts_with('!') {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(Tag::Compound(components)) = map.get(&"components".into()) {
+            for (k, v) in components {
+                if !k.to_string_lossy().starts_with('!') {
+                    out.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
     Some(Tag::Compound(out))
 }
 
@@ -859,11 +871,9 @@ mod tests {
             let out = canonical(&tag).unwrap_or_else(|| panic!("{id}"));
             assert_eq!(out.get("id"), tag.get("id"));
             assert_eq!(out.get("keepPacked"), Some(&Tag::Byte(0)), "{id}");
-            assert_eq!(
-                out.get("components"),
-                Some(&Tag::Compound(Compound::new())),
-                "{id}"
-            );
+            // 1.21.3 never writes a "components" key (components merge
+            // into the tag itself).
+            assert_eq!(out.get("components"), None, "{id}");
         }
         assert!(canonical(&snbt("{id:\"minecraft:nope\",x:1,y:2,z:3}")).is_none());
     }

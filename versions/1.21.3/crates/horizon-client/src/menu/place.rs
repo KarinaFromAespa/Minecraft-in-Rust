@@ -559,15 +559,16 @@ impl Menu {
     /// `moveItemToGrid`: the rest still to move, or -1 when nothing matches.
     /// The inventory first, then the mods' extra sources in order.
     fn move_item_to_grid(&mut self, target: usize, item: &str, count: i32) -> i32 {
-        let existing = self.slot(target).cloned();
+        // 1.21.3: `Inventory.findSlotMatchingCraftingIngredient(Holder)`
+        // checks only the item and `isUsableForCrafting`. The
+        // same-components check against the stack already in the grid slot
+        // is a 1.21.4 addition
+        // (`findSlotMatchingCraftingIngredient(Holder, ItemStack)`), so a
+        // second stack of the same item merges into the slot even when its
+        // components differ.
         let fits = |s: &Option<ItemStack>| {
-            s.as_ref().is_some_and(|s| {
-                &*s.item == item
-                    && usable_for_crafting(s)
-                    && existing
-                        .as_ref()
-                        .is_none_or(|e| e.same_item_same_components(s))
-            })
+            s.as_ref()
+                .is_some_and(|s| &*s.item == item && usable_for_crafting(s))
         };
         let found = match (0..36).find(|&i| fits(&self.containers[PLAYER][i])) {
             Some(i) => Some((None, i)),
@@ -789,5 +790,42 @@ mod tests {
         assert_eq!(s.keys().len(), 1);
         assert!(s.can_craft(&[&ing(&["minecraft:stick"]), &ing(&["minecraft:stick"])]));
         assert!(!s.can_craft(&[&ing(&["minecraft:stick"]); 3]));
+    }
+    #[test]
+    fn a_grid_slot_takes_a_second_stack_with_different_components() {
+        // 1.21.3: `Inventory.findSlotMatchingCraftingIngredient(Holder)`
+        // checks only the item and `isUsableForCrafting`; the
+        // same-components check against the stack already in the grid slot
+        // is a 1.21.4 addition
+        // (`findSlotMatchingCraftingIngredient(Holder, ItemStack)`).
+        // Filling a grid slot that already holds one firework star takes a
+        // second star with different explosions and grows the slot,
+        // keeping the first star's components.
+        use crate::particles::{FireworkExplosion, FireworkShape};
+        let star = |color: u32, count: u32| {
+            let mut stack = ItemStack::new("minecraft:firework_star", count);
+            stack.data_mut().firework_explosion = Some(FireworkExplosion {
+                shape: FireworkShape::SmallBall,
+                colors: vec![color],
+                fade: Vec::new(),
+                trail: false,
+                twinkle: false,
+            });
+            stack
+        };
+        let mut menu = Menu::new(Kind::Inventory);
+        menu.containers[GRID][0] = Some(star(0xFF0000, 1));
+        menu.set_player_item(0, Some(star(0x0000FF, 5)));
+        assert_eq!(menu.move_item_to_grid(1, "minecraft:firework_star", 3), 0);
+        let filled = menu.slot(1).expect("grid slot filled");
+        assert_eq!(filled.count, 4);
+        assert_eq!(
+            filled
+                .data()
+                .and_then(|d| d.firework_explosion.as_ref())
+                .map(|e| e.colors.clone()),
+            Some(vec![0xFF0000])
+        );
+        assert_eq!(menu.player_item(0).map(|s| s.count), Some(2));
     }
 }

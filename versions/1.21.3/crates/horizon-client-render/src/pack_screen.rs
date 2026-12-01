@@ -278,7 +278,7 @@ impl List {
     fn scroller_height(&self) -> i32 {
         ((self.height * self.height) as f32 / self.content_height() as f32) as i32
     }
-    /// `AbstractScrollArea.mouseDragged` while the scrollbar is held.
+    /// `AbstractSelectionList.mouseDragged` while the scrollbar is held.
     fn drag(&mut self, y: f64) {
         let Some(last) = self.held else { return };
         if y < self.y as f64 {
@@ -822,7 +822,7 @@ impl PackScreen {
         }
         false
     }
-    /// The mouse wheel (`AbstractScrollArea.mouseScrolled`).
+    /// The mouse wheel (`AbstractSelectionList.mouseScrolled`).
     /// The pointer moved with the button held: a held scrollbar follows it.
     pub fn drag(&mut self, y: f64) {
         for l in &mut self.lists {
@@ -1548,13 +1548,17 @@ impl PackScreen {
                         ..Style::default()
                     });
                     let tw = m.width(&t);
+                    // `TransferableSelectionList.renderHeader`: the title is
+                    // drawn at min(getY() + 3, getY() + 4 - scroll) with no
+                    // drop shadow (`drawString(..., false)` in 1.21.3; the
+                    // 1.21.4 form draws it with a shadow).
                     d::text(
                         out,
                         t,
                         left + w / 2 - tw / 2,
-                        cy + (e.height - 4) / 2 - 4,
+                        (cy + (e.height - 4) / 2 - 4).min(l.y + 3),
                         -1,
-                        true,
+                        false,
                     );
                 }
                 Row::Pack(id) => {
@@ -1851,6 +1855,39 @@ mod click_sound_tests {
             // And it still fits in the card with both its lines.
             assert!(description_top + 18 <= cy + ch, "the description overflows");
         }
+    }
+
+    /// `TransferableSelectionList.renderHeader`: each list's title is drawn
+    /// at min(getY() + 3, getY() + 4 - scroll) with no drop shadow
+    /// (`drawString(..., false)` in 1.21.3; the 1.21.4 form draws it with a
+    /// shadow). The headers are the bold-and-underlined texts.
+    #[test]
+    fn list_headers_have_no_drop_shadow() {
+        let atlas =
+            crate::hud::HudAtlas::build(std::path::Path::new("/nonexistent/horizon-test-assets"))
+                .unwrap();
+        let m = Measure(&atlas.font);
+        let screen = PackScreen::new(&m, tr("resourcePack.title"), 480, 320, false, vec![], &[]);
+        let draws = screen.draw(&m, (0, 0), 0, 0);
+        let mut headers = 0;
+        for d in &draws {
+            if let Draw::Text {
+                text, y, shadow, ..
+            } = d
+            {
+                let is_header = !text.spans.is_empty()
+                    && text
+                        .spans
+                        .iter()
+                        .all(|s| s.style.bold == Some(true) && s.style.underlined == Some(true));
+                if is_header {
+                    assert!(!shadow, "{text:?}");
+                    assert_eq!(*y, screen.lists[0].y + 3);
+                    headers += 1;
+                }
+            }
+        }
+        assert_eq!(headers, 2, "both lists draw a header");
     }
 
     #[test]

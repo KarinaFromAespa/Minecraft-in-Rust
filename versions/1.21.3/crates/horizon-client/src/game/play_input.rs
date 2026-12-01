@@ -419,10 +419,13 @@ impl Game<'_> {
                 self.select_queued_hotbar();
                 // Minecraft.pickBlock: the block's clone item, with its block
                 // entity's data on Ctrl in creative, picked from the inventory
-                // (`pick_item`).
+                // (`pick_item`). 1.21.3 picks an entity only in creative
+                // (`instabuild`); in survival the middle-click does nothing.
                 if let Some(entity) = self.pick_entity_hit() {
-                    // The entity's pick result.
-                    if let Some(stack) = entity.and_then(|id| self.entity_pick_result(id)) {
+                    // The entity's pick result, creative only.
+                    if self.creative
+                        && let Some(stack) = entity.and_then(|id| self.entity_pick_result(id))
+                    {
                         let infinite = self.creative;
                         horizon_client::pick_item::pick(
                             &mut self.inventory[..36],

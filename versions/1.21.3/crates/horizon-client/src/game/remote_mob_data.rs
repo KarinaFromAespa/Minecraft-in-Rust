@@ -5,8 +5,8 @@
 use super::Game;
 use horizon_client::mobs::render::{PROFESSIONS, VILLAGER_TYPES};
 use horizon_client::mobs::{
-    Mob, Species, Who, armadillo, bat, bee, camel, creaking, equine, finalize, illusioner, panda,
-    phantom, raider, sniffer, species::can_be_a_baby, sync, tame, zombie_villager,
+    Mob, Species, Who, armadillo, bat, bee, camel, equine, finalize, illusioner, panda, phantom,
+    raider, sniffer, species::can_be_a_baby, sync, tame, zombie_villager,
 };
 use horizon_client::particles::{ParticleOptions, ParticleType};
 use horizon_protocol::entity_data::{Particle, ParticleData, Value};
@@ -226,10 +226,10 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             (Species::GlowSquid, 18, Value::Int(ticks)) => {
                 horizon_client::mobs::aquatic::set_dark_ticks(m, *ticks);
             }
-            // Creaking.CAN_MOVE, IS_ACTIVE and IS_TEARING_DOWN.
+            // Creaking.CAN_MOVE and IS_ACTIVE (1.21.3 has only these two
+            // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18).
             (Species::Creaking, 16, Value::Bool(can_move)) => m.extra.flag2 = !*can_move,
             (Species::Creaking, 17, Value::Bool(active)) => m.extra.flag = *active,
-            (Species::Creaking, 18, Value::Bool(true)) => creaking::set_tearing_down(m),
             // Allay.DATA_DANCING and DATA_CAN_DUPLICATE (a cooldown running
             // is any non-zero `egg_time`).
             (Species::Allay, 16, Value::Bool(dancing)) => m.extra.flag = *dancing,
@@ -267,10 +267,18 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             // Bee.DATA_FLAGS_ID and DATA_ANGER_END_TIME (after Animal's).
             (Species::Bee, 18, Value::Byte(flags)) => bee::set_synced(m, Some(*flags as u8), None),
             (Species::Bee, 19, Value::Long(end)) => bee::set_synced(m, None, Some(*end)),
-            // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (small 0
-            // to large 2), Pufferfish.PUFF_STATE and
+            // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (the
+            // variant name string in 1.21.3 — 1.21.4 made it an id),
+            // Pufferfish.PUFF_STATE and
             // TropicalFish.DATA_ID_TYPE_VARIANT.
-            (Species::Salmon, 17, Value::Int(v)) => m.extra.variant = (*v).clamp(0, 2) as u8,
+            (Species::Salmon, 17, Value::String(name)) => {
+                // `Salmon.Variant.byName` defaults unknown names to MEDIUM.
+                m.extra.variant = match name.as_str() {
+                    "small" => 0,
+                    "large" => 2,
+                    _ => 1,
+                };
+            }
             (Species::Pufferfish, 17, Value::Int(state)) => m.extra.size = (*state).clamp(0, 2),
             (Species::TropicalFish, 17, Value::Int(v)) => tropical_fish(m, *v),
             // Ghast.DATA_IS_CHARGING and WitherBoss.DATA_ID_INV.
@@ -324,14 +332,6 @@ fn apply(m: &mut Mob, values: &[(u8, i32, Value)], builtin: &Builtin, local_enti
             // Pillager.IS_CHARGING_CROSSBOW: the charge pose (Raider's
             // IS_CELEBRATING takes 16).
             (Species::Pillager, 17, Value::Bool(charging)) => m.extra.flag = *charging,
-            // HappyGhast.STAYS_STILL (after AgeableMob's two and IS_LEASH_HOLDER):
-            // `isOnStillTimeout` on a client, which keeps the ghast solid to
-            // the player (`canBeCollidedWith`).
-            // HappyGhast.IS_LEASH_HOLDER: RopesLayer draws the ropes while set.
-            (Species::HappyGhast, 18, Value::Bool(holder)) => {
-                m.extra.scratch[1] = i32::from(*holder)
-            }
-            (Species::HappyGhast, 19, Value::Bool(still)) => m.extra.counter = i32::from(*still),
             // SpellcasterIllager.DATA_SPELL_CASTING_ID: the casting pose.
             (Species::Evoker | Species::Illusioner, 17, Value::Byte(spell)) => {
                 m.extra.variant2 = (*spell).max(0) as u8;
@@ -521,6 +521,7 @@ mod tests {
             "minecraft:axolotl" => Species::Axolotl,
             "minecraft:dolphin" => Species::Dolphin,
             "minecraft:cod" => Species::Cod,
+            "minecraft:salmon" => Species::Salmon,
             "minecraft:pillager" => Species::Pillager,
             "minecraft:vindicator" => Species::Vindicator,
             "minecraft:evoker" => Species::Evoker,
@@ -605,6 +606,18 @@ mod tests {
                 );
                 assert_eq!((mob.air, mob.ticks_frozen), (air, frozen), "{kind}");
             }
+        }
+    }
+
+    /// `Salmon.DATA_TYPE` is the variant name string in 1.21.3 (1.21.4
+    /// made it an id): a 1.21.3 server sends `"small"` / `"medium"` /
+    /// `"large"` at 17, and unknown names default to medium.
+    #[test]
+    fn a_salmon_variant_arrives_as_a_name_string() {
+        let mut mob = fixture_mob("minecraft:salmon");
+        for (name, variant) in [("large", 2u8), ("small", 0), ("medium", 1), ("bogus", 1)] {
+            apply(&mut mob, &[(17, s::STRING, Value::String(name.into()))]);
+            assert_eq!(mob.extra.variant, variant, "variant {name:?}");
         }
     }
 
@@ -1018,11 +1031,11 @@ mod tests {
         assert!(!calf.is_baby());
     }
 
-    /// #6133: a server's baby happy ghast (a hatched dried ghast) and baby
+    /// #6133: a server's baby cow and baby
     /// nautilus come with AgeableMob.DATA_BABY_ID (16) like any other animal;
     /// a parrot never is one (`Parrot.canBeABaby`).
     #[test]
-    fn a_happy_ghast_and_a_nautilus_take_their_babyhood() {
+    fn a_cow_and_a_nautilus_take_their_babyhood() {
         use horizon_client::mobs::MobTypes;
         use std::{fs, sync::Arc};
 
@@ -1030,18 +1043,18 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(
             root.join("entity-types.json"),
-            r#"{"minecraft:happy_ghast": {}, "minecraft:nautilus": {}, "minecraft:parrot": {}}"#,
+            r#"{"minecraft:cow": {}, "minecraft:nautilus": {}, "minecraft:parrot": {}}"#,
         )
         .unwrap();
         fs::write(
             root.join("entity-models.json"),
-            r#"{"minecraft:happy_ghast#main": {}, "minecraft:nautilus#main": {},
+            r#"{"minecraft:cow#main": {}, "minecraft:nautilus#main": {},
                 "minecraft:parrot#main": {}}"#,
         )
         .unwrap();
         let mut types = MobTypes::load(&root).unwrap();
         fs::remove_dir_all(root).unwrap();
-        for kind in ["minecraft:happy_ghast", "minecraft:nautilus"] {
+        for kind in ["minecraft:cow", "minecraft:nautilus"] {
             let t = Arc::new(types.types.remove(kind).unwrap());
             let mut m = Mob::new(1, t, horizon_core::geometry::Vec3::ZERO, 0.0);
             client_defaults(&mut m);

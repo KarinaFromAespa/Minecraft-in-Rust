@@ -343,7 +343,7 @@ pub(super) fn entity_uuid(id: u32) -> u128 {
 /// The SynchedEntityData index of the baby flag: AgeableMob.DATA_BABY_ID and
 /// Zombie.DATA_BABY_ID (Zoglin's too) are the first entry after Mob's (16);
 /// Piglin's comes after AbstractPiglin's zombification flag (17). Every
-/// AgeableMob has one, the happy ghast and the nautilus included (#6133).
+/// AgeableMob has one, the nautilus included (#6133).
 pub(super) fn baby_index(species: Species) -> Option<u8> {
     use Species as S;
     match species {
@@ -419,13 +419,18 @@ fn mob_variant_meta(
             }
             defaults.push((19, serializer::LONG, Value::Long(-1)));
         }
-        // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (small 0,
-        // medium 1, large 2; medium is the data's default, so always sent),
-        // Pufferfish.PUFF_STATE and TropicalFish.DATA_ID_TYPE_VARIANT: the
-        // pattern's packed id (size, then index << 8), base colour << 16 and
-        // pattern colour << 24.
+        // AbstractFish.FROM_BUCKET takes 16: Salmon.DATA_TYPE (the variant
+        // name string in 1.21.3 — 1.21.4 made it an id; medium is the data's
+        // default, so always sent), Pufferfish.PUFF_STATE and
+        // TropicalFish.DATA_ID_TYPE_VARIANT: the pattern's packed id (size,
+        // then index << 8), base colour << 16 and pattern colour << 24.
         "minecraft:salmon" => {
-            meta.push((17, serializer::INT, Value::Int(i32::from(e.variant.min(2)))));
+            let name = match e.variant.min(2) {
+                0 => "small",
+                2 => "large",
+                _ => "medium",
+            };
+            meta.push((17, serializer::STRING, Value::String(name.to_string())));
         }
         "minecraft:pufferfish" => {
             if e.size > 0 {
@@ -745,19 +750,6 @@ pub(super) fn mob_meta(
                 meta.push((19, serializer::BOOLEAN, Value::Bool(true)));
             }
         }
-        // HappyGhast.STAYS_STILL (after AgeableMob's two and IS_LEASH_HOLDER),
-        // set while `serverStillTimeout > 0` (`syncStayStillFlag`).
-        "minecraft:happy_ghast" => {
-            // HappyGhast.IS_LEASH_HOLDER (`setLeashHolder` in `tick`).
-            if horizon_client::mobs::happy_ghast::is_leash_holder(m) {
-                meta.push((18, serializer::BOOLEAN, Value::Bool(true)));
-            }
-            defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
-            if horizon_client::mobs::happy_ghast::on_still_timeout(m) {
-                meta.push((19, serializer::BOOLEAN, Value::Bool(true)));
-            }
-            defaults.push((19, serializer::BOOLEAN, Value::Bool(false)));
-        }
         // Villager.DATA_VILLAGER_DATA and ZombieVillager's (after Zombie's three).
         "minecraft:villager" | "minecraft:zombie_villager" => {
             use horizon_client::mobs::render::{PROFESSIONS, VILLAGER_TYPES};
@@ -928,8 +920,10 @@ pub(super) fn mob_meta(
             }
             defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
-        // Creaking.CAN_MOVE, IS_ACTIVE and IS_TEARING_DOWN.
-        "minecraft:creaking" => {
+        // Creaking.CAN_MOVE and IS_ACTIVE (1.21.3 has only these two
+        // synched fields; 1.21.4 adds IS_TEARING_DOWN at 18). The transient
+        // is the same class, so a heart-bound one syncs them too.
+        "minecraft:creaking" | "minecraft:creaking_transient" => {
             if e.flag2 {
                 meta.push((16, serializer::BOOLEAN, Value::Bool(false)));
             }
@@ -938,10 +932,6 @@ pub(super) fn mob_meta(
                 meta.push((17, serializer::BOOLEAN, Value::Bool(true)));
             }
             defaults.push((17, serializer::BOOLEAN, Value::Bool(false)));
-            if horizon_client::mobs::creaking::tearing_down(m) {
-                meta.push((18, serializer::BOOLEAN, Value::Bool(true)));
-            }
-            defaults.push((18, serializer::BOOLEAN, Value::Bool(false)));
         }
         // Allay.DATA_DANCING and DATA_CAN_DUPLICATE (the held item is its
         // main hand equipment).
@@ -1949,9 +1939,6 @@ impl Game<'_> {
                 &mut e.meta,
                 &mut e.defaults,
             );
-            // HappyGhast.aiStep: requiresPrecisePosition while on a still timeout.
-            e.precise = m.species() == horizon_client::mobs::Species::HappyGhast
-                && horizon_client::mobs::happy_ghast::on_still_timeout(m);
             mob_freeze_meta(m, &mut e.meta, &mut e.defaults);
             mob_equipment(m, hub, &mut e.equipment);
             self.mob_attributes(m, &mut speeds, &mut e.attributes);
@@ -3178,7 +3165,7 @@ impl Game<'_> {
                             )),
                         },
                         override_limiter: false,
-                                        pos: at,
+                        pos: at,
                         dist: [0.25, 0.0625, 0.25],
                         max_speed: [0.05; 3],
                         count: 10,
@@ -3571,7 +3558,10 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EventTimings, OFFHAND_SLOT, equipment_slot_name, living_flags, mob_freeze_meta};
+    use super::{
+        EventTimings, OFFHAND_SLOT, equipment_slot_name, living_flags, mob_freeze_meta,
+        mob_variant_meta,
+    };
 
     #[test]
     fn a_burst_of_short_events_still_has_a_slow_tick_note() {
@@ -4046,6 +4036,25 @@ mod tests {
         assert!(freeze_meta(&axolotl).0.iter().all(|e| e.0 != 1));
     }
 
+    /// `Salmon.DATA_TYPE` is the variant name string in 1.21.3 (1.21.4
+    /// made it an id), always sent: a 1.21.3 client expects a String at 17.
+    #[test]
+    fn a_salmon_variant_is_sent_as_a_name_string() {
+        let Some(mut salmon) = mob_of("minecraft:salmon") else {
+            return;
+        };
+        let hub = meta_hub("SalmonMetaTest");
+        for (variant, name) in [(0u8, "small"), (1, "medium"), (2, "large")] {
+            salmon.extra.variant = variant;
+            let mut meta = Vec::new();
+            mob_variant_meta(&salmon, &hub, &mut meta, &mut Vec::new());
+            assert!(
+                meta.contains(&(17, serializer::STRING, Value::String(name.into()))),
+                "variant {variant} sends {name:?}: {meta:?}"
+            );
+        }
+    }
+
     /// Raider.IS_CELEBRATING goes out through the tracker's own metadata
     /// (`mob_meta`), not only through the helper: false is listed as a
     /// default so the end of a celebration is sent, and true is sent while
@@ -4171,6 +4180,7 @@ mod tests {
         );
     }
     include!("lan/sulfur_cube_meta_tests.rs");
+    include!("lan/creaking_meta_tests.rs");
 }
 
 #[cfg(test)]

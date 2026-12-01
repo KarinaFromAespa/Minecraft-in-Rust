@@ -53,7 +53,7 @@ CrafterBlockEntity.isEmpty	port	crates/horizon-client/src/game/machines.rs::Cont
 CrafterBlockEntity.fillStackedContents	missing		no crafter case in the recipe book: `recipe_book` and `crafting` fill a crafting grid, never a crafter's slots
 CrafterBlockEntity.addDisabledSlots	port	crates/horizon-client/src/save.rs::encode_block_entity	disabled_slots in the crafter arm
 CrafterBlockEntity.slotCanBeDisabled	port	crates/horizon-client-render/src/containers.rs::Crafter::slot_can_be_disabled	
-CreakingHeartBlockEntity.updateCreakingState	inline	crates/horizon-client/src/mobs/creaking_heart.rs::server_tick	creaking_heart_state set in server_tick
+CreakingHeartBlockEntity.updateCreakingState	inline	crates/horizon-client/src/mobs/creaking_heart.rs::server_tick	creaking set in server_tick
 CreakingHeartBlockEntity.setCreakingInfo	inline	crates/horizon-client/src/mobs/creaking_heart.rs::protector	uuid reset and ticks reset inside protector
 CreakingHeartBlockEntity.isProtector	port	crates/horizon-client/src/mobs/creaking_heart.rs::protector	
 CreakingHeartBlockEntity.loadAdditional	port	crates/horizon-client/src/save.rs::decode_block_entity	creaking uuid

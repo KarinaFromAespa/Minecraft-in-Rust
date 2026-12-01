@@ -472,29 +472,31 @@ impl Game<'_> {
                 54.0,
             );
         }
+        // `HorseInventoryScreen.renderBg` draws the empty-slot sprites
+        // itself, one per slot: the saddle slot gets
+        // `container/horse/saddle_slot`, the body slot
+        // `container/horse/llama_armor_slot` for a llama and
+        // `container/horse/armor_slot` otherwise, each 18x18 at
+        // (left + 7, top + 17) and (left + 7, top + 35). 1.21.4 replaced
+        // all three with one generic `container/slot` drawn by a
+        // `drawSlot` helper; the three horse sprites do not exist in
+        // 1.21.4's assets. A nautilus (no 1.21.3 vanilla screen) keeps
+        // the armour sprite.
         if open.show_saddle {
-            batch.sprite(atlas, "gui/sprites/container/slot", ox + 7.0, oy + 17.0);
-            if open.saddle.is_none() {
-                batch.sprite(
-                    atlas,
-                    "gui/sprites/container/slot/saddle",
-                    ox + 8.0,
-                    oy + 18.0,
-                );
-            }
+            batch.sprite(
+                atlas,
+                "gui/sprites/container/horse/saddle_slot",
+                ox + 7.0,
+                oy + 17.0,
+            );
         }
         if open.show_armor {
-            batch.sprite(atlas, "gui/sprites/container/slot", ox + 7.0, oy + 35.0);
-            if open.armor.is_none() {
-                let sprite = if llama::is_llama(open.species) {
-                    "gui/sprites/container/slot/llama_armor"
-                } else if nautilus::is_nautilus(open.species) {
-                    "gui/sprites/container/slot/nautilus_armor_inventory"
-                } else {
-                    "gui/sprites/container/slot/horse_armor"
-                };
-                batch.sprite(atlas, sprite, ox + 8.0, oy + 36.0);
-            }
+            let body = if llama::is_llama(open.species) {
+                "gui/sprites/container/horse/llama_armor_slot"
+            } else {
+                "gui/sprites/container/horse/armor_slot"
+            };
+            batch.sprite(atlas, body, ox + 7.0, oy + 35.0);
         }
         let grey = rgba(64, 64, 64, 255);
         let title = match self.mobs.iter().find(|m| m.id == open.mob) {

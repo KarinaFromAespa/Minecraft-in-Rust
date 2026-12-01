@@ -895,7 +895,8 @@ pub(crate) fn scroller(
     if !cols.scrolls() {
         return;
     }
-    let Some((y, bar)) = ui::scrollbar_thumb(cols.top, cols.bottom, content, scroll) else {
+    let Some((y, bar)) = ui::scrollbar_thumb(cols.top, cols.bottom, content, scroll, ui::LIST_BAR)
+    else {
         return;
     };
     let x = cols.bar_x();
@@ -1069,7 +1070,7 @@ pub(crate) fn scroll_into_view(
 
 // ---- A screen on the shell: it describes its rows, the shell does the rest ----
 
-/// Pixels the list moves per wheel step or stick notch (`AbstractScrollArea`'s rate).
+/// Pixels the list moves per wheel step or stick notch (the shell's own page step).
 const SCROLL_RATE: f32 = 18.0;
 
 /// A row's value, which says how the shell draws and drives it.
@@ -2360,7 +2361,8 @@ impl<S: Screen + Default> Hosted for Shell<S> {
             }
             if self.scroll.held() {
                 self.picked = None;
-                self.scroll.drag(y, cols.top, cols.bottom, view.content);
+                self.scroll
+                    .drag(y, cols.top, cols.bottom, view.content, ui::LIST_BAR);
                 return Vec::new();
             }
             if let Some(row) = self.dragging {
@@ -2375,9 +2377,14 @@ impl<S: Screen + Default> Hosted for Shell<S> {
             return Vec::new();
         }
         if cols.scrolls()
-            && self
-                .scroll
-                .press((x, y), cols.bar_x(), cols.top, cols.bottom, view.content)
+            && self.scroll.press(
+                (x, y),
+                cols.bar_x(),
+                cols.top,
+                cols.bottom,
+                view.content,
+                ui::LIST_BAR,
+            )
         {
             return Vec::new();
         }

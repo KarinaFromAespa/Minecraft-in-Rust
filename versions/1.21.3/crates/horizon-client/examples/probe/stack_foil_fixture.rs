@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs};
 
 fn model_flags(input: &Value) -> horizon_client::Result<Value> {
+    // 1.21.3's `CustomModelData` is a single int, and the model it selects
+    // comes from the item's overrides, not a condition node.
     let text = input["nbt"].as_str().ok_or("missing NBT text")?;
     let (tag, used) = horizon_world::nbt::parse_snbt(text)?;
     if used != text.len() {
@@ -22,11 +24,18 @@ fn model_flags(input: &Value) -> horizon_client::Result<Value> {
         "minecraft:diamond".into(),
         BTreeMap::from([("minecraft:item_model".into(), json!("minecraft:diamond"))]),
     );
-    models.definitions.insert("minecraft:diamond".into(), ClientItem::decode(&json!({
-        "model": {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": input["index"],
-            "on_true": {"type": "minecraft:model", "model": "horizon:item/yes"},
-            "on_false": {"type": "minecraft:model", "model": "horizon:item/no"}}
-    }))?);
+    models.definitions.insert(
+        "minecraft:diamond".into(),
+        ClientItem::decode_with_base(
+            &json!({
+                "overrides": [
+                    {"predicate": {"minecraft:custom_model_data": 3}, "model": "horizon:item/three"},
+                    {"predicate": {"minecraft:custom_model_data": 1}, "model": "horizon:item/one"}
+                ]
+            }),
+            "minecraft:item/diamond",
+        )?,
+    );
     let resolved = models.resolve(
         &view,
         &Context {
@@ -38,7 +47,7 @@ fn model_flags(input: &Value) -> horizon_client::Result<Value> {
         &NoEnv,
     );
     if resolved.layers.len() != 1 {
-        return Err("expected one conditional model layer".into());
+        return Err("expected one override-selected model layer".into());
     }
     let LayerContent::Model { model } = &resolved.layers[0].content else {
         return Err("expected model content".into());
@@ -53,9 +62,7 @@ pub fn main() -> horizon_client::Result<()> {
     let mut models = ItemModels::default();
     models.definitions.insert(
         "horizon:fixture".into(),
-        ClientItem::from_json(
-            r#"{"model":{"type":"minecraft:model","model":"horizon:item/fixture"}}"#,
-        )?,
+        ClientItem::from_json_with_base(r#"{"parent": "item/generated"}"#, "horizon:item/fixture")?,
     );
     let mut output = String::new();
     for line in fs::read_to_string(args.get(1).ok_or("missing INPUT")?)?.lines() {

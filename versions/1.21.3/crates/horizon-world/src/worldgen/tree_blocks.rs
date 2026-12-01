@@ -4,6 +4,7 @@ use super::{
     DecodeError, block_feature::FeatureBlockBindings, state_provider::properties::StateProperties,
 };
 use crate::{
+    block_placement::BlockPlacement,
     block_properties::BlockProperty,
     fluid::FluidTemplate,
     registry::{BlockRegistry, BlockStateId},
@@ -52,6 +53,10 @@ pub struct TreeBlocks {
     block: Vec<u32>,
     pub(crate) properties: Arc<StateProperties>,
     defaults: BTreeMap<String, BlockStateId>,
+    /// The placement transitions of this registry snapshot, for the
+    /// decorator placements that go through `BlockPlacement::place`
+    /// (`MossyCarpetBlock.placeAt`).
+    pub(crate) placement: Arc<BlockPlacement>,
 }
 impl std::fmt::Debug for TreeBlocks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -60,7 +65,7 @@ impl std::fmt::Debug for TreeBlocks {
             .finish_non_exhaustive()
     }
 }
-const DEFAULTS: [&str; 20] = [
+const DEFAULTS: [&str; 21] = [
     "minecraft:cobblestone",
     "minecraft:mossy_cobblestone",
     "minecraft:chest",
@@ -74,6 +79,7 @@ const DEFAULTS: [&str; 20] = [
     "minecraft:bee_nest",
     "minecraft:creaking_heart",
     "minecraft:pale_hanging_moss",
+    "minecraft:pale_moss_carpet",
     "minecraft:shelf_mushroom",
     "minecraft:water",
     "minecraft:lava",
@@ -85,7 +91,7 @@ const DEFAULTS: [&str; 20] = [
 impl TreeBlocks {
     pub(crate) fn build(bindings: &FeatureBlockBindings<'_>) -> Result<Self, DecodeError> {
         let registry: &BlockRegistry = bindings.registry();
-        let (providers, _, _) = bindings
+        let (providers, _, placement) = bindings
             .simple_blocks
             .as_ref()
             .ok_or(DecodeError::Field("tree state provider bindings"))?;
@@ -244,6 +250,7 @@ impl TreeBlocks {
             block,
             properties,
             defaults,
+            placement: placement.operations(),
         })
     }
     pub(crate) fn has(&self, state: BlockStateId, flag: u32) -> bool {

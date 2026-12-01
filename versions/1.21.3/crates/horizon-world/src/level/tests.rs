@@ -2752,14 +2752,11 @@ fn clicked_bucket_pours_beside_a_refusing_block() {
 }
 
 #[test]
-fn creaking_heart_follows_its_logs_and_the_night() {
+fn creaking_follows_its_logs() {
     let mut w = world!();
     let heart_at = BlockPos::new(0, 10, 0);
     let log = |w: &World, axis: &str| w.id("pale_oak_log", &[("axis", axis)]);
-    let heart = w.id(
-        "creaking_heart",
-        &[("axis", "y"), ("creaking_heart_state", "uprooted")],
-    );
+    let heart = w.id("creaking_heart", &[("axis", "y"), ("creaking", "disabled")]);
     let (below, above) = (BlockPos::new(0, 9, 0), BlockPos::new(0, 11, 0));
     w.put(heart_at, heart);
     w.put(below, log(&w, "y"));
@@ -2769,14 +2766,16 @@ fn creaking_heart_follows_its_logs_and_the_night() {
         !w.b()
             .creaking_heart_has_logs(&mut w.level, &mut w.ticks, heart_at, heart)
     );
-    // Day: a log update wakes the uprooted heart to dormant.
+    // Day: a log update wakes the disabled heart to dormant.
     let up = log(&w, "y");
     w.set(above, up);
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "dormant");
-    // Night: the same trunk wakes a fresh heart up.
+    assert_eq!(w.prop(heart_at, "creaking"), "dormant");
+    // Night: the same trunk leaves a fresh heart dormant; only the block
+    // entity's server tick wakes it to active (1.21.3 updateState never
+    // returns ACTIVE, unlike 1.21.4).
     w.level.day_time = 14000;
     w.put(heart_at, heart);
     w.put(above, w.b().air());
@@ -2784,8 +2783,8 @@ fn creaking_heart_follows_its_logs_and_the_night() {
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "awake");
-    // Placed without logs it stays uprooted.
+    assert_eq!(w.prop(heart_at, "creaking"), "dormant");
+    // Placed without logs it stays disabled.
     w.put(above, w.b().air());
     w.put(heart_at, heart);
     let air = w.b().air();
@@ -2793,7 +2792,7 @@ fn creaking_heart_follows_its_logs_and_the_night() {
     for _ in 0..3 {
         w.tick();
     }
-    assert_eq!(w.prop(heart_at, "creaking_heart_state"), "uprooted");
+    assert_eq!(w.prop(heart_at, "creaking"), "disabled");
 }
 
 #[test]

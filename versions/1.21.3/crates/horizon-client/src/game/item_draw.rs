@@ -35,9 +35,6 @@ impl ItemEnv for Env<'_, '_> {
             .native_item_model_property(property, stack, &mut value);
         value
     }
-    fn enchantment_in_tag(&self, enchantment: &str, tag: &str) -> bool {
-        self.game.stations().enchantments.in_tag(tag, enchantment)
-    }
     fn potion_effect_color(&self, contents: &Value) -> Option<i32> {
         // `PotionContents.getColorOr`: the effect mix when any effect is visible.
         let id = contents["potion"].as_str();
@@ -74,12 +71,6 @@ impl ItemEnv for Env<'_, '_> {
         }
         total as f32
     }
-    fn has_shift_down(&self) -> bool {
-        self.game.has_shift_down()
-    }
-    fn local_time(&self, pattern: &str, _locale: &str, _time_zone: Option<&str>) -> String {
-        local_time(pattern)
-    }
     fn random_float(&self) -> f32 {
         if self.game.clock.still() {
             // The same draw for a frame of the same world tick.
@@ -91,61 +82,6 @@ impl ItemEnv for Env<'_, '_> {
         (nanos % 1_000_000) as f32 / 1_000_000.0
     }
 }
-/// The days since 1970-01-01 as a civil (year, month, day) date.
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + i64::from(m <= 2), m, d)
-}
-/// `DateTimeFormatter.ofPattern(pattern).format(now)` for the month, day,
-/// year and time letters item models use, in the system time zone
-/// (`LocalTime` without a `time_zone`).
-pub(super) fn local_time(pattern: &str) -> String {
-    let now = chrono::Local::now();
-    let secs = now.timestamp() + i64::from(now.offset().local_minus_utc());
-    let (y, mo, d) = civil(secs.div_euclid(86_400));
-    let s = secs.rem_euclid(86_400);
-    let (h, mi, se) = (s / 3600, s / 60 % 60, s % 60);
-    let mut out = String::new();
-    let chars: Vec<char> = pattern.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        let mut n = 1;
-        while i + n < chars.len() && chars[i + n] == c {
-            n += 1;
-        }
-        let num = |v: i64| format!("{v:0n$}");
-        match c {
-            'M' => out += &num(i64::from(mo)),
-            'd' => out += &num(i64::from(d)),
-            'y' | 'u' => out += &if n == 2 { num(y % 100) } else { num(y) },
-            'H' => out += &num(h),
-            'm' => out += &num(mi),
-            's' => out += &num(se),
-            '\'' => {
-                // Quoted literal text.
-                let end = chars[i + 1..].iter().position(|&x| x == '\'');
-                if let Some(e) = end {
-                    out.extend(&chars[i + 1..i + 1 + e]);
-                    i += e + 2;
-                    continue;
-                }
-                n = 1;
-            }
-            other => out.extend(std::iter::repeat_n(other, n)),
-        }
-        i += n;
-    }
-    out
-}
-
 /// Banner and shield pattern textures from the banner pattern registry.
 pub(super) struct Host<'a> {
     banners: &'a horizon_client::banner::Banners,
@@ -268,6 +204,8 @@ impl Game<'_> {
                 pos: [s.x.floor() as i32, s.y.floor() as i32, s.z.floor() as i32],
             }),
             runs_normally: true,
+            // `dimensionType().natural()`: only the overworld, in vanilla.
+            natural: dimension == "minecraft:overworld",
         }
     }
     /// The local player as `ItemOwner`; `stack` is the stack drawn, to tell
@@ -280,6 +218,17 @@ impl Game<'_> {
         let mut owner = owner_at(position, self.yaw, "minecraft:player");
         owner.main_arm_left = self.settings.main_hand_left;
         owner.is_local_player = true;
+        // `ItemProperties`' generic `cooldown` (`lambda$static$4`):
+        // `Player.getCooldowns().getCooldownPercent(stack, 0)` — the
+        // group is the stack's `use_cooldown` group, else the item id.
+        // It was left at the default 0, so no `minecraft:cooldown`
+        // override predicate could ever match.
+        if let Some(stack) = stack {
+            let info = self.res.items().get(&stack.item);
+            let group =
+                horizon_client::cooldowns::group(stack, info.and_then(|i| i.use_cooldown.as_ref()));
+            owner.cooldown_percent = self.cooldowns.percent(&group, 0.0);
+        }
         owner.is_view_entity = true;
         owner.last_death_location = self
             .level
@@ -775,13 +724,6 @@ mod tests {
     }
 
     #[test]
-    fn civil_dates_follow_the_gregorian_calendar() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(19_716), (2023, 12, 25));
-        assert_eq!(civil(11_016), (2000, 2, 29));
-    }
-
-    #[test]
     fn a_shield_is_used_for_the_vanilla_s_time() {
         // Item.getUseDuration: an item with `blocks_attacks` (a shield) is
         // used for 72000 ticks, so its use animation (the arm held up)
@@ -802,5 +744,56 @@ mod tests {
         assert_eq!(use_duration(ComponentsView::of(&bow)), 72_000);
         // Anything else is not used at all.
         assert_eq!(use_duration(ComponentsView::of(&Components::new())), 0);
+    }
+
+    #[test]
+    fn a_cooling_down_stack_picks_the_cooldown_override() {
+        // `ItemProperties`' generic `cooldown` (`lambda$static$4`):
+        // `Player.getCooldowns().getCooldownPercent(stack, 0)`, clamped
+        // to 0..1 by `ClampedItemPropertyFunction.call` — so a stack
+        // halfway through its cooldown matches a 0.5 threshold, and a
+        // stack with no cooldown never does.
+        use horizon_assets::item_model::{ClientItem, Context, ItemModels, LayerContent, NoEnv};
+        let definition = ClientItem::decode_with_base(
+            &serde_json::from_str(
+                r#"{"overrides": [{"predicate": {"minecraft:cooldown": 0.5}, "model": "minecraft:item/cooling"}]}"#,
+            )
+            .unwrap(),
+            "minecraft:item/ender_pearl",
+        )
+        .unwrap();
+        let mut models = ItemModels::default();
+        models
+            .definitions
+            .insert("minecraft:item/ender_pearl".into(), definition);
+        models.prototypes.insert(
+            "minecraft:ender_pearl".into(),
+            Components::from_iter([(
+                "minecraft:item_model".into(),
+                json!("minecraft:item/ender_pearl"),
+            )]),
+        );
+        let chosen = |cooldown: f32| {
+            let owner = OwnerState {
+                cooldown_percent: cooldown,
+                ..Default::default()
+            };
+            let context = Context {
+                display: DisplayContext::Gui,
+                owner: Some(&owner),
+                level: None,
+                seed: 0,
+            };
+            let stack = StackView::new("minecraft:ender_pearl", 1);
+            let resolved = models.resolve(&stack, &context, &NoEnv);
+            assert_eq!(resolved.layers.len(), 1);
+            let LayerContent::Model { model } = &resolved.layers[0].content else {
+                panic!("expected model leaf")
+            };
+            model.clone()
+        };
+        assert_eq!(chosen(0.0), "minecraft:item/ender_pearl");
+        assert_eq!(chosen(0.5), "minecraft:item/cooling");
+        assert_eq!(chosen(1.0), "minecraft:item/cooling");
     }
 }

@@ -289,19 +289,18 @@ impl Game<'_> {
             *sy = (*sy + dy).clamp(f64::from(-(max_y - INSIDE_H)), 0.0);
         }
     }
-    /// `AdvancementWidget`'s title lines, description lines and width.
+    /// `AdvancementWidget`'s title line, description lines and width.
+    /// 1.21.3 keeps one title line, truncated to 163px
+    /// (`Font.substrByWidth`); 1.21.4 splits it into `titleLines` at 163px
+    /// with an 80px minimum width, which this port does not do.
     fn adv_widget_text(&self, i: usize) -> (Vec<Text>, Vec<Text>, f32) {
         let font = &self.gui.atlas.font;
         let a = &self.adv.tree.list[i];
         let Some(d) = &a.display else {
             return (Vec::new(), Vec::new(), 0.0);
         };
-        let title = font.split(&text_of(&d.title), 163.0);
-        let title_w = title
-            .iter()
-            .map(|l| font.width_text(l))
-            .fold(0.0f32, f32::max)
-            .max(80.0);
+        let title = vec![font.substr_by_width(&text_of(&d.title), 163.0)];
+        let title_w = font.width_text(&title[0]);
         let n = a.requirements.len();
         let progress_w = if n <= 1 {
             0.0
@@ -747,6 +746,21 @@ impl Game<'_> {
                 batch.text_styled(atlas, l, ix + f(x), iy + f(y + n as i32 * 9), color, true);
             }
         };
+        // 1.21.3 draws the description without a drop shadow, in grey
+        // (0xFFAAAAAA); 1.21.4's `drawMultilineText` draws it with a shadow
+        // in green.
+        let desc_lines = |batch: &mut HudBatch, lines: &[Text], x: i32, y: i32| {
+            for (n, l) in lines.iter().enumerate() {
+                batch.text_styled(
+                    atlas,
+                    l,
+                    ix + f(x),
+                    iy + f(y + n as i32 * 9),
+                    0xFFAAAAAA,
+                    false,
+                );
+            }
+        };
         let (title_x, progress_x) = if left_side {
             (desc_left, x - progress_w)
         } else {
@@ -768,7 +782,7 @@ impl Game<'_> {
         } else {
             title_bottom
         };
-        lines(batch, &desc, desc_left, desc_y, 0xFF00_FF00);
+        desc_lines(batch, &desc, desc_left, desc_y);
         let icon = ItemStack::new(&d.icon, 1);
         self.draw_item(batch, &icon, ix + f(x + 8), iy + f(y + 5));
     }

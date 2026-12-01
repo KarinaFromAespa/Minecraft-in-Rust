@@ -18,7 +18,7 @@ use horizon_core::{
     random::{LegacyRandom, RandomSource},
 };
 use horizon_world::registry::BlockStateId;
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 type Pos = (i32, i32, i32);
 
@@ -34,7 +34,6 @@ pub(super) fn heart_signal(world: &horizon_client::world::World, pos: BlockPos) 
 struct Host<'a> {
     mobs: &'a mut Vec<Mob>,
     added: Vec<Mob>,
-    uuids: &'a mut HashMap<u32, [i32; 4]>,
     creaking: Option<Arc<MobType>>,
     next_entity: &'a mut u32,
     spawning: bool,
@@ -65,18 +64,6 @@ impl HeartHost for Host<'_> {
             None => self.added.iter_mut().find(|m| m.id == id && !m.removed),
         }
     }
-    fn mob_for_uuid(&self, uuid: [i32; 4]) -> Option<u32> {
-        self.uuids
-            .iter()
-            .find(|(id, u)| **u == uuid && self.mob(**id).is_some())
-            .map(|(id, _)| *id)
-    }
-    fn uuid_for(&mut self, id: u32) -> [i32; 4] {
-        *self
-            .uuids
-            .entry(id)
-            .or_insert_with(horizon_client::save::random_uuid)
-    }
     fn creaking_type(&self) -> Option<Arc<MobType>> {
         self.creaking.clone()
     }
@@ -102,7 +89,7 @@ impl Game<'_> {
             .assets
             .registry
             .state(state)
-            .and_then(|s| s.properties.get("creaking_heart_state").cloned())
+            .and_then(|s| s.properties.get("creaking").cloned())
             .unwrap_or_default()
     }
     /// Runs `f` on the heart at `key` with the game's mobs and level random,
@@ -124,7 +111,6 @@ impl Game<'_> {
         ),
     ) -> Result<()> {
         let mut mobs = std::mem::take(&mut self.mobs);
-        let mut uuids = std::mem::take(&mut self.persist.uuids);
         let mut next_entity = self.next_entity;
         let mut random = self.world.random.clone();
         let spawning = self.spawning_monsters();
@@ -142,7 +128,6 @@ impl Game<'_> {
             let mut host = Host {
                 mobs: &mut mobs,
                 added: Vec::new(),
-                uuids: &mut uuids,
                 creaking,
                 next_entity: &mut next_entity,
                 spawning,
@@ -155,7 +140,6 @@ impl Game<'_> {
         self.mob_index = index;
         mobs.extend(added);
         self.mobs = mobs;
-        self.persist.uuids = uuids;
         self.next_entity = next_entity;
         self.world.random = random;
         let mut mob_events = Vec::new();
@@ -194,10 +178,8 @@ impl Game<'_> {
         else {
             return;
         };
-        let _ = self.with_heart(key, &mut heart, true, |h, w, lr, host, out| {
-            if let Some(w) = w {
-                creaking_heart::creaking_hurt(h, home, w, lr, host, out);
-            }
+        let _ = self.with_heart(key, &mut heart, false, |h, _, lr, host, out| {
+            creaking_heart::creaking_hurt(h, home, lr, host, out);
         });
         self.world
             .block_entities
@@ -241,14 +223,15 @@ impl Game<'_> {
         crumble(
             self,
             "minecraft:creaking_heart",
-            &[("creaking_heart_state", "awake")],
+            &[("creaking", "active")],
             10,
         );
     }
-    /// `CreakingHeartBlock.playerWillDestroy`: the heart's creaking twitches to
-    /// death and a natural heart drops experience. `onExplosionHit` does the
-    /// same for the creaking (`by_player` false), without the experience.
-    pub(super) fn creaking_heart_broken(&mut self, pos: [i32; 3], by_player: bool) {
+    /// `CreakingHeartBlock.playerWillDestroy`: the heart's creaking falls
+    /// apart. 1.21.3 has no `onExplosionHit` and drops no experience for a
+    /// broken heart (1.21.4's `tryAwardExperience` is 1.21.4-only); an
+    /// explosion reaches this through the block's removal.
+    pub(super) fn creaking_heart_broken(&mut self, pos: [i32; 3]) {
         let key = (pos[0], pos[1], pos[2]);
         if !matches!(
             self.world.block_entities.get(&key),
@@ -261,33 +244,14 @@ impl Game<'_> {
             return;
         };
         let _ = self.with_heart(key, &mut heart, false, |h, _, _, host, out| {
-            creaking_heart::remove_protector(h, host, true, out);
+            creaking_heart::remove_protector(h, host, out);
         });
-        let state = self.world.block(key.0, key.1, key.2);
-        let natural = self
-            .pack
-            .assets
-            .registry
-            .state(state)
-            .and_then(|s| s.properties.get("natural").cloned())
-            .is_some_and(|v| v == "true");
-        if by_player && natural && !self.creative && !self.spectator() {
-            let xp = 20 + self.world.random.next_int_bound(5).unwrap_or(0) as u32;
-            self.spawn_orbs(
-                [
-                    f64::from(pos[0]) + 0.5,
-                    f64::from(pos[1]) + 0.5,
-                    f64::from(pos[2]) + 0.5,
-                ],
-                xp,
-            );
-        }
         self.world
             .block_entities
             .put(key, BlockEntity::CreakingHeart(heart));
     }
     /// `CreakingHeartBlockEntity.serverTick` of the heart at `key`. Its slot
-    /// stays while uprooted, so that a heart whose block went away is still
+    /// stays while disabled, so that a heart whose block went away is still
     /// found here and lets go of its protector.
     pub(super) fn tick_creaking_heart(&mut self, key: Pos) -> Result<()> {
         let Some(BlockEntity::CreakingHeart(mut heart)) = self.world.block_entities.take(&key)
@@ -299,12 +263,12 @@ impl Game<'_> {
             // The block is gone: preRemoveSideEffects.
             self.world.block_entities.forget(&key);
             self.with_heart(key, &mut heart, false, |h, _, _, host, out| {
-                creaking_heart::remove_protector(h, host, false, out);
+                creaking_heart::remove_protector(h, host, out);
             })?;
             return Ok(());
         }
-        // getTicker: none once uprooted.
-        if self.heart_state_name(state) != "uprooted" {
+        // getTicker: none once disabled.
+        if self.heart_state_name(state) != "disabled" {
             let pos = [key.0, key.1, key.2];
             let others = creaking_heart::tick_updates(&heart);
             self.with_heart(key, &mut heart, others, |h, w, lr, host, out| {

@@ -344,32 +344,40 @@ impl Game<'_> {
     }
     /// `JukeboxSongPlayer.tick` of the jukebox at `key`, while it plays.
     pub(super) fn tick_jukebox(&mut self, key: (i32, i32, i32)) {
-        let playing = match self.world.block_entities.get(&key) {
-            Some(BlockEntity::Jukebox(j)) if j.playing => j.record().and_then(|r| {
-                let song = song_of_record(r, self.items())?;
-                Some((song, j.ticks))
-            }),
-            _ => None,
-        };
-        let Some((song, ticks)) = playing else {
-            return;
+        // A record-less jukebox that still plays (1.21.3: a data load that
+        // cleared the record does not stop the player — the
+        // stop-before-clear is a 1.21.4 addition) has no song to finish
+        // against, but its ticks still advance and it still emits
+        // JUKEBOX_PLAY while its audio lasts; the audio's own end stops it
+        // (`update_song_volumes`).
+        let (song, ticks) = match self.world.block_entities.get(&key) {
+            Some(BlockEntity::Jukebox(j)) if j.playing => {
+                match j.record().and_then(|r| song_of_record(r, self.items())) {
+                    Some(song) => (Some(song), j.ticks),
+                    None if self.jukebox_sounds.contains_key(&key) => (None, j.ticks),
+                    None => return,
+                }
+            }
+            _ => return,
         };
         let pos = [key.0, key.1, key.2];
-        let Some(s) = self.items().songs.get(&song).cloned() else {
-            return;
-        };
-        if s.finished(ticks) {
-            if let Some(BlockEntity::Jukebox(j)) = self.world.block_entities.get_mut(&key) {
-                j.playing = false;
-                j.song_clock_present = false;
-                j.ticks = 0;
+        if let Some(song) = &song {
+            let Some(s) = self.items().songs.get(song).cloned() else {
+                return;
+            };
+            if s.finished(ticks) {
+                if let Some(BlockEntity::Jukebox(j)) = self.world.block_entities.get_mut(&key) {
+                    j.playing = false;
+                    j.song_clock_present = false;
+                    j.ticks = 0;
+                }
+                self.stop_song_heard(pos);
+                self.jukebox_changed(pos);
+                return;
             }
-            self.stop_song_heard(pos);
-            self.jukebox_changed(pos);
-            return;
-        }
-        if !self.jukebox_sounds.contains_key(&key) && ticks == 0 {
-            self.start_song(pos, &song);
+            if !self.jukebox_sounds.contains_key(&key) && ticks == 0 {
+                self.start_song(pos, song);
+            }
         }
         if ticks % 20 == 0 {
             // `JukeboxSongPlayer.tick`: `gameEvent(JUKEBOX_PLAY, pos,
@@ -411,6 +419,20 @@ impl Game<'_> {
             ) {
                 self.audio.stop_and_release(id);
                 self.jukebox_sounds.remove(&k);
+                // A record-less song that kept playing after its record was
+                // cleared (1.21.3) ends when its audio does: the player has
+                // no song to finish against, so the tick never stops it —
+                // clear the playing state here and post the stop the tick
+                // would have posted.
+                if matches!(self.world.block_entities.get(&k), Some(BlockEntity::Jukebox(j)) if j.playing && j.record().is_none())
+                {
+                    if let Some(BlockEntity::Jukebox(j)) = self.world.block_entities.get_mut(&k) {
+                        j.playing = false;
+                        j.song_clock_present = false;
+                        j.ticks = 0;
+                    }
+                    self.stop_song_heard([k.0, k.1, k.2]);
+                }
             }
         }
     }

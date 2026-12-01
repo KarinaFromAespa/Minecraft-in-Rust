@@ -2525,8 +2525,10 @@ impl Game<'_> {
                 .collect();
             self.adv.progress.criteria.insert(id, obtained);
             let a = &tree.list[i];
+            // 1.21.3 has no `showAdvancements` packet flag (a 1.21.5
+            // addition): a completed advancement toasts whenever its
+            // display says so.
             if !p.reset
-                && p.show
                 && self.adv.progress.done(a)
                 && let Some(d) = a.display.as_ref().filter(|d| d.show_toast)
                 && self.toast_allowed("advancement", &a.id)
@@ -2917,7 +2919,7 @@ mod tests {
     /// The chat hover: the JSON a client receives, and the spans drawn here.
     fn hover(a: &adv::Advancement) -> (Value, Text) {
         let local = decorate_name(a.display.as_ref().unwrap());
-        let sent = adv_name(a).component()["with"][0]["hover_event"]["value"].clone();
+        let sent = adv_name(a).component()["with"][0]["hoverEvent"]["value"].clone();
         (sent, local)
     }
 

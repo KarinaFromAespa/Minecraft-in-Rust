@@ -1329,6 +1329,21 @@ impl Font {
         }
         lines
     }
+    /// `Font.substrByWidth`: the longest prefix of `t` that fits in
+    /// `max_width`, styles kept — one line, never wrapped (1.21.3's
+    /// advancement title; 1.21.4 splits it into `titleLines` instead).
+    pub fn substr_by_width(&self, t: &Text, max_width: f32) -> Text {
+        let mut width = 0.0;
+        let mut end = 0;
+        for (c, style) in t.chars() {
+            width += self.advance(c, style);
+            if width > max_width {
+                break;
+            }
+            end += 1;
+        }
+        t.slice(0, end)
+    }
     /// Characters of `s` that fit in `width` (Font.plainSubstrByWidth).
     pub fn fit(&self, s: &str, width: f32) -> usize {
         let mut w = 0.0;
@@ -1526,6 +1541,31 @@ mod tests {
         assert!(metrics.take_patches().is_empty());
         assert!(!rendered.take_patches().is_empty());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// `Font.substrByWidth` (1.21.3's advancement title): one truncated
+    /// line, never wrapped — where `split` would return two lines.
+    #[test]
+    fn substr_by_width_truncates_to_one_line() {
+        let sheet = png(16, 8, |x, _| x < 2 || (8..14).contains(&x));
+        let def = br#"{"providers":[{"type":"space","advances":{" ":4}},{"type":"bitmap","file":"minecraft:font/a.png","ascent":7,"chars":["ab"]}]}"#;
+        let root = root(
+            "substr",
+            &[
+                ("assets/minecraft/font/default.json", def),
+                ("assets/minecraft/textures/font/a.png", &sheet),
+            ],
+        );
+        let font = load(&root);
+        let _ = std::fs::remove_dir_all(root);
+        assert_eq!(font.width("a b"), 14.0);
+        let text = Text::literal("ab ab");
+        // a + b = 10; the space would take it to 14.
+        assert_eq!(font.substr_by_width(&text, 10.0).plain(), "ab");
+        assert_eq!(font.substr_by_width(&text, 9.0).plain(), "a");
+        assert_eq!(font.substr_by_width(&text, 14.0).plain(), "ab ");
+        assert_eq!(font.substr_by_width(&text, 100.0).plain(), "ab ab");
+        assert_eq!(font.split(&text, 10.0).len(), 2);
     }
 
     #[test]

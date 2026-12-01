@@ -332,9 +332,11 @@ fn witch_sound(m: &mut Mob, events: &mut Vec<MobEvent>, name: &'static str) {
     let pitch = 0.8 + m.random.next_float() * 0.4;
     events.push(MobEvent::Sound(name, m.center(), 1.0, pitch));
 }
-/// `WitchRenderer.extractRenderState`'s `isHoldingPotion`: the main hand holds
-/// a potion, either a drunk one (kept by the potion's name, `drink`) or a
-/// plain potion item.
+/// `WitchItemLayer.render`'s potion check: the right hand holds
+/// `Items.POTION`, so a potion is held at the nose. A drunk potion is kept
+/// by the potion's name (`drink`); a plain potion item matches directly.
+/// (1.21.4 precomputes this same check as `isHoldingPotion` in
+/// `WitchRenderer.extractRenderState`; 1.21.3 evaluates it in the layer.)
 pub fn holds_potion(item: &str) -> bool {
     matches!(
         item,
@@ -457,6 +459,33 @@ mod tests {
         assert!(events.is_empty());
         let mut untouched = LegacyRandom::new(11);
         assert_eq!(quiet.random.next_float(), untouched.next_float());
+    }
+
+    /// `WitchItemLayer.render` in 1.21.3 holds a potion at the nose only
+    /// when the right hand holds `Items.POTION` — a splash or lingering
+    /// potion is a different item and rides the crossed arms instead. The
+    /// witch's own drink potions arrive as the potion's id (see `drink`),
+    /// which vanilla carries as the `PotionContents` of that same
+    /// `Items.POTION` stack (1.21.3 `Witch`: `PotionContents.createItemStack`
+    /// with water breathing, fire resistance, healing, swiftness).
+    #[test]
+    fn only_a_potion_is_held_at_the_nose() {
+        assert!(holds_potion("minecraft:potion"));
+        for potion in [
+            "minecraft:water_breathing",
+            "minecraft:fire_resistance",
+            "minecraft:healing",
+            "minecraft:swiftness",
+        ] {
+            assert!(holds_potion(potion), "{potion}");
+        }
+        for other in [
+            "minecraft:splash_potion",
+            "minecraft:lingering_potion",
+            "minecraft:stick",
+        ] {
+            assert!(!holds_potion(other), "{other}");
+        }
     }
 
     /// The hoisted list is exactly the set `is_raider` answers yes for.

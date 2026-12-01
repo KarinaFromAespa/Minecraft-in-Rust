@@ -888,9 +888,6 @@ impl Menu {
         }
         if self.kind == Kind::Stonecutter {
             // StonecutterMenu.clickMenuButton: an invalid index is taken too.
-            if self.data[0] == id {
-                return false;
-            }
             if id >= 0 && (id as usize) < self.stone.recipes.len() {
                 self.data[0] = id;
                 self.stone_setup_result(env, id);

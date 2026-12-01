@@ -2,7 +2,7 @@
 //! eight to twelve seconds, scared off by cats (`Phantom`).
 use super::{
     Mob, MobEvent, MobWorld, Species, Who,
-    control::MoveKind,
+    control::{LookKind, MoveKind},
     goals::{Cx, Goal, MOVE, TARGET, goal_clone, reduced},
 };
 use horizon_core::geometry::trig::Mth;
@@ -12,6 +12,12 @@ use horizon_core::{geometry::Vec3, random::RandomSource};
 /// `vector` the move target, `attrs.speed` the move control's speed.
 pub fn register(m: &mut Mob) {
     m.ai.mov.kind = MoveKind::Custom;
+    // `Phantom$PhantomLookControl.tick()` is an empty override in vanilla
+    // 1.21.3 (and 1.21.4): the look control never touches the head, so the
+    // pitch `PhantomMoveControl` sets from the flight angle stands. The
+    // generic look tick would zero that pitch every tick, so the phantom
+    // keeps its own pitch (`LookKind::Fixed`, as a pollinating bee does).
+    m.ai.look.kind = LookKind::Fixed;
     m.attrs.speed = 0.1;
     m.extra.home = Some([
         m.position.x.floor() as i32,
@@ -539,6 +545,34 @@ mod tests {
                 },
             );
         }
+    }
+
+    /// `Phantom$PhantomLookControl.tick()` is an empty override in vanilla
+    /// 1.21.3 (and 1.21.4): the look control never touches the head, so the
+    /// pitch `PhantomMoveControl` sets from the flight angle stands. The
+    /// generic look tick resets a `Default` look control's pitch to 0 every
+    /// tick, which would flatten every dive and climb.
+    #[test]
+    fn a_phantoms_look_control_keeps_the_pitch_its_move_control_sets() {
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let ty = std::sync::Arc::make_mut(&mut kind);
+        ty.id = "minecraft:phantom".into();
+        ty.species = Species::Phantom;
+        let mut m = Mob::new(1, kind, Vec3::new(0.5, 80.0, 0.5), 0.0);
+        register(&mut m);
+        // A move target ten blocks below and five across: the move control
+        // pitches the head down along the flight path.
+        m.extra.vector = [5.5, 70.0, 0.5];
+        move_control(&mut m);
+        let pitch = m.head_pitch;
+        assert!(pitch < 0.0, "diving pitches the head down, got {pitch}");
+        // The look tick runs after the move tick in `serverAiStep`; vanilla's
+        // phantom look control is a no-op, so the pitch must survive it.
+        m.look_control_tick();
+        assert_eq!(
+            m.head_pitch, pitch,
+            "the look control must not zero the flight pitch"
+        );
     }
 }
 

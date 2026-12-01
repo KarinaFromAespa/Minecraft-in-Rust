@@ -679,15 +679,18 @@ pub struct ItemRenderer {
     glint_atlas: Mutex<HashMap<String, Rect>>,
 }
 
-/// Every `items/**/*.json` client item definition, by identifier. Through
-/// `json_folder`: from the prepared data file when the root has one.
+/// Every `models/item/*.json` client item definition, by item id. Through
+/// `json_folder`: from the prepared data file when the root has one. The
+/// file's own model id is `item/<name>`; the definition is keyed by the item
+/// id, as the stack's `minecraft:item_model` component names it.
 fn load_definitions(root: &Path) -> BTreeMap<String, ClientItem> {
     let mut out = BTreeMap::new();
     let Ok(namespaces) = fs::read_dir(root.join("assets")) else {
         return out;
     };
     for ns in namespaces.flatten() {
-        let Ok(folder) = horizon_world::json_folder::read(&ns.path().join("items")) else {
+        let Ok(folder) = horizon_world::json_folder::read(&ns.path().join("models").join("item"))
+        else {
             continue;
         };
         let namespace = ns.file_name().to_string_lossy().into_owned();
@@ -695,7 +698,8 @@ fn load_definitions(root: &Path) -> BTreeMap<String, ClientItem> {
             let Some(text) = file.bytes().ok().and_then(|b| std::str::from_utf8(b).ok()) else {
                 continue;
             };
-            match ClientItem::from_json(text) {
+            let base = format!("{namespace}:item/{}", file.name);
+            match ClientItem::from_json_with_base(text, &base) {
                 Ok(item) => {
                     out.insert(format!("{namespace}:{}", file.name), item);
                 }
@@ -853,6 +857,9 @@ impl ItemRenderer {
             .unwrap_or_else(|_| {
                 Arc::new(BakedItemModel {
                     quads: Vec::new(),
+                    // The last-resort fallback is the missing cube's stand-in,
+                    // not a `BuiltInModel`: nothing draws it specially.
+                    custom_renderer: false,
                     uses_block_light: false,
                     particle: horizon_assets::model::Material {
                         sprite: horizon_assets::item_bake::MISSING_SPRITE.to_owned(),
@@ -925,6 +932,7 @@ impl ItemRenderer {
             seed,
         };
         let resolved = self.models.resolve(stack, &ctx, env);
+        let components = self.models.components_view(stack);
         let mut animated = false;
         let layers = resolved
             .layers
@@ -939,7 +947,28 @@ impl ItemRenderer {
                                 let extents = self.quad_extents(&model, &baked);
                                 (baked, extents)
                             });
-                        (LayerGeometry::Quads(baked.clone()), baked, extents)
+                        // `ItemRenderer.renderItem`: a `BuiltInModel`
+                        // (`isCustomRenderer`) — and an unfoiled trident —
+                        // render through the without-level renderer, not as
+                        // quads. A CIT rule already swapped this stack's
+                        // model, so the pack's model draws instead.
+                        if rule.is_none()
+                            && let Some(special) =
+                                special::bewlr_special(stack, layer.foil, baked.custom_renderer)
+                        {
+                            let argument = special.argument(&|key| components.get(key).cloned());
+                            let extents = self.special_extents(&special);
+                            (
+                                LayerGeometry::Special {
+                                    model: special,
+                                    argument,
+                                },
+                                baked,
+                                extents,
+                            )
+                        } else {
+                            (LayerGeometry::Quads(baked.clone()), baked, extents)
+                        }
                     }
                     LayerContent::Missing => {
                         let baked = self.bake(MISSING_MODEL);
@@ -1089,7 +1118,6 @@ fn custom_model_data_json(tag: &Tag) -> Value {
 /// The resolver's view of a client stack: its item, count and component patch.
 pub fn stack_view(stack: &crate::items::ItemStack) -> StackView {
     let mut view = StackView::new(&stack.item, stack.count as i32);
-    view.bundle_selected = stack.data().map_or(-1, |d| d.bundle_selected.0);
     if let Some(Tag::Compound(c)) = crate::item_data::components_tag(stack.damage, stack.data()) {
         for (k, v) in &c {
             let key = k.to_string_lossy();
@@ -1188,7 +1216,7 @@ impl ItemSink for WorldSink<'_> {
 pub fn item_spin(age_in_ticks: f32, bob_offset: f32) -> f32 {
     age_in_ticks / 20.0 + bob_offset
 }
-/// `ItemClusterRenderState.getRenderedAmount`.
+/// `ItemEntityRenderer.getRenderedAmount`.
 pub fn rendered_amount(count: u32) -> u32 {
     match count {
         0..=1 => 1,
@@ -1198,8 +1226,8 @@ pub fn rendered_amount(count: u32) -> u32 {
         _ => 5,
     }
 }
-/// `ItemEntityRenderer.submitMultipleFromCount`: the poses of each copy of
-/// a stack (`seed` is `ItemClusterRenderState.getSeedForItemStack`).
+/// `ItemEntityRenderer.renderMultipleFromCount`: the poses of each copy of
+/// a stack (`seed` is `ItemEntityRenderer.getSeedForItemStack`).
 pub fn cluster_poses(state: &ItemRenderState, pose: Mat4, amount: u32, seed: i64) -> Vec<Mat4> {
     if amount == 0 {
         return Vec::new();
@@ -1244,62 +1272,68 @@ mod tests {
     use super::*;
 
     #[test]
-    fn custom_model_flags_select_their_model_after_stack_nbt_decoding() {
+    fn custom_model_data_int_selects_its_override_after_stack_nbt_decoding() {
+        // 1.21.3's `CustomModelData` is a single int (`CODEC`/`STREAM_CODEC`),
+        // not the 1.21.4 floats/flags/strings/colors record, and the
+        // `custom_model_data` property reads it unclamped.
         let mut actual = Vec::new();
-        for flags in [
-            Tag::List(vec![Tag::Byte(1), Tag::Byte(0)]),
-            Tag::ByteArray(vec![1, 0]),
-        ] {
+        for value in [0, 1, 2, 3] {
             let mut stack = crate::items::ItemStack::new("minecraft:diamond", 1);
-            let component = Tag::compound([
-                ("flags", flags),
-                ("floats", Tag::List(vec![Tag::Float(1.25f32.to_bits())])),
-                ("colors", Tag::List(vec![Tag::Int(0x12_34_56)])),
-                ("strings", Tag::List(vec![Tag::String("keep".into())])),
-            ]);
             (stack.damage, stack.extra) = crate::item_data::decode_components(Some(
-                &Tag::compound([("minecraft:custom_model_data", component)]),
+                &Tag::compound([("minecraft:custom_model_data", Tag::Int(value))]),
             ));
             let view = stack_view(&stack);
-            for index in 0..3 {
-                let mut models = ItemModels::default();
-                models.prototypes.insert(
-                    "minecraft:diamond".into(),
-                    BTreeMap::from([(
-                        "minecraft:item_model".into(),
-                        serde_json::json!("minecraft:diamond"),
-                    )]),
-                );
-                models.definitions.insert("minecraft:diamond".into(), ClientItem::decode(&serde_json::json!({
-                    "model": {"type": "minecraft:condition", "property": "minecraft:custom_model_data", "index": index,
-                        "on_true": {"type": "minecraft:model", "model": "horizon:item/yes"},
-                        "on_false": {"type": "minecraft:model", "model": "horizon:item/no"}}
-                })).unwrap());
-                let resolved = models.resolve(
-                    &view,
-                    &Context {
-                        display: DisplayContext::Gui,
-                        owner: None,
-                        level: None,
-                        seed: 0,
-                    },
-                    &horizon_assets::item_model::NoEnv,
-                );
-                assert_eq!(resolved.layers.len(), 1);
-                actual.push(
-                    resolved.layers[0].content
-                        == LayerContent::Model {
-                            model: "horizon:item/yes".into(),
-                        },
-                );
-            }
-            // Non-boolean fields must retain their codec's numeric/string values.
-            let component = view.patch["minecraft:custom_model_data"].as_ref().unwrap();
-            assert_eq!(component["floats"], serde_json::json!([1.25]));
-            assert_eq!(component["colors"], serde_json::json!([0x12_34_56]));
-            assert_eq!(component["strings"], serde_json::json!(["keep"]));
+            assert_eq!(
+                view.patch["minecraft:custom_model_data"].as_ref().unwrap(),
+                &serde_json::json!(value)
+            );
+            let mut models = ItemModels::default();
+            models.prototypes.insert(
+                "minecraft:diamond".into(),
+                BTreeMap::from([(
+                    "minecraft:item_model".into(),
+                    serde_json::json!("minecraft:diamond"),
+                )]),
+            );
+            models.definitions.insert(
+                "minecraft:diamond".into(),
+                ClientItem::decode_with_base(
+                    &serde_json::json!({
+                        "overrides": [
+                            {"predicate": {"minecraft:custom_model_data": 3}, "model": "horizon:item/three"},
+                            {"predicate": {"minecraft:custom_model_data": 1}, "model": "horizon:item/one"}
+                        ]
+                    }),
+                    "minecraft:item/diamond",
+                )
+                .unwrap(),
+            );
+            let resolved = models.resolve(
+                &view,
+                &Context {
+                    display: DisplayContext::Gui,
+                    owner: None,
+                    level: None,
+                    seed: 0,
+                },
+                &horizon_assets::item_model::NoEnv,
+            );
+            assert_eq!(resolved.layers.len(), 1);
+            let LayerContent::Model { model } = &resolved.layers[0].content else {
+                panic!("expected model leaf")
+            };
+            actual.push(model.clone());
         }
-        assert_eq!(actual, [true, false, false, true, false, false]);
+        assert_eq!(
+            actual,
+            [
+                "minecraft:item/diamond",
+                "horizon:item/one",
+                "horizon:item/one",
+                // Both overrides hold at 3; the last one in file order wins.
+                "horizon:item/one",
+            ]
+        );
     }
 
     #[test]
@@ -1435,7 +1469,7 @@ mod tests {
         Ok(())
     }
 
-    /// Definitions live at any depth (`items/<dir>/<name>.json`), as
+    /// Definitions live at any depth (`models/item/<dir>/<name>.json`), as
     /// ModelEngine's `modelengine:postman/head` does.
     #[test]
     fn item_definitions_load_from_nested_folders() -> crate::Result<()> {
@@ -1443,7 +1477,7 @@ mod tests {
             "horizon-item-definitions-nested-{}",
             std::process::id()
         ));
-        let definitions = root.join("assets/horizon/items");
+        let definitions = root.join("assets/horizon/models/item");
         fs::create_dir_all(definitions.join("postman"))?;
         let empty = r#"{"model":{"type":"minecraft:empty"}}"#;
         fs::write(definitions.join("top.json"), empty)?;
@@ -1460,7 +1494,7 @@ mod tests {
     #[test]
     fn a_server_keeps_prototypes_without_definitions() -> crate::Result<()> {
         let root = std::env::temp_dir().join(format!("horizon-item-server-{}", std::process::id()));
-        let definitions = root.join("assets/horizon/items");
+        let definitions = root.join("assets/horizon/models/item");
         fs::create_dir_all(&definitions)?;
         fs::write(
             definitions.join("top.json"),
@@ -1512,8 +1546,9 @@ mod tests {
         let mut models = ItemModels::default();
         models.definitions.insert(
             "horizon:fixture".into(),
-            ClientItem::from_json(
-                r#"{"model":{"type":"minecraft:model","model":"horizon:item/fixture"}}"#,
+            ClientItem::from_json_with_base(
+                r#"{"parent": "item/generated"}"#,
+                "horizon:item/fixture",
             )
             .unwrap(),
         );
@@ -1780,5 +1815,278 @@ mod tests {
             }
             assert_eq!(got, transform_normal(m, direction_vector(d)), "{d:?}");
         }
+    }
+
+    /// `ItemRenderer.renderItem`'s gate, end to end: a `builtin/entity`
+    /// item resolves to the without-level renderer's special model — the
+    /// shield keeps its blocking override's model as the base — an
+    /// unfoiled trident does too, and a bell, a spyglass or an enchanted
+    /// trident keeps its flat model layer.
+    #[test]
+    fn without_level_items_resolve_to_their_special_model() -> crate::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("horizon-bewlr-resolve-{}", std::process::id()));
+        let item_dir = root.join("assets/minecraft/models/item");
+        fs::create_dir_all(&item_dir)?;
+        // The item JSONs: only the shield carries an override; the rest
+        // are plain `builtin/entity` or flat models.
+        for item in [
+            "chest",
+            "trapped_chest",
+            "ender_chest",
+            "conduit",
+            "decorated_pot",
+            "red_bed",
+            "white_banner",
+            "skeleton_skull",
+            "player_head",
+            "white_shulker_box",
+            "shulker_box",
+        ] {
+            fs::write(
+                item_dir.join(format!("{item}.json")),
+                r#"{"parent": "builtin/entity"}"#,
+            )?;
+        }
+        fs::write(
+            item_dir.join("shield.json"),
+            r#"{"overrides": [{"predicate": {"minecraft:blocking": 1}, "model": "item/shield_blocking"}]}"#,
+        )?;
+        for item in ["trident", "bell", "spyglass"] {
+            fs::write(
+                item_dir.join(format!("{item}.json")),
+                r#"{"parent": "item/generated", "textures": {"layer0": "item/stick"}}"#,
+            )?;
+        }
+        let items = [
+            "shield",
+            "chest",
+            "trapped_chest",
+            "ender_chest",
+            "conduit",
+            "decorated_pot",
+            "red_bed",
+            "white_banner",
+            "skeleton_skull",
+            "player_head",
+            "white_shulker_box",
+            "shulker_box",
+            "trident",
+            "bell",
+            "spyglass",
+        ];
+        let defaults: serde_json::Map<String, serde_json::Value> = items
+            .iter()
+            .map(|item| {
+                (
+                    format!("minecraft:{item}"),
+                    serde_json::json!({"minecraft:item_model": format!("minecraft:{item}")}),
+                )
+            })
+            .collect();
+        fs::write(
+            root.join("items.json"),
+            serde_json::Value::Object(defaults).to_string(),
+        )?;
+        // The baked models: `builtin/entity` for the special items — the
+        // shield and its blocking form told apart by their light (the
+        // shield's own `gui_light: front` against the blocking model's
+        // inherited `side`) — and the flat generator for the trident,
+        // bell and spyglass.
+        let mut models = BTreeMap::new();
+        for (item, particle) in [
+            ("shield", "block/dark_oak_planks"),
+            ("shield_blocking", "block/oak_planks"),
+            ("chest", "block/oak_planks"),
+            ("trapped_chest", "block/oak_planks"),
+            ("ender_chest", "block/obsidian"),
+            ("conduit", "block/conduit"),
+            ("decorated_pot", "entity/decorated_pot/decorated_pot_side"),
+            ("red_bed", "block/red_wool"),
+            ("white_banner", "block/oak_planks"),
+            ("skeleton_skull", "block/soul_sand"),
+            ("player_head", "block/soul_sand"),
+            ("white_shulker_box", "block/white_shulker_box"),
+            ("shulker_box", "block/shulker_box"),
+        ] {
+            models.insert(
+                format!("minecraft:item/{item}"),
+                horizon_assets::model::CuboidModel::from_json(&format!(
+                    r#"{{"parent": "builtin/entity", "textures": {{"particle": "minecraft:{particle}"}}{gui_light}}}"#,
+                    gui_light = if item == "shield" {
+                        r#", "gui_light": "front""#
+                    } else {
+                        ""
+                    },
+                ))
+                .unwrap(),
+            );
+        }
+        for item in ["trident", "bell", "spyglass"] {
+            models.insert(
+                format!("minecraft:item/{item}"),
+                horizon_assets::model::CuboidModel::from_json(
+                    r#"{"parent": "item/generated", "textures": {"layer0": "item/stick"}}"#,
+                )
+                .unwrap(),
+            );
+        }
+        let library = horizon_assets::resolve::ModelLibrary::with_item_generator(models).unwrap();
+        let renderer = ItemRenderer::load_with_library(&root, Ok(Arc::new(library)))?;
+        let _ = fs::remove_dir_all(&root);
+        let resolve = |stack: &StackView, owner: Option<&OwnerState>| {
+            renderer.resolve(
+                stack,
+                DisplayContext::Gui,
+                owner,
+                None,
+                0,
+                &horizon_assets::item_model::NoEnv,
+            )
+        };
+        let kind = |state: &ItemRenderState| {
+            assert_eq!(state.layers.len(), 1, "one layer: {state:?}");
+            match &state.layers[0].geometry {
+                LayerGeometry::Special { model, .. } => Some(model.kind.clone()),
+                LayerGeometry::Quads(_) => None,
+            }
+        };
+        use horizon_assets::item_model::SpecialKind;
+        for (item, expected) in [
+            ("minecraft:shield", SpecialKind::Shield),
+            (
+                "minecraft:chest",
+                SpecialKind::Chest {
+                    texture: "minecraft:normal".to_owned(),
+                    openness: 0.0,
+                    chest_type: "single".to_owned(),
+                },
+            ),
+            (
+                "minecraft:trapped_chest",
+                SpecialKind::Chest {
+                    texture: "minecraft:trapped".to_owned(),
+                    openness: 0.0,
+                    chest_type: "single".to_owned(),
+                },
+            ),
+            (
+                "minecraft:ender_chest",
+                SpecialKind::Chest {
+                    texture: "minecraft:ender".to_owned(),
+                    openness: 0.0,
+                    chest_type: "single".to_owned(),
+                },
+            ),
+            ("minecraft:conduit", SpecialKind::Conduit),
+            ("minecraft:decorated_pot", SpecialKind::DecoratedPot),
+            (
+                "minecraft:red_bed",
+                SpecialKind::Bed {
+                    texture: "minecraft:entity/bed/red".to_owned(),
+                },
+            ),
+            (
+                "minecraft:white_banner",
+                SpecialKind::Banner {
+                    color: "white".to_owned(),
+                    wall: false,
+                },
+            ),
+            (
+                "minecraft:skeleton_skull",
+                SpecialKind::Head {
+                    kind: "skeleton".to_owned(),
+                    texture: None,
+                    animation: 0.0,
+                },
+            ),
+            ("minecraft:player_head", SpecialKind::PlayerHead),
+            (
+                "minecraft:white_shulker_box",
+                SpecialKind::ShulkerBox {
+                    texture: "minecraft:shulker_white".to_owned(),
+                    openness: 0.0,
+                },
+            ),
+            (
+                "minecraft:shulker_box",
+                SpecialKind::ShulkerBox {
+                    texture: "minecraft:shulker".to_owned(),
+                    openness: 0.0,
+                },
+            ),
+            ("minecraft:trident", SpecialKind::Trident),
+        ] {
+            let state = resolve(&StackView::new(item, 1), None);
+            assert_eq!(kind(&state), Some(expected), "{item} resolves special");
+        }
+        // A bell and a spyglass keep their flat model layer.
+        for item in ["minecraft:bell", "minecraft:spyglass"] {
+            let state = resolve(&StackView::new(item, 1), None);
+            assert_eq!(kind(&state), None, "{item} draws quads");
+            assert_eq!(state.layers[0].foil, FoilType::None);
+        }
+        // A blocking shield resolves to the same special model, on its
+        // blocking model's base (told apart here by the light: the
+        // blocking model inherits the marker's `side`, the shield sets
+        // its own `front`).
+        let blocking = OwnerState {
+            using_this_item: true,
+            ..Default::default()
+        };
+        let state = resolve(&StackView::new("minecraft:shield", 1), Some(&blocking));
+        assert_eq!(kind(&state), Some(SpecialKind::Shield));
+        assert!(
+            state.layers[0].uses_block_light,
+            "the blocking base inherits the marker's side light"
+        );
+        let state = resolve(&StackView::new("minecraft:shield", 1), None);
+        assert!(
+            !state.layers[0].uses_block_light,
+            "item/shield.json sets gui_light front"
+        );
+        // An enchanted trident draws its flat model with the glint.
+        let mut enchanted = StackView::new("minecraft:trident", 1);
+        enchanted.patch.insert(
+            "minecraft:enchantments".into(),
+            Some(serde_json::json!({"levels": {"minecraft:loyalty": 3}})),
+        );
+        let state = resolve(&enchanted, None);
+        assert_eq!(kind(&state), None, "an enchanted trident draws quads");
+        assert_eq!(state.layers[0].foil, FoilType::Standard);
+        // The shield's and banner's arguments come from the stack.
+        let mut banner_shield = StackView::new("minecraft:shield", 1);
+        banner_shield.patch.insert(
+            "minecraft:base_color".into(),
+            Some(serde_json::json!("red")),
+        );
+        banner_shield.patch.insert(
+            "minecraft:banner_patterns".into(),
+            Some(serde_json::json!([{"pattern": "minecraft:stripe_bottom", "color": "blue"}])),
+        );
+        let state = resolve(&banner_shield, None);
+        let LayerGeometry::Special { argument, .. } = &state.layers[0].geometry else {
+            panic!("a banner shield resolves special");
+        };
+        assert_eq!(argument["minecraft:base_color"], serde_json::json!("red"));
+        assert_eq!(
+            argument["minecraft:banner_patterns"],
+            serde_json::json!([{"pattern": "minecraft:stripe_bottom", "color": "blue"}])
+        );
+        let mut banner = StackView::new("minecraft:white_banner", 1);
+        banner.patch.insert(
+            "minecraft:banner_patterns".into(),
+            Some(serde_json::json!([{"pattern": "minecraft:stripe_bottom", "color": "blue"}])),
+        );
+        let state = resolve(&banner, None);
+        let LayerGeometry::Special { argument, .. } = &state.layers[0].geometry else {
+            panic!("a banner resolves special");
+        };
+        assert_eq!(
+            argument,
+            &serde_json::json!([{"pattern": "minecraft:stripe_bottom", "color": "blue"}])
+        );
+        Ok(())
     }
 }

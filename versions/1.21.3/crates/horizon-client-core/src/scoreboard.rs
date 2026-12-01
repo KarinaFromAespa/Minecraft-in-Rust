@@ -109,7 +109,6 @@ pub fn style_from_json(v: &Value) -> Style {
     if let Some(c) = o.get("color").and_then(Value::as_str) {
         s.color = text::named_color(c).or_else(|| component::hex_color(c));
     }
-    s.shadow_color = o.get("shadow_color").and_then(component::shadow_color);
     let flag = |k: &str| o.get(k).and_then(Value::as_bool);
     s.bold = flag("bold");
     s.italic = flag("italic");
@@ -243,7 +242,6 @@ pub const CUSTOM_STATS: &[&str] = &[
     "minecart_one_cm",
     "boat_one_cm",
     "pig_one_cm",
-    "happy_ghast_one_cm",
     "horse_one_cm",
     "aviate_one_cm",
     "swim_one_cm",
@@ -1367,7 +1365,7 @@ fn decompose(c: &Comp) -> (serde_json::Map<String, Value>, Vec<Comp>) {
                     "separator" => {
                         node.insert(k.clone(), canonical_component(v));
                     }
-                    "hover_event" => {
+                    "hoverEvent" => {
                         let mut h = v.clone();
                         if let Some(value) = h.get("value").cloned()
                             && h.get("action").and_then(Value::as_str) == Some("show_text")

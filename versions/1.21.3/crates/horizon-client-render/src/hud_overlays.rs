@@ -297,7 +297,7 @@ impl Titles {
             self.time = self.fade_in + self.stay + self.fade_out;
         }
     }
-    /// `clearTitles`.
+    /// `clear`.
     pub fn clear(&mut self) {
         self.title = None;
         self.subtitle = None;

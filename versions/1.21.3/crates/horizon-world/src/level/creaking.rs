@@ -1,7 +1,6 @@
 //! The creaking heart block (`CreakingHeartBlock`): its state follows the
-//! pale oak logs on both ends of its axis and the `creaking_active`
-//! environment attribute. The block entity (protector, particles, resin)
-//! lives with the entities in the client.
+//! pale oak logs on both ends of its axis. The block entity (protector,
+//! particles, resin) lives with the entities in the client.
 use super::{Behaviours, LevelAccess, Sim, Ticks, update::rel};
 use crate::registry::BlockStateId;
 use horizon_core::{geometry::Direction, position::BlockPos};
@@ -16,12 +15,6 @@ fn axis_directions(axis: &str) -> [Direction; 2] {
 }
 
 impl<L: LevelAccess + ?Sized> Sim<'_, L> {
-    /// `EnvironmentAttributes.CREAKING_ACTIVE`: the overworld day timeline
-    /// turns it on from 12600 to 23400.
-    pub(crate) fn creaking_active(&self) -> bool {
-        self.level.dimension_type().has_timeline("minecraft:day")
-            && (12600..23401).contains(&self.level.day_time().rem_euclid(24000))
-    }
     /// `CreakingHeartBlock.hasRequiredLogs`: pale oak logs along the axis.
     pub(crate) fn heart_has_required_logs(&self, state: BlockStateId, pos: BlockPos) -> bool {
         let b = self.b;
@@ -32,18 +25,14 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 && b.table.text(neighbour, b.props.axis) == axis
         })
     }
-    /// `CreakingHeartBlock.updateState`: an uprooted heart with its logs wakes
-    /// (at night) or goes dormant.
+    /// `CreakingHeartBlock.updateState`: an disabled heart with its logs goes
+    /// dormant; waking to `ACTIVE` is the block entity's server tick, never
+    /// this placement/shape update (1.21.4 wakes it here at night).
     pub(crate) fn heart_update_state(&self, state: BlockStateId, pos: BlockPos) -> BlockStateId {
         let b = self.b;
-        let uprooted = b.table.text(state, b.props.creaking_heart_state) == "uprooted";
-        if uprooted && self.heart_has_required_logs(state, pos) {
-            let next = if self.creaking_active() {
-                "awake"
-            } else {
-                "dormant"
-            };
-            b.table.set_text(state, b.props.creaking_heart_state, next)
+        let disabled = b.table.text(state, b.props.creaking) == "disabled";
+        if disabled && self.heart_has_required_logs(state, pos) {
+            b.table.set_text(state, b.props.creaking, "dormant")
         } else {
             state
         }
@@ -62,14 +51,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
 }
 
 impl Behaviours {
-    /// `EnvironmentAttributes.CREAKING_ACTIVE` at the level's time.
-    pub fn creaking_active<L: LevelAccess + ?Sized>(
-        &self,
-        level: &mut L,
-        ticks: &mut Ticks,
-    ) -> bool {
-        self.sim(level, ticks).creaking_active()
-    }
     /// `CreakingHeartBlock.hasRequiredLogs`.
     pub fn creaking_heart_has_logs<L: LevelAccess + ?Sized>(
         &self,

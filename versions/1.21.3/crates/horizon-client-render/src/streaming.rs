@@ -4255,10 +4255,16 @@ mod tests {
                         level(x, z) > 35,
                         "view {view}: ({x}, {z})"
                     );
-                    // ChunkTrackingView.contains, at any view distance the player may ask for.
+                    // ChunkTrackingView.contains, at any view distance the player may ask for:
+                    // 1.21.3's `isWithinDistance(..., true)`: a column of slack on each axis,
+                    // then the longer reach loses one more and the shorter counts whole.
                     let tracked = |v: i64| {
-                        let gap = |d: i32| i64::from(((d).abs() - 2).max(0));
-                        gap(x - 40).pow(2) + gap(z + 9).pow(2) < v * v
+                        let (dx, dz) = (
+                            i64::from(((x - 40).abs() - 1).max(0)),
+                            i64::from(((z + 9).abs() - 1).max(0)),
+                        );
+                        let (lo, hi) = (dx.min(dz), dx.max(dz));
+                        lo * lo + (hi - 1).max(0) * (hi - 1).max(0) < v * v
                     };
                     if tracked(i64::from(view)) {
                         for (dx, dz) in (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (dx, dz))) {

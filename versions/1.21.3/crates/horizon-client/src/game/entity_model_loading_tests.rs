@@ -1,5 +1,9 @@
 //! Model-batch equivalence tests and an opt-in benchmark of the actual loaders.
-use super::{armor_stands::ArmorStandAssets, boats::BoatModels, minecarts::CartModels};
+use super::{
+    armor_stands::{ArmorStandAssets, EquipmentLayer, LayerDye},
+    boats::BoatModels,
+    minecarts::CartModels,
+};
 use horizon_client::mobs::{EntityModelDocument, Part, load_model};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs, hint::black_box, path::Path, time::Instant};
@@ -111,7 +115,7 @@ fn baseline(root: &Path) -> BTreeMap<String, Part> {
         }
     }
     // The fixture contains only entity-models.json; armor equipment is absent.
-    let _ = fs::read_dir(root.join("assets/minecraft/equipment"));
+    let _ = fs::read_dir(root.join("assets/minecraft/models/equipment"));
     for model in ["armor_stand", "armor_stand_small"] {
         if let Some(part) = load_model(root, &format!("minecraft:{model}#main")) {
             models.insert(format!("{model}/main"), part);
@@ -210,7 +214,7 @@ fn entity_model_batches_preserve_parts_missing_layers_and_load_failures() {
 #[test]
 fn armor_equipment_loads_without_an_entity_model_document() {
     let root = FixtureRoot::new();
-    let equipment = root.0.join("assets/minecraft/equipment");
+    let equipment = root.0.join("assets/minecraft/models/equipment");
     fs::create_dir_all(&equipment).unwrap();
     fs::write(
         equipment.join("leather.json"),
@@ -228,8 +232,16 @@ fn armor_equipment_loads_without_an_entity_model_document() {
     assert_eq!(
         assets.equipment["minecraft:leather"]["humanoid"],
         vec![
-            ("entity/equipment/humanoid/leather".into(), Some(0x123456)),
-            ("entity/equipment/humanoid/leather_overlay".into(), None),
+            EquipmentLayer {
+                texture: "entity/equipment/humanoid/leather".into(),
+                dye: LayerDye::Dyeable(Some(0x123456)),
+                use_player_texture: false,
+            },
+            EquipmentLayer {
+                texture: "entity/equipment/humanoid/leather_overlay".into(),
+                dye: LayerDye::Plain,
+                use_player_texture: false,
+            },
         ]
     );
     assert!(!assets.equipment.contains_key("minecraft:invalid"));
@@ -238,7 +250,7 @@ fn armor_equipment_loads_without_an_entity_model_document() {
 #[test]
 fn content_mods_equipment_loads_under_its_namespace() {
     let root = FixtureRoot::new();
-    let equipment = root.0.join("assets/gems/equipment");
+    let equipment = root.0.join("assets/gems/models/equipment");
     fs::create_dir_all(&equipment).unwrap();
     fs::write(
         equipment.join("ruby.json"),
@@ -259,7 +271,108 @@ fn content_mods_equipment_loads_under_its_namespace() {
     let assets = ArmorStandAssets::load(&root.0, None);
     assert_eq!(
         assets.equipment["gems:ruby"]["humanoid_leggings"],
-        vec![("gems:entity/equipment/humanoid_leggings/ruby".into(), None)]
+        vec![EquipmentLayer {
+            texture: "gems:entity/equipment/humanoid_leggings/ruby".into(),
+            dye: LayerDye::Plain,
+            use_player_texture: false,
+        }]
+    );
+}
+
+#[test]
+fn armor_equipment_loads_all_six_layer_kinds() {
+    // 1.21.3's `EquipmentModel.LayerType` (the fixtures mirror the jar's
+    // `models/equipment/*.json` files): humanoid, humanoid_leggings, wings,
+    // wolf_body, horse_body and llama_body — not just the humanoid kinds.
+    let root = FixtureRoot::new();
+    let equipment = root.0.join("assets/minecraft/models/equipment");
+    fs::create_dir_all(&equipment).unwrap();
+    fs::write(
+        equipment.join("leather.json"),
+        serde_json::to_vec(&json!({"layers": {
+            "horse_body": [{"dyeable": {"color_when_undyed": -6265536}, "texture": "minecraft:leather"}],
+            "humanoid": [
+                {"dyeable": {"color_when_undyed": -6265536}, "texture": "minecraft:leather"},
+                {"texture": "minecraft:leather_overlay"}
+            ],
+            "humanoid_leggings": [
+                {"dyeable": {"color_when_undyed": -6265536}, "texture": "minecraft:leather"},
+                {"texture": "minecraft:leather_overlay"}
+            ]
+        }}))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        equipment.join("armadillo_scute.json"),
+        serde_json::to_vec(&json!({"layers": {"wolf_body": [
+            {"texture": "minecraft:armadillo_scute"},
+            {"dyeable": {}, "texture": "minecraft:armadillo_scute_overlay"}
+        ]}}))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        equipment.join("elytra.json"),
+        serde_json::to_vec(&json!({"layers": {"wings": [
+            {"texture": "minecraft:elytra", "use_player_texture": true}
+        ]}}))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        equipment.join("red_carpet.json"),
+        serde_json::to_vec(&json!({"layers": {"llama_body": [
+            {"texture": "minecraft:red"}
+        ]}}))
+        .unwrap(),
+    )
+    .unwrap();
+    let assets = ArmorStandAssets::load(&root.0, None);
+    let leather = &assets.equipment["minecraft:leather"];
+    assert_eq!(
+        leather["horse_body"],
+        vec![EquipmentLayer {
+            texture: "entity/equipment/horse_body/leather".into(),
+            dye: LayerDye::Dyeable(Some(0xA06540)),
+            use_player_texture: false,
+        }]
+    );
+    assert_eq!(leather["humanoid"].len(), 2);
+    assert_eq!(leather["humanoid_leggings"].len(), 2);
+    // The wolf overlay is dyeable with no colour when undyed: distinct
+    // from a plain layer, which renders white.
+    assert_eq!(
+        assets.equipment["minecraft:armadillo_scute"]["wolf_body"],
+        vec![
+            EquipmentLayer {
+                texture: "entity/equipment/wolf_body/armadillo_scute".into(),
+                dye: LayerDye::Plain,
+                use_player_texture: false,
+            },
+            EquipmentLayer {
+                texture: "entity/equipment/wolf_body/armadillo_scute_overlay".into(),
+                dye: LayerDye::Dyeable(None),
+                use_player_texture: false,
+            },
+        ]
+    );
+    // The elytra's wings layer uses the player's texture (the cape).
+    assert_eq!(
+        assets.equipment["minecraft:elytra"]["wings"],
+        vec![EquipmentLayer {
+            texture: "entity/equipment/wings/elytra".into(),
+            dye: LayerDye::Plain,
+            use_player_texture: true,
+        }]
+    );
+    assert_eq!(
+        assets.equipment["minecraft:red_carpet"]["llama_body"],
+        vec![EquipmentLayer {
+            texture: "entity/equipment/llama_body/red".into(),
+            dye: LayerDye::Plain,
+            use_player_texture: false,
+        }]
     );
 }
 

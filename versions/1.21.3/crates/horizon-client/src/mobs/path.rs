@@ -155,6 +155,11 @@ pub struct PathMob {
     pub can_walk_over_fences: bool,
     /// Striders stand on lava (`canStandOnFluid`).
     pub stands_on_lava: bool,
+    /// The heart a heart-bound creaking is tied to
+    /// (`CreakingTransient.homePos`): its pathfinding never leads it further
+    /// than 32 blocks from here. Any other mob keeps this empty, even one
+    /// with a home of its own.
+    pub home: Option<[i32; 3]>,
 }
 impl PathMob {
     pub fn malus(&self, t: PathType) -> f32 {
@@ -178,6 +183,24 @@ impl PathMob {
             self.position.z.floor() as i32,
         ]
     }
+}
+
+/// `CreakingTransient$HomeNodeEvaluator.getPathType` (`MAX_DISTANCE_TO_HOME_SQ`
+/// is 1024): a node further than 32 blocks from the heart — and further than
+/// the transient itself is — is BLOCKED, so a heart-bound creaking can path
+/// back home from outside the leash but never chases a player past it.
+/// Anything else defers to the walk evaluator.
+fn home_leash_blocks(home: [i32; 3], mob: [i32; 3], node: [i32; 3]) -> bool {
+    let dist_sqr = |a: [i32; 3], b: [i32; 3]| {
+        let (dx, dy, dz) = (
+            i64::from(a[0] - b[0]),
+            i64::from(a[1] - b[1]),
+            i64::from(a[2] - b[2]),
+        );
+        dx * dx + dy * dy + dz * dz
+    };
+    let node_dist = dist_sqr(home, node);
+    node_dist > 1024 && node_dist > dist_sqr(home, mob)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -589,6 +612,13 @@ impl<'a, 'w> Finder<'a, 'w> {
     fn path_type_of_mob(&self, x: i32, y: i32, z: i32) -> PathType {
         if let Evaluator::Swim { .. } = self.eval {
             return self.swim_path_type(x, y, z);
+        }
+        // `CreakingTransient$HomeNodeEvaluator`: a heart-bound creaking's
+        // pathfinding never leads it further than 32 blocks from its heart.
+        if let Some(home) = self.mob.home
+            && home_leash_blocks(home, self.mob.block_position(), [x, y, z])
+        {
+            return PathType::Blocked;
         }
         let mut types = self.within_bb(x, y, z);
         // EnumSet iteration follows declaration order.
@@ -1566,5 +1596,41 @@ mod tests {
         let mut p = path(nodes.clone());
         p.raise_cauldron_nodes(|_, _, _| false);
         assert_eq!(p.nodes, nodes);
+    }
+
+    /// `CreakingTransient$HomeNodeEvaluator.getPathType`: the leash is 32
+    /// blocks from the heart, and a node past it is only blocked when it
+    /// would take the transient further from home than it already is.
+    #[test]
+    fn a_heart_bound_creaking_cannot_pathfind_away_from_its_heart() {
+        let home = [0, 64, 0];
+        assert!(
+            home_leash_blocks(home, [0, 64, 0], [40, 64, 0]),
+            "40 blocks out, mob at home: blocked"
+        );
+        assert!(
+            home_leash_blocks(home, [0, 64, 0], [33, 64, 0]),
+            "33 blocks out is past 32 squared"
+        );
+        assert!(
+            !home_leash_blocks(home, [0, 64, 0], [32, 64, 0]),
+            "exactly 32 blocks out is allowed"
+        );
+        assert!(
+            !home_leash_blocks(home, [0, 64, 0], [22, 64, 22]),
+            "22 blocks on the diagonal is inside"
+        );
+        assert!(
+            home_leash_blocks(home, [0, 64, 0], [23, 64, 23]),
+            "23 blocks on the diagonal is past 32 squared"
+        );
+        assert!(
+            !home_leash_blocks(home, [45, 64, 0], [40, 64, 0]),
+            "a transient already past the leash may path back home"
+        );
+        assert!(
+            home_leash_blocks(home, [30, 64, 0], [40, 64, 0]),
+            "40 out is further than the mob's own 30"
+        );
     }
 }

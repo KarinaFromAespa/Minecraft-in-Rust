@@ -291,6 +291,10 @@ fn suggestions_like_vanilla() {
     );
     // Underscore-separated parts match too (SharedSuggestionProvider.matchesSubStr).
     assert_eq!(suggestions("give @s sword"), ["minecraft:diamond_sword"]);
+    // 1.21.3 splits only on `.` and `_`: a `/` does not start a new part
+    // (1.21.4's MATCH_SPLITTER adds `/`).
+    assert!(!matches_sub_str("sword", "minecraft:diamond/sword"));
+    assert!(matches_sub_str("sword", "minecraft:diamond_sword"));
     assert_eq!(suggestions("kill @"), ["@a", "@e", "@n", "@p", "@r", "@s"]);
     assert_eq!(suggestions("kill @e"), ["["]);
     assert_eq!(suggestions("kill @e[ty"), ["type="]);

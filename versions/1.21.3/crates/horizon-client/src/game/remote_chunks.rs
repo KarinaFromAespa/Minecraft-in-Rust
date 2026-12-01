@@ -376,6 +376,10 @@ impl Game<'_> {
     /// `handleLevelChunkWithLight`: the column replaces any loaded one, and
     /// its block entities load their update tags. `decoded` is the column the
     /// decoder made with `format`; another format since means decode again.
+    /// 1.21.4's `replaceWithPacketData` also refreshes the cache's
+    /// empty-section set for a re-sent column (`refreshEmptySections`); the
+    /// Rust keeps no such set (a re-send diffs the sections' actual
+    /// contents), so there is nothing to refresh.
     pub(super) fn remote_chunk(
         &mut self,
         p: &play::LevelChunkWithLight,

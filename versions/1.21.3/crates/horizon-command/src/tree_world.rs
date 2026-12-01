@@ -258,8 +258,6 @@ fn attribute(d: &mut Dispatcher, root: usize) {
     d.executes(bget, "attribute.base.get");
     let bscale = d.argument(bget, "scale", double());
     d.executes(bscale, "attribute.base.get");
-    let reset = d.literal(base, "reset");
-    d.executes(reset, "attribute.base.reset");
     let modifier = d.literal(attr, "modifier");
     let add = d.literal(modifier, "add");
     let id = d.argument(add, "id", ArgType::Id("attribute_modifiers"));

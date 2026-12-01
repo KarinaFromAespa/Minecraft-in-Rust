@@ -923,7 +923,11 @@ fn classic_world_selection_is_silent_until_the_entry_launches() {
 }
 
 #[test]
-fn middle_clicking_a_world_selects_it_without_joining() {
+fn middle_clicking_a_world_selects_nothing() {
+    // `AbstractSelectionList.mouseClicked` in 1.21.3 takes only the left
+    // button (`isValidMouseClick`: `button == 0`), so a middle click on a
+    // row selects nothing. (1.21.4's `AbstractContainerWidget.mouseClicked`
+    // dispatches a click of any button to the row.)
     let mut f = Fixture::new();
     f.world("World", "World");
     f.title.enter_singleplayer();
@@ -937,7 +941,36 @@ fn middle_clicking_a_world_selects_it_without_joining() {
             .enabled
     };
     assert!(!enabled(&f, "Edit"), "nothing is selected yet");
-    assert!(f.title.select_world_at(240.0, 60.0, size));
+    assert!(!f.title.select_world_at(240.0, 60.0, size));
+    assert!(
+        matches!(f.title.mode, Mode::Select { selected: None, .. }),
+        "no row is selected"
+    );
+    assert!(!enabled(&f, "Edit"), "the selection callback never runs");
+    // Outside the rows nothing happens either.
+    assert!(!f.title.select_world_at(240.0, 250.0, size));
+}
+
+#[test]
+fn a_row_starts_four_pixels_below_the_lists_top() {
+    // `AbstractSelectionList.getEntryAtPosition`: the row index counts from
+    // 4 below the list's top, so the strip just under the top belongs to no
+    // row.
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    f.title.enter_singleplayer();
+    let size = (480.0, 262.0);
+    // Three pixels below the top: no row.
+    assert_eq!(
+        f.title.click(240.0, LIST_TOP + 3.0, size),
+        (Action::None, false)
+    );
+    assert!(matches!(f.title.mode, Mode::Select { selected: None, .. }));
+    // Four pixels below: the first row.
+    assert_eq!(
+        f.title.click(240.0, LIST_TOP + 4.0, size),
+        (Action::None, false)
+    );
     assert!(matches!(
         f.title.mode,
         Mode::Select {
@@ -945,15 +978,59 @@ fn middle_clicking_a_world_selects_it_without_joining() {
             ..
         }
     ));
-    assert!(
-        enabled(&f, "Edit"),
-        "the selection callback reaches the footer"
-    );
-    // Again on the selected row: still only a selection, not a join.
-    assert!(f.title.select_world_at(240.0, 60.0, size));
-    assert!(matches!(f.title.mode, Mode::Select { .. }));
-    // Outside the rows (the footer) nothing is selected.
-    assert!(!f.title.select_world_at(240.0, 250.0, size));
+}
+
+#[test]
+fn the_scrollbar_column_sits_ten_pixels_past_the_rows_right_edge() {
+    // `AbstractSelectionList.getScrollbarPosition`: the row's right edge
+    // plus the 10-pixel outline padding, so the 6-wide column is 385..391
+    // on a 480-wide screen.
+    let mut f = Fixture::new();
+    for i in 0..5 {
+        f.world(&format!("World{i}"), &format!("World {i}"));
+    }
+    f.select();
+    let size = (480.0, 262.0);
+    // Just left of the column: no hold, a drag moves nothing.
+    f.title.click(384.0, 60.0, size);
+    f.title.drag((384.0, 100.0), size);
+    assert_eq!(f.title.scroll.get().amount, 0.0);
+    f.title.release();
+    // Inside the column: the drag scrolls to the end of the list.
+    f.title.click(386.0, 60.0, size);
+    f.title.drag((386.0, 100.0), size);
+    // Five rows hold 5 * 36 + 4 pixels over a 153-pixel list.
+    assert_eq!(f.title.scroll.get().amount, 31.0);
+}
+
+#[test]
+fn focusing_a_half_cut_row_scrolls_it_into_view() {
+    // `AbstractSelectionList.setFocused`: a focused row is scrolled into
+    // view (`ensureVisible`).
+    let mut f = Fixture::new();
+    for i in 0..10 {
+        f.world(&format!("World{i}"), &format!("World {i}"));
+    }
+    f.select();
+    let size = (480.0, 262.0);
+    // Ten rows hold 10 * 36 + 4 pixels over a 153-pixel list; one wheel
+    // step scrolls 18 down, leaving the fifth row's middle visible but
+    // its bottom cut off.
+    f.title.scroll_worlds(-1.0, (240.0, 100.0), size);
+    assert_eq!(f.title.scroll.get().amount, 18.0);
+    // The fifth row's middle: its top is 49 + 4 + 4 * 36 - 18, its middle
+    // 16 below that.
+    assert!(f.title.focus_world_row((240.0, 195.0), size));
+    assert!(matches!(
+        f.title.mode,
+        Mode::Select {
+            selected: Some(4),
+            ..
+        }
+    ));
+    // `ensureVisible`: the bottom is 202 - 179 - 36 - 36 = -49 short, so
+    // the list scrolls 49 further.
+    assert_eq!(f.title.scroll.get().amount, 67.0);
 }
 
 #[test]
@@ -1279,8 +1356,8 @@ fn scrolled_world_list_draws_inside_the_list_and_drags_its_scroller() {
     }
     f.select();
     let size = (480.0, 262.0);
-    // SelectWorldScreen's list: 49 to h - 60, scroller at the row's right + 8.
-    let bar = (480.0 / 2.0 - ROW_WIDTH / 2.0 + ROW_WIDTH + 8.0 + 3.0, 60.0);
+    // SelectWorldScreen's list: 49 to h - 60, scroller at the row's right + 10.
+    let bar = (480.0 / 2.0 - ROW_WIDTH / 2.0 + ROW_WIDTH + 10.0 + 3.0, 60.0);
     f.title.click(bar.0, bar.1, size);
     f.title.drag((bar.0, 120.0), size);
     let moved = f.title.scroll.get().amount;
@@ -1292,6 +1369,30 @@ fn scrolled_world_list_draws_inside_the_list_and_drags_its_scroller() {
     let mut batch = HudBatch::new([480, 262]);
     f.title.draw(&atlas, &mut batch, (0.0, 0.0), true);
     assert!(!batch.vertices.is_empty());
+}
+
+#[test]
+fn world_list_rows_draw_their_text_without_a_shadow() {
+    // `WorldListEntry.render` in 1.21.3 draws the name, the date line and
+    // the details line with no shadow (`drawString(..., false)`); 1.21.4's
+    // five-argument `drawString` shadows them instead. A shadow pass draws
+    // each glyph again one pixel down and right, in the text colour dimmed
+    // by 0.25 (`HudBatch::styled_text`), so a shadowed row leaves vertices
+    // in the dimmed colours inside the row's text band, and no other draw
+    // in that band uses them.
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    f.select();
+    let atlas = crate::hud::HudAtlas::build(Path::new("/nonexistent/horizon-test-assets")).unwrap();
+    let mut batch = HudBatch::new([480, 262]);
+    f.title.draw(&atlas, &mut batch, (0.0, 0.0), true);
+    // The first row starts at LIST_TOP + 4: its name at +1, the date line
+    // at +12 and the details at +21, each glyph 8 tall, its shadow one
+    // pixel lower. White dims to 0xFF3F3F3F, the grey lines to 0xFF202020.
+    let shadowed = batch.vertices.iter().filter(|v| {
+        matches!(v.color, 0xFF3F_3F3F | 0xFF20_2020) && (54.0..=83.0).contains(&v.pos[1])
+    });
+    assert_eq!(shadowed.count(), 0);
 }
 
 #[test]
@@ -2253,35 +2354,17 @@ fn cancel_stops_the_optimization() {
 }
 
 #[test]
-fn a_world_that_needs_file_fixing_cannot_be_optimized() {
-    let mut f = Fixture::new();
-    f.world("World", "World");
-    let path = f.title.saves.join("World/level.dat");
-    f.select();
-    f.click("Edit");
-    // SelectWorldScreen only enables Edit for a world that needs no file
-    // fixing (`LevelSummary.canEdit`), so the data goes stale while the
-    // edit screen is open.
-    let mut root = crate::save::read_dat(&path).unwrap();
-    if let Some(Tag::Compound(data)) = root.get_mut("Data") {
-        data.insert("DataVersion".into(), Tag::Int(3000));
-    }
-    crate::save::write_dat(&path, root).unwrap();
-    f.click("Optimize World");
-    f.click("I Know What I'm Doing!");
-    // `OptimizeWorldScreen.create` returns null: `setScreen(null)`.
-    assert!(matches!(f.title.mode, Mode::Main));
-    assert!(f.title.optimize.is_none());
-}
-
-#[test]
 fn a_finished_optimization_stamps_the_level_data() {
     let mut f = Fixture::new();
     f.world("World", "World");
     let path = f.title.saves.join("World/level.dat");
     let mut root = crate::save::read_dat(&path).unwrap();
     if let Some(Tag::Compound(data)) = root.get_mut("Data") {
-        data.insert("DataVersion".into(), Tag::Int(4950));
+        // A 1.20.1 world (3465), older than this tree's current version:
+        // the 26.3 fixture's 4950 is newer than 1.21.3's 4082, and the
+        // upgrader never downgrades (`upgrade_tag` returns early when the
+        // version is already at or past the target).
+        data.insert("DataVersion".into(), Tag::Int(3465));
     }
     crate::save::write_dat(&path, root).unwrap();
     f.select();

@@ -225,7 +225,6 @@ fn is_animal(id: &str) -> bool {
             | "camel"
             | "camel_husk"
             | "sniffer"
-            | "happy_ghast"
             | "nautilus"
             | "zombie_nautilus"
     )
@@ -1364,11 +1363,6 @@ pub fn mob_to_nbt(
             map.insert("Peek".into(), Tag::Byte(m.extra.counter as i8));
             map.insert("Color".into(), Tag::Byte(m.extra.color as i8));
         }
-        // HappyGhast.addAdditionalSaveData: the still timeout (`serverStillTimeout`,
-        // kept in `counter`), which vanilla writes even at 0.
-        "minecraft:happy_ghast" => {
-            map.insert("still_timeout".into(), Tag::Int(m.extra.counter));
-        }
         // GlowSquid.addAdditionalSaveData.
         "minecraft:glow_squid" => {
             map.insert(
@@ -1677,9 +1671,8 @@ pub fn mob_to_nbt(
         if let Some(saddle) = m.saddle_item() {
             equipment.insert("saddle".into(), crate::save::item_to_nbt(&saddle));
         }
-        // A happy ghast wears its harness in the body slot (and a nautilus
-        // its armour, a sulfur cube its swallowed block, a wolf its armor,
-        // with the durability it lost).
+        // A nautilus wears its armour in the body slot (a sulfur cube its
+        // swallowed block, a wolf its armor, with the durability it lost).
         if crate::mobs::species::body_slot(m.species())
             && let Some(id) = &m.extra.body
         {
@@ -2028,8 +2021,8 @@ pub fn mob_from_nbt_with_random(
         if !crate::mobs::equine::is_equine(m.species()) {
             let slot = |key| eq.get(key).and_then(|i| text(i.get("id"))).map(Into::into);
             m.extra.head = slot("head");
-            // A happy ghast wears its harness in the body slot (and a
-            // nautilus its armour, a sulfur cube its swallowed block).
+            // A nautilus wears its armour in the body slot (a sulfur cube
+            // its swallowed block).
             if crate::mobs::species::body_slot(m.species()) {
                 m.extra.body = slot("body");
             }
@@ -2659,11 +2652,6 @@ pub fn mob_from_nbt_with_random(
             .get("carriedBlockState")
             .and_then(|t| state_from_nbt(registry, t))
             .filter(|&state| !is_air(registry, state));
-    }
-    // HappyGhast.readAdditionalSaveData: the still timeout, 0 when absent (a fresh
-    // ghast, or one saved by a version that did not write it).
-    if m.species() == crate::mobs::Species::HappyGhast {
-        m.extra.counter = number(tag.get("still_timeout")).unwrap_or(0) as i32;
     }
     if m.species() == crate::mobs::Species::Shulker {
         m.extra.variant3 = number(tag.get("AttachFace")).unwrap_or(0).clamp(0, 5) as u8;
@@ -4086,40 +4074,44 @@ pub fn offers_to_nbt(offers: &[crate::merchant::MerchantOffer]) -> Tag {
             Tag::compound(entries)
         })
         .collect::<Vec<_>>();
-    // An empty list is the field's default: left out.
-    if recipes.is_empty() {
-        return Tag::Compound(Compound::new());
-    }
+    // 1.21.3's `MerchantOffers.CODEC` is `fieldOf("Recipes")`: the field is
+    // required, so an empty list is written as an empty list, never left out
+    // (1.21.4 made it `optionalFieldOf` with an empty-list default).
     Tag::compound([("Recipes", Tag::List(recipes))])
 }
-/// The offers of a `MerchantOffers.CODEC` tag.
-pub fn offers_from_nbt(tag: &Tag) -> Vec<crate::merchant::MerchantOffer> {
+/// The offers of a `MerchantOffers.CODEC` tag, or `None` when the tag cannot
+/// be decoded: 1.21.3's codec is `fieldOf("Recipes")`, so a missing or
+/// non-list `Recipes` fails the decode (vanilla logs "Failed to load offers"
+/// and keeps the offers unset). 1.21.4 made the field optional.
+pub fn offers_from_nbt(tag: &Tag) -> Option<Vec<crate::merchant::MerchantOffer>> {
     use crate::merchant::{ItemCost, MerchantOffer};
     let Some(Tag::List(recipes)) = tag.get("Recipes") else {
-        return Vec::new();
+        return None;
     };
-    recipes
-        .iter()
-        .filter_map(|r| {
-            let cost = |key| {
-                r.get(key)
-                    .and_then(item_from_nbt)
-                    .map(|stack| ItemCost { stack })
-            };
-            Some(MerchantOffer {
-                base_cost_a: cost("buy")?,
-                cost_b: cost("buyB"),
-                result: r.get("sell").and_then(item_from_nbt)?,
-                uses: number(r.get("uses")).unwrap_or(0) as i32,
-                max_uses: number(r.get("maxUses")).unwrap_or(4) as i32,
-                reward_exp: number(r.get("rewardExp")).unwrap_or(1) != 0,
-                special_price_diff: number(r.get("specialPrice")).unwrap_or(0) as i32,
-                demand: number(r.get("demand")).unwrap_or(0) as i32,
-                price_multiplier: float(r.get("priceMultiplier")).unwrap_or(0.0) as f32,
-                xp: number(r.get("xp")).unwrap_or(1) as i32,
+    Some(
+        recipes
+            .iter()
+            .filter_map(|r| {
+                let cost = |key| {
+                    r.get(key)
+                        .and_then(item_from_nbt)
+                        .map(|stack| ItemCost { stack })
+                };
+                Some(MerchantOffer {
+                    base_cost_a: cost("buy")?,
+                    cost_b: cost("buyB"),
+                    result: r.get("sell").and_then(item_from_nbt)?,
+                    uses: number(r.get("uses")).unwrap_or(0) as i32,
+                    max_uses: number(r.get("maxUses")).unwrap_or(4) as i32,
+                    reward_exp: number(r.get("rewardExp")).unwrap_or(1) != 0,
+                    special_price_diff: number(r.get("specialPrice")).unwrap_or(0) as i32,
+                    demand: number(r.get("demand")).unwrap_or(0) as i32,
+                    price_multiplier: float(r.get("priceMultiplier")).unwrap_or(0.0) as f32,
+                    xp: number(r.get("xp")).unwrap_or(1) as i32,
+                })
             })
-        })
-        .collect()
+            .collect(),
+    )
 }
 /// The villager brain's `job_site`, `home` and `meeting_point` memories.
 fn put_memories(map: &mut Compound, m: &Mob) {
@@ -4189,9 +4181,14 @@ fn read_villager(m: &mut Mob, tag: &Tag) {
     if offers_tag.is_none() && xp == 0 && tag.get("LastRestock").is_none() {
         return;
     }
-    let offers = offers_tag.map(offers_from_nbt).unwrap_or_default();
+    // A present-but-undecodable `Offers` leaves the offers unset, as vanilla
+    // does on a failed `MerchantOffers.CODEC` parse (offers generated when
+    // first asked for, keeping the experience).
+    let offers = offers_tag.and_then(offers_from_nbt);
+    let unset = offers.is_none();
+    let offers = offers.unwrap_or_default();
     m.extra.trade = Some(Box::new(Trader {
-        unset: offers_tag.is_none(),
+        unset,
         xp: number(tag.get("Xp")).unwrap_or(0) as i32,
         offers,
         last_restock: number(tag.get("LastRestock")).unwrap_or(0),
@@ -6221,6 +6218,15 @@ pub fn bucket_data(m: &Mob) -> Tag {
             Tag::Byte(i8::from(m.extra.age_locked)),
         );
     }
+    // Salmon.saveToBucketTag: the size name, in the bucket data — 1.21.3
+    // has no `minecraft:salmon/size` component (the separate variant
+    // components are a later version's).
+    if m.species() == crate::mobs::Species::Salmon {
+        let size = SALMON_SIZES
+            .get(usize::from(m.extra.variant))
+            .unwrap_or(&"medium");
+        put(&mut data, "type", string(size));
+    }
     for (key, on) in [
         ("NoAI", m.no_ai),
         ("Silent", m.silent),
@@ -6271,13 +6277,6 @@ pub fn bucket_components(m: &Mob) -> crate::item_data::StackData {
             .unwrap_or(&"lucy");
         data.set_other("minecraft:axolotl/variant", Some(string(variant)));
     }
-    // Salmon.saveToBucketTag: the size.
-    if m.species() == crate::mobs::Species::Salmon {
-        let size = SALMON_SIZES
-            .get(usize::from(m.extra.variant))
-            .unwrap_or(&"medium");
-        data.set_other("minecraft:salmon/size", Some(string(size)));
-    }
     // TropicalFish.saveToBucketTag: the pattern and both colours.
     if m.species() == crate::mobs::Species::TropicalFish {
         let dye = |i: u8| crate::mobs::render::DYE_NAMES[usize::from(i) & 15];
@@ -6314,9 +6313,16 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
         if let Some(v) = number(data.get("AgeLocked")) {
             m.extra.age_locked = v != 0;
         }
-        // Keep old Horizon buckets readable; the modern component below takes precedence.
+        // Keep old Horizon buckets readable; the modern read below takes precedence.
         if let Some(v) = number(data.get("Variant")) {
             m.extra.variant = v as u8;
+        }
+        // Salmon.loadFromBucketTag: the size name, in the bucket data
+        // (`Salmon.Variant.byName` defaults an unknown name to MEDIUM).
+        if m.species() == crate::mobs::Species::Salmon
+            && let Some(name) = text(data.get("type"))
+        {
+            m.extra.variant = SALMON_SIZES.iter().position(|&v| v == name).unwrap_or(1) as u8;
         }
         if let Some(v) = float(data.get("Health")) {
             m.health = v as f32;
@@ -6343,15 +6349,6 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
     if m.species() == crate::mobs::Species::Axolotl
         && let Some(name) = text(components.other("minecraft:axolotl/variant"))
         && let Some(id) = AXOLOTL_VARIANTS
-            .iter()
-            .position(|&v| v == name.trim_start_matches("minecraft:"))
-    {
-        m.extra.variant = id as u8;
-    }
-    // Salmon.applyImplicitComponents: the size.
-    if m.species() == crate::mobs::Species::Salmon
-        && let Some(name) = text(components.other("minecraft:salmon/size"))
-        && let Some(id) = SALMON_SIZES
             .iter()
             .position(|&v| v == name.trim_start_matches("minecraft:"))
     {
@@ -6544,45 +6541,54 @@ mod axolotl_nbt_tests {
         );
     }
 
-    /// `HappyGhast.addAdditionalSaveData` / `readAdditionalSaveData`: the still timeout
-    /// (`serverStillTimeout`) goes with the world. A ghast saved while it was held still
-    /// comes back still, which is what keeps the box a dropped item rests on
-    /// (`EntityGetter.getEntityCollisions`) and the control a rider has
-    /// (`getControllingPassenger` reads `isOnStillTimeout`).
     #[test]
-    fn a_happy_ghast_keeps_its_still_timeout() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.local/horizon-client")
-            .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
-            return;
-        }
-        let data = crate::mobs::MobTypes::load(&root).unwrap();
-        let types: HashMap<_, _> = data
-            .types
-            .into_iter()
-            .map(|(id, kind)| (id, Arc::new(kind)))
-            .collect();
-        let kind = types["minecraft:happy_ghast"].clone();
-        let mut m = Mob::new(1, kind, Vec3::new(0.5, 80.0, 0.5), 0.0);
-        // Past `HappyGhast.tick`'s 60-tick gate, so the timer counts down from here.
-        m.extra.age = 100;
-        for timeout in [0, 7, 10] {
-            m.extra.counter = timeout;
-            let saved = mob_to_nbt(&m, [1; 4], None, None, |_| None);
+    fn salmon_bucket_carries_its_size_in_the_bucket_data() {
+        // `Salmon.saveToBucketTag` / `loadFromBucketTag` (1.21.3): the size
+        // name rides in `minecraft:bucket_entity_data` as `"type"`; there is
+        // no `minecraft:salmon/size` component in this version.
+        for (variant, name) in [(0u8, "small"), (1, "medium"), (2, "large")] {
+            let mut kind = crate::mobs::sensor_scan_tests::kind();
+            let ty = Arc::make_mut(&mut kind);
+            ty.id = "minecraft:salmon".into();
+            ty.species = crate::mobs::Species::Salmon;
+            let mut salmon = Mob::new(1, Arc::clone(&kind), Vec3::ZERO, 0.0);
+            salmon.extra.variant = variant;
+            let mut stack = crate::items::ItemStack::new("minecraft:salmon_bucket", 1);
+            stack.extra = Some(Box::new(bucket_components(&salmon)));
+            let data = stack.data().unwrap();
+            assert!(data.other("minecraft:salmon/size").is_none());
             assert_eq!(
-                number(saved.get("still_timeout")),
-                Some(i64::from(timeout)),
-                "{timeout}"
+                text(
+                    data.other("minecraft:bucket_entity_data")
+                        .unwrap()
+                        .get("type")
+                ),
+                Some(name.into()),
+                "variant {variant} buckets as {name:?}"
             );
-            let back = mob_from_nbt(&saved, &types, 2, None).unwrap();
-            assert_eq!(back.extra.counter, timeout, "{timeout}");
+            let mut restored = Mob::new(2, kind, Vec3::ZERO, 0.0);
+            apply_item_components(&mut restored, &stack);
             assert_eq!(
-                crate::mobs::happy_ghast::on_still_timeout(&back),
-                timeout > 0,
-                "{timeout}"
+                restored.extra.variant, variant,
+                "a {name} bucket hatches a {name} salmon"
             );
         }
+        // `Salmon.Variant.byName` defaults an unknown size name to MEDIUM.
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let ty = Arc::make_mut(&mut kind);
+        ty.id = "minecraft:salmon".into();
+        ty.species = crate::mobs::Species::Salmon;
+        let mut components = crate::item_data::StackData::default();
+        components.set_other(
+            "minecraft:bucket_entity_data",
+            Some(Tag::compound([("type", string("bogus"))])),
+        );
+        let mut stack = crate::items::ItemStack::new("minecraft:salmon_bucket", 1);
+        stack.extra = Some(Box::new(components));
+        let mut restored = Mob::new(3, kind, Vec3::ZERO, 0.0);
+        restored.extra.variant = 2;
+        apply_item_components(&mut restored, &stack);
+        assert_eq!(restored.extra.variant, 1, "unknown size names are medium");
     }
 
     #[test]
@@ -9710,6 +9716,44 @@ mod carrier_inventory_tests {
         assert!(
             mob_to_nbt(&pig, [137, 0, 0, 2], None, None, |_| None)
                 .get("Inventory")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn empty_offers_write_the_required_recipes_field_and_a_missing_one_leaves_the_trader_unset() {
+        // 1.21.3's `MerchantOffers.CODEC` is `fieldOf("Recipes")`: an empty
+        // offers list is written as an empty list, and a missing `Recipes`
+        // fails the decode (1.21.4 made the field optional).
+        assert_eq!(
+            offers_to_nbt(&[]),
+            Tag::compound([("Recipes", Tag::List(vec![]))])
+        );
+        assert_eq!(offers_from_nbt(&Tag::Compound(Compound::new())), None);
+        assert_eq!(
+            offers_from_nbt(&Tag::compound([("Recipes", Tag::List(vec![]))])),
+            Some(vec![])
+        );
+        // A present-but-undecodable `Offers` leaves the trader unset, so its
+        // offers are generated when first asked for, keeping the experience.
+        let id = "minecraft:wandering_trader";
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        Arc::make_mut(&mut kind).id = id.into();
+        Arc::make_mut(&mut kind).species = Species::WanderingTrader;
+        let types = HashMap::from([(id.to_string(), kind)]);
+        let raw = Tag::compound([
+            ("id", string(id)),
+            ("Pos", doubles(&[1.5, 200.0, 4.5])),
+            ("Offers", Tag::Compound(Compound::new())),
+            ("DespawnDelay", Tag::Int(48000)),
+        ]);
+        let mob = mob_from_nbt(&raw, &types, 1, None).unwrap();
+        let trade = mob.extra.trade.as_ref().unwrap();
+        assert!(trade.unset);
+        assert!(trade.offers.is_empty());
+        assert!(
+            mob_to_nbt(&mob, [137, 0, 0, 1], None, None, |_| None)
+                .get("Offers")
                 .is_none()
         );
     }

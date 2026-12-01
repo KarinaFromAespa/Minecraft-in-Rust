@@ -230,7 +230,7 @@ fn mob_can_use_slot(m: &Mob, slot: Slot) -> bool {
         {
             grown && m.extra.tame
         }
-        Species::SulfurCube | Species::HappyGhast if slot == Slot::Body => grown,
+        Species::SulfurCube if slot == Slot::Body => grown,
         _ => true,
     }
 }
@@ -244,7 +244,7 @@ fn mob_can_dispenser_equip(m: &Mob, slot: Slot) -> bool {
         _ if horizon_client::mobs::nautilus::is_nautilus(s) => {
             matches!(slot, Slot::Body | Slot::Saddle) || loot
         }
-        Species::SulfurCube | Species::HappyGhast => slot == Slot::Body,
+        Species::SulfurCube => slot == Slot::Body,
         Species::Dolphin | Species::Panda | Species::Fox => slot == Slot::MainHand && loot,
         Species::Allay => false,
         _ => loot,
@@ -970,7 +970,7 @@ impl Game<'_> {
         );
         true
     }
-    /// After `EntityType.spawn` / `MobBucketItem.spawn`: `mob.playAmbientSound()`.
+    /// After `EntityType.spawn`: `mob.playAmbientSound()`.
     fn mob_ambient(&mut self, id: u32) -> Result<()> {
         if self.dragon_spawn_ambient(id) {
             return Ok(());
@@ -987,7 +987,9 @@ impl Game<'_> {
         self.mobs.insert(i, m);
         self.handle_mob_events(events)
     }
-    /// A mob a bucket emptied: `setFromBucket` keeps it, then it calls out.
+    /// A mob a bucket emptied: `setFromBucket` keeps it. 1.21.3's
+    /// `MobBucketItem.spawn` plays no ambient sound (1.21.4 added
+    /// `Mob.playAmbientSound()` after adding the entity).
     /// Fish and axolotls carry the flag itself (saved as `FromBucket`, read by
     /// `requiresCustomPersistence`); the others stay persistent instead.
     pub(super) fn mob_placed(&mut self, id: u32) -> Result<()> {
@@ -1005,7 +1007,7 @@ impl Game<'_> {
                 m.persistent = true;
             }
         }
-        self.mob_ambient(id)
+        Ok(())
     }
     /// `SpawnEggItemBehavior.execute`: spawn the type selected by the stack's entity data.
     fn dispense_spawn_egg(

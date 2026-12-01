@@ -5640,7 +5640,7 @@ mod sulfur_body_attribute_tests {
             );
         });
     }
-    /// Added control (H192 routing mirror): base reset and modifier add/remove
+    /// Added control (H192 routing mirror): base set and modifier add/remove
     /// on a bodiless and a bodied cube reach the cached resistance, which never
     /// takes the body archetype's transient modifiers (bouncy: -2).
     #[test]
@@ -5672,7 +5672,7 @@ mod sulfur_body_attribute_tests {
                 ("base set 0.5", 0.5, -1500),
                 ("modifier add h192:extra 0.25 add_value", 0.75, -1250),
                 ("modifier remove h192:extra", 0.5, -1500),
-                ("base reset", 0.0, -2000),
+                ("base set 0", 0.0, -2000),
                 ("modifier add h192:extra 0.25 add_value", 0.25, -1750),
                 ("modifier remove h192:extra", 0.0, -2000),
             ] {

@@ -927,7 +927,7 @@ impl Game<'_> {
                 C::LevelParticles(play::LevelParticles {
                     particle,
                     override_limiter: force,
-                                pos,
+                    pos,
                     dist: delta.map(|d| d as f32),
                     max_speed: [speed; 3],
                     count: count.max(0),
@@ -1099,29 +1099,6 @@ impl Game<'_> {
                             ),
                         )))
                     }
-                    "attribute.base.reset" => {
-                        if !player
-                            .attributes
-                            .reset_base(Some(key.clone()))
-                            .unwrap_or(false)
-                        {
-                            return Err(no_attribute(&name, &description));
-                        }
-                        let v = player
-                            .attributes
-                            .value(Some(key.clone()), ValueKind::Base)
-                            .unwrap_or(0.0);
-                        if attribute == "minecraft:max_health" {
-                            let _ = player.clamp_health_to_max();
-                        }
-                        Ok(Some((
-                            1,
-                            Text::translate(
-                                "commands.attribute.base_value.reset.success",
-                                &[description, name, java_double_text(v)],
-                            ),
-                        )))
-                    }
                     "attribute.modifier.add" => {
                         if player
                             .attributes
@@ -1286,18 +1263,6 @@ impl Game<'_> {
                             ),
                         )))
                     }
-                    "attribute.base.reset" => {
-                        let default = finalize::default_value(m, attr).unwrap_or_default();
-                        finalize::set_base(m, attr, default);
-                        let v = finalize::base_value(m, attr);
-                        Ok(Some((
-                            1,
-                            Text::translate(
-                                "commands.attribute.base_value.reset.success",
-                                &[description, name, java_double_text(v)],
-                            ),
-                        )))
-                    }
                     "attribute.modifier.add" => {
                         // AttributeInstance.hasModifier: the modeled transient
                         // minecraft:baby counts too.
@@ -1446,10 +1411,6 @@ impl Game<'_> {
         };
         match id {
             "attribute.base.set" => finalize::set_base(m, attr, value_arg),
-            "attribute.base.reset" => {
-                let default = finalize::default_value(m, attr).unwrap_or_default();
-                finalize::set_base(m, attr, default);
-            }
             "attribute.modifier.add" => {
                 let op = match op {
                     "add_multiplied_base" => finalize::Op::AddMultipliedBase,
@@ -1538,15 +1499,6 @@ impl Game<'_> {
                         name.clone(),
                         java_double_text(value_arg),
                     ],
-                    1,
-                )
-            }
-            "attribute.base.reset" => {
-                map.reset_base(key);
-                let v = map.base_value(key).unwrap_or(0.0);
-                (
-                    "commands.attribute.base_value.reset.success",
-                    vec![description.clone(), name.clone(), java_double_text(v)],
                     1,
                 )
             }
@@ -2745,7 +2697,7 @@ mod vehicle_damage_command_tests {
                 "error returns to issuer"
             );
             game.chat_capture = Some(Vec::new());
-            assert!(game.run_command("attribute Bob minecraft:armor base reset"));
+            assert!(game.run_command("attribute Bob minecraft:armor base set 0"));
             assert_eq!(game.chat_capture.take().unwrap().len(), 1);
             assert_eq!(
                 game.for_player(Target::Guest(2), |g| g
@@ -2786,7 +2738,6 @@ mod vehicle_damage_command_tests {
                     "base get",
                     "base set 2",
                     "base get",
-                    "base reset",
                     "modifier add h082:reply 1 add_value",
                     "modifier value get h082:reply",
                     "get",

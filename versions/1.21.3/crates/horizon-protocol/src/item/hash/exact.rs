@@ -16,8 +16,6 @@ use horizon_world::nbt::{Compound, Tag};
 struct Shape {
     /// Keys whose byte value is a `Codec.BOOL`.
     bools: Vec<&'static str>,
-    /// Keys whose list holds `Codec.BOOL`s (`CustomModelData.flags`).
-    bool_lists: &'static [&'static str],
     /// Whether the value holds item stacks, whose `components` are a patch.
     stacks: bool,
 }
@@ -28,7 +26,6 @@ impl Shape {
     fn of(bools: &[&'static str]) -> Self {
         Self {
             bools: bools.to_vec(),
-            bool_lists: &[],
             stacks: false,
         }
     }
@@ -83,10 +80,10 @@ fn shape(name: &str) -> Option<Shape> {
         "block_transformer" => Shape::of(&["update_from_neighbors", "consume_on_use"]),
         "written_book_content" => Shape::of(&["resolved"]).with(&TEXT_BOOLS),
         "sign_text_front" | "sign_text_back" => Shape::of(&["has_glowing_text"]).with(&TEXT_BOOLS),
-        "custom_model_data" => Shape {
-            bool_lists: &["flags"],
-            ..Shape::plain()
-        },
+        // `CustomModelData` is a single int in 1.21.3 (`value`); the
+        // `floats` / `flags` / `strings` / `colors` lists are 1.21.4, so a
+        // `flags` list here hashes as raw NBT bytes, never as booleans.
+        "custom_model_data" => Shape::plain(),
         "container"
         | "bundle_contents"
         | "charged_projectiles"
@@ -153,12 +150,6 @@ fn walk(tag: &Tag, shape: &Shape, names: &dyn Names) -> Option<HashCode> {
                     Tag::Byte(b) if shape.bools.contains(&name.as_str()) => {
                         HashOps::create_boolean(*b != 0)
                     }
-                    Tag::List(items) if shape.bool_lists.contains(&name.as_str()) => {
-                        HashOps::create_list(items.iter().map(|t| match t {
-                            Tag::Byte(b) => HashOps::create_boolean(*b != 0),
-                            other => HashOps::from_nbt(other, &[]),
-                        }))
-                    }
                     _ => walk(value, shape, names)?,
                 };
                 entries.push((HashOps::create_string_units(&key.0), hashed));
@@ -167,4 +158,41 @@ fn walk(tag: &Tag, shape: &Shape, names: &dyn Names) -> Option<HashCode> {
         }
         other => HashOps::from_nbt(other, &[]),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use horizon_world::nbt::Tag;
+
+    /// `CustomModelData` is a single int in 1.21.3: it hashes as its raw
+    /// NBT int, and a 1.21.4-form compound (whose `flags` list the old code
+    /// hashed as booleans) hashes as raw NBT bytes instead.
+    #[test]
+    fn custom_model_data_hashes_as_the_1_21_3_int() {
+        let mut int = Compound::new();
+        int.insert("minecraft:custom_model_data".into(), Tag::Int(5));
+        assert_eq!(
+            components(&int, &NoNames),
+            Some(HashOps::create_map(vec![(
+                HashOps::create_string("minecraft:custom_model_data"),
+                HashOps::from_nbt(&Tag::Int(5), &[]),
+            )]))
+        );
+
+        let mut flags = Compound::new();
+        flags.insert("flags".into(), Tag::List(vec![Tag::Byte(1), Tag::Byte(0)]));
+        let mut compound = Compound::new();
+        compound.insert(
+            "minecraft:custom_model_data".into(),
+            Tag::Compound(flags.clone()),
+        );
+        assert_eq!(
+            components(&compound, &NoNames),
+            Some(HashOps::create_map(vec![(
+                HashOps::create_string("minecraft:custom_model_data"),
+                HashOps::from_nbt(&Tag::Compound(flags), &[]),
+            )]))
+        );
+    }
 }

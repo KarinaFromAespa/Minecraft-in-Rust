@@ -360,6 +360,7 @@ impl Game<'_> {
             top,
             bottom,
             content_height(rows.len()),
+            crate::ui::LIST_BAR,
         ) {
             self.debug_options = Some(s);
             return;
@@ -442,7 +443,8 @@ impl Game<'_> {
             && s.scroll.held()
         {
             let content = content_height(rows(&s.search.value).len());
-            s.scroll.drag(y, HEADER, h - FOOTER, content);
+            s.scroll
+                .drag(y, HEADER, h - FOOTER, content, crate::ui::LIST_BAR);
         }
     }
     /// The button came up: the scrollbar lets go.

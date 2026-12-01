@@ -34,11 +34,13 @@ pub(super) fn load(
                     .map(|text| serde_json::from_str::<serde_json::Value>(&text))
                     .transpose()
                     .ok()?;
+                // 1.21.3's `TextureMetadataSectionSerializer` reads only the
+                // `texture` section's `blur`/`clamp` (both defaulting false)
+                // and ignores everything else, so a bad section never rejects
+                // the sprite: atlas loading never reads it at all, and a
+                // standalone texture falls back to the defaults with a warning.
                 if let Some(metadata) = &metadata {
                     metadata.as_object()?;
-                    if let Some(texture) = metadata.get("texture") {
-                        texture_metadata(texture)?;
-                    }
                 }
                 let size = match metadata.as_ref().and_then(|v| v.get("animation")) {
                     Some(animation) => AnimationMetadata::from_json(&animation.to_string())
@@ -74,26 +76,6 @@ pub(super) fn load(
         }
     }
     Ok(sprites)
-}
-
-/// `TextureMetadataSection.CODEC`: invalid fields reject the sprite, even without mipmaps.
-fn texture_metadata(section: &serde_json::Value) -> Option<()> {
-    let fields = section.as_object()?;
-    for (name, value) in fields.iter().filter(|(_, value)| !value.is_null()) {
-        let valid = match name.as_str() {
-            "blur" | "clamp" => value.is_boolean(),
-            "mipmap_strategy" => matches!(
-                value.as_str(),
-                Some("auto" | "mean" | "cutout" | "strict_cutout" | "dark_cutout")
-            ),
-            "alpha_cutoff_bias" => value.is_number(),
-            _ => true,
-        };
-        if !valid {
-            return None;
-        }
-    }
-    Some(())
 }
 
 #[derive(Default)]

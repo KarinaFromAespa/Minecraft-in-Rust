@@ -1091,14 +1091,12 @@ mod tests {
 
         let mut models = ItemModels::default();
         for (item, scale) in [("minecraft:spear", 1.95), ("minecraft:sword", 1.0)] {
-            models.definitions.insert(
-                item.into(),
-                ClientItem::decode(&json!({
-                    "model": { "type": "minecraft:empty" },
-                    "swap_animation_scale": scale,
-                }))
-                .unwrap(),
-            );
+            // 1.21.3 item JSONs carry no `swap_animation_scale` (the loader
+            // leaves it at 1.0), so the test sets the field directly: the
+            // displacement math below is what is pinned here.
+            let mut definition = ClientItem::decode(&json!({"parent": "item/generated"})).unwrap();
+            definition.swap_animation_scale = scale;
+            models.definitions.insert(item.into(), definition);
             models.prototypes.insert(
                 item.into(),
                 [("minecraft:item_model".into(), json!(item))].into(),

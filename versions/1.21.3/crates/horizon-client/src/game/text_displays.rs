@@ -113,16 +113,13 @@ impl RemoteTextDisplay {
             (((self.age - self.start) as f32 + partial) / self.duration as f32).clamp(0.0, 1.0)
         }
     }
-    /// The casters this display adds to the shadow pass: its interpolated
-    /// shadow radius and strength (`DisplayRenderer.getShadowRadius` and
-    /// `DisplayRenderer.getShadowStrength`), if it has any.
-    pub(super) fn shadow(&self, partial: f64) -> Option<(glam::DVec3, f32, f32)> {
-        horizon_client::shadows::display_caster(
-            self.previous.lerp(self.position, partial),
-            &self.from,
-            &self.shown,
-            self.progress(partial as f32),
-        )
+    /// 1.21.3: displays add no shadow caster. `DisplayRenderer` has no
+    /// `getShadowRadius`/`getShadowStrength` — `EntityRenderer.shadowRadius`
+    /// is never assigned, so it stays 0.0 and `extractShadow` draws nothing.
+    /// The shadow radius/strength entity data exists and is still read (and
+    /// blended), but it must never produce a caster.
+    pub(super) fn shadow(&self, _partial: f64) -> Option<(glam::DVec3, f32, f32)> {
+        None
     }
     /// The entries after `Display`'s: a block state, or an item with its
     /// display context (the stack comes converted by the caller).
@@ -583,5 +580,16 @@ mod tests {
         let next = glam::DVec3::new(1.0, 65.8, 0.0);
         d.ride(next);
         assert_eq!((d.previous, d.position), (seat, next));
+    }
+
+    /// 1.21.3: displays cast no shadow — `DisplayRenderer` has no
+    /// `getShadowRadius`/`getShadowStrength` and `EntityRenderer.shadowRadius`
+    /// stays 0.0, so even a display with a shadow radius set adds no caster.
+    #[test]
+    fn displays_cast_no_shadow() {
+        let mut d = RemoteTextDisplay::new(Shows::Text, [0.0, 64.0, 0.0], 0.0);
+        d.shown.shadow_radius = 40.0;
+        d.shown.shadow_strength = 0.5;
+        assert_eq!(d.shadow(0.5), None);
     }
 }

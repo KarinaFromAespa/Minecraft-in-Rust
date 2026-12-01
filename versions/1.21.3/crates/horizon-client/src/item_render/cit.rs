@@ -398,10 +398,9 @@ mod tests {
             "items.json",
             r#"{"minecraft:stick":{"minecraft:item_model":"minecraft:stick"}}"#,
         );
-        write(
-            "assets/minecraft/items/stick.json",
-            r#"{"model":{"type":"minecraft:model","model":"minecraft:item/stick"}}"#,
-        );
+        // The stick's definition is its block model file
+        // (`models/item/stick.json`, written by `flat` below): 1.21.3 has
+        // no `assets/minecraft/items/` directory.
         let models = "assets/minecraft/models/item";
         write(
             &format!("{models}/generated.json"),

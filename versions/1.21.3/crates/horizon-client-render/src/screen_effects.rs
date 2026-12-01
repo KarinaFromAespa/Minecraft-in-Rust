@@ -29,9 +29,9 @@ pub struct ScreenVertex {
     pub rect: [f32; 4],
     pub color: [f32; 4],
 }
-/// Linear filtering (`TextureMetadataSection.blur`), else nearest.
+/// Linear filtering (`TextureMetadataSection.isBlur`), else nearest.
 pub const SAMPLE_BLUR: u32 = 1;
-/// Clamp-to-edge addressing (`TextureMetadataSection.clamp`), else repeat.
+/// Clamp-to-edge addressing (`TextureMetadataSection.isClamp`), else repeat.
 pub const SAMPLE_CLAMP: u32 = 2;
 /// The sampling bits of a standalone texture's flags.
 pub fn sampling(flags: TextureFlags) -> u32 {
@@ -147,9 +147,10 @@ impl ScreenEffects {
     pub fn build(&self, input: &ScreenInputs) -> Vec<ScreenQuad> {
         let mut out = Vec::new();
         let sprite = |name: &str| input.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
-        // Standalone textures (`ReloadableTexture.setSampler`) follow their
-        // metadata; atlas sprites (block overlay, fire, portal) sample
-        // nearest with repeat.
+        // Standalone textures (`SimpleTexture.load` uploads with the
+        // `TextureImage` metadata's blur/clamp) follow their metadata;
+        // atlas sprites (block overlay, fire, portal) sample nearest
+        // with repeat.
         let texture_sampling = |name: &str| input.flags.get(name).copied().map_or(0, sampling);
         let scale = hand_scale(input.aspect);
         // Screen-effect quads live at view depth 0.5 in the hand projection.

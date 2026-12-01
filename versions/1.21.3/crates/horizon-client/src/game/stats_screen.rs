@@ -24,7 +24,6 @@ const CUSTOM: &[(&str, Format)] = &[
     ("minecart_one_cm", Format::Distance),
     ("boat_one_cm", Format::Distance),
     ("pig_one_cm", Format::Distance),
-    ("happy_ghast_one_cm", Format::Distance),
     ("horse_one_cm", Format::Distance),
     ("aviate_one_cm", Format::Distance),
     ("swim_one_cm", Format::Distance),
@@ -772,9 +771,14 @@ impl Game<'_> {
         let b = HudBatch::new(size);
         let (w, h) = (b.width, b.height);
         let content = self.stats_content();
-        self.stats_ui
-            .scroll
-            .press(self.cursor, Self::stats_bar(w), TAB_H, h - FOOTER, content)
+        self.stats_ui.scroll.press(
+            self.cursor,
+            Self::stats_bar(w),
+            TAB_H,
+            h - FOOTER,
+            content,
+            crate::ui::LIST_BAR,
+        )
     }
     /// The pointer moved while the scrollbar is held.
     pub(super) fn stats_drag(&mut self) {
@@ -783,9 +787,13 @@ impl Game<'_> {
         }
         let h = self.gui_size().1;
         let content = self.stats_content();
-        self.stats_ui
-            .scroll
-            .drag(self.cursor.1, TAB_H, h - FOOTER, content);
+        self.stats_ui.scroll.drag(
+            self.cursor.1,
+            TAB_H,
+            h - FOOTER,
+            content,
+            crate::ui::LIST_BAR,
+        );
     }
     /// The button came up: the scrollbar lets go.
     pub(super) fn stats_release(&mut self) {

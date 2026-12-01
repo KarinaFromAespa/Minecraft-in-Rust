@@ -1080,10 +1080,13 @@ impl Goal for MoveThroughVillage {
             return false;
         };
         self.poi = target;
+        // 1.21.3 saves the navigation's door flag, paths with the goal's
+        // own answer, and restores it; 1.21.4 sets it true instead.
         let doors = (self.can_deal_with_doors)(m);
+        let saved = m.ai.nav.can_open_doors;
         m.ai.nav.can_open_doors = doors;
         let mut path = m.create_path_to(w, self.poi, 0);
-        m.ai.nav.can_open_doors = true;
+        m.ai.nav.can_open_doors = saved;
         if path.is_none() {
             // No way there: a step of up to 10 blocks toward it instead.
             let to = [
@@ -1098,7 +1101,7 @@ impl Goal for MoveThroughVillage {
             };
             m.ai.nav.can_open_doors = doors;
             path = m.create_path_to(w, block(Vec3::new(step[0], step[1], step[2])), 0);
-            m.ai.nav.can_open_doors = true;
+            m.ai.nav.can_open_doors = saved;
             if path.is_none() {
                 return false;
             }
@@ -1676,5 +1679,133 @@ mod trident_continue_tests {
             Some((true, false)),
             "a trident attack starts for a drowned holding one and stops when it is gone"
         );
+    }
+}
+
+#[cfg(test)]
+mod move_through_village_tests {
+    use super::*;
+    use crate::mobs::Seen;
+    use crate::mobs::world::with_built_test_world;
+    use horizon_core::geometry::Aabb;
+    use std::sync::Arc;
+
+    /// `MoveThroughVillageGoal.canUse` in 1.21.3 saves the navigation's
+    /// door flag, paths with the goal's own answer, and restores it; 1.21.4
+    /// sets it true instead. A zombie that cannot break doors keeps its
+    /// navigation closed after the goal starts its walk to a taken bed.
+    #[test]
+    fn a_zombie_that_cannot_break_doors_keeps_its_navigation_closed() {
+        let bed = [3, 64, 0];
+        let seen = Seen {
+            in_water: false,
+            playing_dead: false,
+            last_damage: None,
+            id: 2,
+            species: Species::Villager,
+            position: Vec3::new(3.5, 64.0, 0.5),
+            bounds: Aabb::new(Vec3::new(3.2, 64.0, 0.2), Vec3::new(3.8, 65.8, 0.8)),
+            eye_y: 65.62,
+            alive: true,
+            baby: false,
+            in_love: false,
+            tame: false,
+            bred: false,
+            owner: None,
+            hostile: false,
+            target: None,
+            health: 20.0,
+            variant: 0,
+            size: 0,
+            color: 0,
+            job: None,
+            bed: Some(bed),
+            yaw: 0.0,
+            velocity: Vec3::ZERO,
+            known_speed: Vec3::ZERO,
+            leash: None,
+            caravan: 0,
+            school: (None, 0),
+            section: ([0, 4, 0], 0),
+            delay: 0,
+            hurt_by: None,
+            active_raid: false,
+            opened_chest: None,
+            passenger: false,
+            vehicle: None,
+            hitbox: Aabb::new(Vec3::new(3.2, 64.0, 0.2), Vec3::new(3.8, 65.8, 0.8)),
+            player_rep: 0,
+            pushable: true,
+            sleeping: false,
+            cold_strider: false,
+            category: "creature",
+            potential_job: None,
+            meeting: None,
+            profession: 0,
+            xp: 0,
+            villager: None,
+            stats: [0.0; 3],
+            sitting: false,
+            silent: false,
+            lying: false,
+            ridden: false,
+            is_vehicle: false,
+            knockback_resistance: 0.0,
+            effects: Vec::new(),
+            hunted_recently: false,
+            hurt_recently: false,
+            huntable: false,
+            carrying: false,
+        };
+        let build = |world: &mut crate::world::World,
+                     registry: &horizon_world::registry::BlockRegistry| {
+            for cx in -2..2 {
+                for cz in -2..2 {
+                    world
+                        .chunks
+                        .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                }
+            }
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            for x in -16..16 {
+                for z in -16..16 {
+                    for y in 60..=63 {
+                        world.set(x, y, z, stone).unwrap();
+                    }
+                }
+            }
+            let bed_state = registry.default_state("minecraft:white_bed").unwrap();
+            world.set(bed[0], bed[1], bed[2], bed_state).unwrap();
+        };
+        let ran = with_built_test_world(&[seen], build, |w, types| {
+            let kind = types.types["minecraft:zombie"].clone();
+            let mut m = Mob::new(1, Arc::new(kind), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            m.ai.nav.can_open_doors = false;
+            let mut goal = MoveThroughVillage::new(1.0, false, 4, |m| m.extra.can_break_doors);
+            let mut lr = horizon_core::random::LegacyRandom::new(0);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                lr: &mut lr,
+                events: &mut events,
+            };
+            // The goal samples random positions for its walk; retry until
+            // one lands near the taken bed.
+            let mut started = false;
+            for _ in 0..5 {
+                if goal.can_use(&mut m, &mut cx) {
+                    started = true;
+                    break;
+                }
+            }
+            assert!(started, "a taken bed nearby starts the walk");
+            assert!(
+                !m.ai.nav.can_open_doors,
+                "1.21.3 restores the saved door flag (was false)"
+            );
+        });
+        if !ran {
+            return;
+        }
     }
 }

@@ -467,11 +467,11 @@ impl Game<'_> {
         };
         self.target_name(Target::Player).with_component_fields(vec![
             (
-                "click_event".into(),
-                serde_json::json!({"action": "suggest_command", "command": format!("/tell {name} ")}),
+                "clickEvent".into(),
+                serde_json::json!({"action": "suggest_command", "value": format!("/tell {name} ")}),
             ),
             (
-                "hover_event".into(),
+                "hoverEvent".into(),
                 serde_json::json!({"action": "show_entity", "id": "minecraft:player",
                     "uuid": horizon_protocol::crypto::uuid_string(uuid), "name": name}),
             ),
@@ -1518,7 +1518,7 @@ impl Game<'_> {
         }
         wrapped
             .with_color(color)
-            .with_component_fields(vec![("hover_event".into(), shown)])
+            .with_component_fields(vec![("hoverEvent".into(), shown)])
     }
     pub(super) fn item_rarity(&self, item: &str) -> String {
         static RARITY: std::sync::OnceLock<std::collections::HashMap<String, String>> =
@@ -2777,36 +2777,26 @@ impl Game<'_> {
             state,
         )
     }
-    /// `BlockInput.overwriteWithDefinedProperties`: restore explicit command
-    /// properties after normalizing the state against neighbouring blocks.
+    /// `BlockInput.place` (1.21.3): the state normalized against neighbouring
+    /// blocks is placed as-is. There is no `overwriteWithDefinedProperties`
+    /// step in 1.21.3 — that restore of the command's explicit properties
+    /// arrived in 1.21.4 — so a neighbour update may change a property the
+    /// command spelled out. A neighbour update that leaves air falls back to
+    /// the command's state.
     fn block_input_state(
         &mut self,
         pos: [i32; 3],
-        input: &BlockInput,
         state: BlockStateId,
         strict: bool,
     ) -> R<BlockStateId> {
         if strict {
             return Ok(state);
         }
-        let updated = self.with_level(|b, level, ticks| {
+        Ok(self.with_level(|b, level, ticks| {
             let at = horizon_core::position::BlockPos::new(pos[0], pos[1], pos[2]);
             let updated = b.update_from_neighbour_shapes(level, ticks, at, state);
             if b.is_air(updated) { state } else { updated }
-        });
-        let registry = self.pack.assets.registry;
-        let mut descriptor = registry
-            .state(updated)
-            .expect("registered block state")
-            .clone();
-        for (key, value) in &input.properties {
-            if descriptor.properties.contains_key(key) {
-                descriptor.properties.insert(key.clone(), value.clone());
-            }
-        }
-        registry
-            .resolve(&descriptor)
-            .map_err(|_| err("argument.block.id.invalid", &[&input.id]))
+        }))
     }
     /// Place a state like BlockInput.place: false when nothing changed.
     /// `BlockInput.place` for a block of a command. `command`: `/setblock` and `/fill` place with
@@ -2900,7 +2890,7 @@ impl Game<'_> {
             true
         };
         if place_needed {
-            let state = self.block_input_state(pos, &b, state, ctx.has("strict"))?;
+            let state = self.block_input_state(pos, state, ctx.has("strict"))?;
             // SetBlockCommand.setBlock reads the old state after a destroy.
             let old_state = self.world.block(pos[0], pos[1], pos[2]);
             let placed = self.place_state(pos, state, ctx.has("strict"), true)?;
@@ -3202,7 +3192,7 @@ impl Game<'_> {
                         state
                     };
                     let target = if normalize_note && target == state {
-                        self.block_input_state([x, y, z], &block, target, strict)?
+                        self.block_input_state([x, y, z], target, strict)?
                     } else {
                         target
                     };
@@ -5619,6 +5609,43 @@ mod fill_note_instrument_tests {
             assert_eq!(instrument(game, 4, 4), "harp");
             assert_eq!(game.world.game_time, clock);
         });
+    }
+}
+
+#[cfg(test)]
+mod block_input_place_tests {
+    use super::super::native_machines::tests::server_game;
+    use super::*;
+
+    fn shape_of(game: &Game<'_>, pos: [i32; 3]) -> String {
+        let state = game
+            .pack
+            .assets
+            .registry
+            .state(game.world.block(pos[0], pos[1], pos[2]))
+            .unwrap();
+        assert_eq!(state.name, "minecraft:oak_stairs");
+        state.properties["shape"].clone()
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn setblock_keeps_the_neighbour_derived_stair_shape() {
+        // Same arrangement as horizon-world's stairs_form_corners, moved into
+        // the resident chunk: the north-facing stair has an east-facing stair
+        // behind it, so its neighbour update makes it outer_right.
+        let mut game = server_game();
+        game.build_registries();
+        game.set_allow_commands(true);
+        assert!(game.run_command("setblock 4 200 3 minecraft:oak_stairs[facing=east]"));
+        assert_eq!(shape_of(&game, [4, 200, 3]), "straight");
+        // 1.21.3 BlockInput.place has no overwriteWithDefinedProperties: the
+        // neighbour update's outer_right wins over the explicit shape=straight
+        // (1.21.4 would restore straight).
+        assert!(game.run_command(
+            "setblock 4 200 4 minecraft:oak_stairs[facing=north,half=bottom,shape=straight]"
+        ));
+        assert_eq!(shape_of(&game, [4, 200, 4]), "outer_right");
     }
 }
 

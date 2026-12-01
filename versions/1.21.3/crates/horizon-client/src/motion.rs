@@ -1108,14 +1108,12 @@ impl MotionWorld<'_, '_, '_> {
             supporting_block: self.player.ground.supporting_block,
         }
     }
-    /// `Player.onClimbable` (never while flying) over `LivingEntity.onClimbable`
-    /// at the player's feet: the climbable tag or an open trapdoor above a
-    /// matching ladder. It remembers the block.
+    /// `LivingEntity.onClimbable` at the player's feet: the climbable tag or
+    /// an open trapdoor above a matching ladder. It remembers the block.
+    /// (1.21.3 has no `Player.onClimbable` override, so a flying player on a
+    /// ladder is on-climbable and gets the climb clamp; the flying
+    /// early-return is 1.21.4-only.)
     pub fn climbable(&mut self) -> Result<bool> {
-        if self.player.flying {
-            self.player.on_climbable = false;
-            return Ok(false);
-        }
         let resources = self.resources;
         let found: Result<bool> =
             climbing::on_climbable(self, &resources.climbing).map_err(|e| e.to_string().into());

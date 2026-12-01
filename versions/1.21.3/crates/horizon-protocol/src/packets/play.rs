@@ -1337,7 +1337,6 @@ pub struct UpdateAdvancements {
     pub added: Vec<Advancement>,
     pub removed: Vec<String>,
     pub progress: Vec<(String, Vec<(String, Option<i64>)>)>,
-    pub show: bool,
 }
 impl Codec<UpdateAdvancements> for UpdateAdvancements {
     fn read(r: &mut Reader) -> Result<Self> {
@@ -1407,13 +1406,13 @@ impl Codec<UpdateAdvancements> for UpdateAdvancements {
             }
             progress.push((id, criteria));
         }
-        let show = r.bool()?;
+        // No trailing `showAdvancements` bool in 1.21.3: the packet ends
+        // with the progress (the field is a 1.21.5 addition).
         Ok(Self {
             reset,
             added,
             removed,
             progress,
-            show,
         })
     }
     fn write(v: &Self, w: &mut Writer) {
@@ -1467,7 +1466,6 @@ impl Codec<UpdateAdvancements> for UpdateAdvancements {
                 }
             }
         }
-        w.bool(v.show);
     }
 }
 packet!(

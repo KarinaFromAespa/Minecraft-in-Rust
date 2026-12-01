@@ -2268,13 +2268,34 @@ mod tests {
         );
     }
 
+    /// The names the direct-trim payload's registry ids resolve to
+    /// (1.21.3's item registry: gold_ingot 837, the coast template 1315).
+    struct TrimNames;
+    impl Names for TrimNames {
+        fn name(&self, registry: &str, id: i32) -> Option<String> {
+            let name = match (registry, id) {
+                ("minecraft:item", 837) => "minecraft:gold_ingot",
+                ("minecraft:item", 1315) => "minecraft:coast_armor_trim_smithing_template",
+                _ => return None,
+            };
+            Some(name.to_owned())
+        }
+    }
+
     #[test]
     fn direct_trim_decodes_complete_official_inventory_stack_payload() {
         // Slot portion of our actual Java26.3 ClientboundContainerSetSlotPacket,
         // re-based to the pinned 1.21.4 component numbering (the trim kind byte)
         // with the trim's trailing show flag, which 1.21.4's codec carries;
         // complete packet and official client decode retained with H284 proof.
-        let hex = "01bd080200000a0300046b6565700000011c002d000e6d696e6563726166743a676f6c6408000f496e6c696e65206d6174657269616c000f6d696e6563726166743a636f61737408000e496e6c696e65207061747465726e0001";
+        // The trim itself is the 1.21.3 direct form, with vanilla gold/coast
+        // values: material (asset name "gold", ingredient gold_ingot, item
+        // model index 0.6, the gold override armor material, description
+        // "Inline material"), pattern (asset id "minecraft:coast", template
+        // item coast_armor_trim_smithing_template, description "Inline
+        // pattern", no decal). The ids are 1.21.3's, read off the jar's
+        // `Items` registration order (AIR 0, STONE 1, ...).
+        let hex = "01bd080200000a0300046b6565700000011c002d0004676f6c64c5063f19999a010e6d696e6563726166743a676f6c640b676f6c645f6461726b657208000f496e6c696e65206d6174657269616c000f6d696e6563726166743a636f617374a30a08000e496e6c696e65207061747465726e0001";
         let bytes: Vec<u8> = (0..hex.len())
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
@@ -2287,11 +2308,18 @@ mod tests {
             component,
             &Component::TrimDirect {
                 material: TrimHolder::Direct(TrimMaterial {
-                    palette_id: "minecraft:gold".into(),
+                    asset_name: "gold".into(),
+                    ingredient: 837,
+                    item_model_index: 0.6,
+                    override_armor_materials: vec![(
+                        "minecraft:gold".into(),
+                        "gold_darker".into(),
+                    )],
                     description: Tag::String("Inline material".into()),
                 }),
                 pattern: TrimHolder::Direct(TrimPattern {
                     asset_id: "minecraft:coast".into(),
+                    template_item: 1315,
                     description: Tag::String("Inline pattern".into()),
                     decal: false,
                 }),
@@ -2300,14 +2328,16 @@ mod tests {
         let mut writer = Writer::new();
         Slot::write(&stack, &mut writer);
         assert_eq!(writer.data, bytes);
-        // Existing direct HashOps path is reused unchanged.
+        // Existing direct HashOps path is reused unchanged. The hash needs
+        // the ingredient and template-item names, so it is checked with the
+        // table naming the two ids the payload uses.
         let mut raw = Writer::new();
         component.write(component::TRIM, &mut raw);
-        let code = component.code(component::TRIM, &NoNames);
+        let code = component.code(component::TRIM, &TrimNames);
         assert!(code.is_some());
         assert_eq!(
             code,
-            Component::Raw(raw.data).code(component::TRIM, &NoNames)
+            Component::Raw(raw.data).code(component::TRIM, &TrimNames)
         );
     }
 

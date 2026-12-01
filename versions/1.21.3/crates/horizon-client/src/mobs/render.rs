@@ -152,6 +152,20 @@ pub fn armor_tint(undyed: Option<u32>, stack: Option<&crate::items::ItemStack>) 
         .unwrap_or(undyed);
     abgr(dyed)
 }
+
+/// The dye colour of the body armour `m` wears (`minecraft:dyed_color` on
+/// `extra.body_extra`), if it is dyed a colour other than black:
+/// `EquipmentLayerRenderer` reads the dye with `DyedItemColor.getOrDefault
+/// (stack, 0)`, so black dye (0) counts as undyed and `getColorForLayer`
+/// falls back to the colour when undyed.
+fn body_dye(m: &Mob) -> Option<u32> {
+    m.extra
+        .body_extra
+        .as_deref()
+        .and_then(|d| d.dyed_color)
+        .map(|c| c as u32 & 0xFF_FFFF)
+        .filter(|c| *c != 0)
+}
 pub use crate::pack_palette::{diffuse as dye, sheep_wool as sheep_wool_rgb};
 /// `ColorLerper.getLerpedColor(ColorLerper.Type.SHEEP, ageInTicks)`: the 16
 /// wool colours in DyeColor order, one per 25 ticks, lerped in between. The
@@ -298,14 +312,6 @@ pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
         S::Panda => (
             baby_or(m, "panda#main", "panda_baby#main"),
             super::panda::texture(m).into(),
-        ),
-        S::HappyGhast => (
-            baby_or(m, "happy_ghast#main", "happy_ghast_baby#main"),
-            if baby {
-                "entity/ghast/happy_ghast_baby".into()
-            } else {
-                "entity/ghast/happy_ghast".into()
-            },
         ),
         S::Nautilus | S::ZombieNautilus => (
             super::nautilus::model(m).into(),
@@ -639,6 +645,18 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                     white,
                     false,
                 );
+                // The `armadillo_scute` model's second layer is dyeable with
+                // no colour when undyed (`getColorForLayer` skips it then):
+                // a dyed wolf armour draws its overlay tinted with the dye.
+                if let Some(dyed) = body_dye(m) {
+                    push(
+                        &mut v,
+                        "wolf_armor#main",
+                        "entity/equipment/wolf_body/armadillo_scute_overlay",
+                        abgr(dyed),
+                        false,
+                    );
+                }
                 let crack = [(0.32, "high"), (0.69, "medium"), (0.95, "low")]
                     .iter()
                     .find(|(t, _)| left < *t);
@@ -659,41 +677,6 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 abgr(dye(m.extra.color as usize)),
                 false,
             );
-        }
-        // SimpleEquipmentLayer: the harness over the body.
-        S::HappyGhast => {
-            let harness = m
-                .extra
-                .body
-                .as_deref()
-                .and_then(super::happy_ghast::harness_texture);
-            if !m.is_baby()
-                && let Some(texture) = &harness
-            {
-                push(
-                    &mut v,
-                    "happy_ghast_harness#main",
-                    texture.clone(),
-                    white,
-                    false,
-                );
-            }
-            // RopesLayer: the ropes over a harnessed body while the ghast
-            // holds a quad lead (`isLeashHolder`), the baby's model for a baby.
-            if harness.is_some() && super::happy_ghast::is_leash_holder(m) {
-                let model = if m.is_baby() {
-                    "happy_ghast_baby_ropes#main"
-                } else {
-                    "happy_ghast_ropes#main"
-                };
-                push(
-                    &mut v,
-                    model,
-                    "entity/ghast/happy_ghast_ropes",
-                    white,
-                    false,
-                );
-            }
         }
         // BreezeWindLayer and BreezeEyesLayer. The wind layer's texture
         // scrolls (`RenderTypes.breezeWind`): the offset is taken inside the
@@ -746,8 +729,10 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                     .and_then(|a| a.strip_suffix("_horse_armor"))
             {
                 let tex = interned(format_args!("entity/equipment/horse_body/{material}"));
+                // The `leather` model's horse layer is dyeable with the
+                // undyed brown: a dyed leather horse armour takes the dye.
                 let color = if material == "leather" {
-                    abgr(0xA06540)
+                    abgr(body_dye(m).unwrap_or(0xA06540))
                 } else {
                     white
                 };
@@ -990,13 +975,14 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
     humanoid_armor(m, &mut v);
     v
 }
-/// `HumanoidArmorLayer.renderArmorPiece`: a baby wears the `humanoid_baby`
-/// layer type for every slot (leggings included), an adult the leggings layer
-/// for its legs and the `humanoid` one otherwise.
-fn humanoid_layer_folder(baby: bool, layer: &str) -> &'static str {
-    if baby {
-        "humanoid_baby"
-    } else if layer == "leggings" {
+/// `HumanoidArmorLayer.renderArmorPiece`: the leggings layer for the legs,
+/// the `humanoid` one otherwise. 1.21.3 has no `humanoid_baby` layer type —
+/// its `EquipmentModel.LayerType` is humanoid, humanoid_leggings, wings,
+/// wolf_body, horse_body and llama_body only (the 26.3 jar added the baby
+/// folder); a baby's armour draws with the adult layer textures, on the baby
+/// model.
+fn humanoid_layer_folder(layer: &str) -> &'static str {
+    if layer == "leggings" {
         "humanoid_leggings"
     } else {
         "humanoid"
@@ -1035,7 +1021,7 @@ fn humanoid_armor(m: &Mob, v: &mut Vec<Layer>) {
             "turtle" => "turtle_scute",
             other => other,
         };
-        let folder = humanoid_layer_folder(m.is_baby(), layer);
+        let folder = humanoid_layer_folder(layer);
         let model = interned(format_args!("{base}#{layer}"));
         // EquipmentLayerRenderer.getColorForLayer: the leather layer takes
         // the stack's dye colour, the colour it has when undyed otherwise.
@@ -1156,7 +1142,7 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         * glam::Mat4::from_scale(glam::Vec3::splat(m.model_scale()))
         * pufferfish_bob(m, alpha)
         * rotation;
-    if m.death_time > 0 && !super::creaking::tearing_down(m) {
+    if m.death_time > 0 {
         let f = ((m.death_time as f32 + alpha - 1.0) / 20.0 * 1.6)
             .sqrt()
             .min(1.0);
@@ -1306,10 +1292,9 @@ fn body_overlay(m: &Mob, alpha: f32) -> u32 {
     };
     crate::overlay::living(white, red_overlay(m))
 }
-/// LivingEntityRenderState.hasRedOverlay: hurt or dying (not a creaking
-/// tearing down).
+/// LivingEntityRenderState.hasRedOverlay: hurt or dying.
 fn red_overlay(m: &Mob) -> bool {
-    m.hurt_time > 0 || (m.death_time > 0 && !super::creaking::tearing_down(m))
+    m.hurt_time > 0 || m.death_time > 0
 }
 fn species_scale(m: &Mob, alpha: f32) -> glam::Mat4 {
     if avatar(m) {
@@ -2560,14 +2545,13 @@ fn fox_item_transform(m: &Mob, alpha: f32, camera: glam::DVec3, data: &MobData) 
     }
     t
 }
-/// `CrossedArmsItemLayer.applyTranslation`: `translateToArms`, then the item's
-/// placement over the folded arms.
-fn crossed_arms_matrix(model: &Part, base: glam::Mat4, poses: &Poses) -> Option<glam::Mat4> {
-    let arms = part_matrix(model, base, poses, "arms", 0.0)?;
+/// `CrossedArmsItemLayer.render` (1.21.3): the item over the folded arms is a
+/// fixed pose — translate (0, 0.4, -0.4), rotate 180° about X — with no
+/// arms-part walk, no 0.75 rotation and no 1.07 scale (those are 1.21.4's
+/// `applyTranslation`).
+fn crossed_arms_matrix(base: glam::Mat4) -> Option<glam::Mat4> {
     Some(
-        arms * glam::Mat4::from_rotation_x(0.75)
-            * glam::Mat4::from_scale(glam::Vec3::splat(1.07))
-            * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.13, -0.34))
+        base * glam::Mat4::from_translation(glam::Vec3::new(0.0, 0.4, -0.4))
             * glam::Mat4::from_rotation_x(std::f32::consts::PI),
     )
 }
@@ -2628,7 +2612,7 @@ pub fn held_item_transform(
                     * glam::Mat4::from_rotation_x(180.0f32.to_radians()),
             );
         }
-        return crossed_arms_matrix(&model, base, &poses);
+        return crossed_arms_matrix(base);
     }
     // CrossedArmsItemLayer (villagers and wandering traders): the main hand's
     // item over the folded arms.
@@ -2637,7 +2621,7 @@ pub fn held_item_transform(
         if left != m.main_arm_left() {
             return None;
         }
-        return crossed_arms_matrix(&model, base, &poses);
+        return crossed_arms_matrix(base);
     }
     let mut t = hand_base(m, &model, base, &poses, &anchors, left)?;
     // ItemInHandLayer: a STAB swing of this arm thrusts its item out
@@ -2690,10 +2674,13 @@ pub fn held_item_stack(extra: &super::Extra, off_hand: bool) -> Option<crate::it
 mod tests {
     use super::*;
 
-    /// A baby zombie's armour reads the `humanoid_baby` textures for every
-    /// slot, not the adult `humanoid`/`humanoid_leggings` ones (#7302).
+    /// A baby zombie's armour reads the adult `humanoid`/`humanoid_leggings`
+    /// textures, not a baby folder: 1.21.3's `EquipmentModel.LayerType` has
+    /// no `humanoid_baby` (the 26.3 jar added it), and its
+    /// `HumanoidArmorLayer` renders babies with the same layer types on the
+    /// baby model.
     #[test]
-    fn a_baby_zombies_armour_uses_the_humanoid_baby_textures() {
+    fn a_baby_zombies_armour_uses_the_adult_layer_textures() {
         let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         kind.species = Species::Zombie;
         let model = kind.model.clone();
@@ -2714,10 +2701,10 @@ mod tests {
         assert_eq!(
             textures,
             [
-                "entity/equipment/humanoid_baby/iron",
-                "entity/equipment/humanoid_baby/iron",
-                "entity/equipment/humanoid_baby/leather",
-                "entity/equipment/humanoid_baby/leather_overlay",
+                "entity/equipment/humanoid/iron",
+                "entity/equipment/humanoid_leggings/iron",
+                "entity/equipment/humanoid/leather",
+                "entity/equipment/humanoid/leather_overlay",
             ]
         );
         mob.extra.age = 0;
@@ -2726,6 +2713,75 @@ mod tests {
         assert_eq!(
             &*adult[1].texture,
             "entity/equipment/humanoid_leggings/iron"
+        );
+    }
+
+    /// A dyed wolf armour draws the `armadillo_scute` model's dyeable
+    /// overlay layer tinted with the dye; undyed it draws the base alone
+    /// (`getColorForLayer` skips a dyeable layer with no colour when
+    /// undyed).
+    #[test]
+    fn a_dyed_wolf_armour_draws_its_overlay_tinted() {
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.species = Species::Wolf;
+        kind.id = "minecraft:wolf".into();
+        let mut mob = Mob::new(
+            1,
+            std::sync::Arc::new(kind),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        mob.extra.tame = true;
+        mob.extra.body = Some("minecraft:wolf_armor".into());
+        let overlay = |m: &Mob| {
+            layers(m, 0.0)
+                .into_iter()
+                .find(|l| l.texture == "entity/equipment/wolf_body/armadillo_scute_overlay")
+        };
+        assert!(overlay(&mob).is_none());
+        mob.extra.body_extra = Some(Box::new(crate::item_data::StackData {
+            dyed_color: Some(0x1E_90FF),
+            ..Default::default()
+        }));
+        let dyed = overlay(&mob).expect("a dyed wolf armour draws its overlay");
+        assert_eq!(dyed.model, "wolf_armor#main");
+        assert_eq!(dyed.color, abgr(0x1E_90FF));
+        // The base layer still draws, untinted, under the overlay.
+        assert!(layers(&mob, 0.0).iter().any(|l| l.texture
+            == "entity/equipment/wolf_body/armadillo_scute"
+            && l.color == 0xFFFF_FFFF));
+    }
+
+    /// A dyed leather horse armour takes the dye colour; undyed it keeps
+    /// the leather model's colour when undyed.
+    #[test]
+    fn a_dyed_leather_horse_armour_takes_the_dye_colour() {
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.species = Species::Horse;
+        kind.id = "minecraft:horse".into();
+        let mut mob = Mob::new(
+            1,
+            std::sync::Arc::new(kind),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        mob.extra.body = Some("minecraft:leather_horse_armor".into());
+        let armour = |m: &Mob| {
+            layers(m, 0.0)
+                .into_iter()
+                .find(|l| l.model == "horse_armor#main")
+        };
+        assert_eq!(
+            armour(&mob).expect("a horse armour layer").color,
+            abgr(0xA06540)
+        );
+        mob.extra.body_extra = Some(Box::new(crate::item_data::StackData {
+            dyed_color: Some(0x1E_90FF),
+            ..Default::default()
+        }));
+        assert_eq!(
+            armour(&mob).expect("a dyed horse armour layer").color,
+            abgr(0x1E_90FF)
         );
     }
 

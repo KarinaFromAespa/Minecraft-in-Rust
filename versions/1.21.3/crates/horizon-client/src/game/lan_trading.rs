@@ -2,10 +2,7 @@
 //! merchant menu as the host's (`horizon_client::menu`, `Kind::Merchant`),
 //! with vanilla's packets: OpenScreen (`minecraft:merchant`), MerchantOffers,
 //! the select trade packet, container clicks and the content sync after each.
-use super::{
-    Game, lan::LanHost, lan_actions::guest_within_entity_range, stations::Kind as StationKind,
-    trading::MerchantState,
-};
+use super::{Game, lan::LanHost, stations::Kind as StationKind, trading::MerchantState};
 use horizon_client::{
     items::ItemStack,
     menu::{Env, Input, Kind, Menu},
@@ -151,7 +148,7 @@ impl Game<'_> {
             }
         };
         out.insert(
-            "hover_event".into(),
+            "hoverEvent".into(),
             Tag::compound([
                 ("action", Tag::String("show_entity".into())),
                 ("id", Tag::String(kind.into())),
@@ -400,35 +397,36 @@ impl Game<'_> {
         self.merchant_closed(&mut gm.merchant);
         true
     }
-    /// `Merchant.stillValid` for a trader: it is alive and the guest is within
-    /// the entity interaction range plus 4 of its box.
-    pub(super) fn lan_merchant_valid(
-        &self,
-        g: &horizon_client::lan::guest::Guest,
-        id: u32,
-    ) -> bool {
+    /// Whether a guest's trade screen stays open for a trader: 1.21.3's
+    /// `MerchantMenu.stillValid` only checks the trading player matches, so
+    /// the screen closes when the trader is gone or dead (death and teleport
+    /// close it via `AbstractVillager.stopTrading`). There is no distance
+    /// check in 1.21.3 — walking away does not close the screen.
+    pub(super) fn lan_merchant_valid(&self, id: u32) -> bool {
         self.mobs
             .iter()
             .find(|m| m.id == id)
-            .is_some_and(|m| m.alive() && guest_within_entity_range(g, &m.bounds(), 4.0))
+            .is_some_and(|m| m.alive())
     }
-    /// `AbstractVillager.stillValid`: close invalid guest merchant screens.
-    /// Trade reputation is delivered by the villager's actual AI phase.
+    /// `MerchantMenu.stillValid`: close guest merchant screens whose trader
+    /// is gone or dead. Trade reputation is delivered by the villager's
+    /// actual AI phase.
     pub(super) fn lan_merchant_tick(&mut self, host: &mut LanHost) {
-        // `AbstractVillager.stillValid`: the trade screen closes once the trader
-        // is gone or dead, or the guest is more than 4 blocks past its reach.
+        // The trade screen closes once the trader is gone or dead; 1.21.3 has
+        // no range check, so a guest walking away keeps the screen open.
         let far: Vec<(u32, i32)> = host
             .play
             .iter()
             .filter_map(|(conn, p)| {
                 let gm = p.merchant.as_ref()?;
                 let id = gm.merchant.mob?;
-                let g = host
-                    .hub
+                // Skip guests who are not here; the trader check itself needs
+                // no guest (1.21.3 has no range check on the trade screen).
+                host.hub
                     .guests
                     .iter()
                     .find(|g| g.conn == *conn && host.hub.here(g))?;
-                (!self.lan_merchant_valid(g, id)).then_some((*conn, gm.window))
+                (!self.lan_merchant_valid(id)).then_some((*conn, gm.window))
             })
             .collect();
         for (conn, window) in far {

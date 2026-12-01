@@ -4,7 +4,9 @@
 use super::{
     Damage, Mob, MobEvent, MobWorld, Species, Who,
     anim::{Poses, State},
-    goals::{Float, HurtByTarget, LookAtPlayer, MeleeAttack, NearestTarget, Stroll},
+    goals::{
+        Avoid, AvoidEntity, Float, HurtByTarget, LookAtPlayer, MeleeAttack, NearestTarget, Stroll,
+    },
     path::PathType,
 };
 use horizon_core::geometry::trig::Mth;
@@ -18,6 +20,11 @@ pub fn register(m: &mut Mob) {
     m.set_malus(PathType::Leaves, 0.0);
     let g = &mut m.ai.goals;
     g.add(0, Float);
+    // 1.21.3 only: ravagers flee creakings (1.21.4 dropped this goal).
+    g.add(
+        3,
+        AvoidEntity::new(Avoid::Species(vec![Species::Creaking]), 8.0, 1.0, 1.2),
+    );
     g.add(4, MeleeAttack::new(1.0, true));
     g.add(5, Stroll::avoiding_water(0.4));
     g.add(6, LookAtPlayer::new(6.0));
@@ -332,4 +339,31 @@ pub fn anim(m: &Mob, s: &State, p: &mut Poses) {
     p.xrot("left_hind_leg", (pos * 0.6662 + PI).mcos() * leg);
     p.xrot("right_front_leg", (pos * 0.6662 + PI).mcos() * leg);
     p.xrot("left_front_leg", (pos * 0.6662).mcos() * leg);
+}
+
+#[cfg(test)]
+mod register_goals_tests {
+    use super::*;
+    use crate::mobs::sensor_scan_tests::kind;
+    use horizon_core::geometry::Vec3;
+
+    fn ravager() -> Mob {
+        let mut kind = kind();
+        let k = std::sync::Arc::make_mut(&mut kind);
+        k.id = "minecraft:ravager".into();
+        k.species = Species::Ravager;
+        Mob::new(1, kind, Vec3::ZERO, 0.0)
+    }
+
+    /// `Ravager.registerGoals` in 1.21.3 flees creakings
+    /// (`AvoidEntityGoal(Creaking.class, 8.0F, 1.0D, 1.2D)` at priority 3);
+    /// 1.21.4 dropped that goal, so a port copied from the 1.21.4 form has none.
+    #[test]
+    fn a_ravager_flees_creakings() {
+        let m = ravager();
+        assert!(
+            m.ai.goals.has("AvoidEntity"),
+            "AvoidEntityGoal(Creaking, 8.0, 1.0, 1.2)"
+        );
+    }
 }

@@ -808,7 +808,10 @@ impl Game<'_> {
                 r.previous.y + (r.position.y - r.previous.y) * alpha,
                 r.previous.z + (r.position.z - r.previous.z) * alpha,
             );
-            // `updateForNonLiving`: GROUND, owned by the rocket.
+            // `FireworkEntityRenderer.extractRenderState` (1.21.3): the item
+            // is copied into the render state and its model resolved with
+            // `ItemRenderer.getModel(stack, level, null, id)`, rendered
+            // GROUND, owned by the rocket.
             let owner = owner_at(p.to_array(), 0.0, "minecraft:firework_rocket");
             let state = self.resolve_item(&r.item, DisplayContext::Ground, Some(&owner), 0);
             if state.is_empty() {

@@ -9,65 +9,83 @@ use horizon_core::{
     random::{LegacyRandom, RandomSource},
 };
 
-/// `Parrot.MOB_SOUND_MAP` (the happy ghast's is `SoundEvents.EMPTY`: "").
-const IMITATIONS: [(Species, &str); 41] = [
-    (Species::Blaze, "entity.parrot.imitate.blaze"),
-    (Species::Bogged, "entity.parrot.imitate.bogged"),
-    (Species::Breeze, "entity.parrot.imitate.breeze"),
-    (Species::CamelHusk, "entity.parrot.imitate.camel_husk"),
-    (Species::CaveSpider, "entity.parrot.imitate.spider"),
-    (Species::Creaking, "entity.parrot.imitate.creaking"),
-    (Species::Creeper, "entity.parrot.imitate.creeper"),
-    (Species::Drowned, "entity.parrot.imitate.drowned"),
+/// `Parrot.MOB_SOUND_MAP`, the 1.21.3 form: 38 entries, the ender dragon
+/// included and the happy ghast and the 26.x additions (camel husk, parched,
+/// zombie horse, zombie nautilus) not in it. The 38th entry is
+/// `CREAKING_TRANSIENT` -> `PARROT_IMITATE_CREAKING`, the same sound as
+/// `CREAKING` (1.21.4 drops the transient entry with the transient type, so
+/// its map has 37). Rust has no transient species — a transient creaking is a
+/// `Species::Creaking` mob bound to a heart (`creaking::set_transient`) — so
+/// the single creaking entry below covers both. The dragon has no `Species`
+/// (it is a separate boss entity, not a mob), so its key is `None`: the
+/// entry only feeds the random ambient draw, as in vanilla, and a parrot
+/// never imitates a nearby dragon. That last part is a known gap.
+const IMITATIONS: [(Option<Species>, &str); 37] = [
+    (Some(Species::Blaze), "entity.parrot.imitate.blaze"),
+    (Some(Species::Bogged), "entity.parrot.imitate.bogged"),
+    (Some(Species::Breeze), "entity.parrot.imitate.breeze"),
+    (Some(Species::CaveSpider), "entity.parrot.imitate.spider"),
+    (Some(Species::Creaking), "entity.parrot.imitate.creaking"),
+    (Some(Species::Creeper), "entity.parrot.imitate.creeper"),
+    (Some(Species::Drowned), "entity.parrot.imitate.drowned"),
     (
-        Species::ElderGuardian,
+        Some(Species::ElderGuardian),
         "entity.parrot.imitate.elder_guardian",
     ),
-    (Species::Endermite, "entity.parrot.imitate.endermite"),
-    (Species::Evoker, "entity.parrot.imitate.evoker"),
-    (Species::Ghast, "entity.parrot.imitate.ghast"),
-    (Species::HappyGhast, ""),
-    (Species::Guardian, "entity.parrot.imitate.guardian"),
-    (Species::Hoglin, "entity.parrot.imitate.hoglin"),
-    (Species::Husk, "entity.parrot.imitate.husk"),
-    (Species::Illusioner, "entity.parrot.imitate.illusioner"),
-    (Species::MagmaCube, "entity.parrot.imitate.magma_cube"),
-    (Species::Parched, "entity.parrot.imitate.parched"),
-    (Species::Phantom, "entity.parrot.imitate.phantom"),
-    (Species::Piglin, "entity.parrot.imitate.piglin"),
-    (Species::PiglinBrute, "entity.parrot.imitate.piglin_brute"),
-    (Species::Pillager, "entity.parrot.imitate.pillager"),
-    (Species::Ravager, "entity.parrot.imitate.ravager"),
-    (Species::Shulker, "entity.parrot.imitate.shulker"),
-    (Species::Silverfish, "entity.parrot.imitate.silverfish"),
-    (Species::Skeleton, "entity.parrot.imitate.skeleton"),
-    (Species::Slime, "entity.parrot.imitate.slime"),
-    (Species::Spider, "entity.parrot.imitate.spider"),
-    (Species::Stray, "entity.parrot.imitate.stray"),
-    (Species::Vex, "entity.parrot.imitate.vex"),
-    (Species::Vindicator, "entity.parrot.imitate.vindicator"),
-    (Species::Warden, "entity.parrot.imitate.warden"),
-    (Species::Witch, "entity.parrot.imitate.witch"),
-    (Species::Wither, "entity.parrot.imitate.wither"),
+    (None, "entity.parrot.imitate.ender_dragon"),
+    (Some(Species::Endermite), "entity.parrot.imitate.endermite"),
+    (Some(Species::Evoker), "entity.parrot.imitate.evoker"),
+    (Some(Species::Ghast), "entity.parrot.imitate.ghast"),
+    (Some(Species::Guardian), "entity.parrot.imitate.guardian"),
+    (Some(Species::Hoglin), "entity.parrot.imitate.hoglin"),
+    (Some(Species::Husk), "entity.parrot.imitate.husk"),
     (
-        Species::WitherSkeleton,
+        Some(Species::Illusioner),
+        "entity.parrot.imitate.illusioner",
+    ),
+    (Some(Species::MagmaCube), "entity.parrot.imitate.magma_cube"),
+    (Some(Species::Phantom), "entity.parrot.imitate.phantom"),
+    (Some(Species::Piglin), "entity.parrot.imitate.piglin"),
+    (
+        Some(Species::PiglinBrute),
+        "entity.parrot.imitate.piglin_brute",
+    ),
+    (Some(Species::Pillager), "entity.parrot.imitate.pillager"),
+    (Some(Species::Ravager), "entity.parrot.imitate.ravager"),
+    (Some(Species::Shulker), "entity.parrot.imitate.shulker"),
+    (
+        Some(Species::Silverfish),
+        "entity.parrot.imitate.silverfish",
+    ),
+    (Some(Species::Skeleton), "entity.parrot.imitate.skeleton"),
+    (Some(Species::Slime), "entity.parrot.imitate.slime"),
+    (Some(Species::Spider), "entity.parrot.imitate.spider"),
+    (Some(Species::Stray), "entity.parrot.imitate.stray"),
+    (Some(Species::Vex), "entity.parrot.imitate.vex"),
+    (
+        Some(Species::Vindicator),
+        "entity.parrot.imitate.vindicator",
+    ),
+    (Some(Species::Warden), "entity.parrot.imitate.warden"),
+    (Some(Species::Witch), "entity.parrot.imitate.witch"),
+    (Some(Species::Wither), "entity.parrot.imitate.wither"),
+    (
+        Some(Species::WitherSkeleton),
         "entity.parrot.imitate.wither_skeleton",
     ),
-    (Species::Zoglin, "entity.parrot.imitate.zoglin"),
-    (Species::Zombie, "entity.parrot.imitate.zombie"),
-    (Species::ZombieHorse, "entity.parrot.imitate.zombie_horse"),
+    (Some(Species::Zoglin), "entity.parrot.imitate.zoglin"),
+    (Some(Species::Zombie), "entity.parrot.imitate.zombie"),
     (
-        Species::ZombieNautilus,
-        "entity.parrot.imitate.zombie_nautilus",
-    ),
-    (
-        Species::ZombieVillager,
+        Some(Species::ZombieVillager),
         "entity.parrot.imitate.zombie_villager",
     ),
 ];
 
 fn imitation(species: Species) -> Option<&'static str> {
-    IMITATIONS.iter().find(|i| i.0 == species).map(|i| i.1)
+    IMITATIONS
+        .iter()
+        .find(|i| i.0 == Some(species))
+        .map(|i| i.1)
 }
 
 /// `Parrot.getPitch`.
@@ -132,8 +150,7 @@ fn imitate_nearby_mobs(
 /// random imitable mob in `nearby` (`Parrot.imitateNearbyMobs`, half the time,
 /// those with a `silent` flag excluded after being picked), else its own
 /// ambient sound or a rare imitation (`Parrot.getAmbient`). `random` is drawn
-/// from in vanilla's order. Returns the sound, its volume and its pitch; the
-/// happy ghast's imitation is silent (`""`).
+/// from in vanilla's order. Returns the sound, its volume and its pitch.
 pub fn shoulder_sound(
     random: &mut LegacyRandom,
     player_alive: bool,
@@ -178,7 +195,11 @@ pub fn ambient(m: &mut Mob, w: &MobWorld) -> &'static str {
 
 /// `Parrot(EntityType, Level)` with `createNavigation` and `registerGoals`:
 /// a `FlyingMoveControl(10, false)` that lets gravity back on when it has
-/// nowhere to go, and a `FlyingPathNavigation` that floats and opens no doors.
+/// nowhere to go, and a `FlyingPathNavigation` that floats, passes doors and
+/// opens none: 1.21.3's `createNavigation` sets `setCanOpenDoors(false)`,
+/// `setCanFloat(true)` and `setCanPassDoors(true)`. 1.21.4 drops the last
+/// call only because `NodeEvaluator` then defaults `canPassDoors` to true
+/// (in 1.21.3 the field defaults to false, so the call is load-bearing).
 pub fn register(m: &mut Mob) {
     m.ai.mov.kind = MoveKind::Flying {
         max_turn: 10.0,
@@ -187,6 +208,7 @@ pub fn register(m: &mut Mob) {
     m.ai.nav.kind = NavKind::Flying;
     m.ai.nav.can_open_doors = false;
     m.ai.nav.can_float = true;
+    m.ai.nav.can_pass_doors = true;
     m.set_malus(PathType::FireInNeighbor, -1.0);
     m.set_malus(PathType::Fire, -1.0);
     m.set_malus(PathType::Cocoa, -1.0);
@@ -295,6 +317,10 @@ mod tests {
 
     /// `Parrot()`: `FlyingMoveControl(this, 10, false)`, the path maluses,
     /// and `createNavigation`'s `FlyingPathNavigation` (no doors, floats).
+    /// 1.21.3's `createNavigation` also calls `setCanPassDoors(true)` —
+    /// load-bearing there, since 1.21.3's `NodeEvaluator` defaults
+    /// `canPassDoors` to false; 1.21.4 drops the call when the default
+    /// becomes true.
     #[test]
     fn a_parrot_flies_by_its_navigation_and_move_control() {
         let m = parrot();
@@ -308,10 +334,24 @@ mod tests {
         assert_eq!(m.ai.nav.kind, NavKind::Flying);
         assert!(!m.ai.nav.can_open_doors);
         assert!(m.ai.nav.can_float);
+        assert!(m.ai.nav.can_pass_doors, "1.21.3 setCanPassDoors(true)");
         for t in [PathType::FireInNeighbor, PathType::Fire, PathType::Cocoa] {
             assert_eq!(m.malus(t), -1.0);
         }
         assert!(m.ai.goals.has("ParrotWander"));
+    }
+
+    /// `Parrot.MOB_SOUND_MAP` (1.21.3): a creaking is imitated with
+    /// `entity.parrot.imitate.creaking` — and so is its transient form, which
+    /// maps to the same sound in 1.21.3's map (1.21.4 drops the transient
+    /// entry with the transient type). Rust has no transient species, so the
+    /// one creaking entry covers both.
+    #[test]
+    fn a_parrot_imitates_a_creaking_in_either_form() {
+        assert_eq!(
+            imitation(Species::Creaking),
+            Some("entity.parrot.imitate.creaking")
+        );
     }
 
     /// `Parrot.canBeABaby` is `false`, so a negative `Age` — a `/summon` with
@@ -431,13 +471,5 @@ mod tests {
         let mut random = LegacyRandom::new(1);
         let (sound, volume, _) = shoulder_sound(&mut random, true, true, true, &nearby).unwrap();
         assert_eq!((sound, volume), ("entity.parrot.ambient", 1.0));
-        // The happy ghast's imitation is silent.
-        let ghast = [(Species::HappyGhast, false)];
-        let silent = (0..64_i64).filter(|&n| {
-            let seed = n.wrapping_mul(0x9E37_79B9_7F4A_7C15_u64 as i64);
-            let mut r = LegacyRandom::new(seed);
-            shoulder_sound(&mut r, true, false, true, &ghast).is_none()
-        });
-        assert!(silent.count() > 0);
     }
 }

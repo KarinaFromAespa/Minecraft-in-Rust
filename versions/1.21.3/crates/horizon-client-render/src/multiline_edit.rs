@@ -1,4 +1,4 @@
-//! `MultiLineEditBox` over `MultilineTextField` (and `AbstractTextAreaWidget`'s
+//! `MultiLineEditBox` over `MultilineTextField` (and `AbstractScrollWidget`'s
 //! frame and scroll bar): a text area that wraps its text to the box, with a
 //! caret and selection that move by line, a character limit, a line limit and
 //! a scroll bar. Indices count characters, as `EditBox`'s do.
@@ -12,12 +12,12 @@ use crate::{
 use std::time::Instant;
 use winit::keyboard::KeyCode;
 
-/// `AbstractTextAreaWidget.INNER_PADDING`.
+/// `AbstractScrollWidget.INNER_PADDING`.
 const PADDING: f32 = 4.0;
 /// `Font.lineHeight`.
 const LINE: f32 = 9.0;
-/// `AbstractScrollArea.defaultSettings((int) (9.0 / 2.0))`'s scroll rate.
-const SCROLL_RATE: f32 = 4.0;
+/// `MultiLineEditBox.scrollRate`: half the line height (9.0 / 2.0).
+const SCROLL_RATE: f32 = 4.5;
 
 /// `StringSplitter.splitLines(value, width, Style.EMPTY, false, ..)`: each
 /// line's `[begin, end)`. A line ends at a `\n`, or once a character overflows
@@ -104,7 +104,7 @@ impl MultiLineEdit {
         edit
     }
 
-    /// `AbstractTextAreaWidget.totalInnerPadding`.
+    /// `AbstractScrollWidget.totalInnerPadding`.
     fn text_width(&self) -> f32 {
         self.width - 2.0 * PADDING
     }
@@ -233,7 +233,9 @@ impl MultiLineEdit {
         }
     }
 
-    /// `AbstractScrollArea.contentHeight` of the text area.
+    /// The scroll range's top: inner height + 8 (`AbstractScrollWidget`'s
+    /// `getMaxScrollAmount` + height), NOT `getContentHeight`, which is
+    /// inner height + 4. The thumb measures against the shorter one.
     fn content_height(&self) -> f32 {
         LINE * self.lines.len() as f32 + 2.0 * PADDING
     }
@@ -398,12 +400,12 @@ impl MultiLineEdit {
         self.chars.len() != before
     }
 
-    /// `AbstractWidget.isMouseOver`: the box and its scroll bar.
+    /// `AbstractScrollWidget.isMouseOver`: the box and its scroll bar.
     pub fn hovered(&self, (x, y): (f32, f32)) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.width + 6.0 && y < self.y + self.height
+        x >= self.x && y >= self.y && x < self.x + self.width + 8.0 && y < self.y + self.height
     }
 
-    /// `AbstractTextAreaWidget.mouseClicked`: a press on the scroll bar
+    /// `MultiLineEditBox.mouseClicked`: a press on the scroll bar
     /// holds it, else `onClick` places the cursor (`double`: selects the word).
     pub fn click(&mut self, font: &Font, cursor: (f32, f32), shift: bool, double: bool) {
         let bar = self.x + self.width;
@@ -413,6 +415,7 @@ impl MultiLineEdit {
             self.y,
             self.y + self.height,
             self.content_height(),
+            ui::TEXT_AREA_BAR,
         ) {
             return;
         }
@@ -431,6 +434,7 @@ impl MultiLineEdit {
                 self.y,
                 self.y + self.height,
                 self.content_height(),
+                ui::TEXT_AREA_BAR,
             );
             return;
         }
@@ -462,7 +466,7 @@ impl MultiLineEdit {
         self.focused = focused;
     }
 
-    /// `AbstractTextAreaWidget.withinContentAreaTopBottom`.
+    /// `AbstractScrollWidget.withinContentAreaTopBottom`.
     fn within(&self, top: f32, bottom: f32) -> bool {
         bottom - self.scroll.amount >= self.y && top - self.scroll.amount <= self.y + self.height
     }
@@ -507,6 +511,7 @@ impl MultiLineEdit {
             self.y + self.height,
             self.content_height(),
             self.scroll.amount,
+            ui::TEXT_AREA_BAR,
         );
         if let Some(limit) = self.character_limit {
             let count = crate::lang::tr(
@@ -756,7 +761,8 @@ mod tests {
         edit.key(&font, KeyCode::PageUp, false, false);
         assert_eq!(edit.scroll.amount, 0.0);
         edit.wheel(-1.0);
-        assert_eq!(edit.scroll.amount, SCROLL_RATE);
+        // `MultiLineEditBox.scrollRate` is 9.0 / 2.0, not 4.0.
+        assert_eq!(edit.scroll.amount, 4.5);
     }
 
     #[test]

@@ -164,7 +164,10 @@ pub fn equippable(stack: &ItemStack, items: &crate::items::Items) -> Option<Equi
         };
         out = string("slot").map(|slot| Equippable {
             slot,
-            asset_id: string("asset_id").map(namespaced),
+            // 1.21.3's `Equippable` names the model `model`, not `asset_id`.
+            asset_id: string("asset_id")
+                .or_else(|| string("model"))
+                .map(namespaced),
             camera_overlay: string("camera_overlay").map(namespaced),
         });
     }
@@ -348,10 +351,36 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                         };
                         Tag::String(name.into())
                     }
-                    TrimHolder::Direct(value) => Tag::compound([
-                        ("palette_id", Tag::String(value.palette_id.as_str().into())),
-                        ("description", value.description.clone()),
-                    ]),
+                    TrimHolder::Direct(value) => {
+                        // `TrimMaterial.DIRECT_CODEC` (1.21.3): the ingredient
+                        // travels as an item id, resolved from the static
+                        // item registry; the map is absent when empty.
+                        let Some(ingredient) = builtin
+                            .get("minecraft:item")
+                            .and_then(|ids| ids.name(value.ingredient))
+                        else {
+                            continue;
+                        };
+                        let mut fields: Vec<(&str, Tag)> = vec![
+                            ("asset_name", Tag::String(value.asset_name.as_str().into())),
+                            ("ingredient", Tag::String(ingredient.into())),
+                            ("item_model_index", Tag::Float(value.item_model_index.to_bits())),
+                        ];
+                        if !value.override_armor_materials.is_empty() {
+                            fields.push((
+                                "override_armor_materials",
+                                Tag::compound(
+                                    value
+                                        .override_armor_materials
+                                        .iter()
+                                        .map(|(k, v)| (k.as_str(), Tag::String(v.as_str().into())))
+                                        .collect::<Vec<_>>(),
+                                ),
+                            ));
+                        }
+                        fields.push(("description", value.description.clone()));
+                        Tag::compound(fields)
+                    }
                 };
                 let pattern = match pattern {
                     TrimHolder::Id(id) => {
@@ -360,11 +389,20 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                         };
                         Tag::String(name.into())
                     }
-                    TrimHolder::Direct(value) => Tag::compound([
-                        ("asset_id", Tag::String(value.asset_id.as_str().into())),
-                        ("description", value.description.clone()),
-                        ("decal", Tag::Byte(i8::from(value.decal))),
-                    ]),
+                    TrimHolder::Direct(value) => {
+                        let Some(template_item) = builtin
+                            .get("minecraft:item")
+                            .and_then(|ids| ids.name(value.template_item))
+                        else {
+                            continue;
+                        };
+                        Tag::compound([
+                            ("asset_id", Tag::String(value.asset_id.as_str().into())),
+                            ("template_item", Tag::String(template_item.into())),
+                            ("description", value.description.clone()),
+                            ("decal", Tag::Byte(i8::from(value.decal))),
+                        ])
+                    }
                 };
                 Tag::compound([("material", material), ("pattern", pattern)])
             }
@@ -621,11 +659,11 @@ const CAN_PLACE_ON: i32 = 14;
 
 /// `AdventureModePredicate.STREAM_CODEC` (a list of `BlockPredicate`s) as
 /// `AdventureModePredicate.CODEC` saves it: one predicate, or a list of them
-/// (`ExtraCodecs.compactListCodec`). Each keeps its `blocks` (a `#tag`, one
-/// block id or a list), `state` and `nbt`; `DataComponentMatchers` are read
-/// past (`BlockPredicate.matches(BlockInWorld)` does not test them), and a
-/// predicate with exact components, whose values this side cannot read, gives
-/// up on the whole component.
+/// (the single-predicate `SIMPLE_CODEC` alternative). Each keeps its `blocks`
+/// (a `#tag`, one block id or a list), `state` and `nbt`; `DataComponentMatchers`
+/// are read past (`BlockPredicate.matches(BlockInWorld)` does not test them),
+/// and a predicate with exact components, whose values this side cannot read,
+/// gives up on the whole component.
 fn adventure_predicate_tag(bytes: &[u8], builtin: &Builtin) -> Option<Tag> {
     let blocks = builtin.get("minecraft:block")?;
     let mut r = Reader::new(bytes);
@@ -1306,11 +1344,36 @@ mod tests {
 
     #[test]
     fn direct_trim_uses_actual_model_on_both_sides_without_cached_wire() {
-        let source = horizon_world::nbt::parse_snbt(r#"{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:trim":{material:{palette_id:"minecraft:gold",description:"Inline material"},pattern:{asset_id:"minecraft:coast",description:"Inline pattern",decal:0b}},"minecraft:custom_data":{keep:284}}}"#).unwrap().0;
+        // The 1.21.3 direct trim form, with gold's values from the 1.21.3 jar
+        // (`data/minecraft/trim_material/gold.json`, `trim_pattern/coast.json`).
+        let source = horizon_world::nbt::parse_snbt(r#"{id:"minecraft:diamond_chestplate",count:1,components:{"minecraft:trim":{material:{asset_name:"gold",ingredient:"minecraft:gold_ingot",item_model_index:0.6f,override_armor_materials:{"minecraft:gold":"gold_darker"},description:"Inline material"},pattern:{asset_id:"minecraft:coast",template_item:"minecraft:coast_armor_trim_smithing_template",description:"Inline pattern",decal:0b}},"minecraft:custom_data":{keep:284}}}"#).unwrap().0;
         let modeled = crate::save::item_from_nbt(&source).unwrap();
+        let mut names = vec![String::new(); component::TRIM as usize + 1];
+        names[component::TRIM as usize] = "minecraft:trim".into();
+        names[component::CUSTOM_DATA as usize] = "minecraft:custom_data".into();
+        let builtin = Builtin {
+            registries: [
+                (
+                    "minecraft:item".into(),
+                    Ids::from_names(vec![
+                        "minecraft:air".into(),
+                        "minecraft:diamond_chestplate".into(),
+                        "minecraft:gold_ingot".into(),
+                        "minecraft:coast_armor_trim_smithing_template".into(),
+                    ]),
+                ),
+                (
+                    "minecraft:data_component_type".into(),
+                    Ids::from_names(names),
+                ),
+            ]
+            .into(),
+        };
+        // The direct material's ingredient and template item resolve through
+        // the static item registry, as the real guest's `synced_id` does.
+        let synced_id = |registry: &str, name: &str| builtin.get(registry)?.id(name);
         let network =
-            crate::lan::guest::stack_to_network(|_| 1, |_, _| None, &Some(modeled.clone()))
-                .unwrap();
+            crate::lan::guest::stack_to_network(|_| 1, synced_id, &Some(modeled.clone())).unwrap();
         assert!(matches!(
             network.component(component::TRIM),
             Some(Component::TrimDirect { .. })
@@ -1322,30 +1385,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(reader.remaining(), 0);
-        let mut names = vec![String::new(); component::TRIM as usize + 1];
-        names[component::TRIM as usize] = "minecraft:trim".into();
-        names[component::CUSTOM_DATA as usize] = "minecraft:custom_data".into();
-        let builtin = Builtin {
-            registries: [
-                (
-                    "minecraft:item".into(),
-                    Ids::from_names(vec![
-                        "minecraft:air".into(),
-                        "minecraft:diamond_chestplate".into(),
-                    ]),
-                ),
-                (
-                    "minecraft:data_component_type".into(),
-                    Ids::from_names(names),
-                ),
-            ]
-            .into(),
-        };
         let mut back = from_network(&decoded, &builtin, &Dynamic::default());
         back.data_mut().wire = Default::default();
         assert_eq!(back, modeled);
         assert_eq!(crate::save::item_to_nbt(&back), source);
-        let again = crate::lan::guest::stack_to_network(|_| 1, |_, _| None, &Some(back)).unwrap();
+        let again = crate::lan::guest::stack_to_network(|_| 1, synced_id, &Some(back)).unwrap();
         assert!(matches!(
             again.component(component::TRIM),
             Some(Component::TrimDirect { .. })
@@ -1572,15 +1616,17 @@ mod tests {
         assert_eq!(d.other("minecraft:tooltip_display"), None);
     }
 
-    /// A painting's `painting/variant` (a `painting_variant` holder, id 109)
-    /// crosses the wire both ways: a server's creative slot gets the variant
-    /// its client picked, and a client's tooltip names the server's.
+    /// A painting's `painting/variant` (a `painting_variant` holder, id 89 in
+    /// this tree's internal numbering — 1.21.3 has no such component; 1.21.5
+    /// added it as PAINTING_VARIANT, 26.x renumbered it to 109) crosses the
+    /// wire both ways: a server's creative slot gets the variant its client
+    /// picked, and a client's tooltip names the server's.
     #[test]
     fn a_painting_keeps_its_variant_across_the_wire() {
         use horizon_protocol::buf::{Codec, Reader, Writer};
         use horizon_protocol::item::Slot;
         let mut components = vec![String::new(); 110];
-        components[109] = "minecraft:painting/variant".into();
+        components[89] = "minecraft:painting/variant".into();
         let items = ["minecraft:air", "minecraft:painting"];
         let builtin = Builtin {
             registries: [
@@ -1605,8 +1651,8 @@ mod tests {
             ..Default::default()
         };
         // ItemStack.OPTIONAL_STREAM_CODEC: count 1, the painting, one added
-        // component (109: the reference to kebab, its id plus one), none removed.
-        let vanilla = [1u8, 1, 1, 0, 109, 2];
+        // component (89: the reference to kebab, its id plus one), none removed.
+        let vanilla = [1u8, 1, 1, 0, 89, 2];
         let stack = Slot::read(&mut Reader::new(&vanilla)).unwrap().unwrap();
         let back = from_network(&stack, &builtin, &dynamic);
         let variant = |s: &ItemStack| {
@@ -1627,7 +1673,7 @@ mod tests {
         );
         let mut w = Writer::new();
         Slot::write(&wire, &mut w);
-        assert_eq!(w.data, [1, 1, 1, 0, 109, 1]);
+        assert_eq!(w.data, [1, 1, 1, 0, 89, 1]);
         let wire = Slot::read(&mut Reader::new(&w.data)).unwrap().unwrap();
         assert_eq!(
             variant(&from_network(&wire, &builtin, &dynamic)),
@@ -1635,17 +1681,19 @@ mod tests {
         );
     }
 
-    /// A sign picked with its data (`SignBlockEntity.collectImplicitComponents`)
-    /// keeps its text across the wire both ways: `sign_text_front` and
-    /// `sign_text_back` (ids 118 and 119, `SignText.STREAM_CODEC`) reach the
-    /// client's stack, whose own placement puts the text on the sign (#8102).
+    /// A sign picked with its data keeps its text on the client's own stack
+    /// (`SignText`, which the client's own placement puts on the sign it
+    /// predicts, #8102) — but 1.21.3 has no `sign_text_front`/`sign_text_back`
+    /// components (26.x ids 118/119), so the text never crosses the wire:
+    /// the Rust carries it under internal markers (-1001/-1002) that
+    /// `write_patch` never emits. A sign with text writes as a plain sign,
+    /// and the plain sign reads back with no text on it.
     #[test]
-    fn a_signs_text_crosses_the_wire() {
+    fn a_signs_text_stays_off_the_wire_in_1_21_3() {
         use horizon_protocol::buf::{Reader, Writer};
         use horizon_protocol::item::Slot;
-        let mut components = vec![String::new(); 120];
-        components[118] = "minecraft:sign_text_front".into();
-        components[119] = "minecraft:sign_text_back".into();
+        // 1.21.3's component registry has 68 entries and no sign text.
+        let components = vec![String::new(); 68];
         let items = ["minecraft:air", "minecraft:oak_sign"];
         let builtin = Builtin {
             registries: [
@@ -1676,6 +1724,13 @@ mod tests {
             .set_other("minecraft:sign_text_front", Some(front.clone()));
         sign.data_mut()
             .set_other("minecraft:sign_text_back", Some(back.clone()));
+        // The local stack still carries the text (the placement prediction
+        // reads it), but the wire form is a plain sign: no components.
+        assert_eq!(
+            sign.data()
+                .and_then(|d| d.other("minecraft:sign_text_front")),
+            Some(&front)
+        );
         let wire = crate::lan::guest::stack_to_network(
             |name| items.iter().position(|i| *i == name).unwrap_or(0) as i32,
             |_, _| None,
@@ -1683,11 +1738,21 @@ mod tests {
         );
         let mut w = Writer::new();
         Slot::write(&wire, &mut w);
+        assert_eq!(w.data, [1, 1, 0, 0]);
         let wire = Slot::read(&mut Reader::new(&w.data)).unwrap().unwrap();
         let client = from_network(&wire, &builtin, &dynamic);
-        let data = client.data().expect("the sign's components");
-        assert_eq!(data.other("minecraft:sign_text_front"), Some(&front));
-        assert_eq!(data.other("minecraft:sign_text_back"), Some(&back));
+        assert_eq!(
+            client
+                .data()
+                .and_then(|d| d.other("minecraft:sign_text_front")),
+            None
+        );
+        assert_eq!(
+            client
+                .data()
+                .and_then(|d| d.other("minecraft:sign_text_back")),
+            None
+        );
     }
 
     /// `minecraft:custom_data` and `minecraft:custom_model_data` are part of
@@ -1746,9 +1811,17 @@ mod tests {
             other(&back, "minecraft:custom_data"),
             other(&item, "minecraft:custom_data")
         );
+        // 1.21.3's `custom_model_data` is a single int (the four-list form
+        // arrived in 1.21.4): the wire carries only the first float as that
+        // int, so the lists come back empty except `floats`.
         assert_eq!(
             other(&back, "minecraft:custom_model_data"),
-            other(&item, "minecraft:custom_model_data")
+            Some(Tag::compound([
+                ("colors", Tag::List(vec![])),
+                ("flags", Tag::List(vec![])),
+                ("floats", Tag::List(vec![Tag::Float(1.0f32.to_bits())]),),
+                ("strings", Tag::List(vec![])),
+            ]))
         );
     }
 

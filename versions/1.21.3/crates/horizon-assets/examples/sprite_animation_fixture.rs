@@ -9,12 +9,18 @@ fn probe(row: &Value) -> Result<Value, Box<dyn std::error::Error>> {
     let width = row["width"].as_i64().unwrap() as i32;
     let height = row["height"].as_i64().unwrap() as i32;
     let size = m.frame_size(width, height);
-    let frames = m.frames.as_ref().map(|frames| {
-        frames
-            .iter()
-            .map(|f| json!({"index":f.index,"time":f.time}))
-            .collect::<Vec<_>>()
-    });
+    // 1.21.3's section always carries a frames list, possibly empty;
+    // an absent "frames" key parses to an empty list, not null.
+    let frames: Vec<_> = m
+        .frames
+        .as_ref()
+        .map(|frames| {
+            frames
+                .iter()
+                .map(|f| json!({"index":f.index,"time":f.time}))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
     let mut result = json!({"metadata":{"frames":frames,"width":m.width,"height":m.height,"frametime":m.frame_time,"interpolate":m.interpolate},"size":size});
     if size[0] > width || size[1] > height || width % size[0] != 0 || height % size[1] != 0 {
         return Ok(result);

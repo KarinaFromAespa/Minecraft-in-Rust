@@ -224,7 +224,7 @@ pub(crate) const GROWERS: &[TreeGrower] = &[
     TreeGrower {
         name: "pale_oak",
         trees: &[],
-        mega_trees: &[("minecraft:pale_oak_bonemeal", 1)],
+        mega_trees: &[("minecraft:pale_oak", 1)],
         flower_trees: &[],
         shortest: None,
     },
@@ -487,5 +487,92 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         }
         self.set_block_and_update(pos, state);
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: &[(&'static str, i32)]) -> Vec<&'static str> {
+        list.iter().map(|(name, _)| *name).collect()
+    }
+
+    /// The ten vanilla growers and the configured features each can place,
+    /// read from the 1.21.3 jar's `TreeGrower.<clinit>` (secondary chances
+    /// become the 9:1 / 1:1 / 15:85 weights in `GROWERS`). The 1.21.4 jar
+    /// differs in exactly one place: pale oak's mega tree is
+    /// `minecraft:pale_oak_bonemeal` there, a feature that does not exist in
+    /// 1.21.3, so the 1.21.3 grower must name `minecraft:pale_oak`.
+    #[test]
+    fn growers_match_1_21_3_jar() {
+        let expected: &[(&str, &[&str], &[&str], &[&str])] = &[
+            (
+                "oak",
+                &["minecraft:oak", "minecraft:fancy_oak"],
+                &[],
+                &["minecraft:oak_bees_005", "minecraft:fancy_oak_bees_005"],
+            ),
+            (
+                "spruce",
+                &["minecraft:spruce"],
+                &["minecraft:mega_spruce", "minecraft:mega_pine"],
+                &[],
+            ),
+            (
+                "mangrove",
+                &["minecraft:mangrove", "minecraft:tall_mangrove"],
+                &[],
+                &[],
+            ),
+            ("azalea", &["minecraft:azalea_tree"], &[], &[]),
+            (
+                "birch",
+                &["minecraft:birch"],
+                &[],
+                &["minecraft:birch_bees_005"],
+            ),
+            (
+                "jungle",
+                &["minecraft:jungle_tree_no_vine"],
+                &["minecraft:mega_jungle_tree"],
+                &[],
+            ),
+            ("acacia", &["minecraft:acacia"], &[], &[]),
+            (
+                "cherry",
+                &["minecraft:cherry"],
+                &[],
+                &["minecraft:cherry_bees_005"],
+            ),
+            ("dark_oak", &[], &["minecraft:dark_oak"], &[]),
+            ("pale_oak", &[], &["minecraft:pale_oak"], &[]),
+        ];
+        for &(name, trees, mega_trees, flower_trees) in expected {
+            let g = grower(name).unwrap_or_else(|| panic!("missing grower {name}"));
+            assert_eq!(names(g.trees), trees, "{name} trees");
+            assert_eq!(names(g.mega_trees), mega_trees, "{name} mega_trees");
+            assert_eq!(names(g.flower_trees), flower_trees, "{name} flower_trees");
+        }
+    }
+
+    /// `minecraft:pale_oak_bonemeal` is a 1.21.4 addition (no such field on
+    /// 1.21.3's `TreeFeatures`, no such configured feature in the 1.21.3
+    /// jar). Referencing it here would make `grow_tree` fail its
+    /// `feature_exists` check, so a 2x2 pale oak sapling square could never
+    /// grow in 1.21.3.
+    #[test]
+    fn no_grower_references_pale_oak_bonemeal() {
+        for g in GROWERS {
+            for list in [g.trees, g.mega_trees, g.flower_trees] {
+                assert!(
+                    !list
+                        .iter()
+                        .any(|(name, _)| *name == "minecraft:pale_oak_bonemeal"),
+                    "{} references minecraft:pale_oak_bonemeal",
+                    g.name
+                );
+            }
+        }
     }
 }

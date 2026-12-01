@@ -21,6 +21,20 @@ fn components(stack: &ItemStack) -> Compound {
     }
 }
 
+/// `DecoratedPotBlock.getCloneItemStack` (`getPotAsItem`): a plain pick
+/// keeps the sherds and the pot's item; only Ctrl + Pick adds
+/// `block_entity_data` (`Minecraft.addCustomNbtData`). 1.21.4's clone is
+/// sherds-only (`createDecoratedPotItem`), so a plain pick there drops the
+/// pot's item — not in 1.21.3.
+fn pot_clone_patch(picked: &mut Compound, include_data: bool) {
+    if !include_data {
+        picked.retain(|k, _| {
+            *k == JavaString::from("minecraft:pot_decorations")
+                || *k == JavaString::from("minecraft:container")
+        });
+    }
+}
+
 /// `BlockState.getCloneItemStack`'s item: the block's own item, unless the
 /// block overrides it. A block with no item of its own still has one to pick:
 /// a stem's seeds, a crop's seed item, a vine's harvest.
@@ -128,7 +142,7 @@ impl Game<'_> {
     }
 
     /// `BlockState.getCloneItemStack` of the block at `pos`, then, with
-    /// `include_data`, `ServerGamePacketListenerImpl.addBlockDataToItem`.
+    /// `include_data`, `Minecraft.addCustomNbtData`.
     pub(super) fn picked_stack(&self, pos: [i32; 3], include_data: bool) -> Option<ItemStack> {
         let key = (pos[0], pos[1], pos[2]);
         let state = self.world.block(pos[0], pos[1], pos[2]);
@@ -216,8 +230,10 @@ impl Game<'_> {
             self.world.block_entities.get(&key),
             Some(BlockEntity::Banner(_))
         );
-        // DecoratedPotBlock.getCloneItemStack: createDecoratedPotInstance, the
-        // sherds only; the pot's item comes with include_data.
+        // DecoratedPotBlock.getCloneItemStack: getPotAsItem, the sherds and
+        // the pot's item (`collectComponents` sets both POT_DECORATIONS and
+        // CONTAINER); only Ctrl + Pick adds `block_entity_data`. 1.21.4's
+        // clone is sherds-only (createDecoratedPotItem).
         let pot = &*facts.name == "minecraft:decorated_pot";
         // CopperGolemStatueBlockEntity.getItem: collectComponents (the golem's
         // custom name), data or not.
@@ -229,8 +245,8 @@ impl Game<'_> {
             && let Some(saved) = self.saved_block_entity(key)
         {
             let mut picked = block_entity_item::pick(&saved);
-            if pot && !include_data {
-                picked.retain(|k, _| *k == JavaString::from("minecraft:pot_decorations"));
+            if pot {
+                pot_clone_patch(&mut picked, include_data);
             }
             patch.extend(picked);
         }
@@ -350,7 +366,8 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{clone_item, picked_item};
+    use super::{clone_item, picked_item, pot_clone_patch};
+    use horizon_world::nbt::{JavaString, Tag};
 
     #[test]
     fn a_potted_plant_picks_its_plant_and_an_empty_pot_the_pot() {
@@ -383,6 +400,69 @@ mod tests {
             Some("minecraft:stone")
         );
         assert_eq!(pick("minecraft:fire", "minecraft:air"), None);
+    }
+
+    /// `DecoratedPotBlock.getCloneItemStack` (`getPotAsItem`): a plain pick
+    /// keeps the sherds and the pot's item; only Ctrl + Pick adds the block
+    /// entity's remaining data. (1.21.4's clone is sherds-only.)
+    #[test]
+    fn a_plain_pick_of_a_pot_keeps_its_item_but_not_its_data() {
+        let sherd = |id: &str| Tag::compound([("id", Tag::String(id.into()))]);
+        let saved = Tag::compound([
+            ("id", Tag::String("minecraft:decorated_pot".into())),
+            ("x", Tag::Int(0)),
+            ("y", Tag::Int(0)),
+            ("z", Tag::Int(0)),
+            (
+                "sherds",
+                Tag::compound([
+                    ("back", sherd("minecraft:brick")),
+                    ("front", sherd("minecraft:angler_pottery_sherd")),
+                    ("left", sherd("minecraft:brick")),
+                    ("right", sherd("minecraft:brick")),
+                ]),
+            ),
+            (
+                "item",
+                Tag::compound([
+                    ("id", Tag::String("minecraft:diamond".into())),
+                    ("count", Tag::Int(1)),
+                ]),
+            ),
+            (
+                "LootTable",
+                Tag::String("minecraft:chests/trial_chambers/supply".into()),
+            ),
+        ]);
+        let mut plain = horizon_client::block_entity_item::pick(&saved);
+        pot_clone_patch(&mut plain, false);
+        assert!(
+            plain
+                .get(&JavaString::from("minecraft:pot_decorations"))
+                .is_some()
+        );
+        assert!(
+            plain
+                .get(&JavaString::from("minecraft:container"))
+                .is_some()
+        );
+        assert!(
+            plain
+                .get(&JavaString::from("minecraft:block_entity_data"))
+                .is_none()
+        );
+        let mut with_data = horizon_client::block_entity_item::pick(&saved);
+        pot_clone_patch(&mut with_data, true);
+        assert!(
+            with_data
+                .get(&JavaString::from("minecraft:block_entity_data"))
+                .is_some()
+        );
+        assert!(
+            with_data
+                .get(&JavaString::from("minecraft:container"))
+                .is_some()
+        );
     }
 
     /// `StemBlock.getCloneItemStack` and `AttachedStemBlock.getCloneItemStack`:

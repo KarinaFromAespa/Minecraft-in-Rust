@@ -9,7 +9,7 @@ use crate::{
     model::{Direction, DisplayTransform, GuiLight, ItemTransform, Material},
     resolve::{ModelLibrary, ResolvedCuboidModel},
 };
-use std::{collections::BTreeSet, f32::consts::PI};
+use std::f32::consts::PI;
 
 pub const MISSING_SPRITE: &str = "minecraft:missingno";
 
@@ -45,8 +45,13 @@ pub trait SpriteLookup {
 #[derive(Clone, Debug)]
 pub struct BakedItemModel {
     /// `QuadCollection.getAll`: unculled quads, then north, south, east,
-    /// west, up and down.
+    /// west, up and down. Empty for a `BuiltInModel`: vanilla's
+    /// `getQuads` returns nothing and the block-entity renderer draws it.
     pub quads: Vec<ModelQuad>,
+    /// `BuiltInModel.isCustomRenderer`: the model bakes from
+    /// `builtin/entity` and must be drawn by the block-entity renderer,
+    /// never as quads.
+    pub custom_renderer: bool,
     /// `gui_light: side`.
     pub uses_block_light: bool,
     pub particle: Material,
@@ -73,7 +78,7 @@ impl BakedItemModel {
     pub fn transform(&self, context: DisplayContext) -> Option<&ItemTransform> {
         context_index(context).and_then(|i| self.transforms[i].as_ref())
     }
-    /// `LayerRenderState.applyTransform`: the display transform followed by
+    /// `ItemTransform.apply` (`ItemRenderer.renderItemModelRaw`): the display transform followed by
     /// the item model's own local transformation.
     pub fn layer_matrix(&self, context: DisplayContext, local: &Mat4) -> Mat4 {
         item_transform_matrix(self.transform(context), context.left_hand()).mul(local)
@@ -130,7 +135,11 @@ pub fn bake_resolved(
             }
         }
     };
-    let quads = if model.uses_item_generator() {
+    let quads = if model.uses_block_entity_renderer() {
+        // `BuiltInModel`: no quads at all — the particle, transforms and
+        // `gui_light` above still come from the model itself.
+        Vec::new()
+    } else if model.uses_item_generator() {
         let mut quads = Vec::new();
         for (layer, slot) in ["layer0", "layer1", "layer2", "layer3", "layer4"]
             .into_iter()
@@ -185,6 +194,7 @@ pub fn bake_resolved(
     });
     Ok(BakedItemModel {
         quads,
+        custom_renderer: model.uses_block_entity_renderer(),
         uses_block_light: model.gui_light == GuiLight::Side,
         particle,
         transforms,
@@ -214,12 +224,20 @@ impl Side {
             Self::Right => Direction::West,
         }
     }
+    /// `SpanFacing.isHorizontal`: the up/down facings run along x, the
+    /// left/right facings along y.
+    fn is_horizontal(self) -> bool {
+        matches!(self, Self::Up | Self::Down)
+    }
 }
 
-/// `ItemModelGenerator.bakeExtrudedSprite` for one layer: the front and back
-/// faces and one thin face per opaque/transparent pixel edge. The native
-/// client collects the sides in a hash set, so their order is unspecified;
-/// they are emitted sorted by pixel here.
+/// `ItemModelGenerator.generateBlockModel` for one layer: the front and
+/// back faces (`processFrames`), then one thin face per span of pixels
+/// sharing an opaque/transparent edge (`getSpans` merges every pixel with
+/// the same facing and anchor into one min/max span, gaps included;
+/// `createSideElements` turns each span into a thin element). The UVs are
+/// the span's exact pixel bounds, with no inset. Spans collect across
+/// animation frames, as vanilla builds one span list for the whole sprite.
 fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<Vec<ModelQuad>> {
     let from = [0.0, 0.0, 7.5];
     let to = [16.0, 16.0, 8.5];
@@ -242,7 +260,17 @@ fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<V
         )?,
     ];
     let (width, height) = (mask.width as i64, mask.height as i64);
-    let mut faces = BTreeSet::new();
+    let x_scale = 16.0 / mask.width as f32;
+    let y_scale = 16.0 / mask.height as f32;
+    // A span: one facing, the coordinate along the edge (min..=max) and the
+    // anchor coordinate across it.
+    struct Span {
+        facing: Side,
+        min: i64,
+        max: i64,
+        anchor: i64,
+    }
+    let mut spans: Vec<Span> = Vec::new();
     for frame in 0..mask.frames.len() {
         for y in 0..height {
             for x in 0..width {
@@ -251,56 +279,80 @@ fn extrude_layer(mask: &SpriteMask, material: &Material, layer: i32) -> Result<V
                 }
                 for side in [Side::Up, Side::Down, Side::Left, Side::Right] {
                     let (sx, sy) = side.step();
-                    if mask.transparent(frame, x - sx, y - sy) {
-                        faces.insert((y, x, side));
+                    if !mask.transparent(frame, x - sx, y - sy) {
+                        continue;
+                    }
+                    let (anchor, along) = if side.is_horizontal() { (y, x) } else { (x, y) };
+                    match spans
+                        .iter_mut()
+                        .find(|s| s.facing == side && s.anchor == anchor)
+                    {
+                        Some(span) => {
+                            span.min = span.min.min(along);
+                            span.max = span.max.max(along);
+                        }
+                        None => spans.push(Span {
+                            facing: side,
+                            min: along,
+                            max: along,
+                            anchor,
+                        }),
                     }
                 }
             }
         }
     }
-    let x_scale = 16.0 / mask.width as f32;
-    let y_scale = 16.0 / mask.height as f32;
-    for (y, x, side) in faces {
-        let (x, y) = (x as f32, y as f32);
-        let u0 = x + 0.1;
-        let u1 = x + 1.0 - 0.1;
-        let (v0, v1) = if matches!(side, Side::Up | Side::Down) {
-            (y + 0.1, y + 1.0 - 0.1)
-        } else {
-            (y + 1.0 - 0.1, y + 0.1)
-        };
-        let (mut start_x, mut start_y, mut end_x, mut end_y) = (x, y, x, y);
-        match side {
-            Side::Up => end_x += 1.0,
-            Side::Down => {
-                end_x += 1.0;
-                start_y += 1.0;
-                end_y += 1.0;
-            }
-            Side::Left => end_y += 1.0,
-            Side::Right => {
-                start_x += 1.0;
-                end_x += 1.0;
-                end_y += 1.0;
-            }
-        }
-        start_x *= x_scale;
-        end_x *= x_scale;
-        start_y *= y_scale;
-        end_y *= y_scale;
-        start_y = 16.0 - start_y;
-        end_y = 16.0 - end_y;
-        let (from, to) = match side {
-            Side::Up => ([start_x, start_y, 7.5], [end_x, start_y, 8.5]),
-            Side::Down => ([start_x, end_y, 7.5], [end_x, end_y, 8.5]),
-            Side::Left => ([start_x, start_y, 7.5], [start_x, end_y, 8.5]),
-            Side::Right => ([end_x, start_y, 7.5], [end_x, end_y, 8.5]),
+    for span in spans {
+        let (min, max, anchor) = (span.min as f32, span.max as f32, span.anchor as f32);
+        // `createSideElements`: the element's y coordinates are flipped
+        // (16 - y) while the UV v coordinates are not.
+        let (from, to, uv) = match span.facing {
+            Side::Up => (
+                [min * x_scale, 16.0 - anchor * y_scale, 7.5],
+                [(max + 1.0) * x_scale, 16.0 - anchor * y_scale, 8.5],
+                [
+                    min * x_scale,
+                    anchor * y_scale,
+                    (max + 1.0) * x_scale,
+                    (anchor + 1.0) * y_scale,
+                ],
+            ),
+            Side::Down => (
+                [min * x_scale, 16.0 - (anchor + 1.0) * y_scale, 7.5],
+                [(max + 1.0) * x_scale, 16.0 - (anchor + 1.0) * y_scale, 8.5],
+                [
+                    min * x_scale,
+                    anchor * y_scale,
+                    (max + 1.0) * x_scale,
+                    (anchor + 1.0) * y_scale,
+                ],
+            ),
+            Side::Left => (
+                [anchor * x_scale, 16.0 - min * y_scale, 7.5],
+                [anchor * x_scale, 16.0 - (max + 1.0) * y_scale, 8.5],
+                [
+                    anchor * x_scale,
+                    (max + 1.0) * y_scale,
+                    (anchor + 1.0) * x_scale,
+                    min * y_scale,
+                ],
+            ),
+            Side::Right => (
+                [(anchor + 1.0) * x_scale, 16.0 - min * y_scale, 7.5],
+                [(anchor + 1.0) * x_scale, 16.0 - (max + 1.0) * y_scale, 8.5],
+                [
+                    anchor * x_scale,
+                    (max + 1.0) * y_scale,
+                    (anchor + 1.0) * x_scale,
+                    min * y_scale,
+                ],
+            ),
         };
         quads.push(bake_flat_face(
             from,
             to,
-            [u0 * x_scale, v0 * y_scale, u1 * x_scale, v1 * y_scale],
-            side.direction(),
+            uv,
+            span.facing.direction(),
             material.clone(),
             layer,
         )?);
@@ -315,7 +367,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     /// The stick: 2x2 with one transparent pixel. `item/cit`: one opaque pixel, so a bake
-    /// shows whose mask it extruded.
+    /// shows whose mask it extruded. The shield and chest particles are opaque too.
     struct Sprites;
     impl SpriteLookup for Sprites {
         fn mask(&self, sprite: &str) -> Option<SpriteMask> {
@@ -330,6 +382,9 @@ mod tests {
                     height: 1,
                     frames: vec![vec![false]],
                 }),
+                "minecraft:block/dark_oak_planks" | "minecraft:block/oak_planks" => {
+                    Some(SpriteMask::opaque(16, 16))
+                }
                 _ => None,
             }
         }
@@ -342,6 +397,14 @@ mod tests {
                 ("horizon:loop", r#"{"parent":"horizon:loop2"}"#),
                 ("horizon:loop2", r#"{"parent":"horizon:loop"}"#),
                 ("block/slab", r##"{"textures":{"particle":"#side","side":"block/absent"},"elements":[{"from":[0,0,0],"to":[16,8,16],"faces":{"up":{"texture":"#side"},"down":{"texture":"#side","cullface":"down"}}}]}"##),
+                // Verbatim from the 1.21.3 client jar
+                // (`assets/minecraft/models/item/shield.json`): parent
+                // `builtin/entity`, `gui_light: front`.
+                ("item/shield", r#"{"parent": "builtin/entity", "gui_light": "front", "textures": {"particle": "block/dark_oak_planks"}, "display": {"thirdperson_righthand": {"rotation": [ 0, 90, 0 ], "translation": [ 10, 6, -4 ], "scale": [ 1, 1, 1 ]}, "thirdperson_lefthand": {"rotation": [ 0, 90, 0 ], "translation": [ 10, 6, 12 ], "scale": [ 1, 1, 1 ]}, "firstperson_righthand": {"rotation": [ 0, 180, 5 ], "translation": [ -10, 2, -10 ], "scale": [ 1.25, 1.25, 1.25 ]}, "firstperson_lefthand": {"rotation": [ 0, 180, 5 ], "translation": [ 10, 0, -10 ], "scale": [ 1.25, 1.25, 1.25 ]}, "gui": {"rotation": [ 15, -25, -5 ], "translation": [ 2, 3, 0 ], "scale": [ 0.65, 0.65, 0.65 ]}, "fixed": {"rotation": [ 0, 180, 0 ], "translation": [ -4.5, 4.5, -5], "scale":[ 0.55, 0.55, 0.55]}, "ground": {"rotation": [ 0, 0, 0 ], "translation": [ 2, 4, 2], "scale":[ 0.25, 0.25, 0.25]}}, "overrides": [{"predicate": {"blocking": 1}, "model": "item/shield_blocking"}]}"#),
+                // Verbatim from the 1.21.3 client jar
+                // (`assets/minecraft/models/item/chest.json`): parent
+                // `builtin/entity`, no `gui_light` of its own.
+                ("item/chest", r#"{"parent": "builtin/entity", "textures": {"particle": "block/oak_planks"}, "display": {"gui": {"rotation": [ 30, 45, 0 ], "translation": [ 0, 0, 0], "scale":[ 0.625, 0.625, 0.625 ]}, "ground": {"rotation": [ 0, 0, 0 ], "translation": [ 0, 3, 0], "scale":[ 0.25, 0.25, 0.25 ]}, "head": {"rotation": [ 0, 180, 0 ], "translation": [ 0, 0, 0], "scale":[ 1, 1, 1]}, "fixed": {"rotation": [ 0, 180, 0 ], "translation": [ 0, 0, 0], "scale":[ 0.5, 0.5, 0.5 ]}, "thirdperson_righthand": {"rotation": [ 75, 315, 0 ], "translation": [ 0, 2.5, 0], "scale": [ 0.375, 0.375, 0.375 ]}, "firstperson_righthand": {"rotation": [ 0, 315, 0 ], "translation": [ 0, 0, 0], "scale": [ 0.4, 0.4, 0.4 ]}}}"#),
             ]
             .map(|(name, json)| (name.to_owned(), CuboidModel::from_json(json).unwrap())),
         ))
@@ -350,9 +413,13 @@ mod tests {
     #[test]
     fn baking_by_name_falls_back_to_the_missing_model() {
         let library = library();
-        // Front, back, and the 8 unit edges around the L of 3 opaque pixels.
+        // Front, back, and the 6 spans around the L of 3 opaque pixels:
+        // its 8 unit edges merge into 6 spans (`ItemModelGenerator`
+        // merges every pixel with the same facing and anchor into one
+        // min/max span, gaps included — the two Down edges share an
+        // anchor, as do the two Right edges).
         let stick = bake_item_model(&library, &Sprites, "item/stick").unwrap();
-        assert_eq!(stick.quads.len(), 10);
+        assert_eq!(stick.quads.len(), 8);
         // An unknown sprite bakes as the missing sprite.
         let slab = bake_item_model(&library, &Sprites, "block/slab").unwrap();
         assert_eq!(slab.quads.len(), 2);
@@ -389,5 +456,39 @@ mod tests {
         );
         assert_eq!(baked.particle.sprite, "horizon_cit:item/cit");
         assert_eq!(baked.transforms[5].as_ref().unwrap().scale, [2.0; 3]);
+    }
+    /// `BuiltInModel`: a `builtin/entity` item bakes to no quads at all, with
+    /// `isCustomRenderer`, while keeping its particle, display transforms
+    /// and `gui_light` — the shield's own `front` against the chest, which
+    /// inherits the marker's `side` and so uses block light. Before the
+    /// marker was registered both baked as the missing cube (6 quads).
+    #[test]
+    fn builtin_entity_models_bake_as_custom_renderer_without_quads() {
+        let library = library();
+        let shield = bake_item_model(&library, &Sprites, "item/shield").unwrap();
+        assert!(shield.quads.is_empty(), "a BuiltInModel has no quads");
+        assert!(shield.custom_renderer);
+        assert!(!shield.uses_block_light, "shield.json sets gui_light front");
+        assert_eq!(shield.particle.sprite, "minecraft:block/dark_oak_planks");
+        assert_eq!(
+            shield.transforms[5].as_ref().unwrap().scale,
+            [0.65, 0.65, 0.65]
+        );
+        let chest = bake_item_model(&library, &Sprites, "item/chest").unwrap();
+        assert!(chest.quads.is_empty(), "a BuiltInModel has no quads");
+        assert!(chest.custom_renderer);
+        assert!(
+            chest.uses_block_light,
+            "chest inherits the marker's side light"
+        );
+        assert_eq!(chest.particle.sprite, "minecraft:block/oak_planks");
+        assert_eq!(
+            chest.transforms[5].as_ref().unwrap().scale,
+            [0.625, 0.625, 0.625]
+        );
+        // The flat items beside them are untouched.
+        let stick = bake_item_model(&library, &Sprites, "item/stick").unwrap();
+        assert_eq!(stick.quads.len(), 8);
+        assert!(!stick.custom_renderer);
     }
 }

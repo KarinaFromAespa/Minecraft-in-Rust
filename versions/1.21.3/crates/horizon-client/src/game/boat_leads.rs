@@ -23,7 +23,8 @@ const HEIGHT: f32 = 0.5625;
 
 /// Where the other end of a boat's lead is.
 enum Held {
-    /// The holder is gone: the lead comes off (`canInteractWithLevel`).
+    /// The holder is gone: the lead comes off (`Leashable.tickLeash`'s
+    /// dead-holder branch, `dropLeash` with `entity_drops`).
     Gone,
     /// In another level or not loaded: nothing happens (`level() ==`).
     Elsewhere,
@@ -169,7 +170,7 @@ impl Game<'_> {
         }
     }
 
-    /// `Leashable.dropLeash` / `removeLeash` on a boat: the lead falls as an
+    /// `Leashable.dropLeash(boolean, boolean)` on a boat: the lead falls as an
     /// item (`drop`). The change reaches clients through the entity tracker.
     fn release_boat_leash(&mut self, b: &mut Boat, drop: bool) {
         if b.leash.take().is_none() {
@@ -203,8 +204,8 @@ impl Game<'_> {
         };
         let (state, quad) = match self.boat_holder(holder, b.leash_player) {
             Held::Elsewhere => return,
-            // !leashHolder.canInteractWithLevel(): dropLeash with entity_drops
-            // on, else removeLeash.
+            // tickLeash's dead-holder branch: dropLeash(entity, true,
+            // doEntityDrops).
             Held::Gone => {
                 let drops = self.ui.rules.bool("entity_drops");
                 self.release_boat_leash(b, drops);
@@ -214,11 +215,6 @@ impl Game<'_> {
         };
         // Leashable.whenLeashedTo: `leashHolder.notifyLeashHolder(this)`; a
         // boat supports a quad lead.
-        if let Holder::Mob(id) = holder
-            && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id)
-        {
-            horizon_client::mobs::happy_ghast::notify_leash_holder(m);
-        }
         let away = distance(state.center, center(b));
         if away > leash::SNAP {
             let p = state.position;
@@ -472,7 +468,8 @@ impl Game<'_> {
             }
         }
         if self.boat_led_by_player(i) {
-            // hasInfiniteMaterials: removeLeash, else dropLeash.
+            // Entity.interact: dropLeash(true, !hasInfiniteMaterials()) —
+            // creative keeps the lead, survival drops it.
             let drop = !self.creative;
             let mut b = self.boats[i].clone();
             self.release_boat_leash(&mut b, drop);

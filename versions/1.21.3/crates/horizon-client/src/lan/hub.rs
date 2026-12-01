@@ -460,14 +460,14 @@ pub fn display_name(uuid: u128, name: &str) -> Tag {
     Tag::compound([
         ("text", string(name)),
         (
-            "click_event",
+            "clickEvent",
             Tag::compound([
                 ("action", string("suggest_command")),
-                ("command", string(&format!("/tell {name} "))),
+                ("value", string(&format!("/tell {name} "))),
             ]),
         ),
         (
-            "hover_event",
+            "hoverEvent",
             Tag::compound([
                 ("action", string("show_entity")),
                 ("id", string("minecraft:player")),
@@ -556,9 +556,9 @@ impl Hub {
             (None, Some(custom)) => serde_json::json!({ "text": "", "extra": [custom] }),
             (None, None) => serde_json::json!({ "text": shown }),
         };
-        c["click_event"] =
-            serde_json::json!({"action": "suggest_command", "command": format!("/tell {name} ")});
-        c["hover_event"] = serde_json::json!({"action": "show_entity", "id": "minecraft:player",
+        c["clickEvent"] =
+            serde_json::json!({"action": "suggest_command", "value": format!("/tell {name} ")});
+        c["hoverEvent"] = serde_json::json!({"action": "show_entity", "id": "minecraft:player",
             "uuid": horizon_protocol::crypto::uuid_string(uuid), "name": name});
         c["insertion"] = name.into();
         crate::scoreboard::component_tag(&c)
@@ -609,11 +609,17 @@ fn entity_type(
 }
 
 /// ChunkTrackingView.contains: the chunks a player at (cx, cz) with view
-/// distance `r` is sent (isWithinDistance with the neighbours' buffer).
+/// distance `r` is sent. 1.21.3's `isWithinDistance(..., true)`: each axis
+/// gets a column of slack, then the longer reach loses one more and the
+/// shorter counts whole (1.21.4 shrinks both axes by two instead, which
+/// wrongly sends the diagonal corners, e.g. (10, 10) at view distance 12).
 fn tracked(cx: i32, cz: i32, r: i32, x: i32, z: i32) -> bool {
-    let dx = i64::from(((x - cx).abs() - 2).max(0));
-    let dz = i64::from(((z - cz).abs() - 2).max(0));
-    dx * dx + dz * dz < i64::from(r) * i64::from(r)
+    let (dx, dz) = (
+        i64::from(((x - cx).abs() - 1).max(0)),
+        i64::from(((z - cz).abs() - 1).max(0)),
+    );
+    let (lo, hi) = (dx.min(dz), dx.max(dz));
+    lo * lo + (hi - 1).max(0) * (hi - 1).max(0) < i64::from(r) * i64::from(r)
 }
 
 /// The view's queue around a new centre: the queued chunks still tracked, then
@@ -2708,21 +2714,32 @@ impl Hub {
     /// Time and weather (ServerLevel.tickTime / advanceWeatherCycle broadcasts).
     fn sync_world(&mut self, ctx: &TickCtx) {
         let world = &*ctx.world;
-        // MinecraftServer.tickServer: the game time every 20 ticks
-        // (forceGameTimeSynchronization, no clocks).
+        // `MinecraftServer.synchronizeTime` every 20 ticks: the game time and
+        // the day time (`ClientboundSetTimePacket` always carries both). In
+        // 1.21.3 `/time set` / `/time add` do not force a sync — the client
+        // learns the new day time from this periodic broadcast.
+        let (day, rate) = (world.day_time, ctx.clock_rate);
         if self.ticks.is_multiple_of(20) {
+            let overworld = self
+                .sync
+                .id("minecraft:world_clock", "minecraft:overworld")
+                .unwrap_or(0);
             self.broadcast_level(&C::SetTime(play::SetTime {
                 game_time: world.game_time,
-                clocks: Vec::new(),
+                clocks: vec![play::ClockState {
+                    clock: overworld,
+                    total_ticks: day,
+                    partial_tick: 0.0,
+                    rate,
+                }],
             }));
         }
-        // ServerClockManager.modifyClock: a day that jumped (`time set`, `time
-        // add`) or a new rate updates the overworld clock.
-        let (day, rate) = (world.day_time, ctx.clock_rate);
-        let step = i64::from(rate.ceil() as i32).max(1);
-        if self.last_clock != i64::MIN
-            && ((day - self.last_clock).abs() > step || rate != self.last_rate)
-        {
+        // `ServerClockManager.modifyClock`: a new rate updates the overworld
+        // clock. A day that jumped (`time set`, `time add`) does NOT sync
+        // here in 1.21.3 — that immediate force arrived in 1.21.4
+        // (`TimeCommand` calls `forceTimeSynchronization`); the 20-tick
+        // broadcast above carries it instead.
+        if self.last_clock != i64::MIN && rate != self.last_rate {
             let overworld = self
                 .sync
                 .id("minecraft:world_clock", "minecraft:overworld")
@@ -3711,7 +3728,7 @@ impl Hub {
                 g.advancements_visible = sync.advancements.visibility(&g.advancements);
                 g.advancements_changed.clear();
             } else {
-                self.flush_advancements(i, true);
+                self.flush_advancements(i);
             }
         }
         // ServerEntity.sendDirtyEntityData: the player's changed attribute
@@ -3920,10 +3937,10 @@ impl Hub {
         if let Some(i) = self.guests.iter().position(|g| g.conn == conn)
             && self.guests[i].sent_health.is_some()
         {
-            self.flush_advancements(i, true);
+            self.flush_advancements(i);
         }
     }
-    fn flush_advancements(&mut self, i: usize, show: bool) {
+    fn flush_advancements(&mut self, i: usize) {
         let sync = self.sync.clone();
         let g = &mut self.guests[i];
         let mut unlocked = std::mem::take(&mut g.recipes_unlocked);
@@ -3938,7 +3955,6 @@ impl Hub {
             &g.advancements,
             &mut g.advancements_visible,
             &changed,
-            show,
         ) {
             g.send(&raw(ids::UPDATE_ADVANCEMENTS, update));
         }

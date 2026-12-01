@@ -476,14 +476,6 @@ impl HeartHost for Host<'_> {
             .chain(self.added.iter_mut())
             .find(|m| m.id == id)
     }
-    fn mob_for_uuid(&self, uuid: [i32; 4]) -> Option<u32> {
-        self.mob(uuid[3] as u32)
-            .filter(|m| !m.removed)
-            .map(|m| m.id)
-    }
-    fn uuid_for(&mut self, id: u32) -> [i32; 4] {
-        [0, 0, 0, id as i32]
-    }
     fn creaking_type(&self) -> Option<Arc<MobType>> {
         self.types
             .types
@@ -582,18 +574,17 @@ fn print_heart(
 ) {
     let state = registry
         .state(world.block(at[0], at[1], at[2]))
-        .and_then(|s| s.properties.get("creaking_heart_state").cloned())
+        .and_then(|s| s.properties.get("creaking").cloned())
         .unwrap_or_default();
     let _ = writeln!(
         out,
-        "{t} heart {},{},{}\t{state}\t{} {} {} {} {}\tlrng {:x}",
+        "{t} heart {},{},{}\t{state}\t{} {} {} {}\tlrng {:x}",
         at[0],
         at[1],
         at[2],
         heart.ticker,
         heart.emitter,
         heart.output_signal,
-        heart.ticks_existed,
         if heart.creaking.is_some() {
             "linked"
         } else {
@@ -1317,7 +1308,6 @@ pub fn main() -> horizon_client::Result<()> {
                         creaking_heart::creaking_hurt(
                             h,
                             home,
-                            &w,
                             &mut scratch,
                             &mut host,
                             &mut heart_events,
@@ -1525,14 +1515,14 @@ pub fn main() -> horizon_client::Result<()> {
                 horizon_client::mobs::apply_mob_pushes(m, &mut pushes);
             }
             let w = mob_world!(&snapshot);
-            // ServerLevel.tickBlockEntities: the hearts (none ticks once uprooted).
+            // ServerLevel.tickBlockEntities: the hearts (none ticks once disabled).
             heart_events.append(&mut heart_events_later);
             for (at, h) in &mut hearts {
-                let uprooted = registry
+                let disabled = registry
                     .state(w.world.block(at[0], at[1], at[2]))
-                    .and_then(|s| s.properties.get("creaking_heart_state").cloned())
-                    .is_some_and(|v| v == "uprooted");
-                if uprooted {
+                    .and_then(|s| s.properties.get("creaking").cloned())
+                    .is_some_and(|v| v == "disabled");
+                if disabled {
                     continue;
                 }
                 let mut host = Host {

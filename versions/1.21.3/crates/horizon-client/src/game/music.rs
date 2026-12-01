@@ -237,14 +237,21 @@ impl Game<'_> {
                     .then_some([0.0; 3])
             })
         };
-        let (background, probe_volume) = match eye {
+        let (background, probe_volume, biome_plays_underwater_music) = match eye {
             Some(eye) => {
                 let (dimension, biome) = (self.dim.id(), self.biome_at(eye));
-                self.res
-                    .music()
-                    .at(dimension, biome, world_biomes!(self).pack_file(biome))
+                let (background, probe_volume) =
+                    self.res
+                        .music()
+                        .at(dimension, biome, world_biomes!(self).pack_file(biome));
+                (
+                    background,
+                    probe_volume,
+                    // `BiomeTags.PLAYS_UNDERWATER_MUSIC`.
+                    self.biome_matches("#minecraft:plays_underwater_music", biome),
+                )
             }
-            None => (empty, 1.0),
+            None => (empty, 1.0, false),
         };
         let situation = Situation {
             // WinScreen.getBackgroundMusic.
@@ -254,11 +261,17 @@ impl Game<'_> {
                 .then(horizon_client::music::Music::credits),
             in_world: eye.is_some(),
             in_end: self.dim == super::Dim::End,
+            in_nether: self.dim == super::Dim::Nether,
             boss_music: self.boss_music(),
             background: &background,
             probe_volume,
             creative: self.creative,
             underwater: self.ambience.was_underwater(),
+            // `MusicManager.isPlayingMusic(Musics.UNDER_WATER)`.
+            playing_underwater: self
+                .music
+                .is_playing_music(&Music::under_water(), &self.audio.engine),
+            biome_plays_underwater_music,
         };
         (situation.music(), situation.volume())
     }

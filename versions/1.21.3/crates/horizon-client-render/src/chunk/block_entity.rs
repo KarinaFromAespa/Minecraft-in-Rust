@@ -429,9 +429,9 @@ pub struct Banner {
 /// `CreakingHeartBlockEntity` (the logic is in `game/creaking.rs`).
 #[derive(Clone, Debug, Default)]
 pub struct CreakingHeart {
-    /// The protector: its entity id once resolved, and its UUID (the saved form).
-    pub creaking: Option<(Option<u32>, [i32; 4])>,
-    pub ticks_existed: i64,
+    /// The protector's entity id (1.21.3 keeps only the id: the link is not
+    /// saved, so there is no UUID to resolve and no age to track).
+    pub creaking: Option<u32>,
     pub ticker: i32,
     /// Ticks left of the hurt effect (`emitter`) and where it heads.
     pub emitter: i32,
@@ -661,7 +661,7 @@ pub struct ConfigSlot {
     pub saved: Option<Tag>,
     pub config: TrialConfig,
 }
-/// `TrialSpawner` with its `TrialSpawnerStateData`.
+/// `TrialSpawner` with its `TrialSpawnerData`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrialSpawner {
     pub normal: ConfigSlot,
@@ -772,6 +772,40 @@ pub struct CommandBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trial_spawner_defaults_match_the_1_21_3_jar() {
+        // `TrialSpawnerConfig$Builder`'s field defaults, which `DEFAULT`
+        // builds with no overrides (`TrialSpawnerConfig` static initializer).
+        let config = TrialConfig::default();
+        assert_eq!(config.spawn_range, 4);
+        assert_eq!(config.total_mobs, 6.0);
+        assert_eq!(config.simultaneous_mobs, 2.0);
+        assert_eq!(config.total_mobs_added_per_player, 2.0);
+        assert_eq!(config.simultaneous_mobs_added_per_player, 1.0);
+        assert_eq!(config.ticks_between_spawn, 40);
+        assert!(config.spawn_potentials.is_empty());
+        assert_eq!(
+            config.loot_tables_to_eject,
+            vec![
+                (
+                    "minecraft:spawners/trial_chamber/consumables".to_string(),
+                    1
+                ),
+                ("minecraft:spawners/trial_chamber/key".to_string(), 1),
+            ]
+        );
+        assert_eq!(
+            config.items_to_drop_when_ominous,
+            "minecraft:spawners/trial_chamber/items_to_drop_when_ominous"
+        );
+        // `TrialSpawner`'s three-argument constructor passes
+        // `DEFAULT_TARGET_COOLDOWN_LENGTH` (36000) and
+        // `DEFAULT_PLAYER_SCAN_RANGE` (14).
+        let spawner = TrialSpawner::default();
+        assert_eq!(spawner.target_cooldown_length, 36000);
+        assert_eq!(spawner.required_player_range, 14);
+    }
 
     #[test]
     fn transient_client_update_fields_are_lazy_replaceable_and_drained_once() {

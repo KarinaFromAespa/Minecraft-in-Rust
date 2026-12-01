@@ -1,0 +1,953 @@
+{
+ "batch": 30,
+ "items": {
+  "15": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 12 vanilla classes, 10 named methods, all unchanged."
+  },
+  "17": {
+   "module": "crates/horizon-client/src/game.rs",
+   "verdict": "ported",
+   "evidence": "getSituationalMusic: the Rust used the 26.3 environment-attribute model (Layer::parse read attributes/minecraft:audio/background_music), but 1.21.3 biome JSONs have no attributes key — effects.music is a single Music object and there is no music_volume, so MusicTables loaded empty layers and no biome music ever played (verified in both jars' desert.json; MusicInfo does not exist in the 1.21.3 client jar). Restored the 1.21.3 order in Situation::music (screen, MENU, END_BOSS/END, UNDER_WATER gated on not-already-playing and the biome in plays_underwater_music, CREATIVE excluding the Nether, the biome's music, GAME fallback); Layer::parse now falls back to effects.music/effects.music_volume, keeping the attributes form for data packs the port-pack upgrade already moved. Two new music tests pin the order and the fallback; the situational-music fixture takes the new fields (extra input columns, default off). pickBlock: the entity branch now requires creative — 1.21.3 returns unless instabuild (bytecode offset 151 ifeq), while the 1.21.4 delegation has no creative gate. clearResourcePacksOnError: the load-fail toast now shows when the retry reload completes (thenRun in 1.21.3, thenRunAsync in 1.21.4), via a pack_recovery_toast flag consumed in drive_pack_reload; incompatibleResourcePacks is cleared with the selection before saving. Doc comments corrected from 1.21.4 class names to the 1.21.3 ones (ItemEntityRenderer.getRenderedAmount/renderMultipleFromCount/getSeedForItemStack, Minecraft.addCustomNbtData; ItemModelResolver citations in item_model.rs dropped — no such resolver exists in 1.21.3). runTick/tick/TextureManager/ItemEntityRenderer/ShulkerBoxBlock/TitleScreen/Biomes/BarrelBlock/SpawnerBlock: no change (verified by normalized javap; the apparent diffs were constant-pool artifacts). Note: pale_garden entries in horizon-shaders/src/biomes.rs are 1.21.4 carry-over dead data, flagged for the owning item, not this one; the situational-music parity test is pinned to the 26.3 oracle and cannot run against 1.21.3 data."
+  },
+  "32": {
+   "module": "crates/horizon-client/src/mobs/illager.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 4 vanilla classes, 4 named methods, all unchanged."
+  },
+  "35": {
+   "module": "crates/horizon-client/examples/probe/trident_probe.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "36": {
+   "module": "crates/horizon-client/src/music.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "38": {
+   "module": "crates/horizon-client/src/game/mace.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 3 named methods, all unchanged."
+  },
+  "45": {
+   "module": "crates/horizon-client/src/vanillagen.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 2 named methods, all unchanged."
+  },
+  "46": {
+   "module": "crates/horizon-client-render/src/containers.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 2 named methods, all unchanged."
+  },
+  "53": {
+   "module": "crates/horizon-client-render/src/gfx.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 2 named methods, all unchanged."
+  },
+  "54": {
+   "module": "crates/horizon-client-render/src/mipmap.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 2 named methods, all unchanged."
+  },
+  "56": {
+   "module": "crates/horizon-client/src/first_person.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "64": {
+   "module": "crates/horizon-client/src/game/native_reload_listeners.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "79": {
+   "module": "crates/horizon-client-render/src/graphics.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "80": {
+   "module": "crates/horizon-client/src/game/dragon.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "82": {
+   "module": "crates/horizon-client/src/game/piglins.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "85": {
+   "module": "crates/horizon-client/src/mobs/finalize_load_tests.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "86": {
+   "module": "crates/horizon-client/src/mobs/rabbit.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 1 named methods, all unchanged."
+  },
+  "87": {
+   "module": "crates/horizon-client/src/screen_narrator.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "90": {
+   "module": "crates/horizon-client-render/src/minimap.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "93": {
+   "module": "crates/horizon-client/src/game/breezes.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "94": {
+   "module": "crates/horizon-client/src/game/dedicated.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 1 named methods, all unchanged."
+  },
+  "102": {
+   "module": "crates/horizon-client/src/mobs/villager_brain.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 3 vanilla classes, 0 named methods, all unchanged."
+  },
+  "106": {
+   "module": "crates/horizon-client-render/src/weather.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "109": {
+   "module": "crates/horizon-client/src/game/native_block_entity_draw.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "111": {
+   "module": "crates/horizon-client/src/mobs/nav.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "118": {
+   "module": "crates/horizon-client-render/src/vault.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "119": {
+   "module": "crates/horizon-client/examples/probe/block_entity_render_fixture.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "131": {
+   "module": "crates/horizon-client/src/mobs/villager.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "141": {
+   "module": "crates/horizon-client-render/src/brewing.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "143": {
+   "module": "crates/horizon-client/examples/probe/text_display_render_fixture.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "145": {
+   "module": "crates/horizon-client/src/mobs/aquatic.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "148": {
+   "module": "crates/horizon-client/src/mod_api.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "149": {
+   "module": "crates/horizon-cosmetics/src/item.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 2 vanilla classes, 0 named methods, all unchanged."
+  },
+  "150": {
+   "module": "crates/horizon-protocol/src/connection.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "151": {
+   "module": "crates/horizon-world/src/worldgen/decoration_order.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "158": {
+   "module": "crates/horizon-assets/src/bake/transform.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "160": {
+   "module": "crates/horizon-client-render/src/gfx/pack_atlas.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "162": {
+   "module": "crates/horizon-client-render/src/tab_list.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "163": {
+   "module": "crates/horizon-client/src/creative.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "164": {
+   "module": "crates/horizon-client/src/game/dedicated/predicate_graph.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "165": {
+   "module": "crates/horizon-client/src/game/trial_spawner.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "166": {
+   "module": "crates/horizon-client/src/game/world_loading.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "168": {
+   "module": "crates/horizon-client/src/mobs/warden.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "170": {
+   "module": "crates/horizon-items/src/enchant.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "171": {
+   "module": "crates/horizon-world/src/attribute_map.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "172": {
+   "module": "crates/horizon-world/src/attributes/entity.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "175": {
+   "module": "crates/horizon-world/src/level/query.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "198": {
+   "module": "crates/horizon-world/src/dimension_type.rs",
+   "verdict": "no-change",
+   "evidence": "module identical between the 1.21.4 and 1.21.3 trees (0 diff lines); no named method changed 1.21.4->1.21.3 per jardiff (diff-1.21.4-1.21.3-client.json). 1 vanilla classes, 0 named methods, all unchanged."
+  },
+  "19": {
+   "module": "crates/horizon-client-render/src/hud.rs",
+   "verdict": "ported",
+   "evidence": "Style.shadow_color is 1.21.4-only: no shadow field/methods on Style in the 1.21.3 jar, and the string shadow_color appears in neither 1.21.3 jar. styled_text now ignores it: the shadow pass always uses shade(c) (RGB x 0.25) and exists exactly when the shadow bool asks for it. Rest verified carry-over (Font.drawInternal two-pass form, NativeImage.read, MissingTextureAtlasSprite, TextureAtlas, AnimationMetadataSection, MapTextureManager). Note: the shadow_color parse in component.rs:287 is left for the text/component item (now write-only, harmless)."
+  },
+  "20": {
+   "module": "crates/horizon-client-render/src/particles.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 trail option has no duration (TargetColorParticleOption (target, color); the provider sets lifetime nextInt(40)+10); wire decode gives the -1 sentinel. The old gate `*duration == -1 && older_server()` in lan_particles.rs was false for the pinned Current server, so native trails died on their first tick. Now `legacy_trail_lifetime: *duration == -1` (engine and decode were already correct). Test owed: a conversion-level test that received_particle on a Current server marks a wire trail legacy (needs a live remote session; engine and decode are pinned separately)."
+  },
+  "23": {
+   "module": "crates/horizon-client-render/src/block_entity_render.rs",
+   "verdict": "ported",
+   "evidence": "Banners used the 1.21.4 four-layer split (standing/wall x main/flag); 1.21.3 has one ModelLayers.BANNER -> minecraft:banner#main with flag/pole/bar children (javap-verified boxes and transforms). MODELS now has the one entry; banner_parts returns the single model with the per-type transform (standing translate(0.5,0.5,0.5), wall translate(0.5,-1/6,0.5) then (0,-0.3125,-0.4375), scale 2/3,-2/3,-2/3); pole drawn for standing only, bar always, flag via child with the wave. Signs/skulls/chests/shulker verified carry-over. Unverified: no 1.21.3 entity-models.json on disk, so the key is inferred from ModelLayers + the exporter; confirm via a prepare + the block_entity_render parity harness. The held-banner path in item_render/special.rs is a different item, not changed here."
+  },
+  "55": {
+   "module": "crates/horizon-client-render/src/multiline_edit.rs",
+   "verdict": "ported",
+   "evidence": "1.21.4-only 6px scrollbar in text areas. Javap-verified: 1.21.3 AbstractScrollWidget (text areas) uses an 8px thumb-only bar, clamp [32, height]; AbstractSelectionList (lists) uses 6px with a track, clamp [32, height-8]. New BarStyle (TEXT_AREA_BAR 8/no-track, LIST_BAR 6/track) threaded through the ui.rs scroll helpers; multiline box + dialog fields -> 8px, all lists -> 6px unchanged. 14 files. Note: the SCROLL_RATE 4.0 vs vanilla 4.5 discrepancy is version-independent and left alone (flagged for the parent)."
+  },
+  "60": {
+   "module": "crates/horizon-client/src/game/frame_geometry.rs",
+   "verdict": "carry-over",
+   "evidence": "The Rust models no BakingResult flow at all (no BakingResult/bake/TextureGetter/BakedModel in the module). Hand-pose cases are identical except 1.21.4-only bits the Rust implements neither (BLOCK case's extra translate/rotate; the BUNDLE case - 1.21.3 has no BUNDLE use animation). Caveats: DESTROY_STAGES_OIT comment nit; renderHandsWithItems/map-render methods not body-diffed (no signature changes in the jardiff)."
+  },
+  "91": {
+   "module": "crates/horizon-client-render/src/skins.rs",
+   "verdict": "carry-over",
+   "evidence": "1.21.4 downloads skins via SkinTextureDownloader; 1.21.3 via SkinManager + HttpTexture. The Rust models outcomes, not plumbing (one Downloader + pure functions): same skins/<sha1> location and cache path, same legacy-skin conversion, same failure/pending outcome (default skin). Caveats: stale createLookup doc comment; two version-invariant divergences (60 s retry vs 15 s cache expiry; cache written after decode vs before) that would equally be defects against the 1.21.4 form."
+  },
+  "21": {
+   "module": "crates/horizon-client/src/mobs/render.rs",
+   "verdict": "ported",
+   "evidence": "CrossedArmsItemLayer has no applyTranslation in 1.21.3: render is a fixed pose, translate(0, 0.4, -0.4) then rotX 180, GROUND context, no arms-part walk. crossed_arms_matrix used the 1.21.4 form (translateToArms + rotX 0.75 + scale 1.07 + T(0, 0.13, -0.34) + rotX pi); replaced with the 1.21.3 fixed transform, and villager/trader held items are now submitted with Ground context (ordinal 7) instead of ThirdPersonLeft/RightHand. Spyglass (renderArmWithSpyglass, byte-identical to 1.21.4 renderItemHeldToEye apart from the item-render call) and the witch potion branch (nose * T(0.0625, 0.25, 0) * Rz180 * Rx140 * Rz10 * Rx180, the 1.21.3 net) verified carry-over, unchanged. Test villagers_and_traders_hold_items_in_crossed_arms asserts Some/None only and survives."
+  },
+  "34": {
+   "module": "crates/horizon-world/src/level/bonemeal.rs",
+   "verdict": "ported",
+   "evidence": "MossyCarpet valid/success split moved versions: 1.21.3 valid is BASE (bottom) only and success is !topper.isAir(); 1.21.4 folds the topper check into valid and always succeeds. bonemeal_valid MossyCarpet is now bottom only and bonemeal_success gains the MossyCarpet arm (!is_air(mossy_topper_all_sides(pos))), reusing the pure topper helper (same always-true supplier vanilla performBonemeal uses). Observable difference: bonemeal on a bottom=true carpet whose topper would be air now consumes the meal with no growth, instead of keeping it. canAttachTo 4-arg and getStateForPlacement (BlockPlaceContext) are body-identical; the 3-arg canAttachTo is 1.21.4-only and the Rust has no such form; the 4-arg getStateForPlacement isWaterloggable guard is vacuous (only GlowLichen/SculkVein subclasses, both declare WATERLOGGED). MossyCarpet performBonemeal identical."
+  },
+  "41": {
+   "module": "crates/horizon-client/src/game/text_displays.rs",
+   "verdict": "ported",
+   "evidence": "DisplayRenderer has no getShadowRadius/getShadowStrength in 1.21.3; EntityRenderer.shadowRadius is never assigned (stays 0.0), so displays never cast shadows. TextDisplayData.shadow() now returns None unconditionally; display_caster (the 1.21.4 rule) deleted from shadows.rs and its test reworked to the shared shadow_gates math only. New test displays_cast_no_shadow pins that a display with radius 40 still adds no caster. Reading the shadow_radius/shadow_strength entity data (text_display.rs ids 18/19) stays - the data exists in 1.21.3 - and the blend test is unaffected."
+  },
+  "50": {
+   "module": "crates/horizon-client/src/game/mob_blocks.rs",
+   "verdict": "carry-over",
+   "evidence": "LivingEntityRenderer.extractRenderState differs (the 1.21.4 item-render rework: ItemStackRenderState + itemModelResolver vs 1.21.3 ItemStack + itemRenderer.resolveItemModel), but the Rust already implements the 1.21.3 form throughout: head/held items as ItemStacks, seed = mob.id + context ordinal (HEAD 5, GROUND 7), no ItemStackRenderState anywhere. Caveat: a comment at mob_blocks.rs:490 names 1.21.4 updateForLiving, but the seed formula it describes is 1.21.3 resolveItemModel; left as-is (cosmetic)."
+  },
+  "61": {
+   "module": "crates/horizon-client/src/game/lan_trading.rs",
+   "verdict": "ported",
+   "evidence": "Merchant/AbstractVillager have no stillValid in 1.21.3; MerchantMenu.stillValid is trading-player match only, and death/teleport close via stopTrading. There is no distance check in the 1.21.3 path. lan_merchant_valid dropped the guest_within_entity_range(..., 4.0) check (the 1.21.4 canInteractWithEntity rule) and is now alive-only; the second caller in lan_actions.rs guest_menu_still_valid updated too. guest_within_entity_range stays (still used by chest_vehicle_still_valid); the lan_trading.rs import removed. Doc comments now cite MerchantMenu.stillValid + stopTrading. Mob-gone (find returns None) still closes, as before."
+  },
+  "65": {
+   "module": "crates/horizon-client/src/item_sync.rs",
+   "verdict": "carry-over",
+   "evidence": "ExtraCodecs.compactListCodec is 1.21.4-only (absent from both 1.21.3 jars; never used by AdventureModePredicate in either version - its CODEC is the SIMPLE_CODEC single-predicate alternative + FULL_CODEC record). adventure_predicate_tag already hand-rolls the single-or-list form with no codec helper; only the doc comment cited compactListCodec, fixed to cite SIMPLE_CODEC."
+  },
+  "96": {
+   "module": "crates/horizon-client/src/mobs/vex.rs",
+   "verdict": "carry-over",
+   "evidence": "VexModel.setupAnim differs in one hunk only (hand-item fields are ItemStack in 1.21.3 vs ItemStackRenderState in 1.21.4); every angle and constant is identical and vex::anim reproduces them exactly (bob cos(age*5.5*DEG)*0.1, arms zRot +-(PI/5+bob), charging body xRot 0, no-item arms -1.2217305 / +-PI/12 / -+0.47123888+-bob, sword PI*7/6, body PI/20, wings 1.0995574 + cos(age*45.836624*DEG)*DEG*16.2). setArmsCharging verified from the jar: in the mixed case the non-holding arm is left untouched, exactly as the Rust does. Hand presence via main_hand/off_hand.is_some() equals !ItemStack.isEmpty() (empty slots decode to None)."
+  },
+  "98": {
+   "module": "crates/horizon-items/src/items.rs",
+   "verdict": "carry-over",
+   "evidence": "FileToIdConverter.registry is 1.21.4-only; 1.21.3 has FileToIdConverter.json(String) and Registries.elementsDirPath (jukebox_song for the song registry). read_songs already does exactly the 1.21.3 form (read_dir data/<namespace>/jukebox_song, parse *.json); only the doc comment cited registry, fixed to cite json(\"jukebox_song\") / elementsDirPath."
+  },
+  "11": {
+   "module": "crates/horizon-client/src/mobs/creaking.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 splits the creaking across Creaking + CreakingTransient (both jars; EntityType has CREAKING and CREAKING_TRANSIENT); 2 synched fields vs 4 in 1.21.4 (no tearing-down field); ATTACK_ANIMATION_DURATION is a literal 20 (vs 15); no TWITCH_DEATH_DURATION/deathAnimationState; SPEED_MULTIPLIER_WHEN_IDLING 0.2 vs 0.3; Transient.tick discards an unprotected creaking at once; getHurtSound returns CREAKING_SWAY unconditionally; checkCanMove filters on isCreative() only with no trailing deactivate; setupAnim resets all parts, walks at 5.5/3.0, no DEATH animation; CreakingAi.initIdleActivity speeds 0.2; CreakingPathNavigation has no setCanPassDoors in 1.21.3; base ctor setCanFloat(true) is carry-over. Edits: ATTACK_TICKS 15->20; TWITCH_TICKS/death_limit/STUCK/TEARING_DOWN/EYES/NEXT_FLICKER slots/tearing_down/set_tearing_down/player_is_stuck removed; eyes_glowing is is_active only; set_transient drops the 5 pathfinding maluses (home only); register adds can_pass_doors=false; update discards unprotected (removed=true, not health=0) and drops the ENTITY_ACTION emission after broadcast 66; animate drops states[2] and the eye-blink flicker; check_can_move is creative-only with no potential tracking; deactivate no longer clears the attack target; anim drops head rotation, walk args 1.0,1.0->5.5,3.0, no DEATH state; accepts_damage drops the direct-kinds/blame gate and the is_fire/!alive early-returns; living.rs Creaking walk-animation arm deleted; ai.rs hurt sound always sway (test rewritten) and death path is death_time>=20 with no tear_down; monster_brain RandomStroll 0.3->0.2 and SetWalkTargetFromLookTarget parametrised with a speed (0.2 for creaking); render.rs death gates removed; lan.rs index-18 meta/default removed; remote_mob_data.rs (Creaking,18) arm removed. Vocabulary correction (jar-verified): creaking_heart_state/awake is the Rust's own synthetic property (the registry adapter maps vanilla creaking=disabled/dormant/active to it), so game/creaking.rs:244 keeps (creaking_heart_state, awake) and the spawn stays minecraft:creaking. Known gaps: kill-score threading in tearDown (no award machinery exists in the tree, do not invent); mobs.rs:4129 blocks knockback while a creaking cannot move, citing Creaking.knockback, which neither version overrides - needs a LivingEntity.knockback check before calling it a defect."
+  },
+  "26": {
+   "module": "crates/horizon-client/src/mobs/anim.rs",
+   "verdict": "carry-over",
+   "evidence": "1.21.4 computes arm poses in the renderers (HumanoidMobRenderer/DrownedRenderer.getArmPose); 1.21.3 computes them model-side (HumanoidModel/DrownedModel/SkeletonModel/PlayerModel.getArmPose). The Rust already computes poses at anim time from mob data (the 1.21.3 shape): drowned throwing = Drowned && aggressive && main_hand == trident matches DrownedModel.getArmPose (trident + isAggressive + main arm -> THROW_SPEAR); skeleton bow && aggressive -> Bow matches SkeletonModel.getArmPose. Only doc-comment citations fixed (DrownedRenderer->DrownedModel, HumanoidMobRenderer->HumanoidModel, AvatarRenderer->PlayerRenderer). Donkey/mule body scale (1.21.4 DONKEY_SCALE 0.87 / MULE_SCALE 0.92; 1.21.3 unscaled) lives in baked layers from prepared data, not hand-coded - not verified (worktree has no .local/); noted as prepare-provided, not a blocker. Pre-existing deviation (vanilla applies the THROW_SPEAR transform twice for drowned; Rust once) is the same in both versions - not a 1.21.3 delta, left as-is."
+  },
+  "27": {
+   "module": "crates/horizon-client/src/mobs/shulker.rs",
+   "verdict": "ported",
+   "evidence": "1.21.4 getProgressDeltaAabb builds a centred base AABB(-p/2, 0, -p/2, p/2, p, p/2); 1.21.3 builds a corner base AABB(0,0,0, p,p,p) and callers move it - makeBoundingBox by (x - getBbWidth()/2, y, z - getBbWidth()/2), canStayAt by the integer BlockPos, onPeekAmountChange by (x-0.5, y, z-0.5) (all jar-verified). Entity.getBbWidth() returns the raw type width 1.0 (getDimensions calls EntityType.getDimensions() directly, no scale), so the 1.21.3 move is always exactly 0.5. At scale 1.0 the forms are numerically identical. Edits: progress_aabb base is now the corner (expand/contract unchanged); bounds_at passes (x-0.5, y, z-0.5); attachment_box passes the block corner; peek_push passes (x-0.5, y, z-0.5). No change to physical_peek, the push delta, or the canStayAt face/support logic."
+  },
+  "31": {
+   "module": "crates/horizon-client/src/mobs/creaking_heart.rs",
+   "verdict": "ported",
+   "evidence": "Jar-verified constants: PLAYER_DETECTION_RANGE 32, CREAKING_ROAMING_RADIUS 32, DISTANCE_CREAKING_TOO_FAR 34, SPAWN_RANGE_XZ 16, SPAWN_RANGE_Y 8, ATTEMPTS_PER_SPAWN 5, UPDATE_TICKS 20, HURT_CALL_TOTAL_TICKS 100, NUMBER_OF_HURT_CALLS 10, HURT_CALL_INTERVAL 10, HURT_CALL_PARTICLE_TICKS 50; no UPDATE_TICKS_VARIANCE, no TICKS_GRACE_PERIOD, no resin MAX_DEPTH/MAX_COUNT. Ticker is --ticker < 0 then reset to 20 (update every 21 ticks; the Rust tested the pre-decrement value, updating every 22 - fixed to a post-decrement test and tick_updates to ticker <= 0). serverTick branch structure decoded from bytecode: with a protector, release past 34 blocks or when summoning stops, forget a removed protector, set DISABLED only when the protector is gone and the logs are; without one, set DISABLED when the logs are gone, go dormant when summoning stops (only from awake), wake a tick before spawning, then spawn only when awake, difficulty is not PEACEFUL, doMobSpawning is on and a player is within 32. canSummonCreaking = dimensionType.natural() && level.isNight() (skyDarken >= 4), replacing the dayTime 12600..23400 window. creakingHurt: null/client check, emitParticles(20, false), emitter 100, emitterTarget = creaking bbox centre - no resin spread in 1.21.3 (spreadResin/shuffled_directions/offset/FACE_NAMES deleted). spawnProtector: EntityType.CREAKING_TRANSIENT via trySpawnMob(5, 16, 8, ON_TOP_OF_COLLIDER_NO_LEAVES), gameEvent(ENTITY_PLACE), broadcastEntityEvent(60), bindToCreakingHeart. removeProtector(source): single tearDown path, no by_player param. New finding: 1.21.3 playerWillDestroy has NO tryAwardExperience call (1.21.4 has it) - the XP drop (20 + rand(5) orbs for a natural heart broken by a player) is 1.21.4-only and was removed from creaking_heart_broken along with its natural property read. Storage is now Option<u32> (no UUID round-trip, no ticks_existed grace); verified from the 1.21.3 named jar that the heart has no save override (fields are creaking/ticker/emitter/emitterTarget/outputSignal only) and getUpdateTag is an empty compound - so save.rs no longer writes or reads the creaking UUID, block_entity_nbt.rs no longer keeps it, and the update tag is empty. Approximation: a protector removed by other means while > 34 away is forgotten rather than released - outcome differs only in whether DISABLED is set on that same tick."
+  },
+  "72": {
+   "module": "crates/horizon-client/src/mobs.rs",
+   "verdict": "ported",
+   "evidence": "Salmon.DATA_TYPE is the variant name string in 1.21.3 (EntityDataAccessor<String>, defineSynchedData defaults \"medium\"; 1.21.4 made it an Integer id with BY_ID and a TAG_TYPE field). remote_mob_data.rs now maps \"small\"->0 / \"large\"->2 / anything-else->1 (vanilla Variant.byName defaults to MEDIUM); lan.rs sends (17, STRING, \"small\"|\"medium\"|\"large\"). NBT save/load and the bucket tag are identical across versions, no change there. New tests: a_salmon_variant_arrives_as_a_name_string (decode) and a_salmon_variant_is_sent_as_a_name_string (encode)."
+  },
+  "73": {
+   "module": "crates/horizon-client/src/mobs/fox.rs",
+   "verdict": "carry-over",
+   "evidence": "FoxFollowParentGoal ctor is (Fox, Fox, double) in 1.21.3 vs (Fox, double) in 1.21.4, but the first arg is dead (both pass the second Fox to FollowParentGoal and store it); canUse/canContinueToUse/start bytecode identical. FoxRenderState extends LivingEntityRenderState in 1.21.3 vs HoldingEntityRenderState in 1.21.4 (absent from the 1.21.3 client jar); the Rust models no fox held item, matching 1.21.3 by omission. No change. Note: neither tree gates the FollowParent add on isDefending (vanilla does); pre-existing, out of scope."
+  },
+  "81": {
+   "module": "crates/horizon-client/src/game/mob_looting.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 Drowned.canReplaceCurrentItem (javap -c verified): nautilus shell -> false; trident held -> swap only for a less-damaged trident; trident offered -> always take; else the Zombie/Mob comparison. 1.21.4 dropped the trident branch for getPreferredWeaponType + the drowned_preferred_weapons tag, which do not exist in 1.21.3 (no getPreferredWeaponType on Mob, no *_preferred_weapons.json in the jar). can_replace now has the 1.21.3 trident branch, and preferred_weapon_tag returns None for Drowned. No test pins the drowned tag; the new branch is a direct transcription of the bytecode. Follow-up (not this item): the skeleton preferred-weapons tag is the same 1.21.4-only form."
+  },
+  "83": {
+   "module": "crates/horizon-client/src/game/spawner.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 TrialSpawnerBlockEntity.setEntityId only rewrites the next spawn data's entity \"id\" (TrialSpawnerData.setEntityId -> getOrCreateNextSpawnData().getEntityToSpawn().putString(\"id\", key)); 1.21.4's overrideEntityToSpawn (reset + both configs single-potential + INACTIVE) is 1.21.4-only. override_entity now takes a random + events and rewrites only the next spawn data's id (a freshly picked next data IS the config's potential in vanilla - the weighted list hands out the stored object via Wrapper.data() - so that potential is re-typed too); use_spawn_egg_on_spawner drops the set_trial_spawner_state(INACTIVE) call and ignores egg data (SpawnEggItem.useOn calls only setEntityId in 1.21.3). override_entity_data removed. Tests rewritten: a_spawn_egg_rewrites_only_the_next_spawn_data + a_spawn_egg_on_a_fresh_spawner_retypes_the_picked_potential. Already correct: onlyOpCanSetNbt (OP_ONLY lists trial_spawner)."
+  },
+  "84": {
+   "module": "crates/horizon-client/src/mobs/creaking_heart.rs",
+   "verdict": "carry-over",
+   "evidence": "BlockPos.breadthFirstTraversal takes Predicate<BlockPos> in 1.21.3 vs Function<BlockPos, TraversalNodeStatus> in 1.21.4 (TraversalNodeStatus absent from the 1.21.3 jar); its only 1.21.4 caller is CreakingHeartBlockEntity.spreadResin, also 1.21.4-only (1.21.3 creakingHurt has no resin loop). The 1.21.3 tree already models this by omission (no spread_resin / breadth_first anywhere). No change."
+  },
+  "69": {
+   "module": "crates/horizon-client/src/game/perspective.rs",
+   "verdict": "ported",
+   "evidence": "CapeLayer.hasLayer in 1.21.3 reads Equippable.model() -> EquipmentModelSet (models/equipment/*.json); 1.21.4 renamed the field to asset_id and moved the files to equipment/*.json (jar-verified: 27 files under models/equipment in the 1.21.3 client jar, 0 under equipment, reversed in 1.21.4). player_cape_geometry already had the hasLayer logic, but both its inputs were 1.21.4-form and resolved to nothing: items.rs now falls back to the 'model' key for equip_asset, ArmorStandAssets::load reads assets/{ns}/models/equipment, and item_sync.rs equippable() falls back to 'model'. Test fixtures in entity_model_loading_tests.rs moved to the models/equipment path. Adjacent fix in the same pass: mod_port_probe.rs equipment_textures read the same 1.21.4-only directory. The wire decode_equippable needs no change (optional-string layout identical)."
+  },
+  "78": {
+   "module": "crates/horizon-client-render/src/camera.rs",
+   "verdict": "carry-over",
+   "evidence": "GameRenderer.renderLevel differs only in the LevelRenderer.renderLevel call (1.21.3 passes LightTexture as a 7th arg; 1.21.4 passes 6, no LightTexture); getDepthFar is byte-identical (renderDistance * 4.0). The Rust has no LevelRenderer.renderLevel call site and models no renderItemInHand/ScreenEffectRenderer at all, so the change is unmodelled. depth_far_covers_the_cloud_range already pins the 1.21.3 form. Open question (not this item): the cloud-range max in the Rust depth_far is not justified by GameRenderer.getDepthFar; whether LevelRenderer/Camera supplies a separate far plane needs its own vanilla check."
+  },
+  "88": {
+   "module": "crates/horizon-command/src/args.rs",
+   "verdict": "ported",
+   "evidence": "SharedSuggestionProvider.matchesSubStr splits only on '.' and '_' in 1.21.3 (javap -c: bipush 46 and 95); 1.21.4 added MATCH_SPLITTER = CharMatcher.anyOf('._/'). args.rs dropped '/' from the find set and the doc comment; new test asserts '/' does not split while '_' still does."
+  },
+  "92": {
+   "module": "crates/horizon-client/src/entity_nbt.rs",
+   "verdict": "ported",
+   "evidence": "MobBucketItem.spawn in 1.21.3 returns right after addFreshEntityWithPassengers; 1.21.4 added Mob.playAmbientSound() after it (javap -c verified). mob_placed (both callers are bucket paths: the hand-empty path in game.rs and dispense_filled_bucket) no longer calls mob_ambient; the spawn-egg path (dispense_spawn_egg) still does, as EntityType.spawn is a different method and was not part of this check. apply_item_components (loadFromBucketTag/setFromBucket) is identical in both versions and unchanged. No test pins the ambient call."
+  },
+  "95": {
+   "module": "crates/horizon-client/src/game/persist.rs",
+   "verdict": "carry-over",
+   "evidence": "TraderLlama.maybeDespawn is a pure rename: 1.21.3 dropLeash(true, false) vs 1.21.4 removeLeash(), and Leashable.removeLeash() is dropLeash(E, true, false) (javap -c: broadcast unlink, no lead item dropped) plus Mob.onLeashRemoved(), which is exactly the tail of 1.21.3's Mob.dropLeash override (clearRestriction when leash data is null). trader_llama_tick already implements the shared semantics (delay, leash::remove, removed = true, no lead drop). No change; the discard tests pin only the discard tick."
+  },
+  "97": {
+   "module": "crates/horizon-core/src/version.rs",
+   "verdict": "carry-over",
+   "evidence": "SharedConstants.getProtocolVersion is sipush 768 in 1.21.3 vs 769 in 1.21.4; version.rs already has the 1.21.3 values (PROTOCOL_VERSION 768, DATA_VERSION 4082, RESOURCE_PACK_FORMAT 42, DATA_PACK_FORMAT 57, JAVA_VERSION 21, STABLE true, BUILD_TIME matching version.json). No change. Noted: the snapshot protocol version (219 vs 228) has no Rust counterpart anywhere."
+  },
+  "99": {
+   "module": "crates/horizon-world/src/level/survive.rs",
+   "verdict": "carry-over",
+   "evidence": "FireBlock.bootStrap in 1.21.4 adds setFlammable for OPEN/CLOSED_EYEBLOSSOM (60, 100) and changes the pale mosses from (60, 20)/(60, 100) to (5, 100); 1.21.3 has no eyeblossom entries and the (60, 20)/(60, 100) odds (javap -c verified). survive.rs carries no literal table: fire odds come from block-behaviours.json via the prepared root (data.rs), generated per version at prepare time. No Rust change. Owed: no 1.21.3 block-behaviours.json exists on disk to confirm a prepare emits the 1.21.3 odds; verify from prepare output before relying on it."
+  },
+  "33": {
+   "module": "crates/horizon-client-core/src/text.rs",
+   "verdict": "ported",
+   "evidence": "Style has no shadowColor in 1.21.3 (javap -p: absent; present in 1.21.4); ClickEvent$Action is exactly 6 values, no show_dialog/custom; codec fields are \"clickEvent\"/\"hoverEvent\" with \"value\" (jar byte-strings: no \"shadow_color\"/\"click_event\"/\"hover_event\" in 1.21.3). Deleted ClickEvent::ShowDialog/Custom and the shadow_color field, inherit line and serialize key; serialize is now action+value for all six actions, hover wrapped in contents with the entity as {type, id}. Parse side drops the show_dialog/custom arms and parses hover via a contents/value/flat helper, normalising flat {id, uuid} to {type, id}. Ripple: books/chat/dialogs click arms for the two actions removed; signs.rs RunCommand-only (jar: executeClickCommandsIfPresent checks RUN_COMMAND only) with a value-first command read; sign_edit RunCommand-only; show_click_dialog deleted (sole caller was the sign arm); dialog_screen test fixture now run_command; hud shadow test rewritten (field gone). The dialog system itself (dialog.rs/dialogs.rs, own Click enum) is untouched - no rank-2 item covers it. Click/hover serialize+parse tests restored from the 1.21.4 tree minus shadow_color; the legacy open_url value test was already the 1.21.4 form and is kept."
+  },
+  "57": {
+   "module": "crates/horizon-client-render/src/collisions.rs",
+   "verdict": "carry-over",
+   "evidence": "ShulkerBoxBlockEntity.moveCollidedEntities is byte-identical after constant-pool normalisation; getBoundingBox differs only in call form (1.21.3 3-arg vs 1.21.4 4-arg centred) with an identical net box (facing UP, progress 1.0 -> (0,0,0)-(1,1.5,1); 0.5 -> 1.25 tall). Strider has no getLiquidCollisionShape in either version; LiquidBlock.STABLE_SHAPE is Block.box(0,0,0,16,8,16) in both. Code identical between the trees; only the comment cited the 1.21.5 form (getLiquidCollisionShape + Block.column) - corrected to the 1.21.4 wording. Noted: the constructor's colour resolution differs (static getColorFromBlock vs instanceof) - block-entity colour, not collision, belongs to another item/module."
+  },
+  "59": {
+   "module": "crates/horizon-client/src/packs.rs",
+   "verdict": "no-change",
+   "evidence": "Non-test packs.rs is byte-identical between the 1.21.4 and 1.21.3 trees; the 46->42 test adaptations are already done. Noted: models/catalog.rs leaves unbound states as None instead of filling the missing model + warning - covered by rank-3 item 234."
+  },
+  "66": {
+   "module": "crates/horizon-client-render/src/biome.rs",
+   "verdict": "ported",
+   "evidence": "dry_foliage.png is absent from the 1.21.3 client jar (0 hits); FoliageColor constants identical in both versions; BiomeSpecialEffects has no dryFoliageColor in either version. Biomes::load failed on stock 1.21.3 resources at dry: colormap(root, \"dry_foliage\")? - now .unwrap_or_default() (1.21.4 form, comment adapted to 1.21.3). Test load_succeeds_without_a_dry_foliage_colormap restored from the 1.21.4 tree."
+  },
+  "74": {
+   "module": "crates/horizon-client-render/src/datapack.rs",
+   "verdict": "ported",
+   "evidence": "MacroFunction uses the same static DECIMAL_FORMAT in both jars. decimal() lacked the infinity branch and mapped \"-0\" to \"0\"; restored the 1.21.4 body (NaN -> \"NaN\", infinite -> \"\u221e\"/\"-\u221e\", \"-0\" kept). Test macro_stringify_matches_vanillas_decimal_format_edges restored from the 1.21.4 tree."
+  },
+  "29": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "ported",
+   "evidence": "The 1.21.4 item-model overhaul does not exist in 1.21.3 at all (the 1.21.3 client jar holds only ItemPropertyFunction/ClampedItemPropertyFunction/CompassItemPropertyFunction/ItemProperties under client/renderer/item; the 22 new-system classes are absent, present in 1.21.4; ComponentMatches exists in neither jar). item_model.rs rewritten to the old override system: ClientItem decodes parent/textures/overrides only; BakedOverrides picks the LAST matching override (the baked array is built from the end of the JSON list); the twenty properties are transcribed from javap (damage/damaged gated on max_damage > 0, custom_model_data an unclamped int, clock wobble factor 0.9 and compass 0.8, trim indices 0.1-1.0, 81 spawn-egg colours, potion fallback -13083194); ItemEnv drops the 1.21.4-only methods and keeps the native mod property hook as the fallback for unknown predicates; tints come from the item via ItemColors, not the model JSON. item_render loads assets/<ns>/models/item/*.json; the generated-model extruder merges pixel runs into ItemModelGenerator spans with exact UVs. The item-model and stack-foil harnesses are rewritten against the 1.21.3 jars; the item-model smoke run is green (13 cases, 1876 definitions, 0 mismatches). Known gap: bake_face does not apply FaceBakery\u2019s uvShrinkRatio (the harness shrinks the Rust side for the unit atlas); the stack-foil harness cannot run until client_probe builds again (mob_ai_probe broken since batch 5b, item 30\u2019s batch)."
+  },
+  "28": {
+   "module": "crates/horizon-client/src/crafting.rs",
+   "verdict": "no-change",
+   "evidence": "PlacementInfo/Ingredient/StackedContents/RecipePicker opcode-identical in the core between the 1.21.3 and 1.21.4 jars (1.21.4 client jar used for common classes; the 1.21.4 server-game jar lacks them). 1.21.3's slotInfo (Optional<SlotInfo>) is semantically the 1.21.4 IntList (-1 = empty); Rust Placement.slots matches it, Ingredient.test matches the items-loop, upper_bound matches getMinIngredientCount in result. Doc comment corrected from slotsToIngredientIndex to the 1.21.3 slotInfo form."
+  },
+  "37": {
+   "module": "crates/horizon-client/src/block_entity_item.rs",
+   "verdict": "ported",
+   "evidence": "place() dropped the 1.21.4-only parseEntityType type-id guard: 1.21.3 CustomData.loadInto merges the item's data into whatever block entity is placed, id unchecked (verified by javap; only the keys the entity understands stick). Tests pin it: foreign-type data merges (fuel 888 into the example heater), a command-block CustomName lands on a chest. OP_ONLY confirmed as the 1.21.3 set by a full javap scan of the block-entity package: onlyOpCanSetNbt is overridden by CommandBlock, Lectern, Sign (hanging inherits), Spawner and TrialSpawner entities. op_warning/spawn_egg_op_warning removed (BlockItem/SpawnEggItem.shouldPrintOpWarning is 1.21.4-only; see item 42)."
+  },
+  "39": {
+   "module": "crates/horizon-client/src/game/potions.rs",
+   "verdict": "no-change",
+   "evidence": "ThrowablePotionItem.use: 1.21.4 PROJECTILE_SHOOT_POWER is 0.5f (static init), the 1.21.3 literal; identical. ThrownExperienceBottle.onHit: 1.21.4's literal -13083194 is PotionContents.getColor(WATER) (getColor(Iterable) = getColorOptional.orElse(-13083194)); identical. AreaEffectCloud.getOwner: 1.21.4 re-resolves when the owner isRemoved, 1.21.3 returns the cached owner; the Rust cloud keeps its spawn-time owner and never re-resolves, which is the 1.21.3 form. (Clouds loaded from NBT carry owner None \u2014 pre-existing, not this delta.)"
+  },
+  "42": {
+   "module": "crates/horizon-client/src/game/stations.rs",
+   "verdict": "ported",
+   "evidence": "ItemStack.getTooltipLines: 1.21.4 adds the op-warning block (Item.shouldPrintOpWarning, OP_NBT_WARNING) at the head and tail; 1.21.3 has neither \u2014 Item.shouldPrintOpWarning does not exist in 1.21.3 and the lang keys are absent. Removed the warning block and the now-dead op_warning/spawn_egg_op_warning helpers. Added the 1.21.3 hidden-tooltip early return (hide_tooltip + non-creative -> no lines at all; the Rust previously only suppressed the name and component lines, leaking the advanced id/count lines). getHoverName logic is identical (1.21.4 only extracts getCustomName). CyclingSlotBackground is byte-identical between the jars; SmithingTemplateItem all methods opcode-identical."
+  },
+  "43": {
+   "module": "crates/horizon-client/src/recipe_book.rs",
+   "verdict": "ported",
+   "evidence": "RecipeCollection.hasSingleResultItem exists only in 1.21.3: it compares display.result() SlotDisplays, and a shaped/shapeless result is an ItemStackSlotDisplay holding the whole stack, so the count counts. The Rust implemented 1.21.4's allRecipesHaveSameResultDisplay (item+components, count ignored). 11 vanilla collections diverge on count (sticks 4/1, bone meal 3/9, netherite 1/9, sugar 3/1, seven dye groups), verified against the 1.21.3 recipe JSONs in the server jar. Fixed same_result_display -> has_single_result_item (count + same_item_same_components), with tests. RecipeDisplayEntry.canCraft: the 1.21.3 Ingredient->IngredientInfo conversion is a no-op in Rust; equivalent."
+  },
+  "51": {
+   "module": "crates/horizon-client/src/game/recipe_book.rs",
+   "verdict": "ported",
+   "evidence": "RecipeBookComponent all methods opcode-identical. RecipeBookPage.render differs by one op: 1.21.3 draws the page number with drawString(..., -1, false) \u2014 no drop shadow; 1.21.4's five-argument drawString adds one (both 5-arg overloads delegate with shadow=true). The Rust drew it with shadow: true; fixed to false, with a test rendering a 2-page screen and asserting the page text has no shadow."
+  },
+  "22": {
+   "module": "crates/horizon-client/src/animate_tick.rs",
+   "verdict": "ported",
+   "evidence": "CreakingHeartBlock.animateTick: the Rust form matched 1.21.3 (canSummonCreaking is isNaturalNight under another name; != DISABLED is the uprooted exclusion), but the pale_oak_logs tag it reads exists in 1.21.3 only in the Winter Drop datapack, and horizon-prepare built block-tags.json from base data only, so the tag was all-false and the idle sound could never play (same gap broke heart_has_required_logs server-side). Prepare now merges the Winter Drop block tags into block-tags.json (values unioned, replace:true replaces; server/client jars verified byte-identical for all 24 tags, none with replace), with two new merge_tags tests. updateState: Rust woke an uprooted heart to awake at night (the 1.21.4 form); 1.21.3 returns DORMANT at any time and wakes only in the block entity serverTick (verified by javap). Dropped the night branch; the pinning test now expects dormant at night. HangingMossBlock.animateTick: 1.21.3 checks the exact PALE_OAK_LOG block, Rust checked the tag (1.21.4 form, also absent from prepared data); now an exact pale_oak_log name check. EyeblossomBlock does not exist in 1.21.3 (class not found in either jar); removed the OpenEyeblossom animate variant and its arms as 1.21.4-only carry-over. onExplosionHit/playerWillDestroy: no change (batch 5 already ported; 1.21.4-only tryAwardExperience absent). The client creaking_active day-time window (12600-23400) vs vanilla skyDarken >= 4 is a shared approximation with the 1.21.4 tree, not a 1.21.3 divergence; left alone."
+  },
+  "47": {
+   "module": "crates/horizon-client/src/motion.rs",
+   "verdict": "ported",
+   "evidence": "Player.onClimbable is 1.21.4-only (absent from 1.21.3's Player; LivingEntity.onClimbable is bytecode-identical in both, trapdoorUsableAsLadder included): 1.21.4 returns false while flying, 1.21.3 routes a flying player on a ladder through the climb clamp. Removed the flying early-return from climbable() so it always delegates to the LivingEntity form; spectators stay excluded inside climbing::on_climbable. Player.tick: 1.21.4 adds || isPassenger() to setOnGround(false) at the head; 1.21.3 has only isSpectator(). Removed the three on_ground-clearing lines from passenger_pose_tick (swimming/fall_flying/pose handling kept: those come from rideTick/updateSwimming/updatePlayerPose)."
+  },
+  "58": {
+   "module": "crates/horizon-client/src/game/commands/place.rs",
+   "verdict": "no-change",
+   "evidence": "Structure.generate gains two leading params in 1.21.4 (structure holder + dimension key), used only for a JFR profiling call; Rust has no holder/dimension params and no JFR structure profiling. PlaceCommand.placeStructure is otherwise identical between the jars. No change."
+  },
+  "67": {
+   "module": "crates/horizon-client/src/game/commands/world_cmds.rs",
+   "verdict": "ported",
+   "evidence": "attribute <target> <attribute> base reset is 1.21.4-only: AttributeMap.resetBaseValue exists only in 1.21.4 (verified absent from the 1.21.3 jar), AttributeCommand has no reset node or reset literal in 1.21.3, and 1.21.3's en_us lacks commands.attribute.base_value.reset.success (1.21.4 has it). Removed the tree node (tree_world.rs), the four attribute.base.reset arms (player, finalize mob, mob apply, generic map), and the QUIET entry in admin.rs. The underlying reset_base methods stay: probe fixtures under crates/horizon-world/examples/probe/ use them. Tests reworked to base set 0 (same resulting state): the direct_guest_attributes reset assertion, the H082 existing-operations list (base reset dropped), and the persist.rs knockback mirror rows (base reset -> base set 0, knockback_resistance default 0.0). Modifier-id suggester: no change (no suggester mechanism in Rust). ParticleCommand.sendParticles: no change (1.21.4 adds a longDistance boolean passed as constant false; Rust LevelParticles has exactly the one 1.21.3 boolean, override_limiter)."
+  },
+  "75": {
+   "module": "crates/horizon-client/src/game/sculk.rs",
+   "verdict": "no-change",
+   "evidence": "Sculk shrieker warden path matches 1.21.3: try_summon_warden already does 20 attempts with no pre-spawn AABB check and no ambient-sound call. Only the doc comment cited the 1.21.4 9-argument SpawnUtil.trySpawnMob form (trailing boolean); fixed to the 1.21.3 8-argument form (verified by javap on both jars). SculkShriekerBlock.getRenderShape is MODEL in both versions. Note: mobs/creaking_heart.rs spawn_protector still implements the 1.21.4 form (pre-check + ambient sound), but creaking hearts do not exist in 1.21.3 vanilla at all, so that belongs with added-classes work, not this item."
+  },
+  "76": {
+   "module": "crates/horizon-client/src/menu.rs",
+   "verdict": "ported",
+   "evidence": "StonecutterMenu.clickMenuButton: 1.21.4 adds an early return false when re-clicking the already-selected recipe; 1.21.3 re-selects and returns true (verified by javap on both client jars). Rust implemented the 1.21.4 form; deleted the re-click early return. The existing stonecutter shift-click test selects a fresh recipe and still passes. Brewing-stand FuelSlot/PotionSlot getNoItemIcon: no change (1.21.4-only icons; Rust has none)."
+  },
+  "10": {
+   "module": "crates/horizon-client/src/game/creatures.rs",
+   "verdict": "ported",
+   "evidence": "6 behaviour fixes, all verified by javap against the 1.21.3 jar. Cat/Wolf collar: tame baby's collar is a coin toss of one parent's colour (second random.nextBoolean), not the 1.21.4 DyeColor.getMixedColor recipe mix — breed() now tosses after the variant draw, tame-only. Bee: 1.21.3 has no mobInteract/attractsBees and wither rose is bee food, so the whole Species::Bee interact arm (wither 40 / poison 25) was deleted and the rose falls through to generic Animal.mobInteract and breeds; also the last open_eyeblossom reference in the file. MushroomCow: the flower branch has no baby check in 1.21.3 (bowl/shears do), so the extra !is_baby guard was dropped. SpawnEggItem.getType: reads the egg's minecraft:entity_data id when present (new spawn_egg_data_id/spawn_egg_type, with the ender_dragon special case and fallback to the egg's own type); used in use_spawn_egg, spawn_egg_offspring and the peaceful check (new spawn_egg_kind_allowed). EntityType.create: 1.21.3 plays the mob ambient sound after finalizeSpawn — spawn_egg_ambient added in use_spawn_egg only (not /summon or dispenser paths). spawnOffspringFromSpawnEgg: the baby now takes the egg's minecraft:custom_name. No-change: Sheep getBreedOffspring (dye mix), Egg/Enderpearl use, WitherRose entityInside, LivingEntity.die (deathScore never assigned, always 0), hurtServer killer resolution, hasLineOfSight/isLookingAtMe, EntityType.spawn/create 2-arg, updateCustomEntityTag op-only set. Tests: spawn_egg_type_tests pass locally; 6 item10_fixture_tests #[ignore] (need HORIZON_TEST_RESOURCES)."
+  },
+  "12": {
+   "module": "crates/horizon-client/src/game/lan_actions.rs",
+   "verdict": "ported",
+   "evidence": "2 ports + comment fixes. handlePickItem: 1.21.3 sends createInventoryUpdatePacket(selected), createInventoryUpdatePacket(packet.slot), then SetHeldSlot; the Rust sent only SetHeldSlot and the guest client never applies the pick itself, so added the two C::SetPlayerInventory echoes (via Hub::stack) before the held slot, in vanilla order. handleSetCreativeModeSlot: 1.21.3-only logic (1.21.4 moved it into addBlockDataToItem) — when the stack's minecraft:block_entity_data names a loaded block entity, saveToItem refreshes it before the slot/count branching, including on the drop path; implemented as Game::refresh_creative_slot_stack (pick + decode_components; the refresh replaces components, per the jar's saveCustomOnly/removeComponentsFromTag/clearComponents/setBlockEntityData/applyComponents sequence) with a new block_entity_pos helper; menu_sent[slot] keeps the raw item the client sent so the next broadcast sends the refreshed stack. Two handlePlayerPositionChange citations fixed (method exists in neither version). No-change: handleClientInformation, handleInteract, handlePlayerAction, handlePlayerCommand, handleUseItemOn, handleMovePlayer, handlePickItemFromEntity/tryPickItem, ServerPlayer awardKillScore/die/doCheckFallDamage/tick/teleportTo, BrewingStandMenu/AbstractFurnaceBlock/BrewingStandBlock. NOT ported (out of scope, flagged): hurtServer/isInvulnerableTo 60-tick spawn protection lives in horizon-world damage_immunity.rs (1.21.4 form; needs a Guest spawn timer) and handleMoveVehicle's 1.21.4 form in lan_vehicles.rs:422. Tests: pick_item_echoes_both_swapped_slots_before_the_held_slot and creative_slot_refresh_takes_the_live_chest_contents, both #[ignore] (need prepared resources)."
+  },
+  "13": {
+   "module": "crates/horizon-client/src/entities.rs",
+   "verdict": "ported",
+   "evidence": "ExperienceOrb.tick: 1.21.4 replaced the landing code with a real 0.4 bounce off the pre-move speed; 1.21.3 does setDeltaMovement(getDeltaMovement().multiply(1.0, -0.9, 1.0)) on landing, a no-op because Entity.move's restitution already zeroed the collided y velocity. The Rust implemented the 1.21.4 bounce; removed it so a falling orb comes to rest. Test: a_falling_orb_comes_to_rest_instead_of_bouncing (orb dropped from y=6 ends the landing tick with velocity.y == 0.0 and stays at rest). No-change: all 10 named Entity methods (applyEffectsFromBlocks, awardKillScore, checkInsideBlocks, collidedWithShapeMovingFrom, interact, load, makeBoundingBox, move, removeAfterChangingDimensions, setOnGroundWithMovement), Level.addParticle/getEntities, ServerEntity.sendChanges (the only delta, the tickCount > 0 velocity gate, lives in lan/tracking.rs — flagged), NameTagItem.interactLivingEntity (no canBeNameTagged gate in 1.21.3)."
+  },
+  "14": {
+   "module": "crates/horizon-client/src/game/remote.rs",
+   "verdict": "ported",
+   "evidence": "2 ports. ClientPacketListener.handleMovePlayer: 1.21.3 always sends ServerboundMovePlayerPacket.PosRot first, then ServerboundAcceptTeleportationPacket; 1.21.4 swaps the order. remote_teleport now sends S::MovePlayerPosRot immediately before the Accept in both the riding and non-riding paths. BundleItem.use/onUseTick: 1.21.3 answers CONSUME without startUsingItem (the server starts the use); 1.21.4 always starts it. remote_start_held_use bundle arm true -> false; bundles excluded from remote_use_swings (CONSUME does not swing) and from the 200-tick client-side sustain branch in remote_tick_using. No-change: handleMoveVehicle, handleSetHeldSlot, handleTakeItemEntity, tick/PlayerLoaded, handleParticleEvent, KeyboardInput.tick, Squid, ClientSideMerchant (no stillValid in 1.21.3). Flagged for elsewhere: LocalPlayer.canStartSprinting's 1.21.4 isMovingSlowly gate lives in sprint.rs:82 can_start — belongs in sprint.rs/motion.rs."
+  },
+  "16": {
+   "module": "crates/horizon-client/src/mobs/equip.rs",
+   "verdict": "ported",
+   "evidence": "3 ports. preferred_weapon_tag: 1.21.3 has no getPreferredWeaponType, no skeleton_preferred_weapons/wither_skeleton_disliked_weapons tag files and no spears — now returns None for every species (signatures kept; mob_looting.rs and piglins.rs callers unchanged). can_replace_equal_item: 1.21.3 rule is damage first, then hasAnyComponentExceptDamage(new) && !hasAnyComponentExceptDamage(current) — no enchantment-count comparison; implemented as damage then (enchantments > 0 || custom_name) per side, approximation documented (diverges only for a stack whose only extra component is something else). WitherSkeleton.canHoldItem: 1.21.4-only override; 1.21.3 AbstractSkeleton has no canHoldItem — the disliked-weapon branch was removed from wants_to_pick_up (the ItemTags.disliked_weapon field stays, set by mob_looting.rs, now documented 1.21.4-only and unread). Spear refusal is comment-only (no spears in 1.21.3). No-change: compare_armor, pickup gates, addAdditionalSaveData/readAdditionalSaveData/onLeashRemoved. Residual gap flagged: can_replace_current_item still lacks item classes, so four class-based divergences remain until the caller passes item kinds (mob_looting.rs)."
+  },
+  "24": {
+   "module": "crates/horizon-client/src/game/armor_stands.rs",
+   "verdict": "ported",
+   "evidence": "EquipmentLayerRenderer.getColorForLayer black-dye edge: bytecode identical in both versions — dyeable -> dyed != 0 ? dyed : colorWhenUndyed.orElse(0); not dyeable -> -1. The Rust returned black for dyed 0; layer_color now filters out dyed 0 so black dye falls back to the undyed colour. Test: dyed_color = Some(0) on leather -> 0xFF4065A0 (the asset brown). No-change: renderLayers/HumanoidArmorLayer (Rust matches 1.21.3), ItemInHandLayer transforms, ArmorStandRenderer, WingsLayer, EquipmentAssetManager (1.21.4-only; Rust correctly loads assets/*/models/equipment/*.json, the 1.21.3 location). Flagged: SmithingScreen empty-slot icons use the 1.21.4 gui/sprites/container/slot/ location in inventory_slots.rs:374 + stations.rs:271; 1.21.3 has only textures/item/empty_slot_*.png."
+  },
+  "25": {
+   "module": "crates/horizon-client/src/game/boat_leads.rs",
+   "verdict": "carry-over",
+   "evidence": "Comment-only, verified against the 1.21.3 jar. Held::Gone doc: canInteractWithLevel exists in neither version — reworded to tickLeash's dead-holder branch. release_boat_leash doc: removeLeash does not exist in 1.21.3 — now cites dropLeash(boolean, boolean) only. tick_boat_leash Held::Gone comment: reworded to the 1.21.3 dropLeash(entity, true, doEntityDrops) form. interact_boat_leash untie comment: Entity.interact verified — dropLeash(true, !hasInfiniteMaterials()) when the holder is the player; the Rust behaviour matches, only the removeLeash citation was wrong. No-change: AbstractBoat.remove, readAdditionalSaveData/restore, tickLeash constants (10.0/6.0). Flagged for elsewhere: leads.rs use_knot re-ties a knot's mobs/boats to the player (vanilla never re-ties) and the spectator-holder rule in mobs/leash.rs:342 (vanilla keeps the lead for a live spectator)."
+  },
+  "30": {
+   "module": "crates/horizon-client/examples/probe/mob_ai_probe.rs",
+   "verdict": "ported",
+   "evidence": "Compile fix + named-method checks. The probe was broken since batch 5b with 4 errors: (1) the heart print format string had 7 positional slots for 8 args, so {:x} landed on the linked/none &str — fixed by adding the missing {} for the linked field; the format now matches the 1.21.3 oracle's line (no ticksExisted: 1.21.3 CreakingHeartBlockEntity has no ticksExisted field and no creakingInfo — both 1.21.4-only). (2) creaking_hurt call dropped the &w (MobWorld) argument — the current 5-arg signature (heart, pos, lr, host, out) reads no block state. cargo check -p horizon-client-lib --example client_probe passes; stack_foil_fixture.rs compiles in the same binary. Named methods all no-change in the probe: ServerExplosion.hurtEntities, BeehiveBlockEntity.addOccupant, Bee$BeeEnterHiveGoal.start, Villager.spawnGolemIfNeeded (the 1.21.4 trySpawnMob boolean is passed false, skipping the extra check — exactly 1.21.3). Flagged: the Java oracle's printHeart still reads the 1.21.4-only ticksExisted/creakingInfo fields and will throw against the 1.21.3 jar until ported."
+  },
+  "62": {
+   "module": "crates/horizon-client/src/save.rs",
+   "verdict": "ported",
+   "evidence": "doFireTick plumbing (1.21.4 batch 25 pattern, 2672f07d): 1.21.3 has only RULE_DOFIRETICK - LavaFluid.randomTick, FireBlock.tick and LightningBolt all read it, and no ALLOWFIRE rule exists - so the 26.x fire_spread_radius_around_player rule and its player-proximity gate go: gamerules.rs gains doFireTick, GameRules gains do_fire_tick, can_spread_fire_around is the bare rule read, the save table gains doFireTick (55 to 56) with a round-trip test pinning it false, and the lightning test is reworked to the two doFireTick cases. Item 62's two classes, both javap-verified against the 1.21.3 and 1.21.4 jars: IOWorker.isOldChunk already uses 3441 with a test pinning the boundary (3337 old, 3465 not) - no change. JukeboxBlockEntity.loadAdditional differs from 1.21.4 only in the stop-before-clear: a data load that clears the record leaves the song playing in 1.21.3, so decode_block_entity_at carries the live player's state (playing, ticks, clock), the ghost song keeps ticking while its audio lasts, and its end clears the playing state and posts JUKEBOX_STOP_PLAY once (new test, needs prepared resources). Shared gap noted, not this item's: a record-only load with no clock tag keeps the old song in vanilla, while the decode restarts the new song from tick 0 - same in the 1.21.4 tree."
+  },
+  "18": {
+   "module": "crates/horizon-assets/src/model.rs",
+   "verdict": "no-change",
+   "evidence": "0 named methods changed in all 11 classes (regenerated jardiff: 59 changed + 4 removed vs the report's 72; ModelManager 21, UnbakedModel 14, ReloadState 9, ItemModel is a moved class, present in 1.21.3's resources/model but absent from the 1.21.4 jars). 1.21.3 ModelManager has no item-model subsystem (no getItemModel/getItemProperties/bakedItemStackModels/itemProperties/entityModelSet/specialBlockModelRenderer; loadModels takes no entityModelSet/specialBlockModelRenderer params); UnbakedModel has no getTop* methods and bakeWithTopModelValues is 1.21.4-only; the Rust has no 'top' handling. Model loading cites only BlockStateModelLoader (packs.rs/catalog.rs), unchanged between versions; the item-model system was ported in batch 9. ModelBaker.rootName/sprites changed; the Rust has no rootName."
+  },
+  "40": {
+   "module": "crates/horizon-assets/src/bake.rs",
+   "verdict": "no-change",
+   "evidence": "BlockModel (27 methods), BlockModel$Deserializer (6), BlockModelDefinition (1): 0 named. 1.21.4's BlockModel is the TextureSlots rework (bake takes TextureSlots/ModelBaker/ModelState/booleans/ItemTransforms; no public getOverrides); 1.21.3's is the classic form and the Rust implements it: CuboidModel carries parent/ambient_occlusion/gui_light/textures (# references)/elements/display, resolve.rs follows the parent chain with child-wins slots, bake.rs bakes faces (cull/tint/shade/rotation) under FaceBakery's bakeQuad contract (from/to/face/sprite/direction/modelState/rotation/shade/lightEmission). The override system was ported to the 1.21.3 form in batch 9 (smoke test 0 mismatches over 1876 definitions)."
+  },
+  "44": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "no-change",
+   "evidence": "getRenderShape (14 blocks): data-driven - blocks.json export writes state.getRenderShape().name() from the version's own jar; the Rust reads it into RenderShape. Verified BedBlock/ChestBlock return ENTITYBLOCK_ANIMATED, JukeboxBlock MODEL in 1.21.3. getCloneItemStack: 1.21.4 has the 4-arg form via BlockStateBase delegation; 1.21.3 has the 3-arg form, no BlockStateBase method. The Rust's clone_item already implements all 1.21.3 per-block overrides (sweet_berry_bush->sweet_berries, candle cakes->cake, crops/stems/vines); portals/gateway return ItemStack.EMPTY in 1.21.3 and the Rust's air-filter gives the same no-pick outcome; include_data is handled caller-side as in 1.21.3. ComposterBlock.bootStrap differs only by the 1.21.4-only eyeblossoms; the Rust reads the compostable provider from item data. SoundType.<clinit> only adds RESIN/RESIN_BRICKS in 1.21.4; per-block sounds are data-driven. Blocks.<clinit> registers 1.21.4-only blocks; the block registry is data-driven from blocks.json. Pale oak EXISTS in 1.21.3 (javap-verified; the 1.21.4-only additions are resin + eyeblossom)."
+  },
+  "48": {
+   "module": "crates/horizon-client-render/src/trims.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: armor trims never rendered. The Rust read the trim palette from trim_material JSON's `palette_id` field and loaded it from `textures/palettes/` - the 26.3 form. Vanilla 1.21.3 has no `palette_id` in any of its 10 trim_material files (verified in the jar), so TrimRegistry.materials was empty and TrimTexture::resolve returned None for every named trim. The 1.21.3 rule, bytecode-verified (ArmorTrim.getColorPaletteSuffix/getTexture) and data-verified (armor_trims.json paletted_permutations: palette_key trims/color_palettes/trim_palette, 14 permutations incl. the _darker variants): suffix = material.overrideArmorMaterials[equipmentAssetId] ?? assetName; palette file textures/trims/color_palettes/<suffix>.png. Fix: TrimRegistry now stores asset_name + override_armor_materials per material; resolve takes the equipment asset id and builds the 1.21.3 palette id; generate loads palettes from textures/ and defaults the base palette to trims/color_palettes/trim_palette (1.21.3 trim textures carry no .mcmeta). Tests: updated resolve/override tests to the 1.21.3 ids, plus a hermetic trim_material_files_drive_the_palette test (synthetic 1.21.3-form root: gold on leather recolours gold, gold on gold armour recolours gold_darker, iron has no override) - 8/8 trims tests pass locally. Also fixed the false EquipmentClientInfo.TrimOverride citation (no such class in either version; no vanilla code reads `trim_overrides` in 1.21.3 or 1.21.4, verified by class-file scan of both client jars) and the TrimPredicate.matches citation (1.21.3's ItemTrimPredicate). No-change: EquipmentModel LayerType values identical (HUMANOID, HUMANOID_LEGGINGS, WINGS, WOLF_BODY, HORSE_BODY, LLAMA_BODY); CustomHeadLayer fully implemented in the 1.21.3 form (skull branch via submit_special with scale 1.1875 + profile, non-armor head-item branch via translateToHead + DisplayContext::Head, seed = entity id + 5; villager skullYOffset -0.07421875 in mob_blocks.rs)."
+  },
+  "49": {
+   "module": "crates/horizon-client-render/src/screen_effects.rs",
+   "verdict": "no-change",
+   "evidence": "Sheets (15 methods): atlas locations identical (beds/banner_patterns/shield_patterns/signs/chest/armor_trims/decorated_pot/shulker_boxes.png); render types identical (bed entitySolid, shulker/sign entityCutoutNoCull, banner/shield entityNoOutline, chest entityCutout, trims armorCutoutNoCull/decal). Texture files identical between jars (shulker/shulker_<color>, bed/<color>, signs/<wood> + hanging/); the Rust reads them from the 1.21.3 assets (chest normal/trapped/ender/copper in block_entity_render.rs). ScreenEffectRenderer (8): 1.21.4's differences are the added MultiBufferSource plumbing; the overlay behaviour is the 1.21.3 form in screen_effects.rs (underwater textures/misc/underwater.png, fire block/fire_1, two quads at +/-0.24, -0.3). SectionOcclusionGraph (3): only onChunkLoaded (1.21.3) vs onChunkReadyToRender (1.21.4) differs - a notification-timing rename; the Rust's occlusion.rs implements the full graph (BFS, 60-block/3600-squared distant rule, 28.0 section diagonal, meshed sections propagate). CloudRenderer (1): constants identical (cell 12.0, height 4.0, 0.6 blocks/sec, clouds.png, 0.8/0.9 shades); the method diffs are constant-pool renumbering only; clouds.rs matches (drift 12 blocks per 400 ticks)."
+  },
+  "52": {
+   "module": "crates/horizon-client-render/src/gfx/animate.rs",
+   "verdict": "no-change",
+   "evidence": "AbstractTexture/SimpleTexture have no Rust model and no 1.21.4 leak: 1.21.3 AbstractTexture has load/reset/getDefaultBlur and uncached setFilter(ZZ); SimpleTexture extends it with load/doLoad/getTextureImage (loadContents/ReloadableTexture is 1.21.4-only; the brief had the direction backwards). FrameInfo is a plain class in 1.21.3 vs a record in 1.21.4, same data. SpriteContents.createAnimatedTexture behaviourally identical; upload genuinely differs (1.21.3 sets atlas LINEAR per sprite upload with mipmaps; 1.21.4 sets NEAREST_MIPMAP_LINEAR once) but the Rust always-linear sampler already matches 1.21.3 at the default mipmap level - flagged, not changed: at mipmap 0 vanilla is NEAREST while Rust stays linear, and Rust is trilinear where vanilla MIN=9729 is base-level bilinear. OverlayTexture pixel fill identical. Two one-line citation fixes (animate.rs, overlay.rs: 26.3 to 1.21.3). Also flagged: horizon-assets animation.rs matches 1.21.3 except two pathological null-input edge cases (explicit JSON null for time/frames - vanilla throws, Rust treats as absent); TextureAtlas 1.21.4 sets the filter in upload at mipLevel > 1 while 1.21.3 updateFilter (> 0) is dead code with no caller."
+  },
+  "63": {
+   "module": "crates/horizon-client-render/src/block_entity_render.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 BakedGlyph has no shadow fields and no bold thickening: Effect is a 6-field record, GlyphInstance a 6-field record, render draws the quad exactly at its bounds with the 1 - y/4 italic shear; the 0.1 bold expansion, shadowColor/shadowOffset fields and buildEffect are all 1.21.4-only (javap-verified on both jars). The 1.21.4 form had leaked into both glyph emitters: block_entity_render.rs text_vertices fixed (thickening removed, test re-pinned to [-1.0, 8.0, 0.0], outline -1.5) and hud.rs styled_text fixed (thick removed, name_tag test re-pinned to [x, 0, x+8, 8], [x+1, 0, x+9, 8], [x+6, -3, x+15, 9], [x+7, -3, x+16, 9]), plus the shadow-pass effect offset (flat (1,1), not the glyph own offset). Also corrected the BakedSheetGlyph misnomer to BakedGlyph. Shadow model already matched 1.21.3 (whole-text second pass, RGB x 0.25, offset 1.0/0.5). Tests: name_tag and styled_sign_quads_follow_vanilla_glyph_and_effect_bounds pass locally."
+  },
+  "68": {
+   "module": "crates/horizon-client-render/src/particles.rs",
+   "verdict": "ported",
+   "evidence": "ParticleEngine.registerProviders registers PALE_OAK_LEAVES only in 1.21.4; the type does not exist in 1.21.3 ParticleTypes (javap-verified). make() now returns None for pale_oak_leaves, with new test pale_oak_leaves_has_no_provider (passes locally). Everything else no-change: tickParticle/tick bytecode-identical; CherryParticle lambdas only renumbered (gravity 7.5E-4, lifetime 300, size 0.05/0.075 match the Rust CherryLeaves arm); the 1.21.3 render(LightTexture, ...) vs 1.21.4 renderCustomParticles/renderParticleType split has no Rust surface; ItemPickupParticle.render already implemented. Flagged: the particle_providers harness case list is the 26.3-era union; its oracle throws on the first type absent from 1.21.3, so it needs a per-version case filter before it can run here. 26.x carry-over left alone (TintedLeaves/poplar, geyser, sulfur types; PaleOakLeaves enum entry stays in horizon-client-core)."
+  },
+  "70": {
+   "module": "crates/horizon-protocol/src/item/trim.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: the 26.3 two-field direct trim form had leaked into the 1.21.3 tree in three places: trim.rs read/wrote TrimMaterial as (palette id, description), while vanilla 1.21.3 sends (asset name, ingredient id, item model index float, override-armor-materials map, description), and raw.rs (hash) and skip.rs (skip) copied the same shape. The brief had the versions swapped: the float and overrideArmorMaterials are the 1.21.3 form; 1.21.4 dropped the float and renamed the map to overrideArmorAssets. Ported atomically across horizon-protocol (trim.rs 5-field material, 4-field pattern with template_item; hash/raw.rs via registry_entry(minecraft:item) + create_f32 in codec field order; skip.rs; item.rs) and the client follow-up (horizon-items item_data/trim.rs in codec form; lan/guest.rs trim_component and provides_trim_material writer in 1.21.3 stream form; item_sync.rs TrimDirect to NBT in codec form; stations.rs inline-material compound + inline-pattern recipe JSON, which was missing template_item). Both protocol tests re-based to 1.21.3-form bytes with vanilla gold/coast values (material asset gold, ingredient gold_ingot id 837, index 0.6, override minecraft:gold to gold_darker; pattern template coast id 1315; ids from the jar Items registration order, cross-checked against the 1.21.1 adapter table, uniform +22 shift). TrimPattern carries the same leak and was fixed in the same commit, though no rank-2 item covers it. Note: the new trim hash -16620772 was computed with an independent Python HashOps implementation validated against 7 known vanilla-printed vectors; a jar-oracle confirmation is still owed. provides_trim_material does NOT exist as a data component type in either the 1.21.3 or 1.21.4 jar (javap-verified on DataComponents) - it is a 1.21.5 component. CustomData is no-change (1.21.4 parseEntityId/parseEntityType are read helpers touching neither codec nor stream form). Gotcha: Tag::Float holds raw u32 bits, not f32 - use f32::from_bits/to_bits. Tests: horizon-protocol item:: 46/46 pass locally; horizon-items 110 passed; trim filter 5/5 in horizon-client-lib."
+  },
+  "71": {
+   "module": "crates/horizon-client/src/game/inventory_slots.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: in 1.21.3 Slot.getNoItemIcon() returns a (BLOCK_ATLAS, sprite) pair; in 1.21.4 a single ResourceLocation. The Rust drew every empty-slot icon with the 1.21.4 GUI-atlas path (gui/sprites/container/slot/*), which does not exist in 1.21.3 assets - and batch.sprite silently draws nothing for a missing sprite, so all empty-slot icons were invisibly absent. Fixed to block-atlas item/empty_* sprites: offhand shield to item/empty_armor_slot_shield; armour to item/empty_armor_slot_*; smithing template/base/addition to the full 1.21.3 names; netherite base list cut from 11 to 9 (dropping 26.3-only nautilus_armor + spear, javap-verified order); lapis to item/empty_slot_lapis_lazuli; brewing potion/fuel icon block removed (1.21.4 addition); saddle + armour icon draws removed from the horse menu (1.21.3: no $1 override, armour slot built with null icon). No-change: BeaconMenu.<init> (only inner-vs-static PaymentSlot nesting), MerchantMenu.stillValid (already the 1.21.3 form in lan_trading.rs), SmithingMenu byte-identical. Test the_icons_of_a_smithing_slot_follow_the_template updated to assert the exact javap-derived 1.21.3 lists and passes locally. Flags: screen_layout.rs loom() still draws container/slot/{banner,dye,banner_pattern} (1.21.4 form; 1.21.3 uses container/loom/{banner_slot,dye_slot,pattern_slot}); BrewingStandMenu/LoomMenu appear in no jardiff15 item - their menu-class changes may belong to another batch; the local-player merchant screen has no per-tick stillValid check (only the LAN-guest path does) - possible gap, fixing touches game.rs, outside the item files."
+  },
+  "77": {
+   "module": "crates/horizon-client/src/game/hand.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: matches_for_swap compared count, item and extra components only, so a differently-damaged sword swapped into a hand showed at once with no swap animation. Vanilla 1.21.3 ItemStack.matches compares the whole component map including minecraft:damage, so the hand dips and snaps; the fix adds a.damage == b.damage and flips the test. The damage-ignoring rule was a 26.3-base leak (DataComponentType.ignoreSwapAnimation exists only in the 26.3 jar; matchesIgnoringComponents and FirstPersonHandsAndItems exist in neither 1.21.3 nor 1.21.4); doc citations corrected to ItemInHandRenderer.tick / ItemStack.matches. The 1.21.4 item-model overhaul needs nothing: all 13 classes are absent from the 1.21.3 jar, and the override system was already ported in batch 9. Test a_swapped_in_stack_of_the_same_item_re_equips passes locally."
+  },
+  "89": {
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: picked_stack kept only minecraft:pot_decorations on a plain pick — the 1.21.4 sherds-only clone — while vanilla 1.21.3 DecoratedPotBlock.getCloneItemStack returns getPotAsItem(), whose components are both the sherds and the contained item; only Ctrl+Pick adds block_entity_data. New pot_clone_patch helper retains both on a plain pick. Test a_plain_pick_of_a_pot_keeps_its_item_but_not_its_data passes locally. Rest no-change: banner constructors differ only in delegation; furnace ContainerData indices differ only in field renames (litTime/litDuration/cookingProgress vs litTimeRemaining/litTotalTime/cookingTimer); the op-only NBT gate is implemented for all four types plus hanging sign and trial spawner; the shrieker summon is identical in effect."
+  },
+  "100": {
+   "module": "crates/horizon-world/src/loot.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: set_custom_model_data implemented the 1.21.4 four-list form (floats, flags, strings, colours by list operation), while vanilla 1.21.3 sets one int from its value number provider — CustomModelData is a single-int record in 1.21.3 (field name value confirmed in the loot-function CODEC). The arm now writes that int, matching how the item model reads the component elsewhere in the tree. No vanilla 1.21.3 loot table uses the function, so the defect was latent for vanilla tables and live for datapacks. Test set_custom_model_data_sets_one_int_from_its_value_provider passes locally."
+  },
+  "101": {
+   "module": "crates/horizon-client/src/mobs/spawning.rs",
+   "verdict": "ported",
+   "evidence": "Real defect, three 26.3-base leaks in the spawn armour tables. populate_armor used nextInt(3) with three 0.1087 rolls over six materials including copper; vanilla 1.21.3 Mob.populateDefaultEquipmentSlots uses nextInt(2) with three 0.095 rolls over leather, golden, chainmail, iron, diamond (getEquipmentForSlot, javap-verified; copper armour does not exist in 1.21.3 or 1.21.4). armor_stats had a copper arm (removed; all seven real rows already matched the 1.21.3 table, iron toughness already 0.0). horse_armor_stats had copper (4.0) and netherite (19.0) arms for items that do not exist in 1.21.3 (removed; the four real arms verified against createAttributes(BODY), which adds BODY defense and toughness, so diamond is (11.0, 2.0)). New tests armor_tables_have_no_copper and spawned_mobs_never_wear_copper pass locally (the latter runs for real only with prepared resources). Flagged, not fixed: worn_armor returns (0, 0) for wolves, but vanilla gives an armored wolf +11 from the wolf-armor item's BODY modifiers — visible only for thorns damage (in bypasses_wolf_armor but not bypasses_armor); the fix site is mobs.rs, outside this item's files."
+  },
+  "103": {
+   "module": "crates/horizon-client/src/game/remote.rs",
+   "verdict": "ported",
+   "evidence": "Real defect, two pick-block defects in the remote (multiplayer) path, RemoteInputWorld::pick. (1) A survival middle-click on an entity picked its spawn egg/item whenever the player had a matching one; vanilla 1.21.3 Minecraft.pickBlock only picks entities in creative (instabuild) — the local path already gated on creative, the remote path did not. (2) A creative pick overwrote the selected hotbar slot, destroying its contents and duplicating a main-inventory match; vanilla runs Inventory.setPickedItem (suitable hotbar slot, displaced stack kept). The creative branch now delegates to pick_item::pick and sends SetCreativeModeSlot for the hand stack now selected; the survival branch (hotbar selects locally, main inventory sends PickItem(slot)) was already right. No-change: PlayerInfo hat (showHat/setShowHat/UPDATE_HAT are 1.21.4 additions; the tree's show_hat stays true and is never set from a packet), the dragon-parts tracking (1.21.4 addition; the Rust has no client dragonParts list), and the ClientPacketListener switch-map (the Rust covers exactly the seven 1.21.3 actions). pick_item module tests pass locally."
+  },
+  "104": {
+   "module": "widely named: client/gui/components",
+   "verdict": "ported",
+   "evidence": "Text-area scrollbar to the 1.21.3 AbstractScrollWidget form. FittingMultiLineTextWidget extends AbstractScrollWidget in 1.21.3 (AbstractTextAreaWidget is 1.21.4-only); content height I+4 vs I+8, thumb clamp(H^2/(I+4), 32, H) vs clamp(H^2/(I+8), 32, H-8), bar visible iff I>H vs maxScroll>0, integer drag division for text areas only. BarStyle gained thumb_slack/min_scroll/integer_drag; TEXT_AREA_BAR 4.0/8.0/true, LIST_BAR unchanged (list drag test still asserts the exact float 300/68). No-change: ChatComponent.render (float vs double constants only), ContainerObjectSelectionList (1.21.4 6-arg ctor with list header; no header concept in Rust), AbstractSelectionList (unchanged; list scrollbar behaviour identical). New test text_area_scrollbars_follow_the_1_21_3_scroll_widget passes; render scroll tests 28 pass. Flagged, not fixed: multiline_edit SCROLL_RATE 4.0 vs vanilla 4.5 in both versions; chat.queue indicator rendered nowhere (pre-existing); Scroll thumb-y float vs vanilla int division (pre-existing, both versions)."
+  },
+  "105": {
+   "module": "crates/horizon-client-render/src/block_entity_anim.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: block_anim hardcoded the non-POSITIVE wobble (false, progress), claiming 26.3's extractRenderState never copies lastWobbleStyle; neither 1.21.3 nor 1.21.4 has extractRenderState/submit — 1.21.3 DecoratedPotRenderer.render reads lastWobbleStyle directly. Fix passes the real style (Positive when style is Positive); the renderer consumer already implements both branches. Wobble durations POSITIVE 7 / NEGATIVE 10 and triggerEvent data 0/1 verified; useItemOn (successful insert) wobbles POSITIVE, useWithoutItem (failed insert) NEGATIVE. BlockTags.create byte-identical; 1.21.3 has TALL_FLOWERS, 1.21.4 replaced it with BEE_ATTRACTIVE — neither constant occurs in the tree. Conduit doc fixed (no BlockTags.CONDUIT_EFFECT_BLOCK in 1.21.3; ConduitBlockEntity.updateShape checks hardcoded VALID_BLOCKS). New tests pot_wobble_styles_and_durations, block_anim_carries_the_pot_wobble_style pass. Flagged, not fixed: conduit never activates (game file looks up the nonexistent minecraft:conduit_effect_block tag); block-entity-anim parity oracle imports blockentity/state APIs in neither jar; ChestRenderer/EnchantTableRenderer render-state citations in the same file belong to other items."
+  },
+  "107": {
+   "module": "crates/horizon-client/src/mobs/bee.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: attracts_bees checked minecraft:bee_attractive (the 1.21.4 form); 1.21.3 has no such tag, so bees could never find a flower (Pollinate.can_use always false) and ValidateFlower always dropped remembered flowers. 1.21.3 BeePollinateGoal carries VALID_POLLINATION_BLOCKS (not waterlogged AND in #minecraft:flowers, sunflower only when HALF==UPPER); 1.21.4 hoisted the same predicate to Bee.attractsBees on bee_attractive (the same 26 flowers plus open_eyeblossom, 1.21.4-only). ValidateFlowerGoal.isFlower in 1.21.3 is plain #minecraft:flowers, so it keeps remembered waterlogged flowers. Fix: attracts_bees now reads minecraft:flowers; new is_flower for ValidateFlower. CaveVinesBlock.getCloneItemStack is signature-only (3-arg public vs 4-arg protected), body identical (glow berries); use() harvest path unchanged. New tests a_bee_pollinates_a_flower_but_not_a_waterlogged_one, a_bee_keeps_a_remembered_waterlogged_flower (ignored, need prepared resources); bee tests 4 pass locally. mob_ai harness unrunnable on this VM (no .local, oracle -Xmx8g). Flagged: mobs/ai.rs:3055 open_eyeblossom arm is dead code in 1.21.3 (no EyeblossomBlock in the jar)."
+  },
+  "108": {
+   "module": "widely named: world/entity/projectile",
+   "verdict": "ported",
+   "evidence": "Projectile.lerpMotion rotation snap (1.21.3-only): setDeltaMovement plus, when xRotO==0 and yRotO==0, snap rotation to atan2-derived facing — fires only for summoned/zero-rotation projectiles. New projectiles::lerp_motion, called from remote_motion's projectile branch. No-change: AHP getAddEntityPacket (yHeadRot 0.0, unobservable), recreateFromPacket (Rust sets motion at spawn), FishingHook ctor dead ItemStack parameter, ThrownTrident water inertia 0.99 already. Deliberately not ported: 1.21.3 Projectile.recreateFromPacket does NOT set motion (1.21.4 does) — one tick of zero velocity, unobservable after the first SetEntityMotion; gating it would freeze LAN guests a tick. New test a_zero_rotation_fireball_faces_its_motion_on_a_motion_packet passes; remote_projectiles tests 7 pass. Flagged: AHP.tick per-tick rotateTowardsMovement(0.2) missing in Rust (pre-existing, identical in both versions)."
+  },
+  "110": {
+   "module": "crates/horizon-client/src/item_render/special.rs",
+   "verdict": "ported",
+   "evidence": "Real defect: banner layers were the four 1.21.4 keys (STANDING_BANNER/STANDING_BANNER_FLAG/WALL_BANNER/WALL_BANNER_FLAG); 1.21.3 has a single ModelLayers.BANNER, so banner items drew nothing via the Special path and the loom result preview drew nothing. LAYERS now has one (\"banner\", \"minecraft:banner#main\"); submit draws the whole root with flag_pose and the flag child for base + up to 16 pattern layers, mirroring BannerRenderer.render + renderPatterns; wall draws the same standing form (no wall-banner item model in 1.21.3); submit_banner_result holds the flag flat (LoomScreen flag.xRot=0, y=-32). ShieldSpecialRenderer.render bytecode-identical to the 1.21.3 renderByItem shield branch; BannerFlagModel.setupAnim formula identical; SpecialModelRenderer has no 1.21.3 registry equivalent (dispatch is the renderByItem switch). New test a_banner_item_draws_from_the_single_1_21_3_banner_layer passes (fails on old code by construction); special tests 6 pass. item_model harness not run (needs ~/.minecraft). Flagged: LayerContent::Special never constructed for 1.21.3 items (builtin/entity parents resolve to the missing model — shield/banner/chest items still render as nothing in hand/GUI; routing belongs to the item-29/batch-9 owner, needs horizon-assets changes); no Bed arm in submit; game/resource_loader.rs:57-58 reads the 1.21.4-only standing_banner keys (different owner); shield foil deliberately unchanged (vanilla foils only handle + base layer; existing test pins current behaviour)."
+  },
+  "112": {
+   "module": "widely named: client/gui/screens/worldselection",
+   "verdict": "ported",
+   "evidence": "WorldSelectionList$WorldListEntry.render draws its three text lines with shadow false in 1.21.3 (6-arg drawString with iconst_0, javap-verified); 1.21.4 uses the 5-arg overload, which shadows. Ported in title.rs (three row draws now shadow false) with new test world_list_rows_draw_their_text_without_a_shadow. CreateWorldScreen no-change: the ctor lambda-vs-method-reference is the same TabManager wiring, and the 1.21.3 addWidget/addRenderableWidget overrides are pure super pass-throughs. NOTE: diff-1.21.4-1.21.3/diff.json's added/removed labels are INVERTED vs the jars ('added' = present in 1.21.3, removed in 1.21.4) — verified by javap on the named jars for all five batch-18 items; read the jars, not the labels."
+  },
+  "113": {
+   "module": "widely named: client/gui/screens",
+   "verdict": "no-change",
+   "evidence": "LoadingOverlay/LogoTexture: 1.21.3 has registerTextures(Minecraft) + SimpleTexture/getTextureImage (lazy register); 1.21.4 has registerTextures(TextureManager) + ReloadableTexture/loadContents (eager registerAndLoad). Same source image, same metadata, same drawn pixels; replaceAlpha identical. The Rust port has no LogoTexture (level_loading.rs draws gui/title/mojangstudios from the HUD atlas), so there is no 1.21.4-only form to port. Flagged, not fixed: the atlas sprite can be overridden by a resource pack while vanilla always shows the vanilla logo in both versions — pre-existing deviation, separate fix."
+  },
+  "114": {
+   "module": "widely named: world/entity/animal",
+   "verdict": "ported",
+   "evidence": "Salmon$Variant: 1.21.3 is the String-type form (field type, ctor (String,float), DATA_TYPE String, byName defaults MEDIUM); 1.21.4 is the int-id form (name/id/BY_ID). Wire, NBT save/load, spawn weights (30/50/15 over 95) and scales (0.5/1.0/1.5) already matched 1.21.3. Real defect: bucket handling carried the later version's separate minecraft:salmon/size component; vanilla 1.21.3 Salmon.saveToBucketTag writes 'type' into minecraft:bucket_entity_data. Fixed in entity_nbt.rs (bucket_data writes type, bucket_components drops the component, apply_item_components reads type from the bucket data with byName MEDIUM default) with new test salmon_bucket_carries_its_size_in_the_bucket_data. Flagged, not fixed: the same wrong separate-component pattern for axolotl (minecraft:axolotl/variant) and tropical fish (minecraft:tropical_fish/*), plus a spurious AgeLocked in bucket_data."
+  },
+  "115": {
+   "module": "widely named: world/level/biome",
+   "verdict": "ported",
+   "evidence": "MultiNoiseBiomeSourceParameterList$Preset: 1.21.3 HAS OVERWORLD_WINTER_DROP (Preset$3, Modifier.WINTER_DROP, 2-arg generateOverworldBiomes) and MultiNoiseBiomeSourceParameterLists.winterDrop; 1.21.4 removed the preset and the Modifier. The tree carried the 1.21.4 two-name form: codec.rs rejected minecraft:overworld_winter_drop in the inline preset-object form. Fixed by adding it to the allow-list (string form and resolve path already worked; the winter_drop datapack overrides overworld.json to the winter-drop preset, off by default since FeatureFlags DEFAULT is VANILLA only). One plateau slot differs: PALE_GARDEN instead of ERODED_BADLANDS under WINTER_DROP. New tests in codec.rs (5 pass locally; horizon-world lib suite 451 pass / 0 fail / 3 ignored). Flagged, not fixed: no winter-drop experiment plumbing (an experiment-enabled world still generates the plain overworld list) and the rust-material-stage-parity presets.json fallback was not checked for an overworld_winter_drop entry."
+  },
+  "116": {
+   "module": "crates/horizon-client-render/src/chunk/block_entity.rs",
+   "verdict": "ported",
+   "evidence": "BlockEntity: 1.21.3 HAS onlyOpCanSetNbt/saveToItem (1.21.4 removed them); TrialSpawnerConfig: 1.21.3 does NOT have withSpawning (1.21.4 added it); applyComponents changed — 1.21.4 additionally forgets BLOCK_STATE. block_entity.rs itself had no 1.21.4-only form (pure data types): one doc fix (TrialSpawnerStateData, a class that exists in neither jar, -> TrialSpawnerData) plus new test trial_spawner_defaults_match_the_1_21_3_jar pinning jar-verified TrialConfig/TrialSpawner defaults. Follow-up fix in block_entity_item.rs place(): the read/forget seed carried the 1.21.4 form (BLOCK_ENTITY_DATA + minecraft:block_state); 1.21.3's applyComponents forgets only BLOCK_ENTITY_DATA (verified: no 1.21.3 applyImplicitComponents override references BLOCK_STATE), so block_state now survives into the entity's components, with new test a_placed_chest_keeps_a_block_state_patch_in_its_components. Flagged, not fixed: TrialSpawnerStateData is still cited in comments in block_entity_nbt.rs:678, mobs/trial_spawner.rs, game/trial_spawner.rs and lan/chunks.rs (comment-only; the class exists in neither jar)."
+  },
+  "117": {
+   "module": "crates/horizon-client-render/src/mesher.rs",
+   "verdict": "no-change",
+   "evidence": "RenderShape ENTITYBLOCK_ANIMATED is 1.21.3-only (ChestBlock, EnderChestBlock, ShulkerBoxBlock, ConduitBlock, BedBlock override getRenderShape; 1.21.4 dropped the constant and the BlockRenderDispatcher switch, always rendering the baked model); the Rust already has RenderShape::Animated and mesher.rs skips non-Model shapes in the chunk mesh (pinned by mod_content_tests). BlockColors 1.21.4 change is constant inlining with bytecode-identical values (birch 0x80A755, spruce 0x619961, lily pad 0x71C35C, in-world 0x208030). BlockElement uvsByFace identical except the unreachable default branch (1.21.3 falls through to NORTH, 1.21.4 throws MatchException). All verified by javap on the named jars."
+  },
+  "120": {
+   "module": "crates/horizon-client/src/game/remote_mob_data.rs",
+   "verdict": "no-change",
+   "evidence": "VillagerProfessionLayer: the 4 changed methods differ only by two renames (VillagerMetaDataSection -> VillagerMetadataSection, VillagerHeadModel -> VillagerLikeModel) and the 1.21.4 metadata-section API migration (SERIALIZER + getSection(MetadataSectionSerializer) -> TYPE + getSection(MetadataSectionType)); bytecode otherwise identical. VillagerData is (type, profession, level) in both versions; defineSynchedData indices verified (Villager 19, ZombieVillager 20, default PLAINS/NONE/1). Rust villager_data() already decodes the 3-int form at those indices."
+  },
+  "121": {
+   "module": "crates/horizon-client/src/mobs/allay.rs",
+   "verdict": "no-change",
+   "evidence": "FlyingPathNavigation: 1.21.3 has canPassDoors/setCanPassDoors/canOpenDoors, which 1.21.4 removed; createPathFinder calls setCanPassDoors(true) in 1.21.3 only. 1.21.4 moved the default into the NodeEvaluator constructor (canPassDoors = true), so the allay's effective navigation is identical in both versions (pass doors, never open, float, required path 48). Rust register() already sets NavKind::Flying + 48.0 with Navigation defaults to match. New test an_allay_flies_a_flying_navigation_that_passes_but_never_opens_doors pins the 1.21.3 form. (Side note: 1.21.3 FlyingPathNavigation.canOpenDoors() returns nodeEvaluator.canPassDoors() -- a vanilla getter quirk, no behaviour impact.)"
+  },
+  "122": {
+   "module": "widely named: client/gui",
+   "verdict": "ported",
+   "evidence": "Gui: 1.21.3 clear() was renamed clearTitles() in 1.21.4, and onDisconnected gained clearTitles() + resetTitleTimes() in 1.21.4. hud_disconnected() in remote.rs carried the 1.21.4 form; the two calls are removed (new ignored test disconnect_keeps_the_title_and_its_times). getEmptyBubbleDelayDuration returns 4 in 1.21.3, 1 in 1.21.4; hud_layout.rs used the 1.21.4 form (delay 0-or-1) and now returns 4 while the player still has air underwater (new test air_bubbles_use_the_1_21_3_empty_delay). Titles::clear doc fixed (clearTitles is the 1.21.4 name). handleTitlesClear already matched 1.21.3. All verified by javap on the named jars."
+  },
+  "123": {
+   "module": "widely named: client/renderer/blockentity",
+   "verdict": "no-change",
+   "evidence": "BlockEntityRendererProvider$Context gains ItemModelResolver in 1.21.4 only (new ctor parameter + getter); no ItemModelResolver is wired into any block-entity renderer path in the Rust. SkullBlockRenderer$1 exists only in 1.21.4: 1.21.4 refactored skull-model lookup from eager (createSkullRenderers returning an ImmutableMap of all 7 types) to lazy (createModel switch + Util.memoize); the 7 type-to-model mappings are identical and render/renderSkull are bytecode-identical. The Rust eager layer table is the 1.21.3 form. diff.json's removed flag on the $1 class is inverted, as in batch 18."
+  },
+  "124": {
+   "module": "widely named: client/renderer/entity",
+   "verdict": "no-change",
+   "evidence": "ThrownItemRenderer's 1.21.4 change is the item-model rework (ItemRenderer/getModel into ItemModelResolver/updateForNonLiving with ItemStackRenderState); the Rust resolves the model per stack in DisplayContext::Ground and renders it - the 1.21.3 getModel-then-render shape. EntityRenderer gains getShadowStrength in 1.21.4 only (verified: no override in any 1.21.3 renderer); the hook is behaviorally inert. Scale/full-bright registrations match 1.21.3 (fireballs 3.0/0.75, eye of ender full-bright 15); the getModel seed is unobservable (no thrown-item model has overrides). Pinned by only_the_full_bright_projectiles_override_the_block_light and the shadows.rs tests. All verified by javap on the named jars."
+  },
+  "125": {
+   "module": "widely named: world/entity/player",
+   "verdict": "ported",
+   "evidence": "Inventory.setPickedItem (1.21.3, find-first + pickSlot) became addAndPickItem in 1.21.4 (add-branch only; the find moved to ServerGamePacketListenerImpl.tryPickItem, absent in 1.21.3); pick_item::pick already implements the 1.21.3 form. But ServerPlaceRecipe.moveItemToGrid carried the 1.21.4 form: findSlotMatchingCraftingIngredient(Holder, ItemStack) requires the candidate to match the grid slot's components, while 1.21.3's 1-arg form checks only the item and isUsableForCrafting. menu/place.rs::move_item_to_grid no longer requires same-components (new test a_grid_slot_takes_a_second_stack_with_different_components; fails before, passes after). pick_item.rs comments now name the 1.21.3 methods. All verified by javap on the named jars."
+  },
+  "126": {
+   "module": "widely named: world/entity",
+   "verdict": "no-change",
+   "evidence": "Interaction.makeBoundingBox is a pure signature refactor in 1.21.4 (position passed in instead of read); the Rust builds the box from its own position - the 1.21.3 form, pinned by the_box_is_centred_on_the_feet_and_grows_with_the_data. ConversionType$2 (SPLIT_ON_DEATH): 1.21.4 calls Leashable.dropLeash(), whose body is exactly 1.21.3's dropLeash(true, true) - behaviourally identical; the port implements only SINGLE, and SPLIT_ON_DEATH's only vanilla caller is Slime. SpawnPlacements: 1.21.3 registers 78 types, 1.21.4 77 - the sole difference is CREAKING_TRANSIENT (ON_GROUND + MOTION_BLOCKING_NO_LEAVES, Monster.checkMonsterSpawnRules), already matched (Creaking in monster_rules, transient as Creaking with a home). All verified by javap on the named jars. Carried: SPLIT_ON_DEATH as a whole is unimplemented in the port (pre-existing gap, not a 1.21.4-form mirror)."
+  },
+  "127": {
+   "module": "widely named: world/level/chunk",
+   "verdict": "no-change",
+   "evidence": "LevelChunk's 1.21.4 ctor adds a duplicated-block-entities error log only; the copy is identical. The ticking-wrapper change makes RebindableTickingBlockEntityWrapper static (memory retention, no behaviour change); the port's ticker slots hold (Pos, u32) pairs with no chunk back-reference. ChunkAccess.setBlockEntityNbt and ProtoChunk.setBlockEntity in 1.21.4 keep live and pending block-entity maps disjoint by position; the port has no pending-NBT map - live entities live in one HashMap (insert replaces), the worldgen proto Vec retains+pushes by position, and ChunkExtras merges guard on live presence. No defect. All verified by javap on the named jars."
+  },
+  "128": {
+   "module": "crates/horizon-client/examples/probe/entity_anim_fixture.rs",
+   "verdict": "ported",
+   "evidence": "LlamaDecorLayer's 1.21.4 delta is the equipment-asset refactor only (ResourceLocation to ResourceKey<EquipmentAsset>); the render control flow is identical. But the port's mobs/llama.rs::decor() diverged from 1.21.3 vanilla in two baby cases: a baby llama wearing a carpet rendered nothing (the && !baby guard; vanilla has no age check on the carpet branch), and a baby trader llama selected entity/equipment/llama_body/trader_llama_baby, a texture that does not exist in the jar (vanilla uses trader_llama for babies too). decor() now renders the carpet at any age and always uses trader_llama (new tests a_baby_llama_wearing_a_carpet_still_shows_it and a_baby_trader_llama_wears_the_trader_blanket; both fail before, pass after). The fixture itself needed no change. All verified by javap on the named jars. Carried: tools/test_entity_model_parity.py EXTRAS names BabyLlamaModel for llama_baby#main/decor, a class that exists in neither jar (babies use LlamaModel with BABY_TRANSFORMER)."
+  },
+  "129": {
+   "module": "crates/horizon-client/src/game/boats.rs",
+   "verdict": "no-change",
+   "evidence": "All 21 boat/raft ModelLayers fields are identical in both jars (BOAT_WATER_PATCH registers (\"boat\", \"water_patch\") in both); the only class differences are non-boat: createHangingSignModelName gains an AttachmentType parameter in 1.21.4, BANNER splits into four banner layers, and 1.21.4 adds STRIDER_BABY, STRIDER_BABY_SADDLE, VILLAGER_BABY. BoatModels.water_patch loads minecraft:boat#water_patch, the 1.21.3 form. All verified by javap on the named jars."
+  },
+  "130": {
+   "module": "crates/horizon-client/src/mobs/phantom.rs",
+   "verdict": "ported",
+   "evidence": "The 1.21.3 to 1.21.4 delta is refactor-only: PhantomLookControl goes from inner to static-nested (ctor drops the unused outer Phantom parameter) and its tick() is an empty override in both versions; Phantom's ctor change is just the matching constructor call. But the port diverged from 1.21.3 vanilla: the generic look tick zeroes head_pitch every tick for a Default look control, flattening the pitch PhantomMoveControl sets from the flight angle (vanilla's no-op look tick leaves it standing). register() now sets LookKind::Fixed, as bee.rs does (new test a_phantoms_look_control_keeps_the_pitch_its_move_control_sets; fails before, passes after). All verified by javap on the named jars. Carried: the same pitch divergence exists in the 26.3 and 1.21.4 trees (no look kind set there)."
+  },
+  "132": {
+   "module": "crates/horizon-client/src/stations.rs",
+   "verdict": "no-change",
+   "evidence": "PatchedDataComponentMap.hasNonDefault and toImmutableMap are new in 1.21.4, absent in 1.21.3; every shared method is byte-identical. EnchantingTableBlock.getRenderShape is present in 1.21.3 and removed in 1.21.4, and just returns RenderShape.MODEL. The Rust matches 1.21.3: bookshelf counting implements isValidBookShelf exactly (pinned by bookshelf_ring_has_32_positions) and is_enchantable matches ItemStack.isEnchantable. All verified by javap on the named jars."
+  },
+  "133": {
+   "module": "widely named: client/gui/screens/inventory",
+   "verdict": "no-change",
+   "evidence": "The only real difference is Slot.getNoItemIcon()'s return type: a (atlas, sprite) Pair in 1.21.3, a single ResourceLocation in 1.21.4. SlotWrapper is pure delegation in both jars; AbstractContainerScreen.renderSlot draws the same 16x16 icon before the item in both. The Rust already draws the 1.21.3 pair-form icons (armour, shield, lapis) from the block atlas, and the brewing stand draws no empty-slot icons, matching 1.21.3 (the potion/fuel icons are 1.21.4 additions). All verified by javap on the named jars."
+  },
+  "134": {
+   "module": "widely named: client/renderer/entity/state",
+   "verdict": "no-change",
+   "evidence": "1.21.4's LivingEntityRenderState change is a pure refactor: getMainHandItem/getMainHandItemModel move byte-identical (mainArm == RIGHT ? right : left) into the new 1.21.4-only subclass ArmedEntityRenderState, and the worn-head fields move from layer reads to state fields filled from the same sources (skull type, PROFILE component). The Rust already implements the 1.21.3 form: per-arm hand stacks, head_item_geometry reading the profile from the stack, worn-head animation from the mount's walk position else the wearer's own. Pinned by villagers_and_traders_hold_items_in_crossed_arms and offhand_does_not_inherit_mainhand_components. All verified by javap on the named jars."
+  },
+  "135": {
+   "module": "widely named: client/renderer/item/properties/select",
+   "verdict": "no-change",
+   "evidence": "The select item-model properties are wholly new in 1.21.4: the entire properties/select package (13 classes) is absent from the 1.21.3 jars (javap class not found; zero matches in the jar listing), and SelectItemModelProperties.bootstrap registers 9 select property types in 1.21.4. The port has no SelectItemModelProperty, SelectItemModel, range_dispatch or minecraft:select anywhere and keeps the 1.21.3 override/predicate system in item_model.rs (custom_model_data is a single int, not the 1.21.4 floats/flags/strings/colors form). All verified by javap on the named jars."
+  },
+  "136": {
+   "module": "widely named: server/level",
+   "verdict": "ported",
+   "evidence": "ChunkTrackingView.isWithinDistance(..., true) differs: 1.21.3 uses a max/min formula (a column of slack per axis, the longer reach loses one more, the shorter counts whole) sending 609 chunks at view distance 12 and 45 at 2, while 1.21.4 shrinks both axes by two and sends 637/49 (the diagonal corners). hub.rs tracked now implements the 1.21.3 formula, the streaming.rs test oracle is corrected to it, and the new test tracked_is_1_21_3s_view_shape pins the counts (609/45) and the diagonal corners, with expected values enumerated from the 1.21.3 jar formula. DistanceManager.removeTicketsOnClosing differs only in the keep-set (POST_TELEPORT kept in 1.21.3) - no-change, the port has no live ticket map. TicketType POST_TELEPORT (5-tick timeout) is 1.21.3-only - no-change, the port has no TicketType abstraction. All verified by javap on the named jars."
+  },
+  "137": {
+   "module": "widely named: world/item/crafting",
+   "verdict": "no-change",
+   "evidence": "RecipeManager signatures are identical in both jars; the 3 differing methods are behaviour-neutral refactors: prepare passes a hoisted FileToIdConverter instead of the directory string (same recipe dir, same .json files, same parse), isIngredientEnabled differs only because Ingredient.items() returns a Stream in 1.21.4 instead of a List (same elements, same predicate), and clinit only adds the RECIPE_LISTER constant. The port reads data/minecraft/recipe via json_folder in 1.21.3 registration order and keeps the 1.21.3 Ingredient List form. All verified by javap on the named jars."
+  },
+  "138": {
+   "module": "widely named: world/item/equipment/trim",
+   "verdict": "no-change",
+   "evidence": "ArmorTrim's 3 methods are texture resolution (getTexture, getColorPaletteSuffix, its lambda), present in 1.21.3 and moved verbatim to EquipmentLayerRenderer TrimSpriteKey in 1.21.4, now reading the renamed overrideArmorAssets map keyed by EquipmentAsset (1.21.3 has itemModelIndex plus overrideArmorMaterials keyed by armor-material location). Codec, stream codec and hash shape are unchanged. The port's trim code is already in the 1.21.3 form (no palette_id, no override_armor_assets) and trims.rs resolve implements getTexture; trim model indices verified value-for-value against the 1.21.3 trim_material data. Trim hash -16620772 oracle confirmation still owed. All verified by javap on the named jars."
+  },
+  "139": {
+   "module": "widely named: world/item",
+   "verdict": "no-change",
+   "evidence": "CrossbowItem$ChargeType (NONE/ARROW/ROCKET) is 1.21.4-only model selection, referenced only by client item-model code; CrossbowItem itself is byte-identical across versions. The Items differences are 1.21.4-only additions: resin/eyeblossom items, spawn-egg colours moving off the item, the bundle constructor losing its model ids, spyglass/trident model overrides going data-driven - all correctly absent from the port. Spawn-egg colours verified 81/81 against the 1.21.3 jar; crossbow charge behaviour matches 1.21.3 (25 ticks, Quick Charge, power 1.6/3.15). Carried: the stew-effects table still lists the two eyeblossom entries and mobs/ai.rs still has an open-eyeblossom bee branch (both unreachable in 1.21.3), and trim_model_index resolves Named materials only. All verified by javap on the named jars."
+  },
+  "140": {
+   "module": "widely named: world/level/block/piston",
+   "verdict": "no-change",
+   "evidence": "MovingPistonBlock.getCloneItemStack returns ItemStack.EMPTY in both versions (3-arg public in 1.21.3, 4-arg protected in 1.21.4 - a base-class API change, same result); its render shape is INVISIBLE in both (1.21.4 overrides getRenderShape explicitly, 1.21.3 inherits BaseEntityBlock.getRenderShape, which returns INVISIBLE). All other methods are opcode-identical. The port already matches: a moving piston has no BlockItem so pick-block yields nothing, and the 1.21.3 exporter writes render_shape INVISIBLE. All verified by javap on the named jars."
+  },
+  "142": {
+   "module": "crates/horizon-client-render/src/sound_engine.rs",
+   "verdict": "no-change",
+   "evidence": "1.21.4's SoundEngine only adds setVolume(SoundInstance, float) plus its lambda (45 methods in 1.21.3, 47 in 1.21.4); every other difference is lambda renumbering from the insertion, and all shared methods are identical. The port has no per-instance set_volume, correct for 1.21.3, and updateCategoryVolume matches vanilla, unchanged between versions. All verified by javap on the named jars."
+  },
+  "144": {
+   "module": "crates/horizon-client/src/game/beacon.rs",
+   "verdict": "no-change",
+   "evidence": "BeaconMenu$PaymentSlot only goes from a non-static inner class (constructor takes the outer BeaconMenu) to a static nested class in 1.21.4; mayPlace (ItemTags.BEACON_PAYMENT_ITEMS) and getMaxStackSize (1) are bytecode-identical. The port already matches: Role::BeaconPay on the beacon's single main slot, the tag check, and max stack 1. All verified by javap on the named jars."
+  },
+  "146": {
+   "module": "crates/horizon-client/src/mobs/parrot.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3's Parrot.createNavigation calls setCanPassDoors(true); 1.21.4 drops the call only because its NodeEvaluator constructor then defaults canPassDoors to true (in 1.21.3 the field defaults to false, so the call is load-bearing). register() now sets can_pass_doors explicitly, pinned by an assertion in the navigation test. The imitation map is 38 entries in 1.21.3 vs 37 in 1.21.4 - the extra is CREAKING_TRANSIENT -> PARROT_IMITATE_CREAKING, the same sound as CREAKING; Rust has no transient species, so the single Creaking entry covers both (new test a_parrot_imitates_a_creaking_in_either_form). The old comment wrongly called the table the 1.21.4 form. All verified by javap on the named jars. Carried: a parrot never imitates a nearby ender dragon, since the dragon has no Species (pre-existing)."
+  },
+  "147": {
+   "module": "crates/horizon-client/src/mobs/raider.rs",
+   "verdict": "ported",
+   "evidence": "HoldGroundAttackGoal's flagged delta is behaviourally nil - 1.21.4 only makes the inner class static (constructor loses the synthetic outer this); canUse, start, stop and tick are bytecode-identical. While verifying against the 1.21.3 jar, one real mismatch turned up in tick: vanilla calls getLookControl().setLookAt(target, 30.0F, 30.0F), but the port used look_at with the kind's generic speeds (10 yaw / 40 pitch for a pillager); now look_at_speed(..., 30.0, 30.0), pinned by new test a_holding_raider_turns_its_head_at_thirty_degrees. All verified by javap on the named jars."
+  },
+  "152": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "no-change",
+   "evidence": "ItemTintSources and TeamColor do not exist in 1.21.3 at all - the 1.21.3 client/color/item package holds only ItemColor and ItemColors; the whole tint-source system (ItemTintSource, ItemTintSources.bootstrap registering 8 sources, TeamColor) is new in 1.21.4. The port already implements the 1.21.3 ItemColors.createDefault tint-index form with the matching 9 branches (pinned by item_tints_come_from_the_item_not_the_model). The report's \"removed\": true label is inverted - it means added in 1.21.4, not removed from 1.21.3. All verified by javap on the named jars."
+  },
+  "153": {
+   "module": "crates/horizon-client/src/mobs/anim.rs",
+   "verdict": "ported",
+   "evidence": "1.21.3 PlayerModel keeps two getArmPose overloads delegating to PlayerRenderer.getArmPose(state, arm), whose private per-hand helper is hand-symmetric: a used offhand bow/trident/crossbow maps to BOW_AND_ARROW/THROW_SPEAR/CROSSBOW_CHARGE just as the main hand does. 1.21.4 deletes getArmPose from PlayerModel entirely and reads the live entity instead. The port's offhand selection only handled spear/BLOCK/SPYGLASS/TOOT_HORN/BRUSH and fell through to ITEM, so a drawn offhand bow, a thrown offhand trident and a charged offhand crossbow all showed the plain ITEM pose; now mapped in vanilla's order, pinned by three new tests (an_offhand_bow_being_drawn_raises_both_arms, an_offhand_trident_being_thrown_raises_only_that_arm, an_offhand_crossbow_being_charged_pulls_both_arms). All verified by javap on the named jars. Carried: (1) a charged crossbow held at rest in the offhand still shows ITEM, not CROSSBOW_HOLD - extra.charged is main-hand only and plumbing it needs remote.rs + mobs.rs; (2) HumanoidModel.setupAnim poses only the using arm while an item is in use, but the port's humanoid() also poses the non-using arm (the brush test pins main-arm ITEM while brushing offhand where vanilla leaves walk swing) - needs a decision before touching, it would overturn a pinned test; (3) spear items do not exist in 1.21.3 vanilla, so ArmPose::Spear for them is unreachable with genuine 1.21.3 data."
+  },
+  "154": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "ported",
+   "evidence": "The conditional item-model property classes (ConditionalItemModelProperties, CustomModelDataProperty) do not exist in 1.21.3 - the whole client/renderer/item/properties package is absent; they are new in 1.21.4, where CustomModelData becomes a floats/flags/strings/colors record. 1.21.3's CustomModelData is a single-int record and ItemProperties reads it with getOrDefault(CUSTOM_MODEL_DATA, DEFAULT), so a stack without the component evaluates to 0.0. The port returned None for a missing component, which override_layer turned into -Infinity, so an override at threshold 0 never matched a component-less stack; now returns Some(0.0), pinned by new test custom_model_data_is_zero_without_the_component (fails before, passes after) and a new prop_custom_model_data_zero parity-harness definition. All verified by javap on the named jars. Carried: crates/horizon-client-render/src/cit.rs test legacy_enchantment_lists_and_model_data uses the 1.21.4-form custom_model_data={floats:[3.0f]} CIT syntax - whether OptiFine-for-1.21.3 supports that form is a separate CIT question."
+  },
+  "155": {
+   "module": "crates/horizon-protocol/src/entity_data.rs",
+   "verdict": "ported",
+   "evidence": "ParticleTypes differs in exactly two ways: 1.21.4 adds PALE_OAK_LEAVES (SimpleParticleType) at registry id 34, shifting every later id by +1 (111 types in 1.21.3, 112 in 1.21.4), and TRAIL changes option type from TargetColorParticleOption (target, color) to TrailParticleOption (target, color, duration). Particle::read matched the block-state arm as 1|2|28|107|111 and the colour arm as 20|40 - the 1.21.4 ids (its comment even said so), so in native 1.21.3 dust_pillar (106), block_crumble (110) and flash (39) payloads went unread and ominous_spawning (107)/happy_villager (40) wrongly consumed payload bytes, desyncing the entity-data, LevelParticles and Explode streams. Arms now use the pinned 1.21.3 ids (1|2|28|106|110 and 20|39), pinned by new test particle_payloads_use_the_pinned_1_21_3_ids with hand-built wire bytes (fails on the old arms, passes after). All verified by javap on the named jars. Carried: crates/horizon-client/src/animate_tick.rs:141 maps the pale_oak_leaves block to a leaf-particle animation - dead code in 1.21.3 since that block does not exist there."
+  },
+  "156": {
+   "module": "crates/horizon-client/src/lan/data.rs",
+   "verdict": "no-change",
+   "evidence": "RegistryDataLoader is method-identical in both versions with the same WORLDGEN (27), DIMENSION (1) and SYNCHRONIZED (12) registry lists in the same order; the only delta is 1.21.4-only refactor - loadContentsFromManager/loadContentsFromNetwork build the converter via the new FileToIdConverter.registry(key) helper, which is literally Registries.elementsDirPath(key) + FileToIdConverter.json(dir), the same two calls 1.21.3 makes inline. The port's load path already matches: SyncData loads each synchronized registry from data/minecraft/<key-path>, i.e. the elementsDirPath rule. All verified by javap on the named jars. Carried: the port's SYNCHRONIZED list is a 32-entry superset of vanilla 1.21.3's 12 (26.3-era registries); deliberately not trimmed here - world_clock in it is load-bearing for the /time set sky path, so trimming is template/leakage-audit work, not a rank-2 fix."
+  },
+  "157": {
+   "module": "widely named: server/packs",
+   "verdict": "no-change",
+   "evidence": "VanillaPackResources.getMetadataSection takes MetadataSectionSerializer<T> in 1.21.3 and MetadataSectionType<T> in 1.21.4; the serializer interface is deleted in 1.21.4, where the type is a final record (name, codec). The change is a pure refactor: the method body is otherwise opcode-identical (valid section -> parsed value, missing or malformed -> null), and the section codecs are byte-identical (PackMetadataSection, OverlayMetadataSection, LanguageMetadataSection) - only the TYPE construction differs (fromCodec vs new MetadataSectionType). The port has no Serializer/Codecs duality to convert: it reads pack.mcmeta with serde_json and validates the pack section against exactly the 1.21.3 codec fields (description, pack_format, supported_formats); RESOURCE_PACK_FORMAT is (42, 0), matching 1.21.3, pinned by the compatibility_ranges test. Packs tests 27 pass, 1 ignored. All verified by javap on the named jars. Carried: validate_pack_range and overlay_applies honour min_format/max_format, which exist in neither vanilla version (no PackFormat class in either jar, min_format in no server/packs class) - 26.3-base carry-over; a pack with pack_format 42 plus min_format 50 is Compatible in vanilla but TooNew in the port. Belongs to a PackFormat/minors item or a base-carry-over sweep, not this item."
+  },
+  "159": {
+   "module": "crates/horizon-assets/src/item_model/special.rs",
+   "verdict": "no-change",
+   "evidence": "SpecialModelRenderers and the whole client/renderer/special/ package (17 classes: bed, banner, chest, conduit, decorated pot, hanging sign, shield, skull, shulker box, standing sign, trident and more) exist only in 1.21.4; 1.21.3 has no such package and no assets/minecraft/items/ directory - its item JSONs are old-format (template_bed, builtin/entity). 1.21.3 renders special items via BlockEntityWithoutLevelRenderer.renderByItem. The port already matches: no SpecialKind::Bed anywhere in the 1.21.3 tree, and SpecialKind::PlayerHead for the 1.21.3 ResolvableProfile skull path; ItemModels::resolve emits only LayerContent::Model layers, never LayerContent::Special, and decode/is_foreign/to_json/type_name have zero callers. The remaining 1.21.4/26.x decode arms (bell, book, copper_golem_statue, end_cube) are unreachable dead code shared with the 1.21.4 file - stripping them is cleanup outside this item. All verified by javap on the named jars."
+  },
+  "161": {
+   "module": "crates/horizon-client-render/src/mesher/fluid.rs",
+   "verdict": "no-change",
+   "evidence": "The only signature difference in RenderSystem is overlayBlendFunc(), present in 1.21.3 and absent in 1.21.4 - a one-line GL blend helper blendFuncSeparate(SRC_ALPHA, ONE, ONE, ZERO), called only by SkyRenderer.renderSun/renderMoon/renderStars in 1.21.3; 1.21.4 rewrote SkyRenderer to the MultiBufferSource/RenderType.celestial path with no direct blend calls. The fluid mesher is pure CPU geometry emission and never calls any RenderSystem method (no overlayBlend anywhere in the 1.21.3 Rust tree); the 1.21.3 overlay blend is already implemented in the port's sky module (gfx/core_sky.rs builds the stars pipeline with BlendFunction.OVERLAY). All verified by javap on the named jars."
+  },
+  "167": {
+   "module": "crates/horizon-client/src/mobs/ravager.rs",
+   "verdict": "ported",
+   "evidence": "Ravager.registerGoals is identical in both versions except 1.21.3 registers AvoidEntityGoal(Creaking.class, 8.0F, 1.0D, 1.2D) at priority 3; 1.21.4 dropped that goal. The port carried the 1.21.4 form (no avoid goal). Now adds AvoidEntity(Species(Creaking), 8.0, 1.0, 1.2) at priority 3, pinned by new test a_ravager_flees_creakings (fails before, passes after). All verified by javap on the named jars."
+  },
+  "169": {
+   "module": "crates/horizon-client/src/recipe_book_screen.rs",
+   "verdict": "no-change",
+   "evidence": "RecipeBookPage is byte-identical except render(), which in 1.21.3 draws the page number with the 6-argument drawString(..., -1, false) - no drop shadow - while 1.21.4's 5-argument form delegates with dropShadow true. The port already carries the 1.21.3 form (shadow: false at x - w/2 + 73, y + 141, pages > 1), introduced by batch 10 (6f13aeed), pinned by the_page_number_has_no_drop_shadow; recipe_book_screen tests 4 pass. All verified by javap on the named jars."
+  },
+  "173": {
+   "module": "crates/horizon-world/src/level/growth.rs",
+   "verdict": "ported",
+   "evidence": "TreeGrower.<clinit> differs in exactly one place between the jars: pale oak's mega tree is minecraft:pale_oak in 1.21.3 and minecraft:pale_oak_bonemeal in 1.21.4 - the bonemeal feature and its JSON exist only in 1.21.4 (its pale_oak_bonemeal.json is pale_oak.json without the pale-moss decorator); all other growers are identical. The port carried the 1.21.4 form, so a 2x2 pale oak sapling square could never grow (grow_tree's feature_exists guard fails on the missing feature). Now names minecraft:pale_oak, pinned by new tests growers_match_1_21_3_jar and no_grower_references_pale_oak_bonemeal (2 pass). All verified by javap on the named jars. Carried: the Rust table also has an 11th poplar grower (red/orange/yellow_poplar) that exists in neither jar - inert 26.x carry-over, removal is a separate decision. Side note: tree_can_grow in bonemeal.rs does not check feature_exists, so it reported pale oak growable while grow_tree then failed; the fix makes the two agree."
+  },
+  "174": {
+   "module": "crates/horizon-world/src/level/mod.rs",
+   "verdict": "no-change",
+   "evidence": "BaseEntityBlock.getRenderShape returns RenderShape.INVISIBLE in 1.21.3 and does not exist in 1.21.4; 1.21.4's RenderShape enum dropped ENTITYBLOCK_ANIMATED entirely (only INVISIBLE, MODEL remain) - the whole getRenderShape mechanism was removed on the 1.21.4 side (BlockRenderDispatcher rework, batch-19 item 117) and must not be ported. The port already carries the 1.21.3 form data-driven from gameplay-facts.json: horizon-items blocks.rs parses INVISIBLE to Invisible, ENTITYBLOCK_ANIMATED to Animated, default Model, and the mesher skips non-Model shapes. level/mod.rs has no render-shape code; triggerEvent, getMenuProvider and createTickerHelper are bytecode-identical between the jars. All verified by javap on the named jars."
+  },
+  "176": {
+   "module": "crates/horizon-client/src/game/key_focus.rs",
+   "verdict": "no-change",
+   "evidence": "GuiEventListener.getBorderForArrowNavigation is a 1.21.4 addition (default method, body getRectangle().getBorder(direction)); 1.21.3's ContainerEventHandler.handleArrowNavigation inlines the same call, so the default behaviour is identical. The only behavioural delta the new method enables is the ExperimentsScreen$ScrollArea override, which does not exist in 1.21.3 (item 229's territory). The Rust's edge() already implements the 1.21.3 form for all four arrow directions, verified by hand against ScreenRectangle.getBoundInDirection/getBorder/step. Comment fixed to cite the 1.21.3 form; the edge test extended with the left-arrow case (key_focus lib tests 13 pass). All verified by javap on the named jars."
+  },
+  "177": {
+   "module": "crates/horizon-client/src/entry.rs",
+   "verdict": "no-change",
+   "evidence": "Main.main differs by exactly one added call in 1.21.4: ClientBootstrap.bootstrap() immediately after Bootstrap.bootStrap(); all other diffs are branch-offset shifts from that insertion. ClientBootstrap and all six classes its bootstrap() registers (ItemModels, SpecialModelRenderers, ItemTintSources, SelectItemModelProperties, ConditionalItemModelProperties, RangeSelectItemModelProperties) exist only in 1.21.4 - the 1.21.4 item-model overhaul. The Rust entry point performs no such call and has no ClientBootstrap symbol anywhere. All verified by javap on the named jars."
+  },
+  "178": {
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "no-change",
+   "evidence": "RangeSelectItemModelProperties exists only in 1.21.4 (bootstrap() registers 10 numeric property types); the whole client/renderer/item/properties/numeric package is absent from the 1.21.3 jar. 1.21.3's item-model system is the old overrides/predicate one (ItemProperties, ClampedItemPropertyFunction, CompassItemPropertyFunction), already implemented in item_model.rs with tests (item_model tests 9 pass). Porting the class would leak the 1.21.4 range_dispatch system into the 1.21.3 tree. All verified by javap on the named jars."
+  },
+  "179": {
+   "module": "crates/horizon-client/src/game/packs.rs",
+   "verdict": "no-change",
+   "evidence": "ClientPackSource differs in exactly one line between the jars: the static initializer's BuiltInMetadata.of call takes MetadataSectionSerializer<T> in 1.21.3 and MetadataSectionType<T> in 1.21.4 (the serializer interface is deleted in 1.21.4, where the type is a final record with name and codec). The arguments are identical in both versions (PackMetadataSection.TYPE and the same VERSION_METADATA_SECTION), so BUILT_IN_METADATA has identical content; every other method is byte-identical. A 1.21.4-only internal refactor with zero behavioural effect. The port has no BuiltInMetadata/Serializer/Type model at all, and the 1.21.3 behaviours it does model already match: vanilla_info (vanilla id, required, Bottom), info (built-ins Top, not required), special names programmer_art/high_contrast, packs dir resourcepacks, RESOURCE_PACK_FORMAT (42, 0). All verified by javap on the named jars. Observation, not a defect: the IDE-only dev path in findExplodedAssetPacks has no Rust equivalent, but that method is byte-identical between versions, so it is not part of this item."
+  },
+  "180": {
+   "module": "crates/horizon-client-render/src/sound_engine.rs",
+   "verdict": "no-change",
+   "evidence": "SoundManager differs by exactly one added method in 1.21.4: setVolume(SoundInstance, float), a one-line delegate to SoundEngine.setVolume. SoundEngine.setVolume does not exist in 1.21.3 either (it guards on loaded, looks the instance up in instanceToChannel and re-sets the live channel volume). The sole caller is 1.21.4 MusicManager (two calls, the music fade in/out); 1.21.3 MusicManager has zero setVolume calls. The port has no per-instance set_volume on SoundEngine, Audio or the Sounds trait - correctly matching 1.21.3, where per-instance volume is fixed at play time and only per-category volume changes afterwards (update_category_volume/refresh_category_volume/calculate_volume present); music fading is via tickable-instance fade_in/fade_out as in 1.21.3. Adding setVolume would port a 1.21.4 feature into a 1.21.3 tree. All verified by javap on the named jars. Carried: the 1.21.4 MusicManager music-fade behaviour is a genuine 1.21.4 delta belonging to the 1.21.4 port's rank work."
+  },
+  "181": {
+   "module": "crates/horizon-client-input/src/keybinds.rs",
+   "verdict": "no-change",
+   "evidence": "KeyMapping differs by exactly one added method in 1.21.4: public static KeyMapping get(String), body return ALL.get(name) - a pure convenience accessor over the pre-existing ALL map. No existing method changed at all; after normalising constant-pool indices the full bytecode diff is only those 8 added lines. The change is 1.21.4-only with no 1.21.3 counterpart and no behavioural change to any existing method, so there is no 1.21.3 form to implement. The functional equivalent already exists in the port in its own form: KeyBinds::get(name) (keybinds.rs:346) plus default_of, mapping_for/mappings_for and conflicts. All verified by javap on the named jars."
+  },
+  "182": {
+   "module": "crates/horizon-core/src/geometry/mod.rs",
+   "verdict": "no-change",
+   "evidence": "BlockPos$TraversalNodeStatus does not exist in 1.21.3 at all (class not found in both the client and server-game named jars; the 1.21.3 client jar has only BlockPos, MutableBlockPos and BlockPos$1-$6). It exists in 1.21.4 as a plain 3-variant enum (ACCEPT, SKIP, STOP) with only synthetic enum boilerplate. The one changed method is BlockPos.breadthFirstTraversal, whose 5th parameter changes type: Predicate<BlockPos> in 1.21.3 (false skips the node entirely, true counts and expands) to Function<BlockPos, TraversalNodeStatus> in 1.21.4 (SKIP skips, STOP returns the count immediately, ACCEPT counts and expands) - the queue/visited/count/depth logic is otherwise identical. The report's removed:true label is inverted, as in batches 18-19: the class was added in 1.21.4. The port has no breadthFirstTraversal implementation anywhere (no breadth_first/TraversalNode hits in the tree; geometry/traversal.rs::traverse_blocks is a ray/voxel DDA walk, unrelated), so there is no 1.21.3-form code to fix and adding the enum would back-port a 1.21.4 feature. All verified by javap on the named jars. Carried: the port implements neither the 1.21.3 Predicate form nor the 1.21.4 tri-state form of breadthFirstTraversal - a pre-existing missing-feature gap; if a 1.21.3 vanilla caller of it is later found ported, that caller needs the BFS in its 1.21.3 Predicate form."
+  },
+  "183": {
+   "module": "crates/horizon-client-core/src/text.rs",
+   "verdict": "no-change",
+   "evidence": "Style$Serializer differs by exactly one added field in 1.21.4: shadow_color, via ExtraCodecs.ARGB_COLOR_CODEC, inserted second after color; the record group grows from Products$P10/Function10 (10 fields) to P11/Function11, with a new getter lambda reading Style.shadowColor. Corroborated on Style itself: 1.21.3 has no shadowColor field (create takes exactly 10 Optionals, no getShadowColor/withShadowColor); 1.21.4 adds final Integer shadowColor plus both accessors. shadow_color is a 1.21.4-only addition. The port already matches the 1.21.3 form exactly: Style has exactly the 10 vanilla fields (color, bold, italic, underlined, strikethrough, obfuscated, click, hover, insertion, font), STYLE_KEYS lists exactly the 10 vanilla keys, zero shadow hits in text.rs/component.rs, and hud.rs documents the absence (1.21.3 has no per-style shadow colour; the shadow pass uses the default ARGB.scaleRGB(color, 0.25) shade). All verified by javap on the named jars. Observation for a later era-template port: the 1.21.4 shadow_color field is an Option<Integer> (ARGB), not a TextColor."
+  },
+  "184": {
+   "module": "crates/horizon-client-render/src/packs.rs",
+   "verdict": "no-change",
+   "evidence": "MultiPackResourceManager: javap -p output is identical in both jars (same fields, same 10 methods); the full bytecode diff is exactly one line inside getPackFilterSection, where the getMetadataSection argument type changes from MetadataSectionSerializer to MetadataSectionType - a pure 1.21.4 type rename (the serializer interface is deleted in 1.21.4, where the type is a final record). Same argument, same result, same IOException catch. The Rust code parses pack.mcmeta JSON directly and has no Serializer/Type distinction; filter_of/build_overlay_uncached already implement the 1.21.3 filter/pushFilterOnly semantics, pinned by overlays_and_filters. All verified by javap on the named jars. Carried: if a pack's pack.mcmeta is unreadable, Rust drops the whole pack while vanilla keeps it with no filter - a pack-loading question for a separate item, identical in both versions, not this delta."
+  },
+  "185": {
+   "module": "widely named: sounds",
+   "verdict": "no-change",
+   "evidence": "SoundEvents: method set identical, all byte-identical modulo constant-pool indices; the only change is the static initializer, which gains exactly 15 registrations in 1.21.4 (entity.creaking.twitch, block.eyeblossom open/open_long/close/close_long/idle, block.resin break/fall/place/step, block.resin_bricks break/fall/hit/place/step) - 1628 sounds in 1.21.3, 1643 in 1.21.4, nothing removed or renamed. No assigned file references any of the 15; the protocol layer already maps unmapped 1.21.4 sounds to silent. All verified by javap on the named jars. Carried: timeline.rs eyeblossom_tick emits the 1.21.4-only eyeblossom sounds (eyeblossom/resin have zero entries in the 1.21.3 jar) - unreachable with genuine 1.21.3 data, same family as the existing eyeblossom flags; leads.rs plays minecraft:item.lead.* and minecraft:item.shears.snip, which exist in neither jar (1.21.6-era sounds; vanilla 1.21.3 plays only LEASH_KNOT_BREAK/PLACE) - belongs with the lead/leash items, not this delta; potent_sulfur geyser sounds and the sulfur_cube_bucket mapping reference 26.x-only content absent from both jars."
+  },
+  "186": {
+   "module": "widely named: tags",
+   "verdict": "no-change",
+   "evidence": "ItemTags: bind(String) is byte-identical; the only change is the static initializer, differing by exactly 8 tags - flowers, tall_flowers, trim_templates only in 1.21.3 (172 TagKey fields), skeleton/drowned/piglin/pillager_preferred_weapons and wither_skeleton_disliked_weapons only in 1.21.4 (174 fields), the five consumed by the 1.21.4 AbstractSkeleton/Drowned/Piglin/Pillager/WitherSkeleton classes. The 1.21.3-only tags have no gameplay consumer (only datagen); the FLOWERS gameplay uses reference BlockTags.FLOWERS, present in both. All four assigned files already match the 1.21.3 form. All verified by javap on the named jars and the jars' tag JSONs. Carried: cauldron.rs removes_dye cites minecraft:cauldron_can_remove_dye, which exists in neither jar - vanilla 1.21.3 gates dye-washing on minecraft:dyeable for the six items, so the wash branch is dead in the port; and piglins.rs, mob_looting.rs, mobs/equip.rs reference the 1.21.4-only weapon tags, which miss with 1.21.3 data - those files belong to closed items 16/81/82, and mobs/equip.rs is also listed under open item 190."
+  },
+  "187": {
+   "module": "widely named: util",
+   "verdict": "no-change",
+   "evidence": "ExtraCodecs$LateBoundIdMapper is new in 1.21.4 and absent from both 1.21.3 jars (no such class, zero references in the whole 1.21.3 server jar); it exists in both 1.21.4 jars. Its codec(Codec) method depends on the idResolverCodec(Codec, Function, Function) overload, itself new in 1.21.4. Its only users are the 1.21.4 item-model codec classes (ItemModels, ItemTintSources, Conditional/Select/RangeSelectItemModelProperties, SpecialModelRenderers), none of which exist in 1.21.3. No LateBound/idMapper/idResolver reference exists anywhere in the 1.21.3 Rust tree, so the port already matches the 1.21.3 form - the class correctly does not exist. All verified by javap on the named jars. Sibling note resolved: the other new 1.21.4 ExtraCodecs methods were already covered by item 65 (carry-over)."
+  },
+  "188": {
+   "module": "crates/horizon-client/src/mobs/wither.rs",
+   "verdict": "ported",
+   "evidence": "WitherBoss.createNavigation in 1.21.3 builds a FlyingPathNavigation and calls setCanOpenDoors(false), setCanFloat(true), setCanPassDoors(true); 1.21.4 drops only the setCanPassDoors call, because NodeEvaluator then defaults canPassDoors to true (1.21.4 ctor adds iconst_1; putfield canPassDoors, absent in 1.21.3). The wither already landed on the 1.21.3 form via defaults; register() now states the three flags explicitly, pinned by new test a_wither_flies_a_flying_navigation_that_passes_but_never_opens_doors (7 wither tests pass in horizon-client-lib). All verified by javap on the named jars."
+  },
+  "189": {
+   "module": "widely named: world/entity/item",
+   "verdict": "no-change",
+   "evidence": "FallingBlockEntity.onlyOpCanSetNbt() returns true in 1.21.3 (iconst_1) and is gone in 1.21.4 (removed from the class and from Entity entirely); the port already mirrors it via block_entity_item.rs egg_op_only() listing exactly falling_block, command_block_minecart, spawner_minecart, with the op gate in spawn_egg_entity_data()/apply_spawn_egg_entity_data(). PrimedTnt differs only by TAG_FUSE going private to public, same value \"fuse\" - no behaviour. Tests: block_entity_item 10 pass, tnt 10 pass. All verified by javap on the named jars. Carried: the op-gate can never fire for a falling block in Rust - spawn-egg type resolution is mob-only (spawn_egg_type requires mob_types), while vanilla 1.21.3 SpawnEggItem.getType decodes the entity_data id, so a doctored egg naming minecraft:falling_block spawns a falling block in vanilla but the egg's own mob in Rust; closing that needs non-mob egg spawning, a separate job."
+  },
+  "190": {
+   "module": "widely named: world/entity/monster",
+   "verdict": "no-change",
+   "evidence": "AbstractSkeleton gains exactly one method in 1.21.4: getPreferredWeaponType() returning ItemTags.SKELETON_PREFERRED_WEAPONS; every other method is byte-identical. The whole preferred-weapons system (Mob.getPreferredWeaponType, the Mob.compareWeapons tag branch, the five *_PREFERRED/DISLIKED_WEAPONS tags) is 1.21.4-only - 1.21.3 ItemTags has none of them. The port already matches: mobs/equip.rs preferred_weapon_tag() returns None for every species, bow-only skeletons (goal priority 4, intervals 20/40, bogged 50/70), armour-then-bow spawn gear, 0.55x pick-up gate, Halloween pumpkin 25%/10%. Tests: mobs::equip 8 pass. All verified by javap on the named jars. Carried: Mob.canReplaceCurrentItem - the Rust routes the main hand through damage-only compare_weapons (the 1.21.4 shape minus the tag branch), but 1.21.3 vanilla inlines instanceof branches (a new sword always replaces a non-sword, a new bow/crossbow only replaces the same kind, a new digger never replaces a sword); a new iron axe (9 damage) vs a held diamond sword (7) returns false in vanilla but true in the port. Belongs to closed item 16 - its closure should be re-checked."
+  },
+  "191": {
+   "module": "widely named: world/item/trading",
+   "verdict": "ported",
+   "evidence": "MerchantOffers.CODEC differs only in the static initializer: 1.21.3 uses fieldOf(\"Recipes\") (required), 1.21.4 uses optionalFieldOf(\"Recipes\", List.of()) (optional, empty default); getRecipeFor, copy and STREAM_CODEC are byte-identical. The port implemented the 1.21.4 form: offers_to_nbt left \"Recipes\" out for an empty list and offers_from_nbt defaulted a missing \"Recipes\" to empty. Now offers_to_nbt always writes (\"Recipes\", List) even when empty, and offers_from_nbt returns None on a missing/non-list \"Recipes\"; the load path leaves the trader unset (offers generated when first asked for, keeping xp), matching the vanilla resultOrPartial path that logs \"Failed to load offers\" and keeps the offers unset. Pinned by new test empty_offers_write_the_required_recipes_field_and_a_missing_one_leaves_the_trader_unset (carrier_inventory_tests 2 pass). All verified by javap on the named jars. (DFU fieldOf/optionalFieldOf semantics are standard library behaviour - the DFU classes are not in the workspace jars; the version-specific factory choice is javap-grounded.)"
+  },
+  "192": {
+   "module": "widely named: world/level/block/state/properties",
+   "verdict": "ported",
+   "evidence": "BlockStateProperties differs only in the static initializer: 1.21.3 has CREAKING (EnumProperty<CreakingHeartState>, \"creaking\", DISABLED/DORMANT/ACTIVE); 1.21.4 replaces it with ACTIVE and NATURAL BooleanProperties and deletes the enum. The 1.21.3 tree used the 26.x form creaking_heart_state (uprooted/dormant/awake) plus natural everywhere, so with real 1.21.3 data every read missed and every write no-opped (the heart never woke) and the pale-oak decorator errored placing a heart. Renamed to the vanilla names in 16 files (Props.creaking, level/creaking.rs, mobs/creaking_heart.rs, game/creaking.rs, animate_tick.rs, game.rs, decorator.rs with the natural set deleted, level tests, mob_ai probe, mob_ai parity fixtures, adapter-script alias block removed, port-map rows, PORT-NOTES batch-5 correction). The level test creaking_follows_its_logs (renamed from creaking_heart_state_follows_its_logs) passes locally, vacuously - no prepared 1.21.3 resources on this VM; needs the laptop run for real. Forced cargo check 0 errors, 0 warnings; adapter unit tests 7 pass. All verified by javap on the named jars. Carried: Props.natural is dead for 1.21.3 (no vanilla 1.21.3 block has a natural property) - cleanup candidate, not this fix."
+  },
+  "193": {
+   "module": "widely named: world/level/block/state",
+   "verdict": "no-change",
+   "evidence": "BlockBehaviour differs by exactly one method: 1.21.4 adds protected getCloneItemStack(LevelReader, BlockPos, BlockState, boolean) (default body: new ItemStack(asItem())); every other method is byte-identical. 1.21.3 has no getCloneItemStack on BlockStateBase - its client pickBlock calls Block.getCloneItemStack(LevelReader, BlockPos, BlockState) then addCustomNbtData. The port already implements the 1.21.3 form in Game::picked_stack (the block's own item plus per-block overrides, include_data = creative && ctrl), pinned by the decorated-pot tests. Nothing in the assigned files references pick/clone. All verified by javap on the named jars. Carried: copper-golem branches exist in block_items.rs, horizon-assets special.rs, horizon-client-core block_entity_nbt.rs and horizon-client-render block_entity_render.rs, but no CopperGolem* class exists in either jar - dead 26.3 carry-over, needs a cleanup decision; tools/test_pick_block_data_parity.py says it compares against \"vanilla 26.3\" and its oracle runs addBlockDataToItem on 26.3 - worth confirming the oracle version is right for this tree."
+  },
+  "194": {
+   "module": "widely named: world/level/chunk/storage",
+   "verdict": "no-change",
+   "evidence": "SectionStorage differs by exactly one method body: 1.21.4's lambda$tryRead$6 unwraps CompletionException via getCause() before the instanceof IOException check (log 'Error reading chunk {} data from disk', reportChunkLoadFailure, Optional.empty()), while 1.21.3 checks the throwable directly, so a CompletionException-wrapped IOException rethrows instead of recovering - a real 1.21.4-only fix. The port has no SectionStorage/tryRead/exceptionally counterpart (the only vanilla subclass in either jar is PoiManager; POI is derived in-memory from loaded chunks) and its only POI disk read, save.rs resolve_poi, already warns and treats a failed read as absent, i.e. it already degrades to the 1.21.4 outcome and more broadly. All verified by javap on the named jars. Carried: resolve_poi's swallow-all-errors behaviour is strictly more lenient than vanilla 1.21.3 (which rethrows wrapped non-IO failures); a faithful 1.21.3 POI-load failure mode would need a real PoiManager load path first, a separate job."
+  },
+  "195": {
+   "module": "widely named: world/level/levelgen/structure",
+   "verdict": "no-change",
+   "evidence": "BoundingBox differs by exactly one method body: the six-int constructor. 1.21.3 inlines the inverted-bounds path (throw IllegalStateException when SharedConstants.IS_RUNNING_IN_IDE, else log the error and clamp with Math.min/Math.max); 1.21.4 replaces it with one call to Util.logAndPauseIfInIde, which already exists byte-identical in 1.21.3 (log, then doPause only in an IDE - it never throws). Outside an IDE the two versions behave identically: log and clamp. Pure 1.21.4-internal refactor, IDE-only difference. The port's BoundingBox::new stores min/max as given and from_corners orders them; no caller passes inverted bounds to new (growth.rs chunk boxes ordered, stronghold.rs orient_box ordered, enhanced_terrain.rs routes inverted cases through from_corners). All verified by javap on the named jars. Carried: the port's new lacks vanilla's clamp, but that gap is identical against both vanilla versions, so it is not a 1.21.3-vs-1.21.4 difference."
+  },
+  "196": {
+   "module": "widely named: world/level",
+   "verdict": "no-change",
+   "evidence": "BlockGetter differs by exactly one method: boxTraverseBlocks. 1.21.3 extends the swept segment by eps = travel.normalize().scale(1.0E-7) at both ends (start = minPos - travel - eps, end = minPos + eps); 1.21.4 drops the epsilon (start = minPos - travel, end = minPos). The port has no box_traverse_blocks anywhere; its swept enumeration is sweep_intersected_blocks, a port of the 26.x forEachBlockIntersectedBetween, which exists in NEITHER jar. A 13-case probe (Java probe against both jars, Rust horizon-geometry-parity probe) shows Rust == 1.21.3 in 8/13 cases including 6 of the 9 epsilon-sensitive ones (the port's initial/final-box enumeration reproduces the epsilon's main effect) and Rust == 1.21.4 in 0/13 - the port does not carry the 1.21.4 form. The residual divergences (cases 2, 4, 5, 6, 9) are a structural algorithm gap between the 26.x sweep (furthest-corner DDA + initial/final-box enumeration) and 1.21.3's boxTraverseBlocks (min-corner DDA, 16-step cap, unordered set), independent of the epsilon delta; no faithful in-scope fix exists (a 1e-7 nudge would not reproduce the sets, and a true port would need rewiring every checkInsideBlocks call site, which depends on the sweep's ordered step semantics). Tests: cargo test -p horizon-core --lib geometry 29 pass. All verified by javap on the named jars. Carried: VanillaGeometryOracle.java fails to compile against the 1.21.3 jar with 17 errors (written against the 26.x API, including forEachBlockIntersectedBetween and BlockPos.betweenCornersInDirection), so the geometry harness cannot currently pin sweep behaviour for 1.21.3; 1.21.4's Entity.checkInsideBlocks also changed (per-movement makeBoundingBox(movement.to()).deflate(1e-5)) - that belongs to an Entity item, not this BlockGetter item."
+  },
+  "197": {
+   "module": "crates/horizon-client/src/mobs/ai.rs",
+   "verdict": "no-change",
+   "evidence": "WitherMobEffect differs only in access and one added constant: 1.21.4 makes the class public and adds public static final int DAMAGE_INTERVAL = 40; 1.21.3 has no such field and is package-private. Method bytecode is identical in both versions apart from constant-pool indices: applyEffectTick does damageSources().wither() + hurtServer(level, wither, 1.0F) and returns true; shouldApplyEffectTickThisTick is bipush 40; ishr; duration % (40 >> amp) == 0 (true when the shifted interval is <= 0) - the literal 40 is still hardcoded in the 1.21.4 bytecode and DAMAGE_INTERVAL is not even referenced by it. The port already matches 1.21.3 exactly in tick_effects: \\\"minecraft:wither\\\" if count % interval(40) == 0 => damage(1.0, Wither) + hurt_teleports, with interval = base.wrapping_shr(amp).max(1), pinned by the_wither_effect_hurts_with_wither. All verified by javap on the named jars."
+  }
+ },
+ "note": "Batch 30 (2026-11-30): 4 items - 0 ported, 4 no-change (194, 195, 196, 197). Rank 2: 189/189.",
+ "rank": 2,
+ "release": "1.21.3"
+}

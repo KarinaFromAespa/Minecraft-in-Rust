@@ -86,12 +86,6 @@ def release_args(version, versions):
         args += ["--registry-names", "minecraft:" + name]
     if version == "1.20.3":
         args += ["--reassign", "minecraft:entity_type:minecraft:wind_charge=minecraft:breeze_wind_charge"]
-    if version == "1.21.3":
-        for axis in "xyz":
-            for old, new in (("disabled", "uprooted"), ("dormant", "dormant"), ("active", "awake")):
-                for natural in ("false", "true"):
-                    args += ["--state-alias", f"minecraft:creaking_heart[axis={axis},creaking={old}]="
-                             f"minecraft:creaking_heart[axis={axis},creaking_heart_state={new},natural={natural}]"]
     return args
 
 

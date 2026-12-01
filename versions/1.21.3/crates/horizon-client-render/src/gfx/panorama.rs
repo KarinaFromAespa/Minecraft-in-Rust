@@ -1,4 +1,4 @@
-//! Vanilla 26.3's CubeMapTexture and CubeMap, separate from the pixel-filtered GUI atlas.
+//! Vanilla's CubeMap (`PanoramaRenderer` drives it), separate from the pixel-filtered GUI atlas.
 use crate::{Result, hud::decode_bytes};
 use glam::Mat4;
 use std::{
@@ -7,7 +7,9 @@ use std::{
 };
 use wgpu::util::DeviceExt;
 
-/// Native cube order: +X, -X, +Y, -Y, +Z, -Z (CubeMapTexture.SUFFIXES).
+/// Native cube order: +X, -X, +Y, -Y, +Z, -Z. `CubeMap.render` draws image 0
+/// on +Z, 1 on +X, 2 on -Z, 3 on -X, 4 on -Y and 5 on +Y, so layer order here
+/// is the image index each cube direction takes.
 const FACE_ORDER: [u8; 6] = [1, 3, 5, 4, 0, 2];
 /// Where the cube's faces live in a resource root.
 const BACKGROUND: &str = "assets/minecraft/textures/gui/title/background";
@@ -28,8 +30,8 @@ pub struct Faces {
 
 impl Faces {
     /// The title artwork of `root` (the packs' overlay) over `defaults` (the
-    /// game's own resources). `CubeMapTexture` registers each face with the
-    /// resource manager, which takes the topmost pack that has it: a pack that
+    /// game's own resources). `CubeMap.preload` preloads each face through the
+    /// texture manager, which takes the topmost pack that has it: a pack that
     /// leaves a face alone keeps vanilla's, and only a cube no layer completes
     /// falls back to the grey placeholder that an installation without the
     /// imported panorama shows.
@@ -67,7 +69,7 @@ impl Faces {
                 .into());
             }
             size = w;
-            // CubeMapTexture copies each original image with flipY=true. Keep every texel.
+            // Each original image is flipped vertically when the cube is built. Keep every texel.
             for row in data.chunks_exact((w * 4) as usize).rev() {
                 texels.extend_from_slice(row);
             }
@@ -125,7 +127,7 @@ fn decode_faces(files: &[Vec<u8>]) -> Result<(u32, Vec<u8>)> {
             size = w;
             texels.reserve_exact((w * w * 4) as usize * files.len());
         }
-        // CubeMapTexture copies each original image with flipY=true. Keep every texel.
+        // Each original image is flipped vertically when the cube is built. Keep every texel.
         for row in data.chunks_exact((w * 4) as usize).rev() {
             texels.extend_from_slice(row);
         }
@@ -197,7 +199,10 @@ impl Panorama {
         format: wgpu::TextureFormat,
         faces: Arc<Faces>,
     ) -> Self {
-        // CubeMapTexture's blur=true metadata: linear minification and magnification, no mips.
+        // Linear minification and magnification, no mips. (Vanilla 1.21.3
+        // takes blur from the faces' .png.mcmeta, default nearest — none
+        // ships in the jar; the linear sampler here is the Rust's standing
+        // choice, see the G8 note in PORT-NOTES-1.21.3.md.)
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("Title panorama linear filtering"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -472,7 +477,7 @@ mod tests {
         let (loaded, again) = (faces.texels(), faces.texels());
         assert_eq!(loaded, again);
         assert_eq!(again.len(), 6 * 1024 * 1024 * 4);
-        // CubeMapTexture's actual layer suffixes, with each source row flipped vertically.
+        // The cube's actual layer order, with each source row flipped vertically.
         for (layer, source_face) in [1, 3, 5, 4, 0, 2].into_iter().enumerate() {
             for y in 0..1024 {
                 for x in 0..1024 {

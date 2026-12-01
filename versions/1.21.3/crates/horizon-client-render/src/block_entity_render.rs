@@ -363,11 +363,18 @@ enum Kind {
     EndGateway {
         state: u32,
     },
-    /// Sign text (`StandingSignRenderer` / `HangingSignRenderer`); the boards are block models.
+    /// Sign text (`SignRenderer` / `HangingSignRenderer`); a hanging sign's
+    /// board, plank and chains are the 1.21.3 `HangingSignModel`, drawn with
+    /// the text.
     Sign {
         hanging: bool,
         wall: bool,
         angle: f32,
+        /// The wood (`HangingSignRenderer`'s per-wood model layer), "" when
+        /// the sign is not one of vanilla's twelve woods.
+        wood: &'static str,
+        /// `CeilingHangingSignBlock.ATTACHED`: the chains hang straight down.
+        attached: bool,
     },
 }
 fn intern(facing: &str) -> &'static str {
@@ -382,7 +389,7 @@ fn intern(facing: &str) -> &'static str {
 }
 /// A sign's way of standing: a wall sign faces away from its wall, another
 /// turns by its rotation segment.
-fn sign(hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
+fn sign(name: &str, hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
     let angle = if wall {
         y_rot(intern(&prop("facing").unwrap_or_default()))
     } else {
@@ -395,7 +402,94 @@ fn sign(hanging: bool, wall: bool, prop: &dyn Fn(&str) -> Option<String>) -> Kin
         hanging,
         wall,
         angle,
+        wood: hanging_sign_wood(name),
+        attached: prop("attached").as_deref() == Some("true"),
     }
+}
+
+/// The wood, model key and texture of a vanilla hanging sign
+/// (`ModelLayers.createHangingSignModelName`,
+/// `Sheets.getHangingSignMaterial`): one `HangingSignModel` layer per wood
+/// in 1.21.3; the per-attachment split is 1.21.4-only.
+const HANGING_SIGNS: [(&str, &str, &str); 12] = [
+    ("oak", "hanging_sign_oak", "entity/signs/hanging/oak"),
+    (
+        "spruce",
+        "hanging_sign_spruce",
+        "entity/signs/hanging/spruce",
+    ),
+    ("birch", "hanging_sign_birch", "entity/signs/hanging/birch"),
+    (
+        "jungle",
+        "hanging_sign_jungle",
+        "entity/signs/hanging/jungle",
+    ),
+    (
+        "acacia",
+        "hanging_sign_acacia",
+        "entity/signs/hanging/acacia",
+    ),
+    (
+        "dark_oak",
+        "hanging_sign_dark_oak",
+        "entity/signs/hanging/dark_oak",
+    ),
+    (
+        "mangrove",
+        "hanging_sign_mangrove",
+        "entity/signs/hanging/mangrove",
+    ),
+    (
+        "cherry",
+        "hanging_sign_cherry",
+        "entity/signs/hanging/cherry",
+    ),
+    (
+        "bamboo",
+        "hanging_sign_bamboo",
+        "entity/signs/hanging/bamboo",
+    ),
+    (
+        "crimson",
+        "hanging_sign_crimson",
+        "entity/signs/hanging/crimson",
+    ),
+    (
+        "warped",
+        "hanging_sign_warped",
+        "entity/signs/hanging/warped",
+    ),
+    (
+        "pale_oak",
+        "hanging_sign_pale_oak",
+        "entity/signs/hanging/pale_oak",
+    ),
+];
+
+/// The wood of a vanilla hanging sign's block name (`oak` of
+/// `minecraft:oak_wall_hanging_sign`), "" for any other sign.
+fn hanging_sign_wood(name: &str) -> &'static str {
+    let name = name.strip_prefix("minecraft:").unwrap_or(name);
+    let wood = name
+        .strip_suffix("_wall_hanging_sign")
+        .or_else(|| name.strip_suffix("_hanging_sign"))
+        .unwrap_or("");
+    HANGING_SIGNS
+        .iter()
+        .find(|(w, _, _)| *w == wood)
+        .map(|(w, _, _)| *w)
+        .unwrap_or("")
+}
+
+/// The baked `HangingSignModel` for a wood, with its model key (a pack's
+/// `.jem` texture) and vanilla texture; `None` when the sign is not one of
+/// vanilla's woods or the layer was not baked.
+fn hanging_sign_model<'a>(
+    shapes: &'a BlockEntityShapes,
+    wood: &str,
+) -> Option<(&'a ModelPart, &'static str, &'static str)> {
+    let (_, key, texture) = HANGING_SIGNS.iter().find(|(w, _, _)| *w == wood)?;
+    Some((shapes.models.get(key)?, key, texture))
 }
 fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
     let name = name.strip_prefix("minecraft:").unwrap_or(name);
@@ -426,7 +520,7 @@ fn classify(name: &str, prop: &dyn Fn(&str) -> Option<String>) -> Kind {
         }
     };
     if let Some(hanging) = signs::sign_kind(name) {
-        return sign(hanging, name.contains("_wall_"), prop);
+        return sign(name, hanging, name.contains("_wall_"), prop);
     }
     let unwaxed = name.strip_prefix("waxed_").unwrap_or(name);
     match unwaxed {
@@ -789,7 +883,7 @@ fn draw_text(scene: &Scene, call: &TextCall, out: &mut Vec<Vertex>) {
     text_vertices(&glyph, scene.font.map(Font::white), call, out);
 }
 
-/// `BakedSheetGlyph.renderChar` / `Font.PreparedTextBuilder.accept`: the
+/// `BakedGlyph.renderChar` / `Font.PreparedTextBuilder.accept`: the
 /// text of `call` as glyph quads in its matrix's plane, 1 unit a font pixel,
 /// y down as the font's, with its outline when it has one. A native mod's
 /// block entity draws its text this way (`native_draw_text`).
@@ -828,7 +922,9 @@ pub fn text_vertices(
             let y = call.y + dy * g.offset;
             let advance = g.advance + if bold { g.offset } else { 0.0 };
             if let Some(cell) = g.rect {
-                let thick = if bold { 0.1 } else { 0.0 };
+                // 1.21.3 `BakedGlyph.render`: bold is a second copy at
+                // +boldOffset only — no quad expansion (the 0.1 thickening
+                // is the 1.21.4 `render`, which takes a bold flag).
                 let shear = |v| {
                     if call.style.is_italic() {
                         1.0 - 0.25 * v
@@ -837,10 +933,10 @@ pub fn text_vertices(
                     }
                 };
                 for copy in 0..=usize::from(bold) {
-                    let x0 = x + copy as f32 * g.offset + g.left - thick;
-                    let x1 = x + copy as f32 * g.offset + g.right + thick;
-                    let top = y + g.top - thick;
-                    let bottom = y + g.bottom + thick;
+                    let x0 = x + copy as f32 * g.offset + g.left;
+                    let x1 = x + copy as f32 * g.offset + g.right;
+                    let top = y + g.top;
+                    let bottom = y + g.bottom;
                     quad(
                         [
                             (x0 + shear(g.bottom), bottom),
@@ -1406,15 +1502,41 @@ fn next_static_snapshot_revision() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
-const MODELS: [(&str, &str); 27] = [
+const MODELS: [(&str, &str); 36] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
     ("shulker_box", "minecraft:shulker_box#main"),
-    ("standing_banner", "minecraft:standing_banner#main"),
-    ("standing_banner_flag", "minecraft:standing_banner#flag"),
-    ("wall_banner", "minecraft:wall_banner#main"),
-    ("wall_banner_flag", "minecraft:wall_banner#flag"),
+    // 1.21.3 has one banner layer (`ModelLayers.BANNER`); the four-way
+    // standing/wall x body/flag split is 1.21.4-only.
+    ("banner", "minecraft:banner#main"),
+    // 1.21.3 has one hanging-sign layer per wood
+    // (`ModelLayers.createHangingSignModelName`); the per-attachment split
+    // is 1.21.4-only.
+    ("hanging_sign_oak", "minecraft:hanging_sign/oak#main"),
+    ("hanging_sign_spruce", "minecraft:hanging_sign/spruce#main"),
+    ("hanging_sign_birch", "minecraft:hanging_sign/birch#main"),
+    ("hanging_sign_jungle", "minecraft:hanging_sign/jungle#main"),
+    ("hanging_sign_acacia", "minecraft:hanging_sign/acacia#main"),
+    (
+        "hanging_sign_dark_oak",
+        "minecraft:hanging_sign/dark_oak#main",
+    ),
+    (
+        "hanging_sign_mangrove",
+        "minecraft:hanging_sign/mangrove#main",
+    ),
+    ("hanging_sign_cherry", "minecraft:hanging_sign/cherry#main"),
+    ("hanging_sign_bamboo", "minecraft:hanging_sign/bamboo#main"),
+    (
+        "hanging_sign_crimson",
+        "minecraft:hanging_sign/crimson#main",
+    ),
+    ("hanging_sign_warped", "minecraft:hanging_sign/warped#main"),
+    (
+        "hanging_sign_pale_oak",
+        "minecraft:hanging_sign/pale_oak#main",
+    ),
     ("skeleton_skull", "minecraft:skeleton_skull#main"),
     (
         "wither_skeleton_skull",
@@ -1586,7 +1708,7 @@ impl BlockEntityRenderer {
             let state = BlockStateId(id as u32);
             if let (Some(form), Some(s)) = (facts.get(state).sign_form(), registry.state(state)) {
                 let prop = |k: &str| s.properties.get(k).cloned();
-                *kind = sign(form.hanging, form.wall, &prop);
+                *kind = sign(&s.name, form.hanging, form.wall, &prop);
             }
         }
     }
@@ -2763,10 +2885,47 @@ impl BlockEntityRenderer {
                 hanging,
                 wall,
                 angle,
+                wood,
+                attached,
             } => {
                 let Some(data) = (scene.sign)(pos) else {
                     return;
                 };
+                if *hanging
+                    && let Some((model, key, texture)) = hanging_sign_model(&shapes, wood)
+                    && let Some(paint) = paint(
+                        shapes.texture(key, texture, scene.sprites),
+                        0xFFFFFF,
+                        packed,
+                    )
+                {
+                    // HangingSignRenderer.translateSign: the model hangs from
+                    // the block centre, 0.9375 up, turned by -angle and back
+                    // down 0.3125. The sign's block model is empty, so
+                    // without this the text floats on air.
+                    let m = base
+                        * Mat4::from_translation(Vec3::new(0.5, 0.9375, 0.5))
+                        * Mat4::from_rotation_y((-angle).to_radians())
+                        * Mat4::from_translation(Vec3::new(0.0, -0.3125, 0.0));
+                    // HangingSignModel.evaluateVisibleParts: the board
+                    // always; a wall sign shows the plank and the crossed
+                    // chains; a ceiling sign shows the crossed chains, or
+                    // the straight chains when attached to the ceiling.
+                    let mut draw = |name: &str| {
+                        if let Some(part) = model.child(name) {
+                            draw_part(part, name, m, &none, paint, out);
+                        }
+                    };
+                    draw("board");
+                    if *wall {
+                        draw("plank");
+                    }
+                    if *wall || !*attached {
+                        draw("normalChains");
+                    } else {
+                        draw("vChains");
+                    }
+                }
                 let s = Vec3::new(1.0, -1.0, 1.0);
                 for (front, text) in [(true, &data.front), (false, &data.back)] {
                     if text.is_empty() {
@@ -3304,31 +3463,30 @@ impl BlockEntityRenderer {
             }
         }
     }
+    /// `BannerRenderer.render`: 1.21.3 bakes flag, pole and bar into the one
+    /// `minecraft:banner#main` model; the standing and wall forms differ only
+    /// in the transform. Returns the model, its transform and whether it is a
+    /// wall banner (whose pole stays hidden).
     fn banner_parts<'a>(
         shapes: &'a BlockEntityShapes,
         kind: &Kind,
         base: Mat4,
-    ) -> Option<(
-        &'a ModelPart,
-        &'a ModelPart,
-        Mat4,
-        &'static str,
-        &'static str,
-    )> {
+    ) -> Option<(&'a ModelPart, Mat4, bool)> {
         let Kind::Banner { wall, angle, .. } = kind else {
             return None;
         };
-        let (main_key, flag_key) = if *wall {
-            ("wall_banner", "wall_banner_flag")
+        let model = shapes.models.get("banner")?;
+        let transform = if *wall {
+            base * Mat4::from_translation(Vec3::new(0.5, -1.0 / 6.0, 0.5))
+                * Mat4::from_rotation_y((-angle).to_radians())
+                * Mat4::from_translation(Vec3::new(0.0, -0.3125, -0.4375))
+                * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0))
         } else {
-            ("standing_banner", "standing_banner_flag")
+            base * Mat4::from_translation(Vec3::new(0.5, 0.5, 0.5))
+                * Mat4::from_rotation_y((-angle).to_radians())
+                * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0))
         };
-        let (main, flag) = (shapes.models.get(main_key)?, shapes.models.get(flag_key)?);
-        let transform = base
-            * Mat4::from_translation(Vec3::new(0.5, 0.0, 0.5))
-            * Mat4::from_rotation_y((-angle).to_radians())
-            * Mat4::from_scale(Vec3::new(2.0 / 3.0, -2.0 / 3.0, -2.0 / 3.0));
-        Some((main, flag, transform, main_key, flag_key))
+        Some((model, transform, *wall))
     }
     fn render_banner_pole(
         &self,
@@ -3340,10 +3498,10 @@ impl BlockEntityRenderer {
         lights: (Vec3, Vec3),
         out: &mut Vec<Vertex>,
     ) {
-        let Some((main, _, transform, main_key, _)) = Self::banner_parts(shapes, kind, base) else {
+        let Some((model, transform, wall)) = Self::banner_parts(shapes, kind, base) else {
             return;
         };
-        let texture = shapes.texture(main_key, "entity/banner/banner_base", scene.sprites);
+        let texture = shapes.texture("banner", "entity/banner/banner_base", scene.sprites);
         let Some(sprite) = scene.sprites.get(texture).copied() else {
             return;
         };
@@ -3358,7 +3516,15 @@ impl BlockEntityRenderer {
                 .and_then(|name| scene.sprites.get(name).copied()),
         };
         let none = |_: &str, _: &mut [f32; 9]| {};
-        draw_part(main, "root", transform, &none, paint, out);
+        // The pole is visible for standing banners only; the bar is always
+        // drawn. Draw the children, not the root: the root recurses into the
+        // flag too, which the static mesh must not contain.
+        if !wall && let Some(pole) = model.child("pole") {
+            draw_part(pole, "pole", transform, &none, paint, out);
+        }
+        if let Some(bar) = model.child("bar") {
+            draw_part(bar, "bar", transform, &none, paint, out);
+        }
     }
     fn render_banner(
         &self,
@@ -3376,9 +3542,7 @@ impl BlockEntityRenderer {
         let Kind::Banner { color, .. } = kind else {
             return;
         };
-        let Some((main, flag, transform, main_key, flag_key)) =
-            Self::banner_parts(shapes, kind, base)
-        else {
+        let Some((model, transform, wall)) = Self::banner_parts(shapes, kind, base) else {
             return;
         };
         let phase = ((i64::from(pos[0]) * 7
@@ -3422,24 +3586,36 @@ impl BlockEntityRenderer {
             })
         };
         let banner_base = "entity/banner/banner_base";
-        let main_texture = shapes.texture(main_key, banner_base, scene.sprites);
-        let flag_texture = shapes.texture(flag_key, banner_base, scene.sprites);
-        if !skip_pole && let Some(paint) = paint(main_texture, 0xFFFFFF) {
+        let main_texture = shapes.texture("banner", banner_base, scene.sprites);
+        let flag_texture = shapes.texture("banner", banner_base, scene.sprites);
+        if !skip_pole {
             let none = |_: &str, _: &mut [f32; 9]| {};
-            draw_part(main, "root", transform, &none, paint, out);
+            if !wall && let Some(pole) = model.child("pole") {
+                if let Some(paint) = paint(main_texture, 0xFFFFFF) {
+                    draw_part(pole, "pole", transform, &none, paint, out);
+                }
+            }
+            if let Some(bar) = model.child("bar") {
+                if let Some(paint) = paint(main_texture, 0xFFFFFF) {
+                    draw_part(bar, "bar", transform, &none, paint, out);
+                }
+            }
         }
+        let Some(flag) = model.child("flag") else {
+            return;
+        };
         if let Some(paint) = paint(flag_texture, 0xFFFFFF) {
-            draw_part(flag, "root", transform, &wave, paint, out);
+            draw_part(flag, "flag", transform, &wave, paint, out);
         }
         if crumbling {
             return;
         }
         if let Some(paint) = paint("entity/banner/base", *color) {
-            draw_part(flag, "root", transform, &wave, paint, out);
+            draw_part(flag, "flag", transform, &wave, paint, out);
         }
         for (texture, tint) in (scene.banner)(pos).iter().take(16) {
             if let Some(paint) = paint(texture, *tint) {
-                draw_part(flag, "root", transform, &wave, paint, out);
+                draw_part(flag, "flag", transform, &wave, paint, out);
             }
         }
     }
@@ -4309,10 +4485,11 @@ mod tests {
         };
         let mut out = Vec::new();
         text_vertices(&glyph, Some(white), &call, &mut out);
-        // BakedSheetGlyph: bold expands by 0.1, italic shears by 1 - y/4,
-        // the second bold glyph is 0.5 along and 0.001 in front (Unihex).
+        // `BakedGlyph.renderChar`: bold is a second copy 0.5 along and
+        // 0.001 in front (Unihex), italic shears by 1 - y/4; the quads are
+        // not expanded (the 0.1 bold thickening is the 1.21.4 `render`).
         assert_eq!(out.len(), 24);
-        for (got, expected) in out[0].pos.iter().zip([-1.1, 8.1, 0.0]) {
+        for (got, expected) in out[0].pos.iter().zip([-1.0, 8.0, 0.0]) {
             assert!((got - expected).abs() < 1e-6);
         }
         assert!((out[4].pos[0] - out[0].pos[0] - 0.5).abs() < 1e-6);
@@ -4326,7 +4503,7 @@ mod tests {
         text_vertices(&glyph, Some(white), &call, &mut out);
         // Eight outlines contain glyphs only; effects appear once, in front.
         assert_eq!(out.len(), 8 * 8 + 24);
-        assert!((out[0].pos[0] - -1.6).abs() < 1e-6);
+        assert!((out[0].pos[0] - -1.5).abs() < 1e-6);
         assert!(out[64..].iter().all(|v| v.pos[2] >= TEXT_OVER_OUTLINE));
         // The glow tier reaches bold copies, outlines and decoration quads.
         assert!(out.iter().all(|v| v.layer >> 16 == 1));
@@ -4482,11 +4659,15 @@ mod tests {
                     hanging: false,
                     wall: false,
                     angle: 180.0,
+                    wood: "",
+                    attached: false,
                 },
                 Kind::Sign {
                     hanging: true,
                     wall: true,
                     angle: 90.0,
+                    wood: "",
+                    attached: false,
                 },
             ],
             pot_patterns: HashMap::new(),

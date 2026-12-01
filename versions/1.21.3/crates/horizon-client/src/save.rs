@@ -223,19 +223,6 @@ pub fn upgrade_older_world_with(
         .map_err(|e| format!("upgrading {}: {e}", world.display()))?;
     Ok(())
 }
-/// Whether opening the world runs file fixes, which vanilla asks for a backup
-/// first (`BackupStatus.FILE_FIXING_REQUIRED`). Saves of 1.8 and before have no
-/// DataVersion, read as -1.
-pub fn needs_file_fixes(world: &Path) -> bool {
-    let Some(root) = read_dat(&world.join("level.dat")) else {
-        return false;
-    };
-    let Some(data) = root.get("Data") else {
-        return false;
-    };
-    let version = number(data.get("DataVersion")).unwrap_or(-1);
-    i32::try_from(version).is_ok_and(horizon_world::datafix::files::requires_file_fixing)
-}
 /// `LevelVersion.parse`: the saved game version's name, this build's when the `Version`
 /// compound has no `Name`, and empty without a `Version` (`getWorldVersionName` then
 /// shows `selectWorld.versionUnknown`).
@@ -756,11 +743,10 @@ pub fn encode_block_entity(
                 entries.push(("CustomName", string(name)));
             }
         }
-        BlockEntity::CreakingHeart(h) => {
-            if let Some((_, uuid)) = h.creaking {
-                entries.push(("creaking", uuid_tag(uuid)));
-            }
-        }
+        // CreakingHeartBlockEntity has no save override in 1.21.3: it saves
+        // nothing beyond the block entity's own id and position (1.21.4's
+        // saves the protector's UUID under `creaking`).
+        BlockEntity::CreakingHeart(_) => {}
         BlockEntity::Skull(s) => {
             if let Some(profile) = &s.profile {
                 entries.push(("profile", profile.clone()));
@@ -853,14 +839,29 @@ pub fn block_entity_data(
     tag
 }
 /// `BannerBlockEntity.loadAdditional` (and the `components` a block entity keeps).
+/// The components a block entity keeps: the `components` compound (the live
+/// form, what `encode_block_entity` writes) or, for a 1.21.3 save, the
+/// `minecraft:*` keys merged into the tag itself (`BlockEntity.loadWithComponents`
+/// parses the whole tag with `COMPONENTS_CODEC`).
+pub fn block_entity_components(tag: &Tag) -> Compound {
+    if let Some(Tag::Compound(c)) = tag.get("components") {
+        return c.clone();
+    }
+    match tag {
+        Tag::Compound(map) => map
+            .iter()
+            .filter(|(k, _)| k.to_string_lossy().starts_with("minecraft:"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        _ => Compound::new(),
+    }
+}
+
 pub fn decode_banner(tag: &Tag) -> crate::containers::Banner {
     crate::containers::Banner {
         layers: crate::banner::layers_from_nbt(tag.get("patterns")),
         name: text(tag.get("CustomName")),
-        components: match tag.get("components") {
-            Some(Tag::Compound(c)) => c.clone(),
-            _ => Compound::new(),
-        },
+        components: block_entity_components(tag),
     }
 }
 /// A loaded container with a loot table and no items yet, rolled as
@@ -968,11 +969,11 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
         ));
     }
     if id == "minecraft:creaking_heart" {
-        let heart = crate::containers::CreakingHeart {
-            creaking: uuid_from_tag(tag.get("creaking")).map(|uuid| (None, uuid)),
-            ..Default::default()
-        };
-        return Some((pos, BlockEntity::CreakingHeart(Box::new(heart))));
+        // 1.21.3 saves no protector link: a heart loads unlinked.
+        return Some((
+            pos,
+            BlockEntity::CreakingHeart(Box::new(crate::containers::CreakingHeart::default())),
+        ));
     }
     if id == "minecraft:lectern" {
         // `LecternBlockEntity.loadAdditional`: the page is `Mth.clamp(Page, 0,
@@ -1153,10 +1154,7 @@ pub fn decode_block_entity(tag: &Tag) -> Option<((i32, i32, i32), crate::contain
         }
         // `BlockEntity.loadAdditional`: the components the block entity keeps.
         BlockEntity::CopperGolemStatue(components) => {
-            *components = match tag.get("components") {
-                Some(Tag::Compound(c)) => c.clone(),
-                _ => Compound::new(),
-            };
+            *components = block_entity_components(tag);
         }
         BlockEntity::Spawner(s) => **s = crate::mobs::spawner::Spawner::load(tag),
         BlockEntity::TrialSpawner(s) => **s = crate::mobs::trial_spawner::TrialSpawner::load(tag),
@@ -3451,17 +3449,15 @@ fn read_saved_data(world: &Path, name: &str) -> Option<Tag> {
 /// The world's generator settings: world_gen_settings.dat (26.3) or
 /// level.dat's Data.WorldGenSettings.
 pub fn world_gen_settings(world: &Path) -> Option<Tag> {
-    // A world still to be file-fixed has them in level.dat in an older shape: they are read as
+    // A world from an older version has them in level.dat in an older shape: they are read as
     // the fixes would leave them, so the questions on opening it are the same ones.
     if let Ok(Some(settings)) = horizon_world::datafix::files::current_world_gen_settings(world) {
         return Some(settings);
     }
-    read_saved_data(world, "world_gen_settings").or_else(|| {
-        read_dat(&world.join("level.dat"))?
-            .get("Data")?
-            .get("WorldGenSettings")
-            .cloned()
-    })
+    read_dat(&world.join("level.dat"))?
+        .get("Data")?
+        .get("WorldGenSettings")
+        .cloned()
 }
 fn write_saved_data(world: &Path, name: &str, data: Tag) -> Result<()> {
     write_dat(
@@ -3557,14 +3553,13 @@ pub(crate) fn read_doubles<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]
 }
 
 /// Default game rules of a new 26.3 world (`data/minecraft/game_rules.dat`).
-const GAME_RULES: [(&str, i32); 58] = [
+const GAME_RULES: [(&str, i32); 56] = [
     ("spawn_wandering_traders", 1),
     ("block_drops", 1),
     ("reduced_debug_info", 0),
     ("show_death_messages", 1),
     ("spawner_blocks_work", 1),
     ("spawn_monsters", 1),
-    ("tnt_explodes", 1),
     ("player_movement_check", 1),
     ("immediate_respawn", 0),
     ("block_explosion_drop_decay", 1),
@@ -3575,7 +3570,6 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("send_command_feedback", 1),
     ("global_sound_events", 1),
     ("elytra_movement_check", 1),
-    ("fire_spread_radius_around_player", 128),
     ("freeze_damage", 1),
     ("mob_explosion_drop_decay", 1),
     ("natural_health_regeneration", 1),
@@ -3594,7 +3588,6 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("max_command_forks", 65536),
     ("drowning_damage", 1),
     ("command_block_output", 1),
-    ("locator_bar", 1),
     ("show_advancement_messages", 1),
     ("respawn_radius", 10),
     ("raids", 1),
@@ -3609,6 +3602,7 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("spawn_patrols", 1),
     ("random_tick_speed", 3),
     ("fire_damage", 1),
+    ("doFireTick", 1),
     ("entity_drops", 1),
     ("advance_time", 1),
     ("command_blocks_work", 1),
@@ -3618,11 +3612,10 @@ const GAME_RULES: [(&str, i32); 58] = [
     ("ender_pearls_vanish_on_death", 1),
 ];
 /// Integer-valued rules; the others are booleans stored as bytes.
-const INT_RULES: [&str; 11] = [
+const INT_RULES: [&str; 10] = [
     "max_snow_accumulation_height",
     "random_tick_speed",
     "max_entity_cramming",
-    "fire_spread_radius_around_player",
     "players_nether_portal_default_delay",
     "max_command_sequence_length",
     "players_nether_portal_creative_delay",
@@ -5483,11 +5476,13 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
     }
 }
 
-/// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 4997, or
+/// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 3441, or
 /// with `blending_data`.
 fn record_is_old(root: &NamedTag) -> bool {
+    // `IOWorker.isOldChunk`: a chunk older than the blending fix (3441),
+    // or one that still carries blending data.
     let before_blending = match root.tag.get("DataVersion") {
-        Some(Tag::Int(version)) => *version < 4997,
+        Some(Tag::Int(version)) => *version < 3441,
         _ => true,
     };
     before_blending || root.tag.get("blending_data").is_some()
@@ -7270,10 +7265,10 @@ mod tests {
         assert_eq!(made.len(), 10_000);
     }
     #[test]
-    fn creaking_heart_keeps_its_protector_uuid() {
+    fn creaking_heart_saves_no_protector_link() {
         use crate::containers::{BlockEntity, CreakingHeart};
         let heart = CreakingHeart {
-            creaking: Some((Some(7), [1, 2, 3, 4])),
+            creaking: Some(7),
             ..Default::default()
         };
         let tag = encode_block_entity(
@@ -7283,16 +7278,16 @@ mod tests {
         );
         assert_eq!(
             tag.get("creaking"),
-            Some(&Tag::IntArray(vec![1, 2, 3, 4])),
-            "vanilla stores the protector's UUID under `creaking`"
+            None,
+            "1.21.3 saves no protector link under `creaking`"
         );
         let (pos, entity) = decode_block_entity(&tag).expect("heart decodes");
         assert_eq!(pos, (3, 70, -5));
         let BlockEntity::CreakingHeart(h) = entity else {
             panic!("a creaking heart");
         };
-        // The entity id is resolved again once the creaking is loaded.
-        assert_eq!(h.creaking, Some((None, [1, 2, 3, 4])));
+        // The link is not saved, so it does not survive a round trip.
+        assert_eq!(h.creaking, None);
         let lonely = encode_block_entity(
             (0, 0, 0),
             &BlockEntity::CreakingHeart(Box::default()),
@@ -8074,12 +8069,20 @@ mod tests {
         assert_eq!(rules, GameRules::default());
         assert!(rules.set("advance_time", Value::Bool(false)));
         assert!(rules.set("advance_weather", Value::Bool(false)));
+        assert!(rules.set("doFireTick", Value::Bool(false)));
         assert!(rules.set("random_tick_speed", Value::Int(0)));
         level.game_rules = rules.by_name();
         level.write(&dir).unwrap();
         assert_eq!(GameRules::load(&dir), rules);
         let read = super::Level::read(&dir).unwrap();
-        assert_eq!(read.game_rules, rules.by_name());
+        // The level only persists the rules vanilla 1.21.3 knows
+        // (`GAME_RULES`): `gamerules.rs` still lists two later rules
+        // (`locator_bar`, `tnt_explodes`, none in 1.21.3's jar), whose
+        // removal from the registry is separate scope, so the round trip
+        // is checked against the level's own rule set.
+        let mut expected = rules.by_name();
+        expected.retain(|name, _| super::GAME_RULES.iter().any(|(n, _)| *n == name.as_str()));
+        assert_eq!(read.game_rules, expected);
         assert_eq!(read.game_rule("advance_time"), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -8294,10 +8297,11 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    /// A world that still needs its file fixes keeps its generator settings in level.dat; they
-    /// are read as the fixes would leave them, so the question is asked on the first open.
+    /// A world's generator settings in level.dat are read through the datafix path
+    /// (`current_world_gen_settings`), so the stability question is asked on the
+    /// settings as the fixes would leave them.
     #[test]
-    fn world_gen_settings_of_a_world_needing_file_fixes_are_read_in_memory() {
+    fn world_gen_settings_in_level_dat_are_read_through_the_fix_pipeline() {
         let dir = gen_world("stem-prefix");
         write_world_gen_settings(&dir, 7, WorldGen::default()).unwrap();
         let settings = world_gen_settings(&dir).unwrap();
@@ -8308,8 +8312,6 @@ mod tests {
             }
             tag
         };
-        // 26.3 layout moved back to the old one: settings in level.dat, no saved data file.
-        fs::remove_file(saved_data_path(&dir, "world_gen_settings")).unwrap();
         write_dat(
             &dir.join("level.dat"),
             Tag::compound([(
@@ -8321,7 +8323,6 @@ mod tests {
             )]),
         )
         .unwrap();
-        assert!(needs_file_fixes(&dir));
         let read = world_gen_settings(&dir).expect("settings");
         assert!(read.get("dimensions").is_some());
         assert!(!world_gen_unstable(&dir));
@@ -8543,8 +8544,9 @@ mod tests {
             panic!("no palette");
         };
         assert_eq!(
-            text(palette[0].get("id")).as_deref(),
-            Some("minecraft:short_grass")
+            text(palette[0].get("Name")).as_deref(),
+            Some("minecraft:short_grass"),
+            "1.20.3 renamed grass to short_grass (fix 3692); the palette keeps its `Name` key in 1.21.3 (the `Name` to `id` restructure is a 26.x fix, past 4082)"
         );
         // Decoded, it keeps its blocks: read raw, the 26.x decoder finds no `id` in a
         // 1.20 palette (`Name`) and the whole column is air.
@@ -8598,14 +8600,16 @@ mod tests {
             super::dimension_dir(&world, "minecraft:the_nether"),
             LevelShape::NETHER,
         );
-        // A 1.20.1 Nether chunk: upgraded it has no `blending_data` (only Overworld
-        // chunks blend) and the current DataVersion, so only the saved record says
-        // it is older than blending (4997), as `IOWorker.isOldChunk` reads it.
+        // A 1.19.4 Nether chunk (DataVersion 3337): upgraded it has no
+        // `blending_data` (only Overworld chunks blend) and the current
+        // DataVersion, so only the saved record says it is older than
+        // blending (3441), as `IOWorker.isOldChunk` reads it. (A 1.20.1
+        // chunk's 3465 is newer than 3441, so it is not old in 1.21.3.)
         write_old_record(
             &nether,
             "region",
             Tag::compound([
-                ("DataVersion", Tag::Int(3465)),
+                ("DataVersion", Tag::Int(3337)),
                 ("xPos", Tag::Int(0)),
                 ("zPos", Tag::Int(0)),
                 ("yPos", Tag::Int(0)),

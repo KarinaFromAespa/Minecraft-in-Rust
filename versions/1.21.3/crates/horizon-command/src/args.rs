@@ -494,14 +494,15 @@ pub fn normalize(id: &str) -> String {
     }
 }
 /// SharedSuggestionProvider.matchesSubStr: `input` is a prefix of
-/// `candidate` or of a part after a `.`, `_` or `/`.
+/// `candidate` or of a part after a `.` or `_` (1.21.4's MATCH_SPLITTER
+/// adds `/`).
 pub fn matches_sub_str(input: &str, candidate: &str) -> bool {
     let mut index = 0;
     loop {
         if candidate[index..].starts_with(input) {
             return true;
         }
-        match candidate[index..].find(['.', '_', '/']) {
+        match candidate[index..].find(['.', '_']) {
             Some(i) => index += i + 1,
             None => return false,
         }

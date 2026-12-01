@@ -267,48 +267,49 @@ impl CyclingSlot {
         shown
     }
 }
-/// `SmithingScreen`'s `EMPTY_SLOT_SMITHING_TEMPLATES`.
+/// `SmithingScreen`'s `EMPTY_SLOT_SMITHING_TEMPLATES`: the 1.21.3 form is
+/// the block atlas's `item/empty_slot_smithing_template_*` sprites (the
+/// 1.21.4+ GUI-atlas `container/slot/smithing_template_*` does not exist in
+/// 1.21.3's assets).
 const EMPTY_TEMPLATE_ICONS: [&str; 2] = [
-    "smithing_template_armor_trim",
-    "smithing_template_netherite_upgrade",
+    "item/empty_slot_smithing_template_armor_trim",
+    "item/empty_slot_smithing_template_netherite_upgrade",
 ];
 /// The base and additions slot icons of the template in the smithing table:
-/// `SmithingTemplateItem.createNetheriteUpgradeTemplate` (the 11 tools and
+/// `SmithingTemplateItem.createNetheriteUpgradeTemplate` (the 9 tools and
 /// armour of `SmithingTemplateItem.createNetheriteUpgradeIconList`, then the
 /// ingot) and `SmithingTemplateItem.createArmorTrimTemplate` (the four armour
 /// pieces, then the seven trim materials), as `getBaseSlotEmptyIcons` and
-/// `getAdditionalSlotEmptyIcons` give them.
+/// `getAdditionalSlotEmptyIcons` give them. The icons are the full 1.21.3
+/// block-atlas sprite names: armour pieces `item/empty_armor_slot_*`, the
+/// rest `item/empty_slot_*` (1.21.4+ uses `container/slot/*` instead).
 fn smithing_slot_icons(
     template: Option<&str>,
-) -> ([&'static str; 11], usize, [&'static str; 7], usize) {
-    let none = ([""; 11], 0, [""; 7], 0);
+) -> ([&'static str; 9], usize, [&'static str; 7], usize) {
+    let none = ([""; 9], 0, [""; 7], 0);
     match template.map(|t| t.trim_start_matches("minecraft:")) {
         Some("netherite_upgrade_smithing_template") => (
             [
-                "helmet",
-                "sword",
-                "chestplate",
-                "pickaxe",
-                "leggings",
-                "axe",
-                "boots",
-                "hoe",
-                "shovel",
-                "nautilus_armor",
-                "spear",
+                "item/empty_armor_slot_helmet",
+                "item/empty_slot_sword",
+                "item/empty_armor_slot_chestplate",
+                "item/empty_slot_pickaxe",
+                "item/empty_armor_slot_leggings",
+                "item/empty_slot_axe",
+                "item/empty_armor_slot_boots",
+                "item/empty_slot_hoe",
+                "item/empty_slot_shovel",
             ],
-            11,
-            ["ingot", "", "", "", "", "", ""],
+            9,
+            ["item/empty_slot_ingot", "", "", "", "", "", ""],
             1,
         ),
         Some(t) if t.ends_with("_armor_trim_smithing_template") => (
             [
-                "helmet",
-                "chestplate",
-                "leggings",
-                "boots",
-                "",
-                "",
+                "item/empty_armor_slot_helmet",
+                "item/empty_armor_slot_chestplate",
+                "item/empty_armor_slot_leggings",
+                "item/empty_armor_slot_boots",
                 "",
                 "",
                 "",
@@ -317,13 +318,13 @@ fn smithing_slot_icons(
             ],
             4,
             [
-                "ingot",
-                "redstone_dust",
-                "lapis_lazuli",
-                "quartz",
-                "diamond",
-                "emerald",
-                "amethyst_shard",
+                "item/empty_slot_ingot",
+                "item/empty_slot_redstone_dust",
+                "item/empty_slot_lapis_lazuli",
+                "item/empty_slot_quartz",
+                "item/empty_slot_diamond",
+                "item/empty_slot_emerald",
+                "item/empty_slot_amethyst_shard",
             ],
             7,
         ),
@@ -1625,23 +1626,11 @@ impl Game<'_> {
                 false,
             );
             batch.text(atlas, &inventory_label, ox + 8.0, oy + 72.0, GREY, false);
-            // Empty-slot icons.
-            for (i, icon) in [
-                (300, "potion"),
-                (301, "potion"),
-                (302, "potion"),
-                (304, "brewing_fuel"),
-            ] {
-                if self.slot_mut(i).is_none() {
-                    let (sx, sy) = self.station_slot_position(i).unwrap_or_default();
-                    batch.sprite(
-                        &self.gui.atlas,
-                        &format!("gui/sprites/container/slot/{icon}"),
-                        ox + sx,
-                        oy + sy,
-                    );
-                }
-            }
+            // 1.21.3's brewing stand has no empty-slot icons:
+            // `BrewingStandMenu$PotionSlot` and `$FuelSlot` do not override
+            // `Slot.getNoItemIcon` (the potion/fuel icons are a 1.21.4
+            // addition), and no `item/empty_slot_potion` sprite exists in
+            // 1.21.3's assets.
         } else if let Some(kind) = self.station.as_ref().map(|s| s.kind) {
             // A server's menu has the title it was given.
             let title = self
@@ -1683,13 +1672,12 @@ impl Game<'_> {
                         open,
                         flip,
                     );
+                    // `EnchantmentMenu$3.getNoItemIcon`: the lapis slot's
+                    // empty icon is the block atlas's
+                    // `item/empty_slot_lapis_lazuli` in 1.21.3 (1.21.4+
+                    // uses the GUI atlas's `container/slot/lapis_lazuli`).
                     if s.inputs[1].is_none() {
-                        batch.sprite(
-                            atlas,
-                            "gui/sprites/container/slot/lapis_lazuli",
-                            ox + 35.0,
-                            oy + 47.0,
-                        );
+                        batch.sprite(atlas, "item/empty_slot_lapis_lazuli", ox + 35.0, oy + 47.0);
                     }
                     let mut names = LegacyRandom::new(i64::from(self.level.xp_seed));
                     let gold = s.inputs[1].as_ref().map_or(0, |l| l.count as i32);
@@ -1949,7 +1937,7 @@ impl Game<'_> {
                         for (icon, alpha) in cycling.shown(partial) {
                             batch.sprite_scaled(
                                 atlas,
-                                &format!("gui/sprites/container/slot/{icon}"),
+                                icon,
                                 ox + sx,
                                 oy + sy,
                                 16.0,
@@ -2200,6 +2188,12 @@ impl Game<'_> {
         let color = self.rarity_color(stack);
         let advanced = !nested && self.options_advanced_tooltips();
         let display = horizon_client::item_tooltip::TooltipDisplay::for_stack(stack);
+        // `ItemStack.getTooltipLines`: a hidden tooltip is no lines at all
+        // unless the flag is creative. (1.21.4 adds the op warning here and
+        // at the end; 1.21.3 has no op warning in tooltips.)
+        if !nested && !creative && display.hides_tooltip() {
+            return Vec::new();
+        }
         let mut lines = Vec::new();
         if !nested && display.name_visible(self.screen == Screen::Creative) {
             let name =
@@ -2566,36 +2560,6 @@ impl Game<'_> {
                     text.replacen("%s", &count.to_string(), 1),
                     dark_gray,
                 );
-            }
-        }
-        // ItemStack.OP_NBT_WARNING: `BlockItem` and `SpawnEggItem`
-        // `.shouldPrintOpWarning` for a player with game master permission;
-        // a nested projectile has no player. The first line is bold.
-        if !nested
-            && self.ui.registries.permission >= 2
-            && (item_info.is_some_and(|i| i.block.is_some())
-                && block_entity_item::op_warning(stack)
-                || block_entity_item::spawn_egg_op_warning(stack))
-        {
-            for (i, (key, fallback)) in [
-                ("item.op_warning.line1", "Warning:"),
-                (
-                    "item.op_warning.line2",
-                    "Use of this item might lead to command execution.",
-                ),
-                (
-                    "item.op_warning.line3",
-                    "Do not use unless you know the exact contents!",
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let text = horizon_client::text::Text::legacy(&self.translate(key, fallback));
-                lines.push((
-                    if i == 0 { text.bold() } else { text },
-                    rgba(255, 85, 85, 255),
-                ));
             }
         }
         // Native mods last, once getTooltipLines has built every line; a
@@ -3156,12 +3120,44 @@ mod cycling_tests {
     fn the_icons_of_a_smithing_slot_follow_the_template() {
         let (base, n, additions, m) =
             smithing_slot_icons(Some("minecraft:netherite_upgrade_smithing_template"));
-        assert_eq!(base[..n].len(), 11);
-        assert_eq!(additions[..m], ["ingot"]);
+        assert_eq!(
+            base[..n],
+            [
+                "item/empty_armor_slot_helmet",
+                "item/empty_slot_sword",
+                "item/empty_armor_slot_chestplate",
+                "item/empty_slot_pickaxe",
+                "item/empty_armor_slot_leggings",
+                "item/empty_slot_axe",
+                "item/empty_armor_slot_boots",
+                "item/empty_slot_hoe",
+                "item/empty_slot_shovel",
+            ]
+        );
+        assert_eq!(additions[..m], ["item/empty_slot_ingot"]);
         let (base, n, additions, m) =
             smithing_slot_icons(Some("minecraft:coast_armor_trim_smithing_template"));
-        assert_eq!(base[..n], ["helmet", "chestplate", "leggings", "boots"]);
-        assert_eq!(additions[..m].len(), 7);
+        assert_eq!(
+            base[..n],
+            [
+                "item/empty_armor_slot_helmet",
+                "item/empty_armor_slot_chestplate",
+                "item/empty_armor_slot_leggings",
+                "item/empty_armor_slot_boots",
+            ]
+        );
+        assert_eq!(
+            additions[..m],
+            [
+                "item/empty_slot_ingot",
+                "item/empty_slot_redstone_dust",
+                "item/empty_slot_lapis_lazuli",
+                "item/empty_slot_quartz",
+                "item/empty_slot_diamond",
+                "item/empty_slot_emerald",
+                "item/empty_slot_amethyst_shard",
+            ]
+        );
         assert_eq!(smithing_slot_icons(Some("minecraft:stick")).1, 0);
         assert_eq!(smithing_slot_icons(None).3, 0);
     }

@@ -245,7 +245,11 @@ impl FeatureCatalog {
                 object.insert("feature".into(), raw(expanded)?);
             }
             "minecraft:tree" => {
-                // PaleMossDecorator places the registry's pale_moss_patch by key.
+                // PaleMossDecorator places the registry's
+                // pale_moss_patch_bonemeal by key: 1.21.3 has no
+                // pale_moss_patch (that key is a 1.21.4 addition), so the
+                // 1.21.4 key would never resolve and the ground patch would
+                // never place.
                 let pale_moss = super::optional(&object, "decorators")
                     .map(|raw| serde_json::from_str::<Vec<Object>>(raw.get()))
                     .transpose()?
@@ -260,7 +264,7 @@ impl FeatureCatalog {
                                 == Some("minecraft:pale_moss")
                         })
                     });
-                const PATCH: &str = "minecraft:pale_moss_patch";
+                const PATCH: &str = "minecraft:pale_moss_patch_bonemeal";
                 if pale_moss && self.features.contains_key(PATCH) {
                     let expanded = self.named(PATCH, false, depth, work)?;
                     object.insert(super::tree::GROUND_FEATURE_KEY.into(), raw(expanded)?);

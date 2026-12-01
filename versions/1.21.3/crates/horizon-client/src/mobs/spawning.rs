@@ -89,7 +89,13 @@ impl LocalDifficulty {
         }
     }
 }
-/// The armour and toughness each vanilla armour piece adds.
+/// The armour and toughness each vanilla armour piece adds
+/// (`ArmorMaterial`: defense per slot and toughness — leather 1/3/2/1,
+/// golden 2/5/3/1, chainmail 2/5/4/1, iron 2/6/5/2, turtle 2 on the
+/// helmet only, diamond 3/8/6/3, netherite the same; toughness 2 for
+/// diamond, 3 for netherite, 0 for the rest). There is no copper
+/// armour in 1.21.3 (`ArmorMaterials` has no copper; it arrived with
+/// the copper age), so a copper piece adds nothing.
 pub fn armor_stats(item: &str) -> (f32, f32) {
     let Some(name) = item.strip_prefix("minecraft:") else {
         return (0.0, 0.0);
@@ -100,7 +106,6 @@ pub fn armor_stats(item: &str) -> (f32, f32) {
     let Some(slot) = slot else { return (0.0, 0.0) };
     let (points, toughness): ([f32; 4], f32) = match name.split('_').next() {
         Some("leather") => ([1.0, 3.0, 2.0, 1.0], 0.0),
-        Some("copper") => ([2.0, 4.0, 3.0, 1.0], 0.0),
         Some("golden") => ([2.0, 5.0, 3.0, 1.0], 0.0),
         Some("chainmail") => ([2.0, 5.0, 4.0, 1.0], 0.0),
         Some("iron") => ([2.0, 6.0, 5.0, 2.0], 0.0),
@@ -112,39 +117,35 @@ pub fn armor_stats(item: &str) -> (f32, f32) {
     (points[slot], toughness)
 }
 /// The armour and toughness a horse armor item adds in the body slot
-/// (`ArmorMaterial.createAttributes(ArmorType.BODY)`).
+/// (`ArmorMaterial.createAttributes(ArmorType.BODY)` adds the material's
+/// BODY defense and its toughness: leather 3, iron 5, golden 7, diamond
+/// 11 with toughness 2). Copper and netherite horse armor do not exist
+/// in 1.21.3 (`Items` has only the four), so they add nothing.
 pub fn horse_armor_stats(item: &str) -> (f32, f32) {
     match item.strip_prefix("minecraft:") {
         Some("leather_horse_armor") => (3.0, 0.0),
-        Some("copper_horse_armor") => (4.0, 0.0),
         Some("iron_horse_armor") => (5.0, 0.0),
         Some("golden_horse_armor") => (7.0, 0.0),
         Some("diamond_horse_armor") => (11.0, 2.0),
-        Some("netherite_horse_armor") => (19.0, 3.0),
         _ => (0.0, 0.0),
     }
 }
 /// `Mob.populateDefaultEquipmentSlots`: sometimes a set of armour, from the
-/// head down, of one random material.
+/// head down, of one random material — `nextInt(2)`, then three rolls at
+/// 0.095 that each raise the kind, over leather, golden, chainmail, iron,
+/// diamond (`getEquipmentForSlot`). No copper: it is not a 1.21.3 material.
 fn populate_armor(m: &mut Mob, d: &LocalDifficulty) {
     if m.random.next_float() >= 0.15 * d.special() {
         return;
     }
-    let mut kind = m.random.next_int_bound(3).unwrap_or(0);
+    let mut kind = m.random.next_int_bound(2).unwrap_or(0);
     for _ in 1..=3 {
-        if m.random.next_float() < 0.1087 {
+        if m.random.next_float() < 0.095 {
             kind += 1;
         }
     }
     let partial = if d.hard { 0.1 } else { 0.25 };
-    let material = [
-        "leather",
-        "copper",
-        "golden",
-        "chainmail",
-        "iron",
-        "diamond",
-    ][kind as usize];
+    let material = ["leather", "golden", "chainmail", "iron", "diamond"][kind as usize];
     for (i, piece) in ["helmet", "chestplate", "leggings", "boots"]
         .into_iter()
         .enumerate()
@@ -518,5 +519,81 @@ mod tests {
         let mut random = cow.random.clone();
         crate::mobs::finalize::halloween_head(&mut cow, &mut random, true);
         assert!(cow.extra.head.is_none());
+    }
+    /// `ArmorMaterial` in 1.21.3: the defense and toughness of each
+    /// material, and the BODY defense of each horse armor — with no
+    /// copper anywhere (it arrived with the copper age).
+    #[test]
+    fn armor_tables_have_no_copper() {
+        assert_eq!(armor_stats("minecraft:leather_helmet"), (1.0, 0.0));
+        assert_eq!(armor_stats("minecraft:golden_chestplate"), (5.0, 0.0));
+        assert_eq!(armor_stats("minecraft:chainmail_leggings"), (4.0, 0.0));
+        assert_eq!(armor_stats("minecraft:iron_boots"), (2.0, 0.0));
+        assert_eq!(armor_stats("minecraft:turtle_helmet"), (2.0, 0.0));
+        assert_eq!(armor_stats("minecraft:diamond_chestplate"), (8.0, 2.0));
+        assert_eq!(armor_stats("minecraft:netherite_helmet"), (3.0, 3.0));
+        assert_eq!(armor_stats("minecraft:copper_chestplate"), (0.0, 0.0));
+        assert_eq!(
+            horse_armor_stats("minecraft:leather_horse_armor"),
+            (3.0, 0.0)
+        );
+        assert_eq!(horse_armor_stats("minecraft:iron_horse_armor"), (5.0, 0.0));
+        assert_eq!(
+            horse_armor_stats("minecraft:golden_horse_armor"),
+            (7.0, 0.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:diamond_horse_armor"),
+            (11.0, 2.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:copper_horse_armor"),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:netherite_horse_armor"),
+            (0.0, 0.0)
+        );
+    }
+    /// `Mob.populateDefaultEquipmentSlots` in 1.21.3: `nextInt(2)` plus
+    /// three 0.095 rolls over leather, golden, chainmail, iron, diamond.
+    /// Copper is not a 1.21.3 material and never spawns on a mob.
+    #[test]
+    fn spawned_mobs_never_wear_copper() {
+        let Some(types) = types() else { return };
+        let difficulty = LocalDifficulty::new(3, 10_000_000, 3_600_000, 1.0);
+        assert_eq!(difficulty.special(), 1.0);
+        let mut pieces = 0;
+        let mut materials = std::collections::HashSet::new();
+        for id in 1..=4000u32 {
+            let kind = std::sync::Arc::new(types.types.get("minecraft:zombie").unwrap().clone());
+            let mut m = Mob::new(
+                id,
+                kind,
+                horizon_core::geometry::Vec3::new(0.5, 64.0, 0.5),
+                0.0,
+            );
+            finalize(&mut m, &BiomeFacts::default(), &difficulty);
+            for slot in [&m.extra.head, &m.extra.chest, &m.extra.legs, &m.extra.feet] {
+                if let Some(item) = slot {
+                    pieces += 1;
+                    let name: &str = item.as_ref();
+                    let mat = name
+                        .strip_prefix("minecraft:")
+                        .unwrap()
+                        .split('_')
+                        .next()
+                        .unwrap();
+                    assert_ne!(mat, "copper", "a zombie spawned in copper");
+                    materials.insert(mat.to_owned());
+                }
+            }
+        }
+        assert!(pieces > 100, "only {pieces} pieces on 4000 zombies");
+        for want in ["leather", "golden", "chainmail", "iron"] {
+            assert!(materials.contains(want), "no {want}: {materials:?}");
+        }
+        // Diamond is rare (three 0.095 rolls after a 1-in-2 start) and may
+        // not appear in 4000 spawns; its absence is not a failure.
     }
 }

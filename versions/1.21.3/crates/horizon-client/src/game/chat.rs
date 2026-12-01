@@ -1530,16 +1530,7 @@ impl Game<'_> {
                 }
             }
             Some(ClickEvent::RunCommand(command)) => self.click_command(&command),
-            // Screen.defaultHandleGameClickEvent: the dialog opens over the
-            // screen, and closes back to it.
-            Some(ClickEvent::ShowDialog(dialog)) => self.show_dialog_ref(&dialog),
-            // Screen.defaultHandleGameClickEvent: custom actions retain chat.
-            Some(ClickEvent::Custom { id, payload }) => {
-                if let Some(remote) = &self.remote {
-                    remote.session.send_custom_click(&id, payload);
-                }
-            }
-            // Screen.defaultHandleClickEvent: a page link means nothing in chat.
+            // Screen.handleComponentClicked's default arm: a page link means nothing in chat.
             Some(ClickEvent::ChangePage(_)) | None => {}
         }
     }
@@ -1859,7 +1850,7 @@ impl Game<'_> {
             max_snow_accumulation_height: r.int("max_snow_accumulation_height"),
             spawn_mobs: r.bool("spawn_mobs"),
             spawn_monsters: r.bool("spawn_monsters"),
-            fire_spread_radius_around_player: r.int("fire_spread_radius_around_player"),
+            do_fire_tick: r.bool("doFireTick"),
             spread_vines: r.bool("spread_vines"),
         }
     }

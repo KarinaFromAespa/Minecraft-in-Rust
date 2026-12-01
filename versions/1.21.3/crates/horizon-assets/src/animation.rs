@@ -1,4 +1,8 @@
-//! Java Edition 26.3 animation metadata and sprite tick selection.
+//! Java Edition 1.21.3 animation metadata and sprite tick selection.
+//! Parsed with the 1.21.3 `AnimationMetadataSectionSerializer` rules
+//! (Gson, not the 1.21.4 codec): a present-but-null value is read and
+//! rejected, never treated as absent; a frame entry that is neither a
+//! number, a string/boolean primitive nor an object is skipped.
 use crate::json::*;
 use serde_json::value::RawValue;
 
@@ -52,65 +56,181 @@ pub struct ModeInputs<'a> {
 fn optional<'a>(object: &Object<'a>, name: &str) -> Option<&'a RawValue> {
     object.get(name).copied().filter(|v| v.get() != "null")
 }
-fn bounded_integer(value: &RawValue, minimum: i32) -> Result<i32> {
-    // A lenient JsonParser exposes scanner failures as strings, which the
-    // uncompressed numeric codec rejects. Model streams instead reject them
-    // globally, even inside ignored fields.
-    if !native_number_token(value.get()) {
-        return Err(error(
-            "native reader classifies animation number as a string",
-        ));
+/// A vanilla field as 1.21.3's Gson reader sees it: a missing key is
+/// absent, but a present-but-null value is read and rejected by
+/// `GsonHelper.convertTo*` — it is never treated as absent the way a
+/// codec's optional field would treat it.
+fn present<'a>(object: &Object<'a>, name: &str) -> Result<Option<&'a RawValue>> {
+    match object.get(name).copied() {
+        Some(v) if v.get() == "null" => Err(error("animation field is null")),
+        value => Ok(value),
     }
-    let value = integer(value)?;
-    if value < minimum {
-        return Err(error("animation integer outside codec range"));
+}
+/// Gson's number reading, as 1.21.3's `GsonHelper.convertToInt` uses it, in
+/// two stages. First `JsonReader.peekNumber` classifies the token: a token
+/// of 1024+ chars, or one whose wrapping i64 scan hits zero mid-number
+/// (the accumulated value wraps to exactly 0, which the scanner reads as
+/// a leading zero), is an unquoted literal, not a number — `convertToInt`
+/// then throws `JsonSyntaxException`. Otherwise
+/// `LazilyParsedNumber.intValue` reads it: `Integer.parseInt`, then
+/// `(int) Long.parseLong`, then `new BigDecimal(value).intValue()` —
+/// exact decimal digits, truncated toward zero, low 32 bits. The
+/// BigDecimal exponent is a scale, not an int: `1e2147483648` reads as 0,
+/// and `1e100` is 0 because 10^100 is divisible by 2^32. There is no f64
+/// saturation anywhere in the chain.
+fn gson_int(raw: &RawValue) -> Result<i32> {
+    let token = raw.get();
+    if !matches!(token.as_bytes().first(), Some(b'-' | b'0'..=b'9')) {
+        return Err(error("animation number is not numeric"));
     }
-    Ok(value)
+    if !native_number_token(token) {
+        return Err(error("animation number is an unquoted literal"));
+    }
+    if let Ok(value) = token.parse::<i32>() {
+        return Ok(value);
+    }
+    if let Ok(value) = token.parse::<i64>() {
+        return Ok(value as i32);
+    }
+    let (mantissa, exponent) = token.split_once(['e', 'E']).unwrap_or((token, "0"));
+    let exponent: i64 = exponent
+        .parse()
+        .map_err(|_| error("invalid animation number"))?;
+    let negative = mantissa.starts_with('-');
+    let mantissa = mantissa.strip_prefix('-').unwrap_or(mantissa);
+    let fractional = mantissa
+        .split_once('.')
+        .map_or(0, |(_, fraction)| fraction.len());
+    let scale = fractional as i64 - exponent;
+    let digits = mantissa.bytes().filter(|c| *c != b'.');
+    let count = mantissa.len() - usize::from(mantissa.contains('.'));
+    let take = (count as i64 - scale.max(0)).max(0) as usize;
+    let mut value = 0u32;
+    for digit in digits.take(take) {
+        value = value.wrapping_mul(10).wrapping_add(u32::from(digit - b'0'));
+    }
+    if scale < 0 {
+        // 10^32 and larger are divisible by 2^32.
+        value = if scale <= -32 {
+            0
+        } else {
+            value.wrapping_mul(10u32.wrapping_pow((-scale) as u32))
+        };
+    }
+    Ok(if negative {
+        value.wrapping_neg()
+    } else {
+        value
+    } as i32)
+}
+/// Gson's `JsonPrimitive.getAsBoolean`, as 1.21.3's
+/// `GsonHelper.convertToBoolean` uses it: any primitive converts, true
+/// only for the boolean `true` or the string `"true"` (case-insensitive);
+/// objects, arrays and null throw.
+fn gson_bool(raw: &RawValue) -> Result<bool> {
+    let text = raw.get();
+    match text.as_bytes().first() {
+        Some(b'"') => {
+            let value: String = serde_json::from_str(text)?;
+            Ok(value.eq_ignore_ascii_case("true"))
+        }
+        Some(b't' | b'f' | b'-' | b'0'..=b'9') => Ok(text.eq_ignore_ascii_case("true")),
+        _ => Err(error("animation boolean is not a primitive")),
+    }
+}
+/// A 1.21.3 size field (`width`, `height`): absent or exactly -1 means
+/// unknown (`UNKNOWN_SIZE`); anything else must be a positive int
+/// (`GsonHelper.getAsInt` with default -1, validated 1..MAX when present
+/// and not -1).
+fn size_field(fields: &Object, name: &str) -> Result<Option<i32>> {
+    match present(fields, name)? {
+        None => Ok(None),
+        Some(v) => {
+            let size = gson_int(v)?;
+            if size == -1 {
+                Ok(None)
+            } else if size < 1 {
+                Err(error("animation size outside codec range"))
+            } else {
+                Ok(Some(size))
+            }
+        }
+    }
 }
 impl AnimationMetadata {
-    /// Decode the animation section itself, using the uncompressed JsonOps codec
-    /// rules. Numeric primitives truncate and wrap as Java Number.intValue does;
-    /// strings and booleans are not numbers. Null optional fields are absent.
+    /// Decode the animation section itself, with the 1.21.3
+    /// `AnimationMetadataSectionSerializer` rules. `frametime` defaults to
+    /// 1 and must be 1..MAX; `width`/`height` default to unknown (-1) and
+    /// must be 1..MAX when present; `interpolate` defaults to false; a
+    /// frame is a plain index (unvalidated, like the serializer's primitive
+    /// branch) or an object with a required `index` (0..MAX) and an
+    /// optional `time` (1..MAX when present). Null or array frame entries
+    /// are skipped, as the serializer's `getFrame` returns null for them.
     pub fn from_json(text: &str) -> Result<Self> {
         let raw: &RawValue = serde_json::from_str(text)?;
         let fields = object(raw)?;
-        let positive = |name| {
-            optional(&fields, name)
-                .map(|v| bounded_integer(v, 1))
-                .transpose()
-        };
-        let frames = optional(&fields, "frames")
-            .map(|v| {
+        let frames = match present(&fields, "frames")? {
+            Some(v) => Some(
                 array(v)?
                     .into_iter()
-                    .map(|v| {
-                        if v.get().starts_with('{') {
+                    .map(|v| match v.get().as_bytes().first().copied() {
+                        Some(b'{') => {
                             let fields = object(v)?;
-                            Ok(AnimationFrame {
-                                index: bounded_integer(required(&fields, "index")?, 0)?,
-                                time: optional(&fields, "time")
-                                    .map(|v| bounded_integer(v, 1))
-                                    .transpose()?,
-                            })
-                        } else {
-                            Ok(AnimationFrame {
-                                index: bounded_integer(v, 0)?,
-                                time: None,
-                            })
+                            let time = match present(&fields, "time")? {
+                                Some(v) => {
+                                    let time = gson_int(v)?;
+                                    if time < 1 {
+                                        return Err(error(
+                                            "animation frame time outside codec range",
+                                        ));
+                                    }
+                                    Some(time)
+                                }
+                                None => None,
+                            };
+                            let index = gson_int(required(&fields, "index")?)?;
+                            if index < 0 {
+                                return Err(error("animation frame index outside codec range"));
+                            }
+                            Ok(Some(AnimationFrame { index, time }))
                         }
+                        Some(b'-') | Some(b'0'..=b'9') => Ok(Some(AnimationFrame {
+                            index: gson_int(v)?,
+                            time: None,
+                        })),
+                        // A string or boolean primitive is not a number:
+                        // Gson's convertToInt throws. Anything else here is
+                        // JsonNull or a JsonArray, for which getFrame
+                        // returns null and the entry is skipped.
+                        Some(b'"') | Some(b't') | Some(b'f') => {
+                            Err(error("animation frame is not numeric"))
+                        }
+                        _ => Ok(None),
                     })
                     .collect::<Result<Vec<_>>>()
-            })
-            .transpose()?;
+                    .map(|frames| frames.into_iter().flatten().collect::<Vec<_>>())?,
+            ),
+            None => None,
+        };
+        let frame_time = match present(&fields, "frametime")? {
+            Some(v) => {
+                let time = gson_int(v)?;
+                if time < 1 {
+                    return Err(error("animation frametime outside codec range"));
+                }
+                time
+            }
+            None => 1,
+        };
         Ok(Self {
             frames,
-            width: positive("width")?,
-            height: positive("height")?,
-            frame_time: positive("frametime")?.unwrap_or(1),
-            interpolate: optional(&fields, "interpolate")
-                .map(|v| serde_json::from_str(v.get()))
-                .transpose()?
-                .unwrap_or(false),
+            width: size_field(&fields, "width")?,
+            height: size_field(&fields, "height")?,
+            frame_time,
+            interpolate: match present(&fields, "interpolate")? {
+                Some(v) => gson_bool(v)?,
+                None => false,
+            },
             mode: optional(&fields, "mode")
                 .and_then(|v| serde_json::from_str::<String>(v.get()).ok())
                 .map(|mode| {
@@ -146,7 +266,9 @@ impl AnimationMetadata {
             return Err(error("nonpositive default animation duration"));
         }
         let sequence: Vec<_> = match &self.frames {
-            Some(frames) => frames
+            // An explicitly empty list fills like an absent one: vanilla
+            // fills the frame list when forEachFrame yields nothing.
+            Some(frames) if !frames.is_empty() => frames
                 .iter()
                 .filter_map(|v| {
                     let time = v.time.unwrap_or(self.frame_time);
@@ -154,7 +276,7 @@ impl AnimationMetadata {
                         .then_some((v.index as u32, time as u32))
                 })
                 .collect(),
-            None => (0..physical_frames)
+            _ => (0..physical_frames)
                 .map(|i| (i, self.frame_time as u32))
                 .collect(),
         };
@@ -197,8 +319,11 @@ pub struct AnimationSample {
     pub next_frame: u32,
     pub dirty: bool,
     pub needs_draw: bool,
-    /// Native drawToAtlas encodes floor((subFrame / time) * 1000) in its
-    /// first-vertex argument. This is not a claim about GPU interpolation pixels.
+    /// `dirty` is the frame changing on this tick (or the first frame);
+    /// `needs_draw` is whether 1.21.3 uploads on this tick — a changed
+    /// frame on a roll, or an interpolated blend on a tick that stays in
+    /// the frame while the next frame differs. A roll to the same index,
+    /// and a blend between two copies of the same frame, upload nothing.
     pub interpolation_millis: u32,
 }
 impl AnimationClip {
@@ -225,13 +350,18 @@ impl AnimationClip {
         let (frame, duration) = self.sequence[index];
         let previous = (index + self.sequence.len() - 1) % self.sequence.len();
         let dirty = tick == 0 || (sub_frame == 0 && frame != self.sequence[previous].0);
+        let next_frame = self.sequence[(index + 1) % self.sequence.len()].0;
         AnimationSample {
             sequence_index: index,
             sub_frame,
             frame,
-            next_frame: self.sequence[(index + 1) % self.sequence.len()].0,
+            next_frame,
             dirty,
-            needs_draw: self.interpolate || dirty,
+            // 1.21.3's ticker uploads a new frame only when the roll
+            // changes the index, and an interpolated frame only while it
+            // stays in a frame whose next frame differs; anything else
+            // uploads nothing, even with interpolate on.
+            needs_draw: dirty || (self.interpolate && sub_frame != 0 && frame != next_frame),
             interpolation_millis: ((sub_frame as f32 / duration as f32) * 1000.0) as u32,
         }
     }
@@ -361,5 +491,206 @@ mod mode_tests {
         let day = clip(r#"{"frametime": 1, "mode": "day_time", "time_cycle_duration": 1000}"#);
         assert_eq!(frame(&day, 250, 0.0, 0.0), 1);
         assert_eq!(frame(&day, 1250, 0.0, 0.0), 1);
+    }
+}
+
+#[cfg(test)]
+mod serializer_tests {
+    use super::*;
+
+    fn parsed(mcmeta: &str) -> AnimationMetadata {
+        AnimationMetadata::from_json(mcmeta).unwrap()
+    }
+
+    #[test]
+    fn a_present_null_is_read_not_skipped() {
+        // 1.21.3's GsonHelper reads a present key and convertTo* throws on
+        // JsonNull; only a missing key takes the default.
+        for mcmeta in [
+            r#"{"frametime": null}"#,
+            r#"{"width": null}"#,
+            r#"{"height": null}"#,
+            r#"{"interpolate": null}"#,
+            r#"{"frames": null}"#,
+            r#"{"frames": [{"index": 0, "time": null}]}"#,
+        ] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+        assert_eq!(parsed(r#"{"frametime": 1}"#).frame_time, 1);
+        assert_eq!(parsed(r#"{}"#).frame_time, 1);
+        assert_eq!(parsed(r#"{}"#).width, None);
+    }
+
+    #[test]
+    fn explicit_minus_one_size_is_unknown() {
+        // The serializer defaults width/height to UNKNOWN_SIZE (-1) and
+        // only validates when the value is not -1.
+        let meta = parsed(r#"{"width": -1, "height": 8}"#);
+        assert_eq!((meta.width, meta.height), (None, Some(8)));
+        assert_eq!(meta.frame_size(16, 64), [16, 8]);
+        assert_eq!(parsed(r#"{"width": -1}"#).frame_size(16, 64), [16, 16]);
+        for mcmeta in [r#"{"width": 0}"#, r#"{"width": -2}"#, r#"{"height": 0}"#] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn null_or_array_frame_entries_are_skipped() {
+        // getFrame returns null for anything neither primitive nor object,
+        // and the serializer drops null frames.
+        let meta = parsed(r#"{"frames": [null, [1], 0]}"#);
+        assert_eq!(
+            meta.frames,
+            Some(vec![AnimationFrame {
+                index: 0,
+                time: None
+            }])
+        );
+        assert!(parsed(r#"{"frames": [null]}"#).frames.unwrap().is_empty());
+        // A string or boolean primitive is not a number: convertToInt throws.
+        for mcmeta in [r#"{"frames": ["x"]}"#, r#"{"frames": [true]}"#] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn a_primitive_frame_index_is_unvalidated() {
+        // The serializer's primitive branch has no range check; the index
+        // only drops out later, when the sprite clips it to the image.
+        let meta = parsed(r#"{"frames": [-1, 0, 1]}"#);
+        assert_eq!(meta.frames.as_ref().unwrap()[0].index, -1);
+        let clip = meta.clip(2).unwrap().unwrap();
+        assert_eq!(clip.sequence(), &[(0, 1), (1, 1)]);
+        // The object branch does validate: index is required and 0..MAX.
+        for mcmeta in [
+            r#"{"frames": [{"index": -1}]}"#,
+            r#"{"frames": [{}]}"#,
+            r#"{"frames": [{"time": 2}]}"#,
+        ] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn gson_integers_follow_bigdecimal() {
+        // LazilyParsedNumber.intValue: parseInt, then (int) parseLong,
+        // then BigDecimal.intValue — exact digits, truncated, low 32 bits.
+        assert_eq!(parsed(r#"{"width": 4294967297}"#).width, Some(1));
+        assert_eq!(parsed(r#"{"width": 9223372036854775809}"#).width, Some(1));
+        assert_eq!(parsed(r#"{"width": 1.9}"#).width, Some(1));
+        assert_eq!(parsed(r#"{"width": 4294967312.9}"#).width, Some(16));
+        // 10^100 and 10^9999 are divisible by 2^32, so they read as 0.
+        for mcmeta in [
+            r#"{"width": 1e100}"#,
+            r#"{"width": 1e9999}"#,
+            r#"{"width": 1e10000}"#,
+            r#"{"width": 1e2147483647}"#,
+            r#"{"frametime": 1e100}"#,
+        ] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+        // The BigDecimal exponent is a scale, not an int: 1e2147483648
+        // reads as 0 (10^2147483648 is divisible by 2^32), so it is an
+        // invalid size here but a valid primitive index below.
+        assert!(AnimationMetadata::from_json(r#"{"width": 1e2147483648}"#).is_err());
+        assert!(AnimationMetadata::from_json(r#"{"frametime": 1e-9999}"#).is_err());
+        assert!(AnimationMetadata::from_json(r#"{"width": -0.9}"#).is_err());
+        // A 1023-digit repunit wraps to a negative int, so it is not a size.
+        assert!(
+            AnimationMetadata::from_json(&format!(r#"{{"width": {}}}"#, "1".repeat(1023))).is_err()
+        );
+        // An exponent of 2^31 reads as 0, so it is a valid primitive index.
+        assert_eq!(
+            parsed(r#"{"frames": [1e2147483648]}"#).frames,
+            Some(vec![AnimationFrame {
+                index: 0,
+                time: None
+            }])
+        );
+        // The JsonReader scanner rejects these as numbers: 2^64 + 1 and
+        // 10^64 + 1 both wrap the i64 scan to exactly zero mid-number, and
+        // a 1024-digit token overflows the reader's buffer — each is an
+        // unquoted literal, so convertToInt throws.
+        for mcmeta in [
+            format!(r#"{{"width": {}}}"#, 1844674407370955161601u128),
+            format!(r#"{{"width": -{}}}"#, 1844674407370955161601u128),
+            format!(r#"{{"width": {}}}"#, "1".repeat(1024)),
+            format!(r#"{{"width": 1{}1}}"#, "0".repeat(64)),
+            format!(r#"{{"frames": [{}, 0]}}"#, 1844674407370955161601u128),
+            format!(r#"{{"frames": [1{}1, 0]}}"#, "0".repeat(64)),
+            format!(r#"{{"frames": [{}, 0]}}"#, "1".repeat(1024)),
+        ] {
+            assert!(
+                AnimationMetadata::from_json(&mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn interpolate_reads_any_primitive_like_gson() {
+        // JsonPrimitive.getAsBoolean: true only for boolean true or the
+        // string "true"; every other primitive reads as false.
+        assert!(!parsed(r#"{"interpolate": 1}"#).interpolate);
+        assert!(!parsed(r#"{"interpolate": 1.9}"#).interpolate);
+        assert!(!parsed(r#"{"interpolate": 0}"#).interpolate);
+        assert!(parsed(r#"{"interpolate": "true"}"#).interpolate);
+        assert!(parsed(r#"{"interpolate": "True"}"#).interpolate);
+        assert!(!parsed(r#"{"interpolate": "yes"}"#).interpolate);
+        for mcmeta in [r#"{"interpolate": {}}"#, r#"{"interpolate": []}"#] {
+            assert!(
+                AnimationMetadata::from_json(mcmeta).is_err(),
+                "{mcmeta} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_frames_list_fills_like_an_absent_one() {
+        // Vanilla fills the frame list when forEachFrame yields nothing,
+        // whether the key is absent, empty, or all entries were skipped.
+        let clip = parsed(r#"{"frames": []}"#).clip(4).unwrap().unwrap();
+        assert_eq!(clip.sequence(), &[(0, 1), (1, 1), (2, 1), (3, 1)]);
+        let clip = parsed(r#"{"frames": [null]}"#).clip(4).unwrap().unwrap();
+        assert_eq!(clip.sequence(), &[(0, 1), (1, 1), (2, 1), (3, 1)]);
+    }
+
+    #[test]
+    fn needs_draw_follows_the_1_21_3_upload_decision() {
+        // Two copies of the same frame, interpolating: the ticker rolls
+        // to the same index and skips the blend between identical frames,
+        // so no tick after the first uploads anything.
+        let clip = parsed(r#"{"frames": [2, 2], "interpolate": true, "frametime": 1}"#)
+            .clip(4)
+            .unwrap()
+            .unwrap();
+        assert!(clip.sample(0).needs_draw);
+        assert!(!clip.sample(1).needs_draw);
+        assert!(!clip.sample(1).dirty);
+        assert!(!clip.sample(2).needs_draw);
+        // Distinct neighbours still blend on the ticks between rolls.
+        let clip = parsed(r#"{"frames": [0, 1], "interpolate": true, "frametime": 2}"#)
+            .clip(4)
+            .unwrap()
+            .unwrap();
+        assert!(clip.sample(1).needs_draw);
+        assert!(!clip.sample(1).dirty);
+        assert!(clip.sample(2).needs_draw);
+        assert!(clip.sample(2).dirty);
     }
 }

@@ -3,7 +3,7 @@
 
 Uses actual DataComponents.ENCHANTMENT_GLINT_OVERRIDE codecs and ItemStack.hasFoil
 on both pinned JARs. Rust decodes stack NBT, constructs the production render view
-and resolves synthetic foil and custom-model flag layers. No game window, sprites or GPU are needed.
+and resolves synthetic foil and custom-model-data override layers. No game window, sprites or GPU are needed.
 """
 import json
 import os
@@ -30,12 +30,10 @@ def corpus():
 
 
 def flags_corpus():
-    forms = ['[B;1b,0b]', '[I;1,0]', '[L;1L,0L]', '[1b,0b]', '[1s,0s]',
-             '[1,0]', '[1L,0L]', '[0.5f,-0.0f]', '[0.5d,-0.0d]']
-    for form in forms:
-        nbt = '{flags:' + form + ',floats:[1.25f],colors:[1193046],strings:["keep"]}'
-        for index in range(3):
-            yield {'id': f'{form}:{index}', 'kind': 'flags', 'nbt': nbt, 'index': index}
+    # 1.21.3's CustomModelData is a single int; the overrides select on its
+    # value (3 -> three, 1 -> one, anything else -> the base model).
+    for value in [-1, 0, 1, 2, 3, 4]:
+        yield {'id': f'{value}', 'kind': 'flags', 'nbt': str(value)}
 
 
 def main():
@@ -85,15 +83,15 @@ def main():
     subprocess.run(['java', '-Xmx512M', '-cp', os.pathsep.join([str(classes), str(jars['client']), deps]),
                     'dev.horizonlab.parity.VanillaStackModelFlagsOracle', str(flags_inputs), str(flags_output)], check=True)
     actual_flags, expected_flags = rows(build / 'rust-flags.jsonl'), rows(flags_output)
-    assert len(actual_flags) == len(expected_flags) == len(list(flags_corpus())), 'Custom model flag output length differs'
-    assert actual_flags == expected_flags, f'Custom model flags differ: {[(a,b) for a,b in zip(actual_flags,expected_flags) if a != b][:3]}'
-    native.append({'side': 'client', 'component': 'custom_model_data.flags', 'matched': len(actual_flags)})
+    assert len(actual_flags) == len(expected_flags) == len(list(flags_corpus())), 'Custom model data output length differs'
+    assert actual_flags == expected_flags, f'Custom model data differs: {[(a,b) for a,b in zip(actual_flags,expected_flags) if a != b][:3]}'
+    native.append({'side': 'client', 'component': 'custom_model_data', 'matched': len(actual_flags)})
     base.ensure_sources_unchanged(sources, tested)
     lab.write_json(report_path, {'schema': 1, 'platform': platform.platform(),
-                                'manifest_sha1': lock['minecraft']['manifest_sha1'], 'minecraft': lock['minecraft']['version'], 'cases': len(actual), 'custom_model_flag_cases': len(actual_flags),
+                                'manifest_sha1': lock['minecraft']['manifest_sha1'], 'minecraft': lock['minecraft']['version'], 'cases': len(actual), 'custom_model_data_cases': len(actual_flags),
                                 'references': native, 'sources_sha256': tested,
-                                'scope': 'NBT boolean decoding, JSON render bridge, standard model-layer foil and custom-model conditional selection. No GPU drawing or invalid command validation.'})
-    print(f'Stack boolean components: {len(actual)} foil cases match each pinned JAR; {len(actual_flags)} model flag cases match the client; {report_path}')
+                                'scope': 'NBT boolean decoding, JSON render bridge, standard model-layer foil and custom-model-data override selection. No GPU drawing or invalid command validation.'})
+    print(f'Stack boolean components: {len(actual)} foil cases match each pinned JAR; {len(actual_flags)} custom-model-data cases match the client; {report_path}')
 
 
 if __name__ == '__main__':
