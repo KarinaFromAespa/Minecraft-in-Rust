@@ -13,8 +13,11 @@ use super::tracker::loop_tracker;
 use super::types::*;
 use crate::game::{
     dragon::rreturn_dragon::FightExt,
+    end::rreturn_end::EndExt,
     fishing::rreturn_fishing::HookExt,
+    potions::rreturn_potions::PotionStateExt,
     potions::rreturn_potions::ThrownPotionsSnapshot,
+    stats::rreturn_stats::StatsExt,
 };
 use horizon_client::{
     chunk::Chunk,
