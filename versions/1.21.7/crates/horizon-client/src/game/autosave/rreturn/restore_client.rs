@@ -2,6 +2,7 @@ use super::scrub_timeline::with_scrub_ring;
 use super::super::Game;
 use super::benchmark::*;
 use super::snapshots::*;
+use crate::game::remote::rreturn_remote::RemoteExt;
 use horizon_client::{
     chunk::Chunk,
     fast_hash::FxHashMap,
@@ -63,7 +64,7 @@ pub fn apply_client_level_rollback(game: &mut Game<'_>, slot: &str) {
     game.riding_cart_sounds = None;
     game.pad.menu.stop_craft();
     game.pad_clear_focus();
-    game.pad_player_replaced();
+    game.pad.player_replaced();
     game.far_beacons.clear();
     game.test_highlights.clear();
     game.spawner_tick_positions.clear();
@@ -72,7 +73,8 @@ pub fn apply_client_level_rollback(game: &mut Game<'_>, slot: &str) {
     game.particles.sounds.clear();
     game.pickups.clear();
     game.transient_blocks.clear();
-    game.world.immediate_sections.clear();
+    // 1.21.7 has no immediate-remesh queue: `dirty_sections` is the remesh
+    // queue, and it keeps the marks the rollback is about to make.
     game.destroying.clear();
     game.item_activation.reset();
     game.titles = Default::default();

@@ -1,6 +1,6 @@
 use super::super::{Dim, Game};
 use super::benchmark::*;
-use super::capture::capture_level_snapshot;
+use super::capture::{capture_level_snapshot, restore_stopwatches_elapsed};
 use super::hydration::hydrate_slot_from_disk_on_server;
 use super::restore_level::apply_level_snapshot_in_place;
 use super::restore_players::{restore_offline_files, restore_players_on_rollback};
@@ -8,9 +8,13 @@ use super::snapshots::*;
 use super::storage::{restore_disk_files_for_slot_opts, slot_dir};
 use super::tracker::loop_tracker;
 use super::types::*;
+use crate::game::dragon::rreturn_dragon::FightExt;
+use crate::game::end::rreturn_end::EndExt;
+use crate::game::stats::rreturn_stats::StatsExt;
 use horizon_client::bossbar::BossBars;
+use horizon_client::save::write_dat;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     sync::Arc,
 };
@@ -235,7 +239,7 @@ pub fn apply_timeline_snapshot_on_server(
     game.sculk.tracker_loaded = true;
     game.sculk.darkness = snap.sculk_darkness;
     game.adv.toasts.clear();
-    game.adv.last_inventory = None;
+    game.adv.last_inventory = 0;
     game.adv.levitation = None;
     game.adv.marks = Default::default();
     game.adv.changed.clear();
@@ -244,7 +248,7 @@ pub fn apply_timeline_snapshot_on_server(
     game.next_entity = snap.next_entity;
     game.ticked_entities_through = snap.ticked_entities_through;
     game.ordered.announced = snap.ordered_announced;
-    game.creatures.cat.next_tick = snap.cat_tick;
+    game.creatures.cat_tick = snap.cat_tick;
     game.stats.rreturn_set_phantom_tick(snap.phantom_tick);
     game.level.player_extra = snap.player_extra.clone();
     game.creatures.shoulder_time = snap.shoulder_time.clone();
@@ -256,9 +260,7 @@ pub fn apply_timeline_snapshot_on_server(
             game.load_ominous_item_spawner(onbt.clone());
             let last_idx = game.ominous_spawners.len().saturating_sub(1);
             if !game.ominous_spawners.is_empty() {
-                game.ominous_spawners.update(last_idx, |last| {
-                    last.id = *oid;
-                });
+                game.ominous_spawners[last_idx].id = *oid;
             }
         }
         game.next_entity = saved_next;
@@ -271,20 +273,31 @@ pub fn apply_timeline_snapshot_on_server(
     if policy.block_entities {
         game.lid_openers = snap.lid_openers.clone();
     }
-    game.entity_attachments = snap.entity_attachments.clone();
-    game.player_state.attachments.clone_from(&snap.player_attachments);
-    if let Some(host) = game.lan.as_mut() {
-        host.hub.guests.update_all(|g| {
-            if let Some(att) = snap.guest_attachments.get(&g.uuid) {
-                *g.attachments = att.clone();
+    // The snapshot keys entity attachments by entity id, but the game keys
+    // them by entity UUID: invert the snapshot's own id->UUID maps (one per
+    // level), the reverse of capture's `entity_attachments_by_id`.
+    // Attachments whose id has no UUID in the snapshot are dropped.
+    game.entity_attachments.clear();
+    for level_snap in snap.levels.values() {
+        for (&id, uuid) in &level_snap.persist_uuids {
+            if let Some(att) = snap.entity_attachments.get(&id) {
+                game.entity_attachments.insert(*uuid, att.clone());
             }
-        });
+        }
+    }
+    game.player_attachments.clone_from(&snap.player_attachments);
+    if let Some(host) = game.lan.as_mut() {
+        for g in host.hub.guests.iter_mut() {
+            if let Some(att) = snap.guest_attachments.get(&g.uuid) {
+                g.attachments = att.clone();
+            }
+        }
     }
     if policy.player_stats {
         game.stats.events.clear();
     }
     game.fns.schedule = snap.scheduled_events.clone();
-    game.sync_schedule_registry();
+    game.sync_function_registries();
     game.cmds.post_effects = snap.cmd_post_effects.clone();
     game.exec = Default::default();
     game.maps = Default::default();
@@ -304,17 +317,30 @@ pub fn apply_timeline_snapshot_on_server(
                     let _ = fs::remove_file(&trader_path);
                 }
             }
+            // No `load_trader_data` call: it is private, and the spawner
+            // loads lazily — the next `tick_wandering_trader` reads the
+            // file just written, exactly as a fresh world would.
             game.creatures.reset_trader();
-            game.load_trader_data();
         }
         RollbackOrigin::ScrubSnapshot { .. } => {
-            if let Some(tag) = &snap.trader_tag {
-                game.creatures.reset_trader();
-                game.creatures.trader.load(tag.get("data"));
-            } else if game.creatures.trader.to_save().is_some() {
-                game.creatures.reset_trader();
-                game.creatures.trader.load(None);
+            // No `load`/`to_save` exists for the 1.21.7 trader spawner:
+            // the trader dat file is the single source of truth, so write
+            // the snapshot's tag back (or remove the file when the snapshot
+            // has none) and reset; the next `tick_wandering_trader`
+            // lazily loads the file's `data` compound.
+            let trader_path = trader_dat_path(&game.world_root);
+            match &snap.trader_tag {
+                Some(tag) => {
+                    if let Some(parent) = trader_path.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    let _ = write_dat(&trader_path, tag.clone());
+                }
+                None => {
+                    let _ = fs::remove_file(&trader_path);
+                }
             }
+            game.creatures.reset_trader();
         }
     }
     bench_accum(Phase::Bosses, t_bosses);
@@ -358,7 +384,7 @@ pub fn apply_timeline_snapshot_on_server(
             }
             let saved_dim = game.dim;
             for (dim, items) in by_dim {
-                if game.dim != dim && game.enter_level(dim).is_err() {
+                if game.dim != dim && game.enter_level(None, dim).is_err() {
                     continue;
                 }
                 let mut temp_keys = Vec::new();
@@ -467,7 +493,7 @@ pub fn apply_timeline_snapshot_on_server(
                                     );
                                     t.id = ts.id;
                                     t.previous = ts.previous;
-                                    t.in_ground_time = ts.in_ground_time;
+                                    t.in_ground_time = ts.in_ground_time.max(0) as u32;
                                     t.no_physics = ts.no_physics;
                                     t.owner = ts.owner;
                                     t.guest = ts.guest;
@@ -494,7 +520,7 @@ pub fn apply_timeline_snapshot_on_server(
                                     super::super::potions::potion_cloud_from_nbt(&bs.nbt)
                                 {
                                     cloud.id = bs.id;
-                                    cloud.motion = bs.motion;
+                                    // 1.21.7's Breath has no motion field.
                                     cloud.from_dragon = bs.from_dragon;
                                     cloud.victims = bs.victims.clone();
                                     game.breath_clouds.push(cloud);
@@ -507,7 +533,7 @@ pub fn apply_timeline_snapshot_on_server(
                                 game.load_ominous_item_spawner(onbt.clone());
                                 if !game.ominous_spawners.is_empty() {
                                     let last = game.ominous_spawners.len() - 1;
-                                    game.ominous_spawners.update(last, |o| o.id = *oid);
+                                    game.ominous_spawners[last].id = *oid;
                                 }
                             }
                             for (&id, &u) in &ent.persist_uuids {
@@ -550,13 +576,15 @@ pub fn apply_timeline_snapshot_on_server(
                     let _ = game.save.flush();
                     restored_unloaded_count += temp_keys.len();
                     for k in &temp_keys {
-                        let _ = game.world.unload_chunk(*k);
-                        game.world.block_entities.unload_chunks(&[*k]);
+                        let _ = game.world.chunks.remove(k);
+                        game.world
+                            .block_entities
+                            .unload(|pos| (pos.0 >> 4, pos.2 >> 4) == *k);
                     }
                 }
             }
             if game.dim != saved_dim {
-                let _ = game.enter_level(saved_dim);
+                let _ = game.enter_level(None, saved_dim);
             }
         }
         for p in future_region_files {
@@ -589,8 +617,6 @@ pub fn apply_timeline_snapshot_on_server(
             game.world.shape,
             game.level.seed,
             &game.level.enabled_features,
-            game.res.biomes().clone(),
-            None,
         ) {
             if let Some(tables) = game.save.tables.get() {
                 let _ = fresh_save.tables.set(Arc::clone(tables));
@@ -605,7 +631,7 @@ pub fn apply_timeline_snapshot_on_server(
     }
 
     if game.dim != target_dim {
-        let _ = game.enter_level(target_dim);
+        let _ = game.enter_level(None, target_dim);
     }
 
     let saved_dims: HashSet<Dim> = snap.levels.keys().copied().collect();
@@ -630,7 +656,7 @@ pub fn apply_timeline_snapshot_on_server(
 
     for dim in other_dims {
         if let Some(level_snap) = snap.levels.get(&dim) {
-            if game.enter_level(dim).is_ok() {
+            if game.enter_level(None, dim).is_ok() {
                 if need_force_disk || !is_hot_rollback || disk_files_changed > 0 {
                     let new_save = horizon_client::save::SaveDir::new(
                         game.save.root.clone(),
@@ -654,7 +680,7 @@ pub fn apply_timeline_snapshot_on_server(
         }
     }
     if game.dim != target_dim {
-        let _ = game.enter_level(target_dim);
+        let _ = game.enter_level(None, target_dim);
         if need_force_disk || !is_hot_rollback || disk_files_changed > 0 {
             let new_save = horizon_client::save::SaveDir::new(
                 game.save.root.clone(),

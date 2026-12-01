@@ -128,7 +128,7 @@ pub fn report_status_json(game: &Game<'_>) -> String {
                     _ => "survival",
                 },
                 "on_ground": g.on_ground,
-                "flying": g.abilities.flying,
+                "flying": g.flying,
             })
         });
 

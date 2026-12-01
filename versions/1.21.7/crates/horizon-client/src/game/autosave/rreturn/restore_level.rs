@@ -3,6 +3,7 @@ use super::benchmark::*;
 use super::policy::*;
 use super::snapshots::*;
 use super::types::*;
+use crate::game::potions::rreturn_potions::PotionStateExt;
 use horizon_client::{
     chunk::Chunk,
     containers::BlockEntity,
@@ -286,9 +287,9 @@ pub fn apply_level_snapshot_in_place(
             .map(|&(pos, piston)| ([pos.x, pos.y, pos.z], piston.shape_state()))
             .collect();
         game.block_ticks.piston_pushes = snap.piston_pushes.clone();
-        game.block_ticks.retain_block_events(|_| false);
+        game.block_ticks.block_events.clear();
         for &ev in &snap.block_events {
-            game.block_ticks.queue_block_event(ev);
+            game.block_ticks.block_events.push(ev);
         }
     }
 
@@ -316,9 +317,7 @@ pub fn apply_level_snapshot_in_place(
             game.load_ominous_item_spawner(onbt.clone());
             let last_idx = game.ominous_spawners.len().saturating_sub(1);
             if !game.ominous_spawners.is_empty() {
-                game.ominous_spawners.update(last_idx, |last| {
-                    last.id = *oid;
-                });
+                game.ominous_spawners[last_idx].id = *oid;
             }
         }
         game.next_entity = saved_next;
@@ -333,7 +332,7 @@ pub fn apply_level_snapshot_in_place(
             m.previous_head_yaw = m.head_yaw;
             m.velocity = Default::default();
             m.extra.previous_velocity = Default::default();
-            m.extra.static_env_stamp = None;
+            // 1.21.7's `Extra` carries no static-environment stamp.
             m.needs_sync = true;
             m.sync_position = true;
         }
@@ -357,7 +356,7 @@ pub fn apply_level_snapshot_in_place(
         if let Some(d) = snap.dragon.as_ref().and_then(|d| d.to_live(game.level.seed)) {
             game.dragon.replace(d);
         } else {
-            game.dragon.discard();
+            game.dragon = None;
         }
         game.knot_ids.clone_from(&snap.knot_ids);
         game.persist = Default::default();
@@ -375,7 +374,7 @@ pub fn apply_level_snapshot_in_place(
                 let mut t = crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
                 t.id = ts.id;
                 t.previous = ts.previous;
-                t.in_ground_time = ts.in_ground_time;
+                t.in_ground_time = ts.in_ground_time.max(0) as u32;
                 t.no_physics = ts.no_physics;
                 t.owner = ts.owner;
                 t.guest = ts.guest;
@@ -404,17 +403,14 @@ pub fn apply_level_snapshot_in_place(
         for bs in &snap.breath_clouds {
             if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
                 cloud.id = bs.id;
-                cloud.motion = bs.motion;
+                // 1.21.7's Breath has no motion field.
                 cloud.from_dragon = bs.from_dragon;
                 cloud.victims = bs.victims.clone();
                 game.breath_clouds.push(cloud);
             } else if bs.from_dragon || bs.potion_none {
                 game.breath_clouds.push(super::super::dragon::Breath {
-                    attachment_lifetime: Default::default(),
-                    join: Default::default(),
                     id: bs.id,
                     at: bs.at,
-                    motion: bs.motion,
                     radius: bs.radius,
                     age: bs.age,
                     duration: bs.duration,
@@ -472,7 +468,8 @@ pub fn apply_level_snapshot_in_place(
     game.world.loaded_chunks.clear();
     game.world.modified.clear();
     if policy.blocks {
-        game.world.immediate_sections.clear();
+        // 1.21.7 has no immediate-remesh queue: `dirty_sections` is the
+        // remesh queue, and it keeps the marks the restore just made.
         game.world.watched_writes.clear();
         if let Some(writes) = game.world.path_writes.as_mut() {
             writes.clear();
@@ -500,7 +497,28 @@ pub fn apply_level_snapshot_in_place(
     game.world.attachments = snap.world_attachments.clone();
     game.world.attachment_syncs.clear();
 
-    game.last_hurt_by_player = snap.last_hurt_by_player.clone();
+    // The snapshot keeps the killer as a UUID (`PlayerCredit`), but the game
+    // keeps it as a guest connection (`None`: the player in place): invert
+    // capture's `hurt_by_player_from_game`. A credit whose guest has left
+    // resolves to nothing and is dropped.
+    game.last_hurt_by_player.clear();
+    let local = game
+        .level
+        .player_uuid
+        .map(horizon_client::lan::playerdata::ints_uuid)
+        .unwrap_or(0);
+    for (&id, &credit) in &snap.last_hurt_by_player {
+        if credit.0 == local {
+            game.last_hurt_by_player.insert(id, None);
+        } else if let Some(conn) = game
+            .lan
+            .as_ref()
+            .and_then(|host| host.hub.guests.iter().find(|g| g.uuid == credit.0))
+            .map(|g| g.conn)
+        {
+            game.last_hurt_by_player.insert(id, Some(conn));
+        }
+    }
     game.love_cause = snap.love_cause.clone();
     game.died.clear();
     game.combat = Default::default();
@@ -535,7 +553,8 @@ pub fn apply_level_snapshot_in_place(
     for be in game.world.block_entities.values_mut() {
         if let BlockEntity::Jukebox(j) = be {
             if j.playing {
-                j.loaded_clock = false;
+                // No `loaded_clock` flag in 1.21.7: restarting the song clock
+                // is just `ticks = 0`; `song_clock_present` stays as restored.
                 j.ticks = 0;
             }
         }
@@ -553,7 +572,7 @@ pub fn apply_level_snapshot_in_place(
     game.creatures.smash_pushes.clear();
     game.creatures.sweeps.clear();
     game.creatures.ticked.clear();
-    game.creatures.deferred_hits = false;
+    // 1.21.7's `Creatures` has no deferred-hit queue to clear.
     game.creatures.hook_targets.clear();
     game.creatures.hook_pulls.clear();
     game.creatures.tick_buffer.clear();
@@ -615,7 +634,10 @@ pub fn apply_level_snapshot_in_place(
     game.sign_edit = None;
     game.book = None;
     game.command_block_screen = None;
-    game.reset_entity_residency();
+    // No `reset_entity_residency` in 1.21.7: the per-column entity indexes
+    // (`mob_index`, `pass_mobs`, `item_columns`, `pickup_columns`) were
+    // already reset above, and `loaded_entities` / `entities_pending` /
+    // `loaded_chunks` / `modified` were cleared with the world state.
 
     bench_accum(Phase::SpawnNbt, t_entities);
     let entities_ms = (std::time::Instant::now() - t_entities).as_secs_f64() * 1000.0;

@@ -1,6 +1,10 @@
 use super::super::{Dim, Game};
 use super::policy::*;
 use super::snapshots::*;
+use crate::game::fishing::{
+    Hook,
+    rreturn_fishing::{GameFishingExt, HookExt},
+};
 use horizon_client::lan::guest::SavedBody;
 use horizon_core::{
     geometry::Vec3,
@@ -235,7 +239,7 @@ pub fn restore_players_on_rollback(
             if !tracked.is_empty() {
                 host.hub.guests[gi]
                     .send(&C::RemoveEntities(play::RemoveEntities { ids: tracked }));
-                host.hub.guests.update(gi, |g| g.tracker.clear());
+                host.hub.guests[gi].tracker.clear();
             }
 
             let mut close_windows = vec![0i32];
@@ -270,7 +274,7 @@ pub fn restore_players_on_rollback(
                     sound: None,
                 }));
             }
-            host.hub.guests.update(gi, |g| g.landing = false);
+            host.hub.guests[gi].landing = false;
 
             let is_singleplayer = host.hub.guests.len() == 1
                 || host.owner.as_ref().is_some_and(|o| o.uuid == uuid);
@@ -303,7 +307,8 @@ pub fn restore_players_on_rollback(
                 } else {
                     Vec::new()
                 };
-                host.hub.guests.update(gi, |g| {
+                {
+                    let g = &mut host.hub.guests[gi];
                     if policy.player_position {
                         g.dimension = gs.dimension.clone();
                         g.position = gs.position;
@@ -317,13 +322,15 @@ pub fn restore_players_on_rollback(
                     if policy.player_abilities {
                         g.game_mode = gs.game_mode;
                         g.previous_game_mode = gs.previous_game_mode;
-                        g.abilities.flying = gs.flying;
-                        g.abilities.flying_speed = gs.flying_speed;
-                        g.abilities.may_fly = gs.allow_flight;
+                        g.flying = gs.flying;
+                        g.flying_speed = gs.flying_speed;
+                        g.allow_flight = gs.allow_flight;
                     }
                     if policy.player_motion {
                         g.sprinting = gs.sprinting;
-                        g.client_sprinting = gs.sprinting;
+                        // The client's own sprint state is
+                        // `g.anticheat.sprinting` now; it is set after the
+                        // anticheat reset below, so the reset cannot wipe it.
                         g.sneaking = gs.sneaking;
                         g.fall_flying = gs.fall_flying;
                         g.client_is_floating = false;
@@ -344,7 +351,10 @@ pub fn restore_players_on_rollback(
 
                     let prev_vehicle = g.vehicle;
                     g.vehicle = gs.vehicle;
-                    g.vehicle_order = gs.vehicle_order;
+                    // The snapshot keeps the u64 seat order as i64 (capture
+                    // casts); the order comes from `Hub.seat_order` and is
+                    // never negative, so the cast back is exact.
+                    g.vehicle_order = gs.vehicle_order as u64;
                     g.vehicle_good = gs.vehicle_good;
                     g.vehicle_rests = false;
                     g.vehicle_floating = false;
@@ -427,15 +437,25 @@ pub fn restore_players_on_rollback(
                         event: 3,
                         param: gs.game_mode as f32,
                     }));
-                    g.send(&g.abilities_packet());
+                    g.send(&g.abilities());
                     g.seen_credits = gs.seen_credits;
                     g.post_effects = gs.post_effects.clone();
                     g.post_effects_dirty = true;
                     g.attachments = gs.attachments.clone();
                     g.saved = gs.saved.clone();
-                    g.equipment = Default::default();
+                    // 1.21.7 keeps no cached equipment on Guest: what other
+                    // clients see is derived from inventory/armor/offhand
+                    // when sent (`Hub::equipment_of`), and those are
+                    // restored above, so there is no equipment cache to reset.
                     g.anticheat = Default::default();
-                    g.record = None;
+                    // The client's own sprint state lives in the anticheat
+                    // player now (`anticheat.sprinting`: the client's
+                    // START/STOP_SPRINTING commands), so it is set here,
+                    // after the reset above; the prediction record the 26.3
+                    // `record` held is `anticheat.record`, which the reset
+                    // clears — set to None again for the rollback.
+                    g.anticheat.sprinting = gs.sprinting;
+                    g.anticheat.record = None;
                     g.replay = None;
                     if let Ok(mut ch) = g.changes.lock() {
                         ch.clear();
@@ -468,8 +488,6 @@ pub fn restore_players_on_rollback(
                         food_exhaustion: gs.exhaustion,
                         food_tick_timer: gs.food_timer,
                         ticks_frozen: gs.ticks_frozen,
-                        invulnerable: false,
-                        invulnerable_time: 0,
                     });
                     let synced_attrs = g.motion.as_mut().map(|m| {
                         restore_player_motion(m, gs, policy, snap.game_time);
@@ -570,12 +588,8 @@ pub fn restore_players_on_rollback(
                         && let Some(pos) = snap.world_spawn
                     {
                         g.send(&C::SetDefaultSpawnPosition(play::SetDefaultSpawnPosition {
-                            pos: play::GlobalPos {
-                                dimension: "minecraft:overworld".to_owned(),
-                                pos,
-                            },
+                            pos,
                             yaw: snap.world_spawn_angle[0],
-                            pitch: snap.world_spawn_angle[1],
                         }));
                     }
 
@@ -590,14 +604,14 @@ pub fn restore_players_on_rollback(
                             action: play::BossAction::Remove,
                         }));
                     }
-                });
+                }
 
                 let mut cd_packets: Vec<(String, i32)> = Vec::new();
                 if let Some(play_state) = host.play.get_mut(&conn) {
                     let prev_shield_cd = play_state.shield_cooldown;
                     let prev_cooldowns = std::mem::take(&mut play_state.cooldowns);
                     let prev_stats = std::mem::take(&mut play_state.stats);
-                    let prev_hook = play_state.hook.extract();
+                    let prev_hook = play_state.hook.take();
                     let prev_left_game = play_state.left_game;
                     let prev_menus = if !policy.player_inventory {
                         Some((
@@ -647,7 +661,7 @@ pub fn restore_players_on_rollback(
                     if policy.entities_presence {
                         if let Some(hs) = &gs.hook {
                             let mut h = prev_hook.unwrap_or_else(|| {
-                                fishing::Hook::rreturn_create_full(
+                                Hook::rreturn_create_full(
                                     hs.id,
                                     hs.position,
                                     hs.previous,
@@ -673,14 +687,14 @@ pub fn restore_players_on_rollback(
                                 h.state = fishing::State::Bobbing;
                             }
                             if hs.rng_state != 0 {
-                                h.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(hs.rng_state));
+                                h.random = LegacyRandom::from_state(hs.rng_state);
                             }
                             play_state.hook.replace(h);
                         }
                     } else if let Some(h) = prev_hook {
                         play_state.hook.replace(h);
                     } else {
-                        play_state.hook.discard();
+                        play_state.hook = None;
                     }
                 }
                 for (group, duration) in cd_packets {
@@ -701,6 +715,7 @@ pub fn restore_players_on_rollback(
                                 at: gs.position,
                                 rotation: Some([gs.yaw, gs.pitch]),
                                 vehicle: None,
+                                cause: None,
                             });
                     } else {
                         host.hub.teleport(gi, Some(gs.position));
@@ -757,18 +772,17 @@ pub fn restore_players_on_rollback(
                                 h.state = fishing::State::Bobbing;
                             }
                             if hs.rng_state != 0 {
-                                h.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(hs.rng_state));
+                                h.random = LegacyRandom::from_state(hs.rng_state);
                             }
                         } else {
                             game.spawn_remote_hook(
                                 hs.id,
-                                [0; 4],
-                                Vec3::new(hs.velocity[0], hs.velocity[1], hs.velocity[2]),
                                 Vec3::new(hs.position[0], hs.position[1], hs.position[2]),
+                                Vec3::new(hs.velocity[0], hs.velocity[1], hs.velocity[2]),
                                 ent_id,
                             );
                         }
-                    } else if let Some(h) = game.hook.extract() {
+                    } else if let Some(h) = game.hook.take() {
                         game.remove_remote_hook(h.id());
                     }
                 }
@@ -778,29 +792,28 @@ pub fn restore_players_on_rollback(
                 if let Some(play_state) = host.play.get_mut(&conn) {
                     *play_state = Default::default();
                 }
-                host.hub.guests.update(gi, |g| {
+                {
+                    let g = &mut host.hub.guests[gi];
                     g.inventory = vec![None; 36];
                     g.armor = [None, None, None, None];
                     g.offhand = None;
                     g.ender_items = vec![None; 27];
                     g.carried = None;
-                });
+                }
                 host.hub.send_inventory(gi);
             }
         }
         if !game.level_teleports.is_empty() {
-            game.run_level_teleports();
+            game.run_level_teleports(&mut host);
         }
         game.server_trips.clear();
         game.teleport_notes.clear();
         game.spawn_wait.clear();
         for gi in 0..host.hub.guests.len() {
             let conn = host.hub.guests[gi].conn;
-            host.hub.guests.update(gi, |g| {
-                g.landing = false;
-                g.loading = false;
-                g.load_timeout = 0;
-            });
+            host.hub.guests[gi].landing = false;
+            host.hub.guests[gi].loading = false;
+            host.hub.guests[gi].load_timeout = 0;
             if let Some(play_state) = host.play.get_mut(&conn) {
                 play_state.portal = Default::default();
             }
@@ -818,8 +831,7 @@ pub fn restore_players_on_rollback(
         if policy.world_time {
             let overworld_clock = host
                 .hub
-                .sync_data()
-                .id("minecraft:world_clock", "minecraft:overworld")
+                .registry_id("minecraft:world_clock", "minecraft:overworld")
                 .unwrap_or(0);
             let packet = horizon_protocol::packets::play::Clientbound::SetTime(
                 horizon_protocol::packets::play::SetTime {

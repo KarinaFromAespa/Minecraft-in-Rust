@@ -1,4 +1,4 @@
-use super::super::{Game, LanHost};
+use super::super::Game;
 use super::capture::*;
 use super::policy::*;
 use super::restore::*;
@@ -668,7 +668,7 @@ fn handle_scrub_subcommand(game: &mut Game<'_>, args: &[&str], requester: Option
             let enabled = with_state(|st| st.scrub_enabled);
             let swinging = game.swing.current.is_some();
             let swing_anim = game.swing.animation;
-            let p_count = game.particle_count();
+            let p_count = game.particles.len();
             let s_count = with_scrub_ring(|r| r.frames.iter().map(|f| f.sounds.len()).sum::<usize>());
             let fov = game.view.fov_modifier;
             let walk_dist = game.avatar.walk_dist;
