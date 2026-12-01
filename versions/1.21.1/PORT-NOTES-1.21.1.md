@@ -669,6 +669,20 @@ this VM's PATH — use `~/workspace/tools/jdk-25/bin/javap`
 (two workers first diffed "command not found" errors
 before catching it).
 
+CI (batch 2): crate-tests run 46650431889 on docs head ee240f08
+FAILURE — failure-identical to the main baseline run
+46652649235 on main 94057e24. Both fail exactly one job
+(`crate tests 1.21.1 (linux)`); the failing-test sets are
+identical (38 = 38, zero differences either way, same 4
+suites: 10 + 3 + 4 + 21). The branch passes one fewer test
+than the baseline (2430 vs 2431 in the horizon-client
+suite): the deleted `a_stuck_item_snaps_to_the_far_or_
+the_middle_face` test, which pinned the 1.21.2-only
+`snapToFace` behaviour removed by item 16. Local
+`cargo check -p horizon-world -p horizon-client --lib`
+clean, 0 errors / 0 warnings; rustfmt clean on the six
+touched leaf files.
+
 Setup note: the five parallel workers' full `git worktree
 add` checkouts failed concurrently (exit 128, "Could not
 reset index file to revision 'HEAD'") — each recovered
