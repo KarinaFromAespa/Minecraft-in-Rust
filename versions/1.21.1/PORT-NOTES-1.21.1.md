@@ -704,3 +704,170 @@ rustfmt clean on the touched leaf files except
 pre-existing drift (remote.rs imports + 5 hunks,
 boat_holder_movement_tests.rs).
 
+## Rank 2, batch 3
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported, one
+no-change; rank 2 is 15/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`.
+
+- **Item 21 (minecarts.rs, ported — 3 changes).**
+  1.21.1 has no minecart behaviour classes and no
+  `minecart_improvements` feature (`NewMinecartBehavior`,
+  `OldMinecartBehavior`, `useExperimentalMovement` all
+  absent; the logic is inline in `AbstractMinecart`), so
+  the new-behaviour path is dead code at this pin and
+  the old path is live. Furnace push: 1.21.1 stores the
+  push as `xPush`/`zPush` doubles, realigns it onto the
+  horizontal movement after the base walk (keeping its
+  length), and its `applyNaturalSlowdown` normalises the
+  push to unit and adds it (`vel*0.8 + unit_push`, ×0.1
+  in water); 1.21.2's `calculateNewPushAlong` adds the
+  push at full length. The Rust old path now does the
+  1.21.1 form (the new path keeps `push_along`
+  untouched). TNT prime event byte: both versions use
+  `MinecartTNT.EVENT_PRIME = 10`; the code used `70` —
+  a 26.3-base leak, fixed, with a pinning test (a
+  vanilla 1.21.1 server sending 10 was ignored).
+  Furnace interact now aims the push whenever `fuel > 0`
+  (vanilla sets it after the add attempt, not only when
+  fuel was added). All 3 `removed` flags verified
+  correct (`AbstractMinecartRenderer` —
+  1.21.1's renderer is `MinecartRenderer` —
+  `NewMinecartBehavior$MinecartStep`,
+  `$TrackIteration`). 15 named methods judged.
+  Carried: the player-input push in `moveAlongTrack`
+  (1.21.1 uses the first passenger's travel velocity;
+  1.21.2 uses `ServerPlayer.getLastClientMoveIntent`;
+  the Rust old path still uses the 1.21.2 form — needs
+  rider travel velocity the Rust does not model);
+  creative hit on a moving TNT cart primes in Rust
+  where vanilla discards without priming; the
+  `MinecartItem` dispense behaviour (1.21.1 has
+  `MinecartItem$1`, 1.21.2 does not) lives in
+  `dispenser.rs`, unverified; `checkBelowWorld` exists
+  nowhere in `game/` or `mobs/` (both versions discard
+  below minY−64); spawner `clientTick` particles
+  unmirrored (cosmetic).
+- **Item 22 (crafting.rs, ported — 1 change).**
+  `RepairItemRecipe.canCombine` needs both stacks
+  actually damaged (`has(MAX_DAMAGE)` and `has(DAMAGE)`
+  in both jars); the Rust only checked damageability,
+  so two pristine swords combined. `repair_pair` now
+  requires `damage > 0` on both stacks, with a pinning
+  test (pristine+pristine, pristine+damaged → no match;
+  damaged+damaged → repaired sword). All 7 `removed`
+  flags verified correct (`StackedContents$IngredientInfo`,
+  `$Output`, `CustomRecipe$Serializer` (+`$Factory`),
+  `PlacementInfo` (+`$SlotInfo`), `RecipeMap`). 13 named
+  methods judged; the 1.21.2-only `ingredientCount == 2`
+  gate is behaviourally equivalent to 1.21.1's scan.
+  Carried (loader-level, not method ports): the loader
+  drops all field-less special recipes (only
+  `repair_item` loads among specials — every other
+  special JSON carries only `type` + `category`); the
+  1.21.1-only old specials (`armordye`,
+  `shulkerboxcoloring`, `suspiciousstew`, `tippedarrow`,
+  `mapcloning`) are not handled at all, so shulker-box
+  colouring and map cloning regress in 1.21.1; the
+  BookCloning generation check is 26.3-form (neither jar
+  has an `allowedGenerations` field); the DecoratedPot
+  matches arm is 1.21.2-form (1.21.1 tests the tag at
+  the cross positions); `DyedItemColor.showInTooltip`
+  is not representable in Rust's plain-`i32`
+  `dyed_color`; `Recipes::find_with` has no
+  last-recipe cache (vanilla returns the cached holder
+  recipe across data-pack reloads).
+- **Item 23 (hud.rs, ported — 2 changes).**
+  `Font` text background: 1.21.1's
+  `StringRenderOutput.finish(int, float)` builds the
+  background `[start−1, end+1] × [y−1, y+9]` and renders
+  it after the glyphs at depth +0.01 (in front);
+  1.21.2 builds `[start−1, end]` and renders it first
+  at −0.01 (behind). `HudBatch::name_tag` now draws
+  `advance + 2.0` wide, after the glyphs; the callers in
+  `names.rs` (background last, shifted toward the
+  camera) and `maps.rs` (background last, z-shift signs
+  kept) follow. No tooltip while carrying:
+  `AbstractContainerScreen.showTooltipWithItemInHand` is
+  1.21.2-only; 1.21.1's `renderTooltip` returns
+  immediately when `menu.getCarried()` is non-empty, so
+  `tooltip_with_carried` now returns
+  `self.carried.is_none()` only (the 1.21.2
+  bundle-contents exception is gone). The `removed`
+  flags were correct: `MapTextureManager`
+  (+`$MapInstance`) exists in 1.21.2 only; 1.21.1
+  renders maps via `MapRenderer`. 12 named methods
+  judged. Carried: the bundle-selection machinery
+  remainder (item 13's follow-up); if the Rust ever
+  gains bundle-aware item rendering, 1.21.1 must render
+  bundles as plain items (`renderBundleItem` does not
+  exist at this pin).
+- **Item 24 (entities.rs, ported — 3 changes).**
+  HoneyBlock slide: 1.21.2 extracts
+  `getOldDeltaY`/`getNewDeltaY` wrappers (0.98/0.08);
+  1.21.1 reads the stored velocity raw (`vy < −0.13`
+  fast branch: factor `−0.05/vy`, else `(x, −0.05, z)`,
+  then `resetFallDistance()`). `ItemEntity.fireImmune`:
+  1.21.1 checks `stack.has(FIRE_RESISTANT) ||
+  super.fireImmune()`; 1.21.2 calls
+  `canBeHurtBy(inFire())` (the `damage_resistant`
+  form). `Items::resists_fire` now reads the
+  `fire_resistant` component gated on the 7-member
+  IS_FIRE list, keeping `damage_resistant` as fallback
+  — this partly addresses item 17's carried "netherite
+  burns" flag (food, enchanting, anvil remain).
+  `ItemEntity.ignoreExplosion`: no override in 1.21.1
+  (default `false`); 1.21.2 overrides it with the
+  `shouldAffectBlocklikeEntities` gate. The Rust
+  override, its 1.21.2-pinning test and the
+  `items_ignore` plumbing are removed; ArmorStand now
+  uses `isInvisible()` only. 19 named methods judged.
+  Carried: `blast_spares_decorations` mirrors the
+  1.21.2-only `BlockAttachedEntity.ignoreExplosion`;
+  `vehicles_ignore` (`VehicleEntity.ignoreExplosion`,
+  also 1.21.2-only) is unverified whether it should
+  also go; powder-snow fire-extinguish and snowflake
+  particles unmirrored; `resists_cactus` is 1.21.2-form
+  but returns false for 1.21.1 data by accident;
+  `ItemEntity.tick`/`ExperienceOrb.tick` differ only by
+  the item-12 structural difference.
+- **Item 25 (dragon.rs, no-change — doc-only).**
+  All 27 named methods judged against the 1.21.1
+  jars; no behaviour port: every difference is the
+  1.21.2 hurt/hurtServer split, the render-state
+  refactor, or the inlined flight history / inner
+  dragon model. The one real 1.21.1-vs-1.21.2
+  difference found — `getHeadPartYOffset` divides by
+  the square-rooted egg distance in 1.21.1, the
+  squared distance in 1.21.2 — is already the 1.21.1
+  form in Rust (`head_offset`). The `removed`
+  flags were correct this time: `EnderDragonModel`
+  and `DragonFlightHistory` (+`$Sample`) are absent
+  in 1.21.1; the model is
+  `EnderDragonRenderer$DragonModel`, the history is
+  `EnderDragon.positions`/`posPointer` inline.
+  Doc-only: 28 comment sites now cite the 1.21.1
+  names (`hurt` not `hurtServer`,
+  `isInvulnerableTo` not `isInvulnerableToBase`,
+  `getLatencyPos` not `DragonFlightHistory.get`,
+  `EnderDragonRenderer$DragonModel` not
+  `EnderDragonModel`, `BossHealthOverlay` not its
+  `extractRenderState`). The 7 phases' `doServerTick`s
+  differ only by the dropped `ServerLevel` param;
+  `doClientTick`s are identical.
+  `DragonFireballRenderer.render`, the beam scroll
+  (`tickCount + partialTicks`), the death dissolve
+  and the leg poses all match. Carried: the neck
+  takes full damage in Rust (`hurt_from` exempts
+  head and neck; vanilla quarters everything but
+  the head); the `Invulnerable` flag /
+  creative-player bypass is missing for parts and
+  crystals; the egg-distance y uses the podium top,
+  not its centre (+0.5); the Dying phase omits
+  vanilla's horizontal/vertical-collision health-0
+  clause; `checkInsideBlocks` vs
+  `applyEffectsFromBlocks` stays the item-12 carried
+  difference.
