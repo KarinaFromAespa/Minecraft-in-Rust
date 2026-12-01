@@ -6112,7 +6112,7 @@ fn write_axolotl_memories(m: &Mob, map: &mut Compound) {
     }
 }
 /// Saved variants and fish/axolotl bucket flags. Missing variants use a
-/// medium salmon or index 0; a missing bucket flag is false.
+/// small salmon or index 0; a missing bucket flag is false.
 fn read_variant(m: &mut Mob, tag: &Tag) {
     use crate::mobs::Species as S;
     // AbstractFish/Axolotl.readAdditionalSaveData: false when absent.
@@ -6134,9 +6134,11 @@ fn read_variant(m: &mut Mob, tag: &Tag) {
             }
         }
         S::Salmon => {
+            // Salmon.Variant.byName: an unknown name is SMALL in 1.21.2
+            // (MEDIUM from 1.21.3).
             m.extra.variant = text(tag.get("type"))
                 .and_then(|t| SALMON_SIZES.iter().position(|v| *v == t))
-                .unwrap_or(1) as u8;
+                .unwrap_or(0) as u8;
         }
         S::TropicalFish => {
             let packed = int("Variant");
@@ -10186,6 +10188,27 @@ mod camel_inherited_saved_tests {
                     Some(&Tag::Byte(i8::from(source.is_some())))
                 );
             }
+        }
+    }
+
+    #[test]
+    fn salmon_unknown_size_reads_small_in_1_21_2() {
+        // Salmon.Variant.byName: the fallback is SMALL in 1.21.2 (MEDIUM
+        // from 1.21.3); a named size still reads as itself.
+        for (name, want) in [
+            (None, 0),
+            (Some("small"), 0),
+            (Some("medium"), 1),
+            (Some("large"), 2),
+            (Some("bogus"), 0),
+        ] {
+            let mut raw = input("minecraft:salmon", None);
+            if let Some(name) = name {
+                put(&mut raw, "type", string(name));
+            }
+            let mob =
+                mob_from_nbt(&raw, &types(Species::Salmon, "minecraft:salmon"), 92, None).unwrap();
+            assert_eq!(mob.extra.variant, want, "type {name:?}");
         }
     }
 }

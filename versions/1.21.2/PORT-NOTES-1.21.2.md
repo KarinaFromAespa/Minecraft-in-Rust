@@ -11,10 +11,9 @@ port is the mechanical layer: the pin is set, the two stale
 generated tables are regenerated against 1.21.2's own jar, the
 other four are confirmed unchanged, the verification gates pass,
 and the remaining work is sized, ranked and documented. The
-behaviour code in this tree is still the 26.3 base's, inherited
-through 1.21.11, 1.21.10, 1.21.9, 1.21.8, 1.21.7, 1.21.6, 1.21.5,
-1.21.4 and 1.21.3; the port is **in progress**, not
-parity-verified.
+behaviour delta is ported (2026-12-01): 7 of 7 items closed
+(1 ported, 4 no-change, 1 accepted with cause, 1 deferred);
+the port is **complete**, pending the merge-time publish flip.
 
 ## Provenance
 
@@ -84,13 +83,38 @@ change at main@15ff93a8). A fresh regen reproduces all six
 committed tables byte-for-byte — see `regen-determinism.json`,
 no overrides.
 
-## No rewire, no re-base, no code changes
+## No rewire, no re-base, one behaviour change
 
 Same protocol, same registries, same wire: the 1.21.3 adapter
 ladder, packet codecs and component codec apply to 1.21.2
 unchanged. The only tree changes in this port are the two
-regenerated tables (version.rs +5/−5, ids.rs header +1/−1).
-The protocol tests pass unmodified (see "Verification").
+regenerated tables (version.rs +5/−5, ids.rs header +1/−1)
+and the salmon default (entity_nbt.rs: `read_variant`'s salmon
+arm defaults an unknown or missing `"type"` to SMALL, +25/−2
+with its pinning test). The protocol tests pass unmodified
+(see "Verification").
+
+## Behaviour port (2026-12-01)
+
+All 7 ranked items verified against 1.21.2's own jars
+(`versions/1.21.2/jars/{client-named,server-game-named}.jar`)
+with javap; the diff.json `removed` label for
+`EntitySalmonSizeFix` is correct here (present in the 1.21.3
+server jar, absent in 1.21.2's — verified, not assumed).
+
+| Item | Rank | Verdict | Evidence |
+|---|---|---|---|
+| 1 — `version.rs` pin | 1 | no-change | Fresh regen (2026-12-01, exit 0, base port/1.21.3) reproduces all six committed tables byte-for-byte — version.rs and ids.rs regenerated identically, the other four verified unchanged; `version.rs` already 1.21.2 / 768 / 4080 (see also `regen-determinism.json`). |
+| 2 — DataFixers 4082 → 4080 | 1 | no-change | 1.21.3's `DataFixers.addFixers` ends with an extra block (`addSchema(4081, SAME_NAMESPACED)` + `EntitySalmonSizeFix`); 1.21.2's returns after the 4080 block. The Rust fix `key(4081, 0)` is registered in `fixes_b.rs` but correctly skipped: `update()` gates on `k / 10 <= to_version` and `to` is 4080. No 4081 schema anywhere in the Rust datafix code. |
+| 3 — version facts | 1 | no-change | `version.rs` DATA_VERSION 4080; `ids.rs` header "protocol 768 (1.21.2)"; no `4082` in the crates except hash constants; adapter notes "1.21.2 and 1.21.3: one protocol". |
+| 4 — `Salmon$Variant.byName` | 2 | **ported** | Default differs: 1.21.2 `CODEC.byName(name, SMALL)`, 1.21.3 `CODEC.byName(name, MEDIUM)` (javap, both server jars); `defineSynchedData` is MEDIUM in both, `finalizeSpawn` weights identical (30/50/15). `read_variant`'s salmon arm now defaults to 0 (small); test `salmon_unknown_size_reads_small_in_1_21_2` pins missing/small → 0, medium → 1, large → 2, bogus → 0. |
+| 5 — `SharedConstants` | 2 | no-change | javap `-constants`: only WORLD_VERSION 4080 vs 4082 and VERSION_STRING "1.21.2" vs "1.21.3"; no method changed. The pin already carries the 1.21.2 values. |
+| 6 — `GetServerDetailsTask` | 3 | deferred | The two null checks are inverted in 1.21.2 (`ifnull`: fails when url/hash are present) vs correct in 1.21.3 (`ifnonnull`); a vanilla bug fixed in 1.21.3. The Rust code keeps the correct form and does NOT reproduce the inversion. Deferred: Realms (owner decision 2026-11-28). Recorded in `rank345-progress.json` for a future Realms pass. |
+| 7 — 2 unported classes | 5 | accepted | `DetectedVersion.<init>` and `ReportEnvironment.getClientVersion` differ only in the version constants ("1.21.2"/4080 vs "1.21.3"/4082). Neither class is ported in the Rust tree. No work. |
+
+Ledgers: `rank2-progress.json` (items 4–5), `rank345-progress.json`
+(items 6–7). Rank 1 items are recorded here and in the pin note,
+as in 1.21.3.
 
 ## Oracle check: zero fixes
 
@@ -171,14 +195,16 @@ All inherited unchanged from 1.21.3:
 
 ## What remains, by cause
 
-### Behaviour work from the diff (not started)
+### Behaviour work from the diff (closed 2026-12-01)
 
-The 7 ranked items are the port's work list; **0 of 7 are
-closed**. The work is the save-format step (4082 → 4080: 0
-schemas, 0 fixes, 1 datafix class), the 2 harness reruns, the
-`GetServerDetailsTask` port and the 2 unported classes —
-unattempted. The behaviour code in this tree is still the
-26.3 base's.
+All 7 ranked items are closed: 1 ported (item 4, the salmon
+`byName` default), 4 no-change (items 1, 2, 3, 5), 1 accepted
+with cause (item 7, version-only changes in 2 unported
+classes), 1 deferred (item 6, the inverted Realms null checks
+— a vanilla bug the Rust code deliberately does not reproduce;
+Realms deferred by the owner 2026-11-28). See "Behaviour port"
+above and the ledgers `rank2-progress.json` /
+`rank345-progress.json`.
 
 ### Harness-oracle era ports
 
@@ -203,12 +229,14 @@ as deferred, never claimed.
 
 Pin set (protocol 768, world 4080); 6 of 6 tables accounted
 for (2 regenerated, 4 verified unchanged); no rewire, no
-re-base, no code changes beyond the tables; oracles compile
-unchanged against the 1.21.2 jars; workspace compiles (0
-errors, 0 warnings); protocol tests 424 pass / 2 fail (the
-sandbox-network pair); prepare verified ok end-to-end.
-Harness profile: **not measured locally** (skipped — CI to
-measure). D6 deferred (owner).
+re-base; one behaviour change (salmon `byName` default) plus
+the tables; behaviour delta 7 of 7 closed (1 ported, 4
+no-change, 1 accepted, 1 deferred — Realms, owner decision);
+oracles compile unchanged against the 1.21.2 jars; workspace
+compiles (0 errors, 0 warnings); protocol tests 424 pass /
+2 fail (the sandbox-network pair); prepare verified ok
+end-to-end. Harness profile: **not measured locally**
+(skipped — CI to measure). D6 deferred (owner).
 
 End main island (worldgen-verify): vanilla 1.21.2's
 `minecraft:end_islands` includes the central island cone in the
