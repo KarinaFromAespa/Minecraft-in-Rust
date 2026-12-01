@@ -24,7 +24,7 @@ pub(super) struct BossState {
     listing: JavaHashMap<Identifier, usize>,
     loaded: bool,
     /// What each viewer was last sent, so a change becomes one packet.
-    sent: HashMap<u128, HashMap<u128, Offer>>,
+    pub(super) sent: HashMap<u128, HashMap<u128, Offer>>,
     /// The bars server mods show single players (`native_boss_bar`): by
     /// player UUID, each bar's id and bar, in the order they were added.
     pub(super) native: HashMap<u128, Vec<(u128, horizon_client::mod_api::NativeBossBar)>>,

@@ -40,7 +40,7 @@ pub(super) struct Rocket {
     pub(super) position: Vec3,
     pub(super) previous: Vec3,
     pub(super) velocity: Vec3,
-    life: i32,
+    pub(super) life: i32,
     lifetime: i32,
     pub(super) explosions: Vec<FireworkExplosion>,
     /// Boosting the player (attachedToEntity).

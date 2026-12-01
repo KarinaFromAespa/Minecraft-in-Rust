@@ -94,7 +94,8 @@ impl SavedTick {
 pub struct ChunkTicks {
     queue: Heap<ScheduledTick>,
     pending: Option<Vec<SavedTick>>,
-    positions: FxHashSet<(TickTypeId, BlockPos)>,
+    /// Read by the autosave code in another crate (`game::autosave::rreturn`); hence `pub`, not `pub(crate)`.
+    pub positions: FxHashSet<(TickTypeId, BlockPos)>,
 }
 impl ChunkTicks {
     pub fn from_saved(ticks: Vec<SavedTick>) -> Self {
