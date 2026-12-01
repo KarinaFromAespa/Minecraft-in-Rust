@@ -155,8 +155,10 @@ fails with 53 failures in 4 suites; the defect suite passes and
 the port's new test
 (`salmon_unknown_size_reads_small_in_1_21_2`) passes. The failure
 set is identical to the same workflow on main (run 46409166856,
-Nov 30, head 401e2dcf — 53 failures, same names): no failure is
-introduced by this port and none is fixed by it. The failures are
+Nov 30, head 401e2dcf — 53 failures, same names) and to a second
+run on the branch base (run 46589245760, head 568fc7dd — same 53;
+the branch run passes one more test, the port's new salmon test):
+no failure is introduced by this port and none is fixed by it. The failures are
 the 1.21.2 tree's pre-existing test health, carried from the pin:
 
 - horizon-world datafix, 4: the tree carries the 26.3 file-fixer
