@@ -3998,6 +3998,17 @@ impl Game<'_> {
             C::MoveEntityPos(play::MoveEntityPos(m))
             | C::MoveEntityPosRot(play::MoveEntityPosRot(m))
             | C::MoveEntityRot(play::MoveEntityRot(m)) => {
+                // handleMoveEntity (1.21.1): a move for an entity this
+                // client controls is ignored outright — not even the codec
+                // base moves. The driven mount keeps its own position
+                // (its rider steers it), and so does a driven boat.
+                if self
+                    .driven_mount()
+                    .is_some_and(|mount| mount.id as i32 == m.id)
+                    || self.controls_boat(m.id as u32)
+                {
+                    return Ok(());
+                }
                 // handleMoveEntity: the delta counts from the position codec's
                 // base, which then moves to the delta's end.
                 let base = self
@@ -4054,7 +4065,13 @@ impl Game<'_> {
                     rel(play::relative::Y, 1),
                     rel(play::relative::Z, 2),
                 ];
-                // setValuesFromPositionPacket: interpolated, unless too far.
+                // handleTeleportEntity: syncPacketPositionCodec — the next
+                // move packet's delta counts from where the teleport put
+                // the entity, not from where it was.
+                if let Some(t) = self.remote.as_mut().and_then(|r| r.entities.get_mut(&p.id)) {
+                    t.codec_base = position;
+                }
+                // handleTeleportEntity: lerpTo over 3 ticks, unless too far.
                 self.move_entity(
                     p.id,
                     Some(Path::Linear(position)),
@@ -6393,25 +6410,10 @@ impl Game<'_> {
         if let Some(r) = self.remote.as_mut() {
             r.last_teleport_sequence = r.sequence;
         }
-        // handleMovePlayer: a passenger keeps its own position and look (its vehicle
-        // carries it), so a vehicle a datapack teleports every tick doesn't snap the
-        // rider's view; the teleport is still accepted, with where the player is.
-        if self.riding.is_some()
-            && let Some(player) = self.player.as_ref()
-        {
-            let at = player.position;
-            self.send(S::AcceptTeleportation(play::AcceptTeleportation {
-                id: p.teleport,
-                x: at.x,
-                y: at.y,
-                z: at.z,
-                yaw: self.yaw,
-                pitch: self.pitch,
-            }));
-            self.stop_remote_mining();
-            self.mining = None;
-            return Ok(());
-        }
+        // handleMovePlayer (1.21.1): no passenger check — the teleport
+        // applies to a rider as well, and the vehicle carries the player
+        // on the next tick, so the position and look set below are
+        // transient for a passenger.
         match self.player.as_mut() {
             Some(player) => {
                 player.position = position;

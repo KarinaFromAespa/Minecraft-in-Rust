@@ -51,11 +51,9 @@ pub fn jump_from_ground<W: LivingMotionWorld>(world: &mut W) -> Result<(), W::Er
         return Ok(());
     }
     let mut velocity = world.velocity();
-    velocity.y = if power.is_nan() || velocity.y.is_nan() {
-        f64::NAN
-    } else {
-        f64::from(power).max(velocity.y)
-    };
+    // 1.21.1 sets the y velocity to the jump power outright; 1.21.2 took
+    // the max with the existing y velocity (LivingEntity.jumpFromGround).
+    velocity.y = f64::from(power);
     world.set_velocity(velocity)?;
     if world.sprinting()? {
         let angle = f64::from(world.yaw()? * trig::DEG_TO_RAD);
@@ -236,5 +234,21 @@ mod tests {
             assert_eq!(walking.velocity.z, before.z);
             assert!((walking.velocity.y - jump_y).abs() < 1.0e-9);
         }
+    }
+
+    /// LivingEntity.jumpFromGround in 1.21.1 sets y to the jump power
+    /// outright; 1.21.2 took the max with the existing y velocity, so a
+    /// bounce/levitation jump kept the higher upward speed.
+    #[test]
+    fn jump_from_ground_discards_upward_velocity() {
+        let mut jumper = Jumper {
+            velocity: Vec3::new(0.0, 0.5, 0.0),
+            sprinting: false,
+            yaw: 0.0,
+            synced: false,
+        };
+        jump_from_ground(&mut jumper).unwrap();
+        let jump_y = f64::from(0.42_f32);
+        assert!((jumper.velocity.y - jump_y).abs() < 1.0e-9);
     }
 }
