@@ -135,7 +135,7 @@ pub(super) struct Fight {
     /// The four crystals on the exit portal driving the respawn.
     respawn_crystals: Vec<Vec3>,
     /// The player behind the blast under way, whose `explosion` damage
-    /// source names them: a crystal's (`EndCrystal.hurtServer`) or a large
+    /// source names them: a crystal's (`EndCrystal.hurt`) or a large
     /// fireball's (`Explosion.getIndirectSourceEntity`, its owner).
     blast_by: Option<FightWho>,
     /// The last hit the dragon took (`die(source)`'s source, for the
@@ -406,7 +406,7 @@ pub(super) struct Dragon {
     /// `Mob.ambientSoundTime`.
     ambient_time: i32,
     ticks: i32,
-    /// DragonFlightHistory: (y, yRot) samples, newest at `head`.
+    /// The flight history `EnderDragon` keeps inline (`positions`, `posPointer`): (y, yRot) samples, newest at `head`.
     history: [(f64, f32); 64],
     head: usize,
     /// head, neck, body, tail1-3, wing1-2.
@@ -467,7 +467,7 @@ fn nearest_enemy(
         })
         .copied()
 }
-/// Whether `EndCrystal.hurtServer` creates a blast before notifying the fight.
+/// Whether `EndCrystal.hurt` creates a blast before notifying the fight.
 #[derive(Clone, Copy, PartialEq)]
 enum CrystalDamage {
     Direct,
@@ -548,7 +548,7 @@ fn vanilla_normalize(v: glam::DVec3) -> glam::DVec3 {
     }
 }
 /// `#minecraft:is_fire`, which the dragon's parts and the crystals refuse
-/// (`isInvulnerableToBase`: both types are fire immune).
+/// (`isInvulnerableTo`: both types are fire immune).
 fn is_fire(kind: DamageKind) -> bool {
     let source = Damage {
         kind,
@@ -618,17 +618,17 @@ impl Dragon {
             random: LegacyRandom::new(seed),
         }
     }
-    /// DragonFlightHistory.record.
+    /// The flight history `EnderDragon.aiStep` records inline.
     fn record(&mut self) {
         self.head = (self.head + 1) & 63;
         self.history[self.head] = (self.position.y, self.yaw);
     }
-    /// DragonFlightHistory.get(delay).
+    /// `EnderDragon.getLatencyPos(delay, 0.0)`.
     fn sample(&self, delay: usize) -> (f64, f32) {
         self.history[(self.head + 64 - (delay & 63)) & 63]
     }
-    /// `DragonFlightHistory.get(delay, partial)`, with
-    /// `EnderDragonRenderer.extractRenderState`'s frozen history on death.
+    /// `EnderDragon.getLatencyPos(delay, partial)`, with the partial frozen
+    /// to 0 once the dragon is dead or dying.
     fn sample_lerp(&self, delay: usize, partial: f32) -> (f64, f32) {
         let partial = if self.alive() { partial } else { 0.0 };
         let a = self.sample(delay);
@@ -651,7 +651,7 @@ impl Dragon {
             Vec3::new(p.x + w / 2.0, p.y + h, p.z + w / 2.0),
         )
     }
-    /// `EnderDragonPart.hurtServer`: `isInvulnerableToBase` refuses fire
+    /// `EnderDragonPart.hurt`: `isInvulnerableTo` refuses fire
     /// (the dragon's type is fire immune) before `EnderDragon.hurt`.
     /// `direct` is the projectile that hit: a direct `AbstractArrow` or a
     /// `WindCharge` is the arrow a perched dragon shrugs off, a breeze's
@@ -720,7 +720,7 @@ impl Dragon {
             return Hurt::Landed { full: false };
         };
         let before = self.health;
-        // reallyHurt: LivingEntity.hurtServer, past its guards: a native mod's
+        // reallyHurt: LivingEntity.hurt, past its guards: a native mod's
         // hook. A canceled hit still returns true.
         let hurting = horizon_client::health::Hurting::Dragon(self.id as i32, source);
         if horizon_client::health::hurt_server_canceled(hurting, &mut damage) {
@@ -732,7 +732,7 @@ impl Dragon {
         if !damage.is_finite() {
             damage = f32::MAX;
         }
-        // LivingEntity.hurtServer: within the cooldown only what exceeds the last hit.
+        // LivingEntity.hurt: within the cooldown only what exceeds the last hit.
         let full = if self.invulnerable > 10 {
             if damage <= self.last_hurt {
                 return Hurt::Landed { full: false };
@@ -759,7 +759,7 @@ impl Dragon {
                 });
             }
         }
-        // `LivingEntity.hurtServer` calls `dealDefaultKnockback` (strength
+        // `LivingEntity.hurt` calls `dealDefaultKnockback` (strength
         // `0.4F`) on a full hit, before `EnderDragon.hurt` adds sitting damage
         // and maybe takes off. `from` is the attacker's feet for a player's
         // melee hit. Explosions are `#no_knockback`; their push is
@@ -1338,7 +1338,7 @@ impl Game<'_> {
             }
         }
     }
-    /// `EndCrystal.hurtServer`: remove it, blast only for non-explosion damage,
+    /// `EndCrystal.hurt`: remove it, blast only for non-explosion damage,
     /// then notify the dragon fight even when no blast was created.
     fn destroy_crystal(&mut self, index: usize, by: Option<FightWho>, damage: CrystalDamage) {
         if index >= self.crystals.len() || self.crystals[index].invulnerable {
@@ -1357,7 +1357,7 @@ impl Game<'_> {
             // The blast's damage source carries the player, so the dragon
             // remembers them before the blast can kill it.
             self.fight.blast_by = by;
-            // EndCrystal.hurtServer: ExplosionInteraction.BLOCK.
+            // EndCrystal.hurt: ExplosionInteraction.BLOCK.
             let interaction = self.destroy_type("block_explosion_drop_decay");
             // EndCrystal is 2 by 2 blocks: its box decides `isInWater`.
             let (x, y, z) = (c.position.x, c.position.y, c.position.z);
@@ -1473,7 +1473,7 @@ impl Game<'_> {
         direct: Option<&ProjectileKind>,
     ) -> Hurt {
         if id >= CRYSTAL_IDS {
-            // EndCrystal.hurtServer: false while invulnerable and for fire
+            // EndCrystal.hurt: false while invulnerable and for fire
             // (its type is fire immune), else it blows up.
             let index = (id - CRYSTAL_IDS) as usize;
             if is_fire(kind) || self.crystals.get(index).is_none_or(|c| c.invulnerable) {
@@ -1498,9 +1498,9 @@ impl Game<'_> {
             _ => None,
         }
     }
-    /// `DamageCommand` on the dragon: `EnderDragon.hurtServer` is `hurt(body, ...)`, so a
+    /// `DamageCommand` on the dragon: `EnderDragon.hurt` is `hurt(body, ...)`, so a
     /// quarter plus up to 1. `reallyHurt` runs only with a player behind the source or an
-    /// `#is_explosion` type, and its `LivingEntity.hurtServer` refuses fire (the dragon is fire
+    /// `#is_explosion` type, and its `LivingEntity.hurt` refuses fire (the dragon is fire
     /// immune); `hurt` succeeds either way unless the dragon is dying or the hit is under 0.01.
     /// `by` is the direct entity, `cause` the causing one (`by` without `from`), and `from`
     /// the source position (`at`, else the direct entity's), which `dealDefaultKnockback`
@@ -1544,7 +1544,7 @@ impl Game<'_> {
         // A shrugged-off arrow is `onHurt`'s 0: under 0.01, refused.
         matches!(hurt, Hurt::Landed { .. })
     }
-    /// `DamageCommand` on an End crystal: `EndCrystal.hurtServer`. `isInvulnerableToBase`
+    /// `DamageCommand` on an End crystal: `EndCrystal.hurt`. `isInvulnerableTo`
     /// refuses an `Invulnerable` crystal unless the type bypasses it or a creative player is
     /// behind it, and fire; the dragon's own damage is refused too. Else the crystal is removed,
     /// and blows up unless the damage is an explosion.
@@ -1594,7 +1594,7 @@ impl Game<'_> {
     ) -> Hurt {
         self.hurt_dragon_part(part, damage, counts, by, kind, None)
     }
-    /// `EnderDragonPart.hurtServer` on the dragon in the level. `by` is the
+    /// `EnderDragonPart.hurt` on the dragon in the level. `by` is the
     /// player behind the hit, remembered for the kill credit.
     fn hurt_dragon_part(
         &mut self,
@@ -1634,7 +1634,7 @@ impl Game<'_> {
         let was_down = d.down();
         let (cooldown, last_hurt) = (d.invulnerable, d.last_hurt);
         let hurt = d.hurt_part_from(part, damage, source, kind, direct, from);
-        // LivingEntity.hurtServer: damage that is applied sets lastHurtByPlayer
+        // LivingEntity.hurt: damage that is applied sets lastHurtByPlayer
         // (100 ticks); a hit the damage cooldown absorbs returns before that.
         if counts
             && matches!(hurt, Hurt::Landed { .. })
@@ -3136,7 +3136,7 @@ impl Game<'_> {
             .filter(|d| d.id == id)
             .map(|d| d.random.next_float())
     }
-    /// `EnderDragon.hurtServer`: Thorns hits the body part, so damage is
+    /// `EnderDragon.hurt`: Thorns hits the body part, so damage is
     /// quartered plus at most one, with the player as its causing entity.
     pub(super) fn dragon_thorns(&mut self, attacker: u32, min: f32, max: f32) {
         let Some(d) = self.dragon.as_mut().filter(|d| d.id == attacker) else {
@@ -3157,7 +3157,7 @@ impl Game<'_> {
     fn dragon_hurts_player(&mut self, damage_type: &str, amount: f32) {
         self.note_dragon_attacker(damage_type);
         self.hurt_player_by(damage_type, amount);
-        // EnderDragon.hurt(List) runs effects even when hurtServer refused.
+        // EnderDragon.hurt(List) runs effects even when `hurt(DamageSource, float)` refused.
         // The breath cloud's indirect magic never runs them.
         if damage_type == "minecraft:mob_attack"
             && let Some(id) = self.dragon.as_ref().map(|d| d.id)
@@ -3176,7 +3176,7 @@ impl Game<'_> {
             self.note_direct_entity(damage_type, name);
         }
     }
-    /// `BossHealthOverlay.extractRenderState`: whatever `publish_boss_bars`
+    /// `BossHealthOverlay`: whatever `publish_boss_bars`
     /// (or a server's packets) put on this client's overlay.
     pub(super) fn draw_boss_bars(&self, batch: &mut HudBatch) {
         let bars = self
@@ -3298,7 +3298,7 @@ impl Breath {
     }
 }
 impl Game<'_> {
-    /// `EnderDragonRenderer` and `EnderDragonModel.setupAnim`.
+    /// `EnderDragonRenderer` and `EnderDragonRenderer$DragonModel.setupAnim`.
     pub(super) fn dragon_geometry(
         &self,
         camera: glam::DVec3,
@@ -3736,7 +3736,7 @@ impl Crystal {
 impl Game<'_> {
     /// `FireworkRocketEntity.dealExplosionDamage` on the dragon: a living
     /// entity in the rocket's `inflate(5)` box and within 5 blocks, seen at its
-    /// feet or middle, takes `EnderDragon.hurtServer` (`hurt(body, ...)`).
+    /// feet or middle, takes `EnderDragon.hurt` (`hurt(body, ...)`).
     pub(super) fn rocket_blast_dragon(
         &mut self,
         from: Vec3,
@@ -4810,7 +4810,7 @@ use death_render::{dissolve_color, dissolve_mask, dragon_rays};
 
 /// `Entity.push` on the server's copy of a player, then `hurt`. A player's
 /// own client hears of its velocity only when a hurt marks it
-/// (`LivingEntity.hurtServer`'s `markHurt`, sent by
+/// (`LivingEntity.hurt`'s `markHurt`, sent by
 /// `ServerEntity.sendChanges`); `push` alone only sets `needsSync`, which
 /// reaches the players tracking them, not them. So the push moves the player
 /// only together with a hurt that lands outside the hurt cooldown, and is
@@ -5259,7 +5259,7 @@ mod tests {
 
     #[test]
     fn a_part_refuses_fire() {
-        // EnderDragonPart.hurtServer: the dragon is fire immune, so a
+        // EnderDragonPart.hurt: the dragon is fire immune, so a
         // fireball's hit is refused on the head and on the other parts.
         let large = ProjectileKind::LargeFireball { power: 1 };
         for part in [0, 2] {
@@ -5319,7 +5319,7 @@ mod tests {
 
     #[test]
     fn the_cooldown_lets_only_the_excess_through() {
-        // LivingEntity.hurtServer: damageCooldownTime > 10 keeps lastHurt.
+        // LivingEntity.hurt: damageCooldownTime > 10 keeps lastHurt.
         let mut d = dragon(flying());
         assert_eq!(d.hurt(0, 6.0, HIT, false), Hurt::Landed { full: true });
         assert_eq!(d.hurt(0, 4.0, HIT, false), Hurt::Landed { full: false });
@@ -5426,7 +5426,7 @@ mod tests {
         assert_eq!(d.hurt(0, 9.0, None, false), Hurt::Landed { full: false });
         assert_eq!(d.hurt(3, 0.001, HIT, false), Hurt::Refused);
         assert!(seen(9005).is_empty());
-        // LivingEntity.hurtServer: a negative amount hurts by 0, a NaN by
+        // LivingEntity.hurt: a negative amount hurts by 0, a NaN by
         // Float.MAX_VALUE (the killing blow: the dying flight).
         let mut d = dragon_as(9003);
         assert_eq!(d.hurt(0, 9.0, HIT, false), Hurt::Landed { full: true });
