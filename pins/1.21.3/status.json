@@ -1,7 +1,7 @@
 {
  "behaviour": {
-  "closed": 0,
-  "note": "Pin/table infrastructure complete (cross-protocol 769 -> 768, world 4189 -> 4082, packet rewire: pick_item restored, pick_item_from_block/entity and player_loaded removed, 25 play serverbound packets renumbered; adapter re-based to 768; 6/6 tables regenerated; component codec re-pinned to the 1.21.3 wire (custom_model_data int form); oracles ported to the 1.21.3 APIs); behaviour port unstarted. Behaviour code is still the 26.3 base's. The delta is 313 items: 9 rank-1 (pin, 6 regenerate items, save-format step 4189 -> 4082 with 0 schemas, 2 fixes added, 4 datafix classes changed, version facts), 189 rank-2 (harness reruns), 90 rank-3 (unproved), 23 rank-4, 2 rank-5. The resin and eyeblossom content (11 blocks, 10 items), the pale oak leaves particle and 15 sound events are removed; the creaking transient entity (30) returns; LevelParticles loses alwaysShow, SetHeldSlot is a byte, PlayerInfoUpdate loses UPDATE_HAT.",
+  "closed": 303,
+  "note": "Behaviour port complete 2026-12-01 (303/313, ranks 9/189/82/23/0; 9 accepted with cause, 1 deferred \u2014 Realms, owner decision 2026-11-28); crate-tests run 46577208175 SUCCESS on exact head dec7e7f9 (G14 ledger head).",
   "total": 313
  },
  "harness": {
