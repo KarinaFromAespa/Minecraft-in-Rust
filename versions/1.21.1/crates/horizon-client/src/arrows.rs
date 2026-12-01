@@ -435,9 +435,10 @@ impl ArrowScene<'_, '_> {
 /// `AbstractArrow.tick`'s block phase for a thrown trident: the zero-width
 /// `level().clip(new ClipContext(position(), position().add(movement),
 /// ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this))`, then
-/// `AbstractArrow.onHitBlock`'s `position().subtract(signum * 0.05)`. Returns
-/// the position to stop at (pull-back included), the block that was hit and
-/// the normal of the face it was hit on.
+/// `AbstractArrow.onHitBlock`'s back-off (the hit location minus the movement
+/// it hit at, normalized and scaled by 0.05). Returns the position to stop at
+/// (pull-back included), the block that was hit and the normal of the face it
+/// was hit on.
 pub fn clip_block_stop(
     world: &World,
     facts: &BlockFacts,
@@ -483,23 +484,17 @@ pub fn clip_block_hit(
     .flatten()?;
     Some((hit.location, hit.block, hit.direction.normal()))
 }
-/// `AbstractArrow.onHitBlock`'s back-off: vanilla scales `(double) 0.05f` by
-/// `Math.signum` per axis, whose value at zero is zero (not Rust's -1.0).
+/// `AbstractArrow.onHitBlock`'s back-off: the hit location minus the movement
+/// it hit at, normalized and scaled by `(double) 0.05f` (`vec3.normalize()
+/// .scale(0.05F)`). The movement here and the travelled movement point the
+/// same way, so normalizing this one is the same pull-back. (1.21.2 takes the
+/// sign of each axis instead; this port is 1.21.1.)
 pub fn back_off(location: Vec3, movement: Vec3) -> Vec3 {
-    fn signum(v: f64) -> f64 {
-        if v > 0.0 {
-            1.0
-        } else if v < 0.0 {
-            -1.0
-        } else {
-            0.0
-        }
-    }
-    let offset = f64::from(0.05f32);
+    let pull = movement.normalize().scale(f64::from(0.05f32));
     Vec3::new(
-        location.x - signum(movement.x) * offset,
-        location.y - signum(movement.y) * offset,
-        location.z - signum(movement.z) * offset,
+        location.x - pull.x,
+        location.y - pull.y,
+        location.z - pull.z,
     )
 }
 fn bounds(at: Vec3) -> Aabb {
@@ -547,15 +542,6 @@ pub fn lerp_rotation(mut old: f32, new: f32) -> f32 {
 /// multiplication by the folded float constant.
 fn degrees(y: f64, x: f64) -> f32 {
     horizon_core::geometry::trig::atan2_degrees(y, x)
-}
-fn signum(v: f64) -> f64 {
-    if v > 0.0 {
-        1.0
-    } else if v < 0.0 {
-        -1.0
-    } else {
-        v
-    }
 }
 /// One arrow tick: whether to keep it and what it hit. An arrow that hit an
 /// entity stops there and is not kept: the game hands it to
@@ -619,7 +605,7 @@ pub enum EntityHit {
     Refused,
     /// The entity turned it first (`Entity.deflection`: breezes).
     Deflected,
-    /// The target teleported away from it (`EnderMan.hurtServer` returns true,
+    /// The target teleported away from it (`EnderMan.hurt` returns true,
     /// `onHitEntity` returns before the hit sound and the discard): the arrow
     /// flies on and falls to the ground.
     Dodged,
@@ -1048,8 +1034,8 @@ impl Ticker<'_, '_, '_, '_> {
     fn turn_back(&mut self) {
         deflect_reverse(&mut self.p.velocity, &mut self.p.yaw, self.st);
     }
-    /// `AbstractArrow.onHitBlock`: back off the face by 0.05 along each axis
-    /// it moved on, stop, and stick.
+    /// `AbstractArrow.onHitBlock`: back off the face by 0.05 along the
+    /// movement it hit at (normalized), stop, and stick.
     fn on_hit_block(&mut self, pos: BlockPos, state: BlockStateId) {
         self.st.last_state = Some(state);
         // BlockState.onProjectileHit still sees the deltaMovement it hit at.
@@ -1065,13 +1051,9 @@ impl Ticker<'_, '_, '_, '_> {
                 owner: self.p.owner,
             });
         }
-        let v = self.p.velocity;
-        let offset = f64::from(0.05f32);
-        self.p.position = Vec3::new(
-            self.p.position.x - signum(v.x) * offset,
-            self.p.position.y - signum(v.y) * offset,
-            self.p.position.z - signum(v.z) * offset,
-        );
+        // The position is already the hit location; the pull-back is the
+        // movement it hit at, normalized and scaled by 0.05 (1.21.1).
+        self.p.position = back_off(self.p.position, self.p.velocity);
         self.p.velocity = Vec3::ZERO;
         self.hit_sound();
         self.st.in_ground = true;

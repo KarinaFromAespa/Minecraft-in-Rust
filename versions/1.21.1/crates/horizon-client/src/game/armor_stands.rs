@@ -1274,9 +1274,6 @@ impl Game<'_> {
             return false;
         };
         let tagged = |tag: &str| registry.in_tag(kind, tag);
-        if !self.ui.rules.bool("mob_griefing") && matches!(causing, Some(Target::Mob(_))) {
-            return false;
-        }
         if tagged("minecraft:bypasses_invulnerability") {
             self.kill_target(Target::Stand(id));
             return false;
@@ -1305,13 +1302,19 @@ impl Game<'_> {
             tagged("minecraft:can_break_armor_stand"),
             tagged("minecraft:always_kills_armor_stands"),
         );
+        // ArmorStand.hurtServer attributes its game events to the source
+        // entity: the player, a LAN guest or the mob.
+        let by = match causing {
+            Some(Target::Player | Target::Guest(_) | Target::Mob(_)) => causing,
+            _ => None,
+        };
         if explosion {
             self.break_armor_stand_by_anything(i);
             return false;
         }
         if ignites {
             if self.armor_stands[i].fire_ticks > 0 {
-                self.cause_stand_damage(i, 0.15);
+                self.cause_stand_damage(i, 0.15, by);
             } else {
                 // igniteForSeconds(5.0f): at least 100 ticks.
                 let a = &mut self.armor_stands[i];
@@ -1320,7 +1323,7 @@ impl Game<'_> {
             return false;
         }
         if burns && self.armor_stands[i].health > 0.5 {
-            self.cause_stand_damage(i, 4.0);
+            self.cause_stand_damage(i, 4.0, by);
             return false;
         }
         if !breaks && !always_kills {
@@ -1335,22 +1338,19 @@ impl Game<'_> {
         if !may_build {
             return false;
         }
-        // ArmorStand.hurtServer attributes its game events to the source
-        // entity: the player, a LAN guest or the mob.
-        let by = match causing {
-            Some(Target::Player | Target::Guest(_) | Target::Mob(_)) => causing,
-            _ => None,
-        };
         self.break_armor_stand_by_hit(i, creative, always_kills, by)
     }
     /// `ArmorStand.causeDamage`: the health less `amount`, broken by anything
-    /// at 0.5 or less.
-    fn cause_stand_damage(&mut self, i: usize, amount: f32) {
+    /// at 0.5 or less; a stand that survives posts `entity_damage`, attributed
+    /// to the source entity `by`.
+    fn cause_stand_damage(&mut self, i: usize, amount: f32, by: Option<super::commands::Target>) {
         let health = self.armor_stands[i].health - amount;
         if health <= 0.5 {
             self.break_armor_stand_by_anything(i);
         } else {
             self.armor_stands[i].health = health;
+            let at = self.armor_stands[i].position;
+            self.stand_game_event("minecraft:entity_damage", [at.x, at.y, at.z], by);
         }
     }
     /// ArmorStandRenderer: the stand with its default pose, then armor layers.
@@ -1625,7 +1625,7 @@ impl Game<'_> {
                 );
             }
         }
-        // WingsLayer: ArmorStandRenderer adds it after the armour layers. A stand
+        // ElytraLayer: ArmorStandRenderer adds it after the armour layers. A stand
         // never crouches or glides, so its wings rest folded.
         self.wings_geometry(
             a.equipment[4].as_ref().map(|s| &*s.item),

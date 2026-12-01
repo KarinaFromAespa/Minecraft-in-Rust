@@ -881,9 +881,9 @@ fn same_type(w: &MobWorld, a: Who, b: Who) -> bool {
     }
 }
 /// `PiglinAi.broadcastAngerTarget`: as a hit on a baby, or on an adult that
-/// retaliates, calls it, the adult piglins around it that have no target
-/// (brutes too, unless the attacker is a hoglin, which they cannot hunt) take
-/// the attacker as theirs.
+/// retaliates, calls it, the adult piglins around it (brutes too, unless the
+/// attacker is a hoglin, which they cannot hunt) take the attacker as theirs:
+/// one with no target, or one the attacker is no further from than its own.
 fn broadcast_anger(m: &Mob, w: &MobWorld, by: Who, at: Vec3, events: &mut Vec<MobEvent>) {
     let range = m.attrs.follow_range;
     let hoglin = species_of(w, by) == Some(Species::Hoglin);
@@ -896,9 +896,22 @@ fn broadcast_anger(m: &Mob, w: &MobWorld, by: Who, at: Vec3, events: &mut Vec<Mo
         .nearby(m.position, range, move |s| {
             s.id != id
                 && !s.baby
-                && s.target.is_none()
                 && (s.species == Species::Piglin || (s.species == Species::PiglinBrute && !hoglin))
                 && s.position.distance_squared(at) <= range * range
+                // `setAngerTargetIfCloserThanCurrent`: a piglin with no target
+                // takes the attacker, and one with a target takes it when the
+                // attacker is no further away than what it already has (a dead
+                // target counts as none).
+                && match s.target {
+                    None => true,
+                    Some(current) => match w.target_info(current) {
+                        Some(info) if info.alive => {
+                            s.position.distance_squared(at)
+                                <= s.position.distance_squared(info.position)
+                        }
+                        _ => true,
+                    },
+                }
         })
         .map(|s| s.id)
         .collect();
@@ -969,6 +982,13 @@ fn piglin_hurt(
         broadcast_retreat(m, w, by, at, events);
         m.ai.last_hurt_by = None;
     } else if piglin_retaliates(m, w, by, at) {
+        // `maybeRetaliate` calls `setAngerTarget`: `ANGRY_AT` for 600 ticks, and
+        // a hoglin it can hunt buys it the `HUNTED_RECENTLY` wait too (a brute
+        // never can, so only a piglin waits).
+        m.extra.anger = 600;
+        if species == Some(Species::Hoglin) && m.species() == Species::Piglin {
+            m.extra.ints[0] = hunt_wait(lr);
+        }
         // `maybeRetaliate`: `broadcastAngerTarget` calls the adult piglins around it
         // to the attacker, a brute's as a piglin's: the piglins and the brutes.
         broadcast_anger(m, w, by, at, events);
@@ -1351,7 +1371,10 @@ impl Goal for HuntHoglin {
     }
     fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
         let Some(hoglin) = self.found else { return };
+        // `StartHuntingHoglin` calls `PiglinAi.setAngerTarget`: `ANGRY_AT` for
+        // 600 ticks, as well as the `HUNTED_RECENTLY` wait.
         m.ai.target = Some(Who::Mob(hoglin));
+        m.extra.anger = 600;
         m.extra.ints[0] = time_between_hunts(m);
         let range = m.attrs.follow_range;
         let pos = Vec3::new(m.position.x, m.eye_y(), m.position.z);
@@ -1375,6 +1398,20 @@ impl Goal for HuntHoglin {
         m.ai.target = None;
     }
 }
+
+/// `PiglinBruteAi.TARGETING_RANGE`: how near a player must be for a brute to
+/// pick it up (`findNearestValidAttackTarget`).
+const BRUTE_TARGETING_RANGE: f64 = 12.0;
+
+/// Whether a player stands within `BRUTE_TARGETING_RANGE` of the brute: the
+/// pickup gate for `register_brute`'s player target (the goal itself still
+/// checks the line of sight, so this is only the distance).
+fn brute_player_within_targeting_range(m: &Mob, w: &MobWorld) -> bool {
+    w.player.as_ref().is_some_and(|p| {
+        m.distance_sqr(p.position) <= BRUTE_TARGETING_RANGE * BRUTE_TARGETING_RANGE
+    })
+}
+
 pub fn register_brute(m: &mut Mob) {
     let g = &mut m.ai.goals;
     g.add(0, Float);
@@ -1388,7 +1425,14 @@ pub fn register_brute(m: &mut Mob) {
     let mut hurt = HurtByTarget::new().alert();
     hurt.ignore = vec![Species::Piglin, Species::PiglinBrute];
     m.ai.targets.add(1, hurt);
-    m.ai.targets.add(2, NearestTarget::player(true));
+    // `PiglinBruteAi.TARGETING_RANGE` (12): a brute only picks up a player
+    // within 12 blocks. The cap is on the pickup, not the chase, so it is a
+    // gate on the goal rather than a `follow_scale` (which would also stop it
+    // following a player it already has).
+    m.ai.targets.add(
+        2,
+        NearestTarget::player(true).when(brute_player_within_targeting_range),
+    );
     m.ai.targets
         .add(3, NearestTarget::species(&[Species::WitherSkeleton], true));
 }
@@ -1464,7 +1508,8 @@ pub fn register_hoglin(m: &mut Mob) {
     // `HoglinAi.initIdleActivity`: an adult keeps away from the nearest adult
     // piglin it sees, `SetWalkTargetAwayFrom.entity(NEAREST_VISIBLE_ADULT_PIGLIN, 0.4, 8, false)`.
     g.add(3, WalkAway::adult_piglin(0.4, 8.0, false));
-    g.add(4, NotRetreating(super::goals::FollowParent::new(1.1)));
+    // `HoglinAi.initIdleActivity`: `BabyFollowAdult.create(ADULT_FOLLOW_RANGE, 0.6F)`.
+    g.add(4, NotRetreating(super::goals::FollowParent::new(0.6)));
     g.add(5, Stroll::avoiding_water(0.4));
     g.add(6, LookAtPlayer::new(8.0));
     // The retaliation's broadcast is `hoglin_hurt`'s (`HoglinAi.broadcastAttackTarget`), not an alert.
@@ -1860,17 +1905,14 @@ pub fn ai_step(
         }
     }
     // Zombification outside the Nether (piglins without immunity, hoglins).
-    if w.dimension_type.piglins_zombify && !m.extra.flag2 && m.alive() {
+    if converting(m, w) && m.alive() {
         m.extra.counter2 += 1;
         if m.extra.counter2 > CONVERSION {
             let (kind, sound, params) = match m.species() {
                 Species::Hoglin => (
                     "minecraft:zoglin",
                     "entity.hoglin.converted_to_zombified",
-                    super::conversion::Params {
-                        keep_equipment: true,
-                        preserve_can_pick_up_loot: false,
-                    },
+                    super::conversion::Params::KEEP_ALL,
                 ),
                 Species::PiglinBrute => (
                     "minecraft:zombified_piglin",
@@ -1907,9 +1949,10 @@ pub fn ai_step(
                     });
                 }
             }
-            // `Hoglin.finishConversion` is `ConversionParams.single(this, true,
-            // false)`, `AbstractPiglin.finishConversion` `(this, true, true)`;
-            // both leave the new mob nauseous (the game adds it).
+            // `Hoglin.finishConversion` is `convertTo(ZOGLIN, true)` and
+            // `AbstractPiglin.finishConversion` `convertTo(ZOMBIFIED_PIGLIN, true)`;
+            // both copy the equipment and `canPickUpLoot`, and both leave the
+            // new mob nauseous (the game adds it).
             events.push(MobEvent::Convert {
                 from: Box::new(m.clone()),
                 kind,
@@ -2196,8 +2239,16 @@ pub fn hoglin_anim(m: &Mob, s: &State, p: &mut Poses) {
     let remaining = m.extra.anim_ticks as f32;
     let f = 1.0 - (10.0 - 2.0 * remaining).abs() / 10.0;
     p.xrot("head", 0.872_664_63 + (-PI / 9.0 - 0.872_664_63) * f);
+    // `HoglinModel.setupAnim`: a baby's head rises from 2.0 to 5.0 as it
+    // attacks, an adult's stays at 2.0, and the mane sits at -3.0 for a baby
+    // and -7.0 for an adult (1.21.2 only lifts the head by 2.5 and never moves
+    // the mane).
     if s.baby {
-        p.get("head")[1] += f * 2.5;
+        p.get("head")[1] = 2.0 + f * 3.0;
+        p.get("mane")[2] = -3.0;
+    } else {
+        p.get("head")[1] = 2.0;
+        p.get("mane")[2] = -7.0;
     }
     p.xrot("right_front_leg", pos.mcos() * 1.2 * sp);
     p.xrot("left_front_leg", (pos + PI).mcos() * 1.2 * sp);
