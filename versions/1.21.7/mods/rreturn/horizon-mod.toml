@@ -1,0 +1,264 @@
+id = "rreturn"
+name = "RReturn"
+version = "0.2.0"
+description = "Timeline-rewind native mod for Horizon"
+authors = ["Reset171"]
+license = "GPL-3.0-only"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "2b77287de099c9316278ba7ac4d83590fdb7ef30"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "runtime"
+file = "crates/horizon-client/src/game/world/autosave.rs"
+name = "rreturn"
+source = "src/runtime.rs"
+
+[[native.module]]
+id = "dragon_ext"
+file = "crates/horizon-client/src/game/mobs/dragon.rs"
+name = "rreturn_dragon"
+source = "src/ext/dragon_ext.rs"
+
+[[native.module]]
+id = "remote_ext"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "rreturn_remote"
+source = "src/ext/remote_ext.rs"
+
+[[native.module]]
+id = "stats_ext"
+file = "crates/horizon-client/src/game/interface/stats.rs"
+name = "rreturn_stats"
+source = "src/ext/stats_ext.rs"
+
+[[native.module]]
+id = "end_ext"
+file = "crates/horizon-client/src/game/world/end.rs"
+name = "rreturn_end"
+source = "src/ext/end_ext.rs"
+
+[[native.module]]
+id = "fishing_ext"
+file = "crates/horizon-client/src/game/items/fishing.rs"
+name = "rreturn_fishing"
+source = "src/ext/fishing_ext.rs"
+
+[[native.module]]
+id = "potions_ext"
+file = "crates/horizon-client/src/game/items/potions.rs"
+name = "rreturn_potions"
+source = "src/ext/potions_ext.rs"
+
+[[native.mixin]]
+id = "native-key"
+target = "horizon_client::game::native_hooks::input_key::Game<'_>::native_input_key"
+kind = "HEAD"
+helper = "src/hooks/hook_key.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "action", ty = "mod_api::KeyAction", value = "action" },
+]
+
+[[native.mixin]]
+id = "native-command"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_command"
+kind = "HEAD"
+helper = "src/hooks/hook_command.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "command", ty = "&str", value = "command" },
+  { name = "ran", ty = "&mut bool", value = "&mut *ran" },
+]
+
+[[native.mixin]]
+id = "native-tick"
+target = "horizon_client::game::native_hooks::client_tick_post::Game<'_>::native_client_tick_post"
+kind = "HEAD"
+helper = "src/hooks/hook_tick.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "native-server-tick"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_server_tick"
+kind = "HEAD"
+helper = "src/hooks/hook_server_tick.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "phase", ty = "mod_api::ServerTickPhase", value = "phase" },
+]
+
+[[native.mixin]]
+id = "native-lifecycle"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_world_lifecycle"
+kind = "HEAD"
+helper = "src/hooks/hook_lifecycle.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "phase", ty = "mod_api::WorldPhase", value = "phase" },
+]
+
+[[native.mixin]]
+id = "server-started"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_server_started"
+kind = "HEAD"
+helper = "src/hooks/hook_server_started.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "native-setting-changed"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_setting_changed"
+kind = "HEAD"
+helper = "src/hooks/hook_setting_changed.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+  { name = "key", ty = "&str", value = "key" },
+]
+
+[[native.mixin]]
+id = "guest-die"
+target = "horizon_client::game::lan_actions::death_state::Game<'_>::guest_death_canceled"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_guest_die.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "gi", ty = "usize", value = "gi" },
+  { name = "conn", ty = "u32", value = "conn" },
+]
+
+[[native.mixin]]
+id = "guest-command"
+target = "horizon_client::game::lan_actions::commands::Game<'_>::guest_command"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_guest_command.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "conn", ty = "u32", value = "conn" },
+  { name = "command", ty = "&str", value = "command" },
+]
+
+[[native.mixin]]
+id = "frame-visuals"
+target = "horizon_client::game::native_visuals::Game<'_>::native_frame_visuals"
+kind = "HEAD"
+helper = "src/hooks/hook_frame_visuals.rs"
+bindings = [
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "lines", ty = "&mut Vec<horizon_client::gizmos::Line>", value = "&mut *lines" },
+]
+
+[[native.mixin]]
+id = "native-mouse-scrolling"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_mouse_scrolling"
+kind = "HEAD"
+helper = "src/hooks/hook_mouse_scrolling.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "scroll", ty = "[f64; 2]", value = "scroll" },
+  { name = "accumulated", ty = "[i32; 2]", value = "accumulated" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "native-mouse-button"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_mouse_button_pre"
+kind = "HEAD"
+helper = "src/hooks/hook_mouse_button.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+  { name = "modifiers", ty = "u32", value = "modifiers" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "turn-player"
+target = "horizon_client::game::perspective::Game<'_>::turn_player"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_turn_player.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "xo", ty = "f64", value = "xo" },
+  { name = "yo", ty = "f64", value = "yo" },
+]
+
+[[native.mixin]]
+id = "render-frame-pre"
+target = "horizon_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre"
+kind = "HEAD"
+helper = "src/hooks/hook_render_frame_pre.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "world_partial", ty = "f32", value = "world_partial_tick" },
+  { name = "partial", ty = "f32", value = "partial_tick" },
+]
+
+[[native.mixin]]
+id = "render-gui-post"
+target = "horizon_client::game::native_hooks::render_gui_post::Game<'_>::native_render_gui_post"
+kind = "HEAD"
+helper = "src/hooks/hook_render_gui_post.rs"
+bindings = [
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+  { name = "draw", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *draw" },
+]
+
+[[native.mixin]]
+id = "movement-input"
+target = "horizon_client::game::native_hooks::movement_input::Game<'_>::mod_movement_keys"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_movement_input.rs"
+bindings = [
+  { name = "game", ty = "&Game<'_>", value = "&*self" },
+]
+
+[[native.mixin]]
+id = "key-mapping-pre"
+target = "horizon_client::game::native_hooks::key_mapping_pre::Game<'_>::native_key_mapping_pre"
+kind = "HEAD"
+helper = "src/hooks/hook_key_mapping_pre.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "mapping", ty = "&str", value = "mapping" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[native.mixin]]
+id = "server-chunk-unload"
+target = "horizon_client::game::native_hooks::on_chunk_unloaded::Game<'_>::native_chunk_unload"
+kind = "HEAD"
+helper = "src/hooks/hook_chunk_unloaded.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+  { name = "chunk", ty = "[i32; 2]", value = "chunk" },
+]
+
+[[native.mixin]]
+id = "client-chunk-unload"
+target = "horizon_client::game::native_hooks::client_chunk_unload::Game<'_>::native_client_chunk_unload"
+kind = "HEAD"
+helper = "src/hooks/hook_client_chunk_unload.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+  { name = "chunk", ty = "[i32; 2]", value = "chunk" },
+]
+
