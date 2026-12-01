@@ -81,7 +81,8 @@ pub fn outline_width(width: u32) -> f32 {
     2.5f32.max(width as f32 / 1920.0 * 2.5)
 }
 
-/// ScreenSize, stroke width and ProjectionType.PERSPECTIVE layering.
+/// ScreenSize, stroke width and the `VIEW_OFFSET_Z_LAYERING` scale
+/// (`RenderStateShard`: the model view scaled by 0.99975586, 1 - 1/4096).
 pub fn outline_params(width: u32, height: u32) -> [f32; 4] {
     [
         width as f32,
@@ -106,6 +107,16 @@ fn outline_vertices_into(edges: &[[f64; 6]], camera: glam::DVec3, out: &mut Vec<
             .iter()
             .map(|e| std::array::from_fn(|i| (e[i] - camera[i % 3]) as f32)),
     );
+}
+
+/// The block outline's one stroke in 1.21.1 (`LevelRenderer.renderLevel` +
+/// `renderHitOutline`): `RenderType.lines()` in black at alpha 0.4
+/// (0x66000000), drawn once before the translucent terrain, with no second
+/// stroke — `secondaryBlockOutline` and the `highContrastBlockOutline`
+/// option are 1.21.2 only. A custom outline (PvP & HUD) takes the stroke's
+/// colour and scales its width instead.
+fn block_outline_stroke(custom: Option<u32>, width: f32, scale: f32) -> (u32, f32) {
+    (custom.unwrap_or(0x6600_0000), width * scale)
 }
 
 /// Whether the renderer should initialize its occlusion culling pass (`cull`).
@@ -255,7 +266,7 @@ mod world_warp;
 /// its fixed-point UVs (`terrain.wgsl`'s `terrain_uv`).
 /// The world pass again after occlusion culling's test: it loads both
 /// targets (phase 2 draws over phase 1, reading the test's results).
-/// `LevelRenderer.addSkyPass`: fluids and camera effects block the sky pass.
+/// `LevelRenderer.renderSky`: fluids and camera effects block the sky pass.
 fn sky_open(frame: &Frame) -> bool {
     !frame.sky_blocked
 }
@@ -997,9 +1008,14 @@ pub struct Frame<'a> {
     pub dark_disc: bool,
     /// The hit block outline as line segments (from, to) in world space.
     pub outline: Vec<[f64; 6]>,
-    /// `BlockOutlineRenderState.isTranslucent`: draw after translucent terrain.
+    /// 1.21.1 draws the outline once, before the translucent terrain
+    /// (`LevelRenderer.renderLevel`'s single `renderHitOutline` call); the
+    /// after-terrain draw for sorting blocks is 1.21.2's `renderBlockOutline`,
+    /// so the renderer ignores this.
     pub outline_after_terrain: bool,
-    /// `BlockOutlineRenderState.highContrast`: a thick black outline under a bright one.
+    /// 1.21.1 has no `highContrastBlockOutline` option and no
+    /// `secondaryBlockOutline` render type, so the renderer ignores this and
+    /// always draws the single vanilla stroke.
     pub outline_high_contrast: bool,
     /// The PvP & HUD page's outline and hit colour (`pvp::Frame`; default: vanilla's).
     pub pvp: crate::pvp::Frame,
@@ -1259,7 +1275,6 @@ pub struct Renderer {
     /// same pass (`hand_in_world`), as the hand's own pass would clear it.
     depth_reset: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
-    lines_secondary: wgpu::RenderPipeline,
     /// A resource pack's `core/rendertype_lines`, which draws the block outline in their place.
     core_lines: Option<core_lines::CoreLines>,
     /// The packs' `core/sky` and `core/stars`, drawn in place of the native sky and stars.
@@ -1332,7 +1347,8 @@ pub struct Renderer {
     /// Custom sky layers (`crate::custom_sky`), and the frame's from the game.
     custom_sky: custom_sky::CustomSky,
     custom_sky_draws: Vec<crate::custom_sky::Draw>,
-    /// The glowing entities' outline (`LevelRenderer.entityOutlineTarget`).
+    /// The glowing entities' outline (`LevelRenderer.entityTarget`, drawn
+    /// through the `entityEffect` post chain).
     entity_outline: entity_outline::EntityOutline,
     panorama: panorama::Panorama,
     /// `RenderPipelines.WORLD_BORDER` and its buffers.
@@ -3463,18 +3479,6 @@ impl Renderer {
             true,
             Some(alpha_blend),
         );
-        // RenderTypes.secondaryBlockOutline: the black stroke under a high contrast outline.
-        let lines_secondary = pipeline(
-            "Block outline secondary",
-            "vs_line",
-            "fs_line",
-            &debug_line_buffers,
-            wgpu::PrimitiveTopology::TriangleStrip,
-            None,
-            false,
-            true,
-            Some(alpha_blend),
-        );
         // RenderPipelines.LINES: DepthStencilState.DEFAULT, so an opaque hitbox or
         // chunk border keeps the water and clouds drawn after it behind it.
         let debug_lines_opaque = pipeline(
@@ -5184,7 +5188,6 @@ impl Renderer {
             dark_disc,
             depth_reset,
             lines,
-            lines_secondary,
             core_lines: None,
             core_sky: None,
             debug_lines_opaque,
@@ -5542,27 +5545,18 @@ impl Renderer {
     ) {
         self.core_sky = core_sky::CoreSky::new(&self.device, self.output.frame.format, disc, stars);
     }
-    /// LevelRenderer.submitBlockOutline: the buffer holds `edges` per stroke, the black
-    /// secondary stroke first when high contrast is on.
-    fn draw_outline(&self, pass: &mut wgpu::RenderPass<'_>, edges: u32, high_contrast: bool) {
+    /// `LevelRenderer.renderLevel`'s block outline (`renderHitOutline`): the
+    /// buffer holds one `RenderType.lines()` stroke of `edges` edges.
+    fn draw_outline(&self, pass: &mut wgpu::RenderPass<'_>, edges: u32) {
         pass.set_vertex_buffer(0, self.outline.slice(..));
-        // Both strokes are LINES: a pack's rendertype_lines draws them.
+        // The one stroke is LINES: a pack's rendertype_lines draws it.
         if let Some(lines) = &self.core_lines {
-            if high_contrast {
-                lines.draw(pass, true, 0..edges);
-            }
-            let first = if high_contrast { edges } else { 0 };
-            lines.draw(pass, false, first..first + edges);
+            lines.draw(pass, false, 0..edges);
             pass.set_bind_group(0, &self.group, &[]);
             return;
         }
-        if high_contrast {
-            pass.set_pipeline(&self.lines_secondary);
-            pass.draw(0..4, 0..edges);
-        }
         pass.set_pipeline(&self.lines);
-        let first = if high_contrast { edges } else { 0 };
-        pass.draw(0..4, first..first + edges);
+        pass.draw(0..4, 0..edges);
     }
     fn quad_indices(device: &wgpu::Device, quads: u32) -> wgpu::Buffer {
         let indices: Vec<u32> = (0..quads)
@@ -9474,8 +9468,8 @@ impl Renderer {
         };
         let outline_edges = frame.outline.len().min(MAX_OUTLINE_EDGES as usize);
         if outline_edges > 0 {
-            // The same per-line colour and pixel width layout as the gizmo lines. A high
-            // contrast outline is two strokes: the black one first, the bright one after it.
+            // The same per-line colour and pixel width layout as the gizmo lines:
+            // 1.21.1's one black stroke (see `block_outline_stroke`).
             outline_vertices_into(
                 &frame.outline[..outline_edges],
                 camera,
@@ -9494,14 +9488,10 @@ impl Renderer {
                     lines.push(line);
                 }
             };
-            // A custom outline (PvP & HUD) takes the bright stroke's colour, scales both widths.
+            // A custom outline (PvP & HUD) takes the stroke's colour and scales its width.
             let (custom, scale) = frame.pvp.outline.map_or((None, 1.0), |(c, s)| (Some(c), s));
-            if frame.outline_high_contrast {
-                stroke(0xff00_0000, 7.0 * scale, lines);
-                stroke(custom.unwrap_or(0xff57_ffe1), width * scale, lines);
-            } else {
-                stroke(custom.unwrap_or(0x6600_0000), width * scale, lines);
-            }
+            let (color, width) = block_outline_stroke(custom, width, scale);
+            stroke(color, width, lines);
             self.uploads
                 .buffer(&mut encoder, &self.outline, 0, bytemuck::cast_slice(lines));
             if let Some(core) = &self.core_lines {
@@ -11254,8 +11244,8 @@ impl Renderer {
                 }
                 pass.set_bind_group(0, &self.group, &[]);
             }
-            if outline_edges > 0 && !frame.outline_after_terrain && !pack_draws_outline {
-                self.draw_outline(&mut pass, outline_edges as u32, frame.outline_high_contrast);
+            if outline_edges > 0 && !pack_draws_outline {
+                self.draw_outline(&mut pass, outline_edges as u32);
             }
             // DrawableGizmoPrimitives' opaque group writes depth, the translucent one does not.
             if debug_opaque > 0 {
@@ -11596,11 +11586,6 @@ impl Renderer {
                 }
                 pass.set_bind_group(0, &self.group, &[]);
             }
-            // LevelRenderer.executeClassicTransparency: translucent targets'
-            // outlines follow terrain, so its blending cannot wash them out.
-            if outline_edges > 0 && frame.outline_after_terrain && !pack_draws_outline {
-                self.draw_outline(&mut pass, outline_edges as u32, frame.outline_high_contrast);
-            }
             if translucent_crumbling_quads > 0 && (!oit_on || hdr_gain) {
                 pass.set_pipeline(&self.crumbling_pipeline);
                 pass.set_bind_group(0, &self.entity_group, &[]);
@@ -11762,10 +11747,10 @@ impl Renderer {
                         }
                     }
                 };
-            // Both strokes of a high contrast outline, the black one first.
+            // The outline's one stroke.
             post.set_lines(pack_draws_outline.then(|| pack_post::Lines {
                 edges: self.outline.clone(),
-                count: outline_edges as u32 * if frame.outline_high_contrast { 2 } else { 1 },
+                count: outline_edges as u32,
             }));
             post.set_clouds(pack_draws_clouds.then(|| pack_post::Clouds {
                 vertices: self.cloud_buffer.clone(),
@@ -12283,7 +12268,7 @@ impl Renderer {
                 quad_indices: &self.indices,
             });
         }
-        // GameRenderer.render: LevelRenderer.blitEntityOutline after the level and the hand.
+        // GameRenderer.render: LevelRenderer.doEntityOutline after the level and the hand.
         self.entity_outline.draw(
             encoder,
             view_target,
@@ -14964,6 +14949,18 @@ mod tests {
         assert_eq!(
             super::outline_params(3840, 0),
             [3840.0, 1.0, 5.0, 0.99975586]
+        );
+    }
+    #[test]
+    fn block_outline_is_one_vanilla_stroke() {
+        // 1.21.1's `renderHitOutline`: black at alpha 0.4, no second stroke.
+        assert_eq!(
+            super::block_outline_stroke(None, 2.5, 1.0),
+            (0x6600_0000, 2.5)
+        );
+        assert_eq!(
+            super::block_outline_stroke(Some(0xff57_ffe1), 2.5, 2.0),
+            (0xff57_ffe1, 5.0)
         );
     }
     #[test]
