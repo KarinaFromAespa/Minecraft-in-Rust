@@ -594,18 +594,10 @@ mod tests {
         m.age = 1;
         base_tick(&mut m);
         assert_eq!(m.anim.states[0].started, Some(1.0));
-        let curve = Animation::parse(&json!({"length": 0.75, "looping": true,
-            "bones": {"left_hind_foot": [{"target": "rotation", "keyframes": [[0,[0,0,0],[0,0,0],"linear"],[0.75,[1,0,0],[1,0,0],"linear"]]}]}}));
-        let animations = HashMap::from([("RabbitAnimation.HOP".into(), curve)]);
+        let completion = (m.extra.ints[JUMP_TICKS] as f32 + 0.5) / m.extra.ints[JUMP_DURATION] as f32;
         let mut poses = Poses::new(&m.kind.model);
         let state = anim::state(&m, 0.5);
-        body_anim::rabbit(
-            &mut poses,
-            &state,
-            &m.anim.states[0],
-            &m.anim.states[1],
-            &animations,
-        );
+        body_anim::rabbit(&mut poses, &state, completion);
         assert!(poses.get("left_hind_foot")[3] > 0.0);
         for _ in 1..15 {
             post_tick(&mut m);
