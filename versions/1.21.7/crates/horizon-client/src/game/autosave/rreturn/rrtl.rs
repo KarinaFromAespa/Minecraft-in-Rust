@@ -1,7 +1,7 @@
 use horizon_client::fast_hash::FxHashMap;
 use horizon_core::{
     geometry::Vec3,
-    random::LegacyRandom,
+    random::{LegacyRandom, RandomSource},
 };
 use horizon_world::nbt::{self, Limits as NbtLimits, Tag};
 use horizon_world::compression::Compression;
@@ -1009,7 +1009,22 @@ impl MobCompactPatch {
             previous_swell: m.previous_swell,
             ambient_timer: m.ambient_timer,
             rng_state: m.random.state(),
-            rng_gaussian: m.random.cached_gaussian(),
+            // 1.21.7's `LegacyRandom` exposes no cached-gaussian accessor,
+            // so probe for one on a clone: `next_gaussian` returns the
+            // cached value without touching the state, and only advances
+            // the state when it has to generate a fresh pair (Marsaglia
+            // polar, `horizon-core/src/random.rs`). The clone is
+            // discarded, so the live random is untouched.
+            rng_gaussian: {
+                let mut probe = m.random.clone();
+                let before = probe.state();
+                let value = probe.next_gaussian();
+                if probe.state() == before {
+                    Some(value)
+                } else {
+                    None
+                }
+            },
             anger: m.extra.anger,
             anger_end: m.extra.anger_end,
             counter: m.extra.counter,
@@ -1057,10 +1072,12 @@ impl MobCompactPatch {
         m.previous_swell = self.previous_swell;
         m.ambient_timer = self.ambient_timer;
         if self.rng_state != 0 || self.rng_gaussian.is_some() {
-            m.random = horizon_core::random::EntityRandom::own(LegacyRandom::from((
-                self.rng_state,
-                self.rng_gaussian,
-            )));
+            // `from_state` starts with an empty gaussian cache: 1.21.7
+            // has no constructor that restores a cached gaussian (see
+            // `from_mob`), so a cached value is dropped on restore. The
+            // stored `rng_gaussian` stays in the patch so a future
+            // constructor can restore it exactly.
+            m.random = LegacyRandom::from_state(self.rng_state);
         }
         m.extra.anger = self.anger;
         m.extra.anger_end = self.anger_end;

@@ -199,7 +199,6 @@ pub fn hydrate_chunks_from_disk(
                         block: BlockId(blk as u16),
                         param_a: pa as i32,
                         param_b: pb as i32,
-                        note_override: None,
                     });
                 }
             }

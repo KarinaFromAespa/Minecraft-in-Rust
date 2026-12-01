@@ -7,6 +7,7 @@ use horizon_client::{
     advancements::Progress,
     cooldowns::Cooldowns,
     effects::{PlayerEffects, SavedEffect},
+    fast_hash::FxHashMap,
     recipe_book::Settings as RecipeBookSettings,
     save::{item_from_nbt, read_dat, Level},
     scoreboard::Scoreboard,
@@ -287,11 +288,9 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
                     .and_then(|tag| tag.get(horizon_world::attachments::ATTACHMENTS_KEY)),
             ) {
                 Ok(Some(data)) => {
-                    let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                    *a = horizon_world::attachments::Attachments::from_nbt(data.clone());
-                    a
+                    horizon_world::attachments::Attachments::from_nbt(data.clone())
                 }
-                _ => horizon_mod_runtime::attachments::ResidentAttachments::default(),
+                _ => horizon_world::attachments::Attachments::default(),
             };
 
             let mut guest_snap = GuestSnapshot {
@@ -581,9 +580,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
         .as_ref()
         .and_then(|t| match t.get("player_attachments") {
             Some(Tag::Compound(c)) => {
-                let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                *a = horizon_world::attachments::Attachments::from_nbt(c.clone());
-                Some(a)
+                Some(horizon_world::attachments::Attachments::from_nbt(c.clone()))
             }
             _ => None,
         })

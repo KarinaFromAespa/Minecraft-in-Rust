@@ -5,11 +5,12 @@ use super::load_disk::load_slot_from_disk;
 use super::snapshots::*;
 use super::storage::*;
 use super::types::*;
+use crate::game::potions::rreturn_potions::ThrownPotionsSnapshot;
 use horizon_client::{
     save::read_dat,
     worldborder::WorldBorder,
 };
-use horizon_core::random::{LegacyRandom, LevelRandom};
+use horizon_core::random::LegacyRandom;
 use std::{
     fs,
     sync::Arc,
@@ -65,7 +66,7 @@ pub fn hydrate_level_from_disk(
 
     let hydrated_random = chunks_res
         .level_rng
-        .map(|st| LevelRandom::for_level(LegacyRandom::from_state(st)))
+        .map(|st| LegacyRandom::from_state(st))
         .unwrap_or_else(|| game.world.random.clone());
     let hydrated_rtv = chunks_res
         .random_tick_value
@@ -76,7 +77,6 @@ pub fn hydrate_level_from_disk(
         Dim::Overworld => "border_overworld",
         Dim::Nether => "border_nether",
         Dim::End => "border_end",
-        Dim::Extra(_) => "border_extra",
     };
     let hydrated_border = globals_tag
         .as_ref()

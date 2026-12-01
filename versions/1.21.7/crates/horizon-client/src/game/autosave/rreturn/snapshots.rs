@@ -4,11 +4,16 @@ use super::super::{
     dragon::{Crystal, Dragon},
     machines::HopperState,
 };
+use crate::command_storage::CommandStorage;
 use crate::game::{
     boats::Boat,
+    dragon::rreturn_dragon::DragonExt,
     minecarts::Minecart,
+    potions::rreturn_potions::ThrownPotionsSnapshot,
     tnt::PrimedTnt,
 };
+use crate::raid::Raids;
+use super::policy::RollbackPolicy;
 use super::types::*;
 use horizon_client::{
     advancements::Progress,
@@ -29,7 +34,7 @@ use horizon_client::{
 use horizon_core::{
     geometry::Vec3,
     position::BlockPos,
-    random::LevelRandom,
+    random::LegacyRandom,
     ticks::ChunkTicks,
 };
 use horizon_world::{
@@ -43,7 +48,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, OnceLock, RwLock},
 };
 
 #[derive(Clone, Debug)]
@@ -108,7 +113,7 @@ pub struct GuestSnapshot {
     pub vehicle_order: i64,
     pub vehicle_good: Option<[f64; 3]>,
     pub spawn: Option<[f64; 3]>,
-    pub respawn_elsewhere: Option<(String, [i32; 3], f32, f32, bool)>,
+    pub respawn_elsewhere: Option<(String, [i32; 3], f32, bool)>,
     pub last_death: Option<(String, [i32; 3])>,
     pub health: f32,
     pub absorption: f32,
@@ -142,7 +147,7 @@ pub struct GuestSnapshot {
     pub stats: BTreeMap<String, BTreeMap<String, i32>>,
     pub seen_credits: bool,
     pub post_effects: Vec<String>,
-    pub attachments: horizon_mod_runtime::attachments::ResidentAttachments,
+    pub attachments: Attachments,
     pub saved: Option<Tag>,
     pub hook: Option<HookSnapshot>,
     pub motion: Option<horizon_client::motion::PlayerMotion>,
@@ -228,6 +233,39 @@ pub struct RocketSnapshot {
     pub attached_to: Option<u32>,
 }
 
+/// The killer a mob's `last_hurt_by_player` keeps, as the snapshot (and the
+/// disk format) stores it: the killer's UUID. The game keeps the killer as a
+/// guest connection instead (`None`: the player in place), so translate with
+/// [`hurt_by_player_from_game`]. The 26.3 `combat::PlayerCredit` type does not
+/// exist in 1.21.7; this one keeps the snapshot's u128 form so the disk
+/// format (which writes the UUID as a string) is unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PlayerCredit(pub u128);
+
+/// Convert the game's `last_hurt_by_player` (mob id -> guest connection,
+/// `None` for the player in place) into the snapshot's UUID-keyed form. A
+/// connection whose guest has left has no UUID any more and is dropped: the
+/// game resolves such a credit to nothing anyway.
+pub fn hurt_by_player_from_game(game: &Game<'_>) -> HashMap<u32, PlayerCredit> {
+    let local = game
+        .level
+        .player_uuid
+        .map(horizon_client::lan::playerdata::ints_uuid)
+        .unwrap_or(0);
+    let mut out = HashMap::with_capacity(game.last_hurt_by_player.len());
+    for (&id, &who) in &game.last_hurt_by_player {
+        let uuid = match who {
+            Some(conn) => match game.lan.as_ref().and_then(|h| h.hub.guest(conn)) {
+                Some(g) => g.uuid,
+                None => continue,
+            },
+            None => local,
+        };
+        out.insert(id, PlayerCredit(uuid));
+    }
+    out
+}
+
 #[derive(Clone)]
 pub struct LevelSnapshot {
     pub chunks: FxHashMap<(i32, i32), Arc<Chunk>>,
@@ -239,14 +277,14 @@ pub struct LevelSnapshot {
     pub border: WorldBorder,
     pub shulker_anims: Vec<([i32; 3], horizon_client::block_entity_anim::Shulker)>,
     pub gateway_anims: Vec<([i32; 3], horizon_client::block_entity_anim::EndGateway)>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
     pub lectern_pulses: Vec<((i32, i32, i32), i32)>,
     pub lid_openers: HashMap<(i32, i32, i32), i32>,
     pub inhabited: FxHashMap<(i32, i32), i64>,
     pub end_clock: i64,
-    pub random: LevelRandom,
+    pub random: LegacyRandom,
     pub forced_chunks: HashSet<(i32, i32)>,
     pub chunk_ticks: HashMap<(i32, i32), (ChunkTicks, ChunkTicks)>,
     pub random_tick_value: i32,
@@ -268,7 +306,7 @@ pub struct LevelSnapshot {
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
     pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
+    pub others: Vec<OtherEntity>,
     pub crystals: horizon_client::join_seq::JoinList<Crystal>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
@@ -281,7 +319,7 @@ pub struct LevelSnapshot {
     pub persist_passenger_slots: HashMap<u32, Vec<super::super::persist::PassengerSlot>>,
     pub raids_dat: Option<Vec<u8>>,
     pub raids_mem: Option<Raids>,
-    pub last_hurt_by_player: HashMap<u32, super::super::combat::PlayerCredit>,
+    pub last_hurt_by_player: HashMap<u32, PlayerCredit>,
     pub love_cause: HashMap<u32, Option<u32>>,
 }
 
@@ -321,7 +359,7 @@ pub struct TimelineSnapshot {
     pub phantom_tick: i32,
     pub player_extra: Option<Tag>,
     pub shoulder_time: HashMap<[i32; 4], i64>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
     pub end_gateway_cooldowns: HashMap<u32, i32>,
@@ -331,7 +369,7 @@ pub struct TimelineSnapshot {
     pub lead_killers: HashMap<u32, (u128, Dim)>,
     pub lid_openers: HashMap<(i32, i32, i32), i32>,
     pub entity_attachments: FxHashMap<u32, Attachments>,
-    pub player_attachments: horizon_mod_runtime::attachments::ResidentAttachments,
+    pub player_attachments: Attachments,
     pub guest_attachments: HashMap<u128, Attachments>,
     pub scheduled_events: Vec<super::super::functions::Scheduled>,
     pub scoreboard: Scoreboard,

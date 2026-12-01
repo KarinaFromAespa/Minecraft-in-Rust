@@ -74,20 +74,20 @@ pub struct HydratedEntitiesResult {
     pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
     pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
+    pub others: Vec<OtherEntity>,
     pub crystals: horizon_client::join_seq::JoinList<Crystal>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
     pub rockets: Vec<RocketSnapshot>,
     pub breath_clouds: Vec<BreathSnapshot>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub knot_ids: HashMap<[i32; 3], u32>,
     pub persist_uuids: HashMap<u32, [i32; 4]>,
     pub persist_raw: HashMap<u32, Tag>,
     pub persist_passenger_slots: HashMap<u32, Vec<super::super::persist::PassengerSlot>>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
-    pub last_hurt_by_player: HashMap<u32, super::super::combat::PlayerCredit>,
+    pub last_hurt_by_player: HashMap<u32, PlayerCredit>,
     pub love_cause: HashMap<u32, Option<u32>>,
 }
 
@@ -127,7 +127,7 @@ pub fn hydrate_entities_from_disk(
                         .unwrap_or_else(|| a[1].as_u64().unwrap_or(0) as u128);
                     disk_last_hurt_by_player.insert(
                         k as u32,
-                        super::super::combat::PlayerCredit(cred),
+                        PlayerCredit(cred),
                     );
                 }
             }
@@ -476,7 +476,7 @@ pub fn hydrate_entities_from_disk(
     let saved_cushions = std::mem::take(&mut game.cushions);
     let saved_others = std::mem::take(&mut game.others);
     let saved_crystals = std::mem::take(&mut game.crystals);
-    let saved_dragon = game.dragon.extract();
+    let saved_dragon = game.dragon.take();
     let saved_knot_ids = std::mem::take(&mut game.knot_ids);
     let saved_persist = std::mem::take(&mut game.persist);
     let saved_tridents = std::mem::take(&mut game.tridents);
@@ -491,7 +491,7 @@ pub fn hydrate_entities_from_disk(
     for &(cx, cz) in chunk_keys {
         let tags = cp_save.load_entities(cx, cz);
         if !tags.is_empty() {
-            game.world.queue_entity_nbt((cx, cz), tags);
+            game.world.loaded_entities.push(((cx, cz), tags));
         }
     }
     game.spawn_loaded_entities();
@@ -558,9 +558,7 @@ pub fn hydrate_entities_from_disk(
                 m.previous_swell = rt.previous_swell;
                 m.ambient_timer = rt.ambient_timer;
                 if rt.rng_state != 0 {
-                    m.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(
-                        rt.rng_state,
-                    ));
+                    m.random = LegacyRandom::from_state(rt.rng_state);
                 }
                 m.extra.anger = rt.anger;
                 m.extra.anger_end = rt.anger_end;
@@ -584,7 +582,7 @@ pub fn hydrate_entities_from_disk(
                 d.ticks = rt.ticks;
                 d.bob_offset = rt.bob_offset;
                 if rt.rng_state != 0 {
-                    d.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(rt.rng_state));
+                    d.random = LegacyRandom::from_state(rt.rng_state);
                 }
             }
         }
@@ -594,19 +592,19 @@ pub fn hydrate_entities_from_disk(
                 o.ticks = ticks;
             }
         }
-        game.creatures.projectiles.for_each_mut(|p| {
+        game.creatures.projectiles.iter_mut().for_each(|p| {
             map_id(&mut p.id);
             if let Some(owner) = p.owner.as_mut() {
                 map_who(owner);
             }
         });
-        game.boats.for_each_mut(|b| {
+        game.boats.iter_mut().for_each(|b| {
             map_id(&mut b.id);
             if let Some(&vel) = disk_boat_velocities.get(&b.id) {
                 b.velocity = vel;
             }
         });
-        game.carts.for_each_mut(|c| {
+        game.carts.iter_mut().for_each(|c| {
             map_id(&mut c.id);
             if let Some(&vel) = disk_cart_velocities.get(&c.id) {
                 c.velocity = vel;
@@ -615,13 +613,12 @@ pub fn hydrate_entities_from_disk(
         for t in game.tnts.iter_mut() {
             map_id(&mut t.id);
         }
-        game.falling.for_each_mut(|f| {
+        game.falling.iter_mut().for_each(|f| {
             map_id(&mut f.id);
         });
         for tnt_val in disk_tnts {
             if game.tnts.iter().all(|t| t.id != tnt_val.id) {
                 game.tnts.push(crate::game::tnt::PrimedTnt {
-                    attachment_lifetime: Default::default(),
                     id: tnt_val.id,
                     position: tnt_val.pos,
                     previous: tnt_val.pos,
@@ -632,7 +629,6 @@ pub fn hydrate_entities_from_disk(
                     on_ground: tnt_val.on_ground,
                     fall_distance: tnt_val.fall_distance,
                     rotation: tnt_val.rot,
-                    used_portal: false,
                     join: Default::default(),
                     stuck: Vec3::ZERO,
                     in_water: false,
@@ -682,10 +678,9 @@ pub fn hydrate_entities_from_disk(
                 game.load_falling(tag, None);
                 if !game.falling.is_empty() {
                     let last_idx = game.falling.len() - 1;
-                    game.falling.update(last_idx, |last| {
-                        last.id = fb.id;
-                        last.rotation = fb.rot;
-                    });
+                    let last = &mut game.falling[last_idx];
+                    last.id = fb.id;
+                    last.rotation = fb.rot;
                 }
             }
         }
@@ -722,9 +717,7 @@ pub fn hydrate_entities_from_disk(
                 let _ = game.load_listed(&pr.kind, None, None, tag);
                 if !game.creatures.projectiles.is_empty() {
                     let last_idx = game.creatures.projectiles.len() - 1;
-                    game.creatures.projectiles.update(last_idx, |last| {
-                        last.id = pr.id;
-                    });
+                    game.creatures.projectiles[last_idx].id = pr.id;
                 }
             }
         }
@@ -741,7 +734,7 @@ pub fn hydrate_entities_from_disk(
         for c in &mut game.cushions {
             map_id(&mut c.id);
         }
-        game.others.for_each_mut(|o| map_id(&mut o.id));
+        game.others.iter_mut().for_each(|o| map_id(&mut o.id));
         for c in &mut game.crystals {
             map_id(&mut c.id);
         }
@@ -759,13 +752,13 @@ pub fn hydrate_entities_from_disk(
             }
             map_opt_id(&mut r.attached_to);
         }
-        game.breath_clouds.for_each_mut(|c| map_id(&mut c.id));
-        game.fangs.list.for_each_mut(|f| map_id(&mut f.id));
-        game.ominous_spawners.for_each_mut(|o| map_id(&mut o.id));
+        game.breath_clouds.iter_mut().for_each(|c| map_id(&mut c.id));
+        game.fangs.list.iter_mut().for_each(|f| map_id(&mut f.id));
+        game.ominous_spawners.iter_mut().for_each(|o| map_id(&mut o.id));
         for id in game.knot_ids.values_mut() {
             map_id(id);
         }
-        let old_uuids: HashMap<u32, [i32; 4]> = (*std::mem::take(&mut game.persist.uuids)).clone();
+        let old_uuids: HashMap<u32, [i32; 4]> = std::mem::take(&mut game.persist.uuids);
         for (mut k, v) in old_uuids {
             map_id(&mut k);
             game.persist.uuids.insert(k, v);
@@ -799,7 +792,7 @@ pub fn hydrate_entities_from_disk(
                 id: t.id,
                 nbt: t.to_nbt(uuid, registry, raw),
                 previous: t.previous,
-                in_ground_time: t.in_ground_time,
+                in_ground_time: t.in_ground_time as i32,
                 no_physics: t.no_physics,
                 owner: t.owner,
                 guest: t.guest,
@@ -832,7 +825,9 @@ pub fn hydrate_entities_from_disk(
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
+                // `Breath` has no velocity in 1.21.7: vanilla's
+                // AreaEffectCloud never moves.
+                motion: [0.0; 3],
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -874,11 +869,11 @@ pub fn hydrate_entities_from_disk(
     let cushions = std::mem::replace(&mut game.cushions, saved_cushions);
     let others = std::mem::replace(&mut game.others, saved_others);
     let crystals = std::mem::replace(&mut game.crystals, saved_crystals);
-    let dragon = game.dragon.extract().as_ref().map(DragonSnapshot::from_live);
+    let dragon = game.dragon.take().as_ref().map(DragonSnapshot::from_live);
     if let Some(d) = saved_dragon {
         game.dragon.replace(d);
     } else {
-        game.dragon.discard();
+        game.dragon = None;
     }
     let knot_ids = std::mem::replace(&mut game.knot_ids, saved_knot_ids);
     let persist_mem = std::mem::replace(&mut game.persist, saved_persist);
@@ -900,12 +895,12 @@ pub fn hydrate_entities_from_disk(
         carts,
         tnts,
         falling,
-        paintings,
-        item_frames,
+        paintings: paintings.into(),
+        item_frames: item_frames.into(),
         armor_stands,
-        cushions,
+        cushions: cushions.into(),
         others,
-        crystals,
+        crystals: crystals.into(),
         dragon,
         tridents,
         rockets,
@@ -913,7 +908,7 @@ pub fn hydrate_entities_from_disk(
         fangs,
         ominous_spawners,
         knot_ids,
-        persist_uuids: (*persist_mem.uuids).clone(),
+        persist_uuids: persist_mem.uuids.clone(),
         persist_raw: persist_mem.raw,
         persist_passenger_slots: persist_mem.passenger_slots,
         portals_entities: disk_portals_entities,

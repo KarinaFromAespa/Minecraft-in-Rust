@@ -1,28 +1,56 @@
 use super::super::{
     Dim, Game,
 };
+use super::benchmark::{
+    append_to_rreturn_log, bench_accum, bench_add_chunks, bench_add_mobs, bench_add_players,
+    bench_begin, bench_end_and_log, Phase,
+};
 use super::persistence::{save_checkpoint_to_disk, save_slot_to_disk};
 use super::scrub_perf::*;
+use super::scrub_timeline::record_scrub_checkpoint_marker;
 use super::snapshots::*;
+use super::tracker::loop_tracker;
 use super::types::*;
+use crate::game::{
+    dragon::rreturn_dragon::FightExt,
+    fishing::rreturn_fishing::HookExt,
+    potions::rreturn_potions::ThrownPotionsSnapshot,
+};
 use horizon_client::{
     chunk::Chunk,
     cooldowns::Cooldowns,
     fast_hash::FxHashMap,
     lan::guest::SavedBody,
+    save::{read_dat, write_dat},
+    stopwatches::Stopwatches,
 };
 use horizon_core::{
     geometry::Vec3,
     position::ChunkPos,
     ticks::ChunkTicks,
 };
-use horizon_world::{ground_support::GroundState, level::Ticks};
+use horizon_world::{
+    attachments::Attachments, ground_support::GroundState, level::Ticks, nbt::Tag,
+};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+/// The snapshot keys entity attachments by entity id, but the game keys them
+/// by entity UUID; invert `game.persist.uuids` to translate. Attachments
+/// whose UUID has no live entity id are dropped.
+fn entity_attachments_by_id(game: &Game<'_>) -> FxHashMap<u32, Attachments> {
+    let mut out = FxHashMap::default();
+    for (id, uuid) in &game.persist.uuids {
+        if let Some(att) = game.entity_attachments.get(uuid) {
+            out.insert(*id, att.clone());
+        }
+    }
+    out
+}
 
 pub fn snapshot_stopwatches_elapsed(sw: &Stopwatches) -> BTreeMap<String, i64> {
     let mut out = BTreeMap::new();
@@ -155,7 +183,7 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
                 id: t.id,
                 nbt: t.to_nbt(uuid, registry, raw),
                 previous: t.previous,
-                in_ground_time: t.in_ground_time,
+                in_ground_time: t.in_ground_time as i32,
                 no_physics: t.no_physics,
                 owner: t.owner,
                 guest: t.guest,
@@ -188,7 +216,9 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
+                // `Breath` has no velocity in 1.21.7: vanilla's
+                // AreaEffectCloud never moves.
+                motion: [0.0; 3],
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -253,7 +283,7 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
         torch_toggles: game.block_ticks.torch_toggles.clone(),
         moving_pistons: game.block_ticks.moving_pistons.clone(),
         piston_pushes: game.block_ticks.piston_pushes.clone(),
-        block_events: game.block_ticks.block_events.clone(),
+        block_events: game.block_ticks.block_events.clone().into(),
         hoppers: game.hoppers.clone(),
         mobs: {
             let t_mb_0 = std::time::Instant::now();
@@ -274,24 +304,24 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
         carts: game.carts.clone(),
         tnts: game.tnts.clone(),
         falling: game.falling.clone(),
-        paintings: game.paintings.clone(),
-        item_frames: game.item_frames.clone(),
+        paintings: game.paintings.clone().into(),
+        item_frames: game.item_frames.clone().into(),
         armor_stands: game.armor_stands.clone(),
-        cushions: game.cushions.clone(),
+        cushions: game.cushions.clone().into(),
         others: game.others.clone(),
-        crystals: game.crystals.clone(),
+        crystals: game.crystals.clone().into(),
         dragon: game.dragon.as_ref().map(DragonSnapshot::from_live),
         tridents,
         rockets,
         breath_clouds,
         thrown_potions: game.potions.rreturn_capture_thrown(),
         knot_ids: game.knot_ids.clone(),
-        persist_uuids: (*game.persist.uuids).clone(),
+        persist_uuids: game.persist.uuids.clone(),
         persist_raw: game.persist.raw.clone(),
         persist_passenger_slots: game.persist.passenger_slots.clone(),
         raids_dat,
         raids_mem,
-        last_hurt_by_player: game.last_hurt_by_player.clone(),
+        last_hurt_by_player: hurt_by_player_from_game(game),
         love_cause: game.love_cause.clone(),
     }
 }
@@ -507,8 +537,6 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
                 ),
                 None => {
                     let body = g.loaded_body.unwrap_or(SavedBody {
-                        invulnerable: false,
-                        invulnerable_time: 0,
                         fire_ticks: -20,
                         air: 300,
                         fall_distance: 0.0,
@@ -605,9 +633,9 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
                     ground,
                     game_mode: g.game_mode,
                     previous_game_mode: g.previous_game_mode,
-                    flying: g.abilities.flying,
-                    flying_speed: g.abilities.flying_speed,
-                    allow_flight: g.abilities.may_fly,
+                    flying: g.flying,
+                    flying_speed: g.flying_speed,
+                    allow_flight: g.allow_flight,
                     sprinting: g.sprinting,
                     sneaking: g.sneaking,
                     fall_flying: g.fall_flying,
@@ -618,7 +646,7 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
                     bed: g.bed,
                     sleep_timer: g.sleep_timer,
                     vehicle: g.vehicle,
-                    vehicle_order: g.vehicle_order,
+                    vehicle_order: g.vehicle_order as i64,
                     vehicle_good: g.vehicle_good,
                     spawn: g.spawn,
                     respawn_elsewhere: g.respawn_elsewhere.clone(),
@@ -695,7 +723,10 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         dragon_fight_dat: None,
         fight_tag: Some(game.fight.rreturn_pack()),
         trader_dat: None,
-        trader_tag: game.creatures.trader.to_save(),
+        // No `to_save` exists for the 1.21.7 trader spawner: read the file
+        // `save_wandering_trader` just wrote (same tag shape restore expects,
+        // with its `"data"` compound).
+        trader_tag: read_dat(&trader_dat_path(&game.world_root)),
         rand_sequences: game.rand_sequences.clone(),
         region_files: HashSet::new(),
         difficulty: game.ui.difficulty,
@@ -711,7 +742,7 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         next_entity: game.next_entity,
         ticked_entities_through: game.ticked_entities_through,
         ordered_announced: game.ordered.announced,
-        cat_tick: game.creatures.cat.next_tick,
+        cat_tick: game.creatures.cat_tick,
         phantom_tick: game.stats.rreturn_phantom_tick(),
         player_extra: game.level.player_extra.clone(),
         shoulder_time: game.creatures.shoulder_time.clone(),
@@ -739,10 +770,10 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         sleep_seen: game.sleep_seen,
         lead_killers: game.lead_killers.clone(),
         lid_openers: game.lid_openers.clone(),
-        entity_attachments: game.entity_attachments.clone(),
-        player_attachments: game.player_state.attachments.clone(),
+        entity_attachments: entity_attachments_by_id(game),
+        player_attachments: game.player_attachments.clone(),
         guest_attachments: game.lan.as_ref().map(|host| {
-            host.hub.guests.iter().map(|g| (g.uuid, (*g.attachments).clone())).collect()
+            host.hub.guests.iter().map(|g| (g.uuid, g.attachments.clone())).collect()
         }).unwrap_or_default(),
         scheduled_events: game.fns.schedule.clone(),
         scoreboard: game.score.board.clone(),
@@ -888,7 +919,9 @@ pub fn create_slot_checkpoint_on_server(
         dragon_fight_dat,
         fight_tag: Some(game.fight.rreturn_pack()),
         trader_dat,
-        trader_tag: game.creatures.trader.to_save(),
+        // No `to_save` exists for the 1.21.7 trader spawner: read the file
+        // as of the last save (same staleness `trader_dat` already has).
+        trader_tag: read_dat(&trader_dat_path(&game.world_root)),
         rand_sequences: game.rand_sequences.clone(),
         region_files,
         difficulty: game.ui.difficulty,
@@ -904,7 +937,7 @@ pub fn create_slot_checkpoint_on_server(
         next_entity: game.next_entity,
         ticked_entities_through: game.ticked_entities_through,
         ordered_announced: game.ordered.announced,
-        cat_tick: game.creatures.cat.next_tick,
+        cat_tick: game.creatures.cat_tick,
         phantom_tick: game.stats.rreturn_phantom_tick(),
         player_extra: game.level.player_extra.clone(),
         shoulder_time: game.creatures.shoulder_time.clone(),
@@ -932,10 +965,10 @@ pub fn create_slot_checkpoint_on_server(
         sleep_seen: game.sleep_seen,
         lead_killers: game.lead_killers.clone(),
         lid_openers: game.lid_openers.clone(),
-        entity_attachments: game.entity_attachments.clone(),
-        player_attachments: game.player_state.attachments.clone(),
+        entity_attachments: entity_attachments_by_id(game),
+        player_attachments: game.player_attachments.clone(),
         guest_attachments: game.lan.as_ref().map(|host| {
-            host.hub.guests.iter().map(|g| (g.uuid, (*g.attachments).clone())).collect()
+            host.hub.guests.iter().map(|g| (g.uuid, g.attachments.clone())).collect()
         }).unwrap_or_default(),
         scheduled_events: game.fns.schedule.clone(),
         scoreboard: game.score.board.clone(),
