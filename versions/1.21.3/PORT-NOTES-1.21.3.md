@@ -2021,7 +2021,10 @@ rustfmt --edition 2024 --check clean on all four touched files; ui
 tests 198 pass; minecarts tests 22 pass, 6 ignored (need prepared
 resources); body_anim 4 new tests + 11 rabbit tests pass. The witch
 targeted tests were NOT run locally (VM rebooted mid-build; lib test
-compile is the known OOM path) - execution owed to CI. Rank 3-5 CLOSE:
+compile is the known OOM path) - execution owed to CI. CI crate-tests
+46541349190 SUCCESS on exact head b54ee0ec: all seven new tests
+executed and passed on CI (nine-slice, TNT fuse, the four body_anim
+tests, and the witch test). Rank 3-5 CLOSE:
 45/105.
 
 ## Status
