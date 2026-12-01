@@ -1219,18 +1219,16 @@ impl Game<'_> {
         let layers = [
             (
                 m.extra.arrow_count,
-                false,
                 self.arrow_model.as_ref(),
                 "entity/projectiles/arrow",
             ),
             (
                 m.extra.stinger_count,
-                true,
                 self.bee_stinger_model.as_ref(),
                 "entity/bee/bee_stinger",
             ),
         ];
-        for (count, on_surface, model, texture) in layers {
+        for (count, model, texture) in layers {
             let (true, Some(model), Some(rect)) = (count > 0, model, sprites.get(texture)) else {
                 continue;
             };
@@ -1241,7 +1239,6 @@ impl Game<'_> {
                 camera,
                 self.res.mob_data(),
                 count,
-                on_surface,
                 model,
                 [rect.u0, rect.v0, rect.u1, rect.v1],
                 light,

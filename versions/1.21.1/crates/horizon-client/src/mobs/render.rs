@@ -381,15 +381,10 @@ pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
                 b(&interned(format_args!("entity/axolotl/axolotl_{name}"))),
             )
         }
-        // SalmonRenderer.submit: the model of the salmon's size.
-        S::Salmon => {
-            let model = match m.extra.variant {
-                0 => "salmon_small#main",
-                2 => "salmon_large#main",
-                _ => "salmon#main",
-            };
-            (model.into(), "entity/fish/salmon".into())
-        }
+        // SalmonRenderer: 1.21.1 has one salmon model (`ModelLayers.SALMON`)
+        // and no `Salmon$Variant`; the small and large size models are
+        // 1.21.2-new, so a salmon of any variant renders the single model.
+        S::Salmon => ("salmon#main".into(), "entity/fish/salmon".into()),
         // The baby models and textures of AgeableMobRenderer's other
         // subclasses.
         S::Goat => (
@@ -1163,7 +1158,9 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         base *= glam::Mat4::from_rotation_z(f * flip_degrees(m).to_radians());
     } else if m.extra.auto_spin_attack {
         // Riptide: lying along the look direction, spinning 75 degrees a tick.
-        let pitch = m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * alpha;
+        // 1.21.1 reads the live pitch (`getXRot()`); the lerp is 1.21.2's
+        // `LivingEntityRenderer.extractRenderState` (`state.xRot`).
+        let pitch = m.head_pitch;
         base *= glam::Mat4::from_rotation_x((-90.0 - pitch).to_radians())
             * glam::Mat4::from_rotation_y(((m.age as f32 + alpha) * -75.0).to_radians());
     } else if matches!(m.custom_name.as_deref(), Some("Dinnerbone" | "Grumm")) {
@@ -1206,10 +1203,11 @@ pub fn base_transform_at(m: &Mob, alpha: f32, origin: glam::Mat4) -> glam::Mat4 
         }
     } else if m.species() == Species::Drowned {
         // DrownedRenderer.setupRotations: tip toward the look pitch about
-        // the middle of the box while swimming.
+        // the middle of the box while swimming. 1.21.1 reads the live pitch
+        // (`getXRot()`); the lerp is 1.21.2's `state.xRot`.
         let amount = m.extra.swim.amount(alpha);
         if amount > 0.0 {
-            let pitch = m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * alpha;
+            let pitch = m.head_pitch;
             let middle = glam::Vec3::new(0.0, m.height() / 2.0, 0.0);
             base *= glam::Mat4::from_translation(middle)
                 * glam::Mat4::from_rotation_x((amount * (-10.0 - pitch)).to_radians())
@@ -1284,8 +1282,10 @@ fn species_rotations(m: &Mob, alpha: f32) -> glam::Mat4 {
             glam::Mat4::from_rotation_x((-pitch).to_radians())
         }
         // PhantomRenderer.setupRotations: the body follows its pitch.
+        // 1.21.1 reads the live pitch (`getXRot()`); the lerp is 1.21.2's
+        // `state.xRot`.
         Species::Phantom => {
-            let pitch = m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * alpha;
+            let pitch = m.head_pitch;
             glam::Mat4::from_rotation_x(pitch.to_radians())
         }
         _ => glam::Mat4::IDENTITY,
@@ -1647,14 +1647,26 @@ pub fn ears(
         out,
     );
 }
-/// `PlayerModel.bodyParts`: what `getRandomBodyPart` picks from.
-const BODY_PARTS: [&str; 6] = [
+/// `PlayerModel.parts`: what `getRandomModelPart` picks from — every
+/// non-empty part of the player model, in `ModelPart.getAllParts` order
+/// (pre-order, children in definition order: `HumanoidModel.createMesh`
+/// adds head with hat, body with jacket, arms with sleeves, legs with
+/// pants, then `PlayerModel.createMesh` adds ear and cloak). `ear` and
+/// `cloak` are part of that pool in 1.21.1 but are separate layers in this
+/// port, not parts of the baked `#main` model, so they are left out.
+const BODY_PARTS: [&str; 12] = [
     "head",
+    "hat",
     "body",
-    "left_arm",
+    "jacket",
     "right_arm",
-    "left_leg",
+    "right_sleeve",
+    "left_arm",
+    "left_sleeve",
     "right_leg",
+    "right_pants",
+    "left_leg",
+    "left_pants",
 ];
 
 /// The cubes of a part as `ModelPart.cubes` has them: min and max corners in
@@ -1680,15 +1692,11 @@ fn cube_bounds(part: &Part) -> Vec<[f32; 6]> {
         .collect()
 }
 
-/// `StuckInBodyLayer.snapToFace`.
-fn snap_to_face(value: f32) -> f32 {
-    if value > 0.5 { 1.0 } else { 0.5 }
-}
-
 /// `StuckInBodyLayer.submit` (with `submitStuckItem`) for a player: `count`
 /// copies of `item` (`ArrowLayer`'s arrow model, `BeeStingerLayer`'s stinger)
 /// stuck in random cubes of the posed body, placed from a random source
-/// seeded by the entity id `id`. `on_surface` is `PlacementStyle.ON_SURFACE`.
+/// seeded by the entity id `id`. 1.21.1 has no `PlacementStyle` and no
+/// `snapToFace`: every copy lands in-cube, stingers included.
 #[allow(clippy::too_many_arguments)]
 pub fn stuck_in_body(
     m: &Mob,
@@ -1697,7 +1705,6 @@ pub fn stuck_in_body(
     camera: glam::DVec3,
     data: &MobData,
     count: i32,
-    on_surface: bool,
     item: &Part,
     uv: [f32; 4],
     light: u32,
@@ -1731,17 +1738,11 @@ pub fn stuck_in_body(
         let Some(mut t) = part_matrix(&model, base, &poses, name, 0.0) else {
             return;
         };
-        let mut mid = [
+        let mid = [
             random.next_float(),
             random.next_float(),
             random.next_float(),
         ];
-        if on_surface {
-            let plane = random.next_int_bound(3).unwrap_or(0) as usize;
-            if plane < 3 {
-                mid[plane] = snap_to_face(mid[plane]);
-            }
-        }
         let lerp = |k: usize| cube[k] + mid[k] * (cube[3 + k] - cube[k]);
         t *= glam::Mat4::from_translation(glam::Vec3::new(lerp(0), lerp(1), lerp(2)) / 16.0);
         let (dx, dy, dz) = (
@@ -2898,14 +2899,6 @@ mod tests {
                 [0.0, 0.0, 0.0, 1.0, 2.0, 3.0]
             ]
         );
-    }
-
-    /// `StuckInBodyLayer.snapToFace`.
-    #[test]
-    fn a_stuck_item_snaps_to_the_far_or_the_middle_face() {
-        assert_eq!(snap_to_face(0.75), 1.0);
-        assert_eq!(snap_to_face(0.5), 0.5);
-        assert_eq!(snap_to_face(0.1), 0.5);
     }
 
     #[test]
