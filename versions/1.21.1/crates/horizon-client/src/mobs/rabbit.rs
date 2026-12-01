@@ -451,7 +451,6 @@ mod tests {
         Anim, Brain, Flags, MobType, Part, Species,
         anim::{self, Poses},
         body_anim,
-        keyframes::Animation,
     };
     use serde_json::json;
     use std::{collections::HashMap, sync::Arc};
