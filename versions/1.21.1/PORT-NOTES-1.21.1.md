@@ -892,3 +892,195 @@ item-21 commit); rustfmt clean on the touched leaf
 files (entities.rs and mobs/ai.rs checked by hand —
 they declare external submodules, so no whole-file
 rustfmt).
+
+## Rank 2, batch 4: items 26–30 (5 of 407)
+
+Setup note: this batch hit the runtime restart drain twice —
+the item-26 and item-28 workers were killed mid-run
+("restart drain in progress; rejecting new submission").
+Both were re-dispatched as replacements that audited the
+killed worker's preserved diff and finished the item
+(item 26's first worker left a 94+/83- diff; item 28's
+first worker left a 548+/153- diff). The same drain
+exposed a worktree-setup trap: `--no-checkout` worktrees
+whose initial `git checkout HEAD` was interrupted come up
+with ~25,000 files as 0-byte empties (all ` M` in status,
+millions of deleted lines). Repair recipe, used by the
+coordinator and three workers: copy the assigned file
+aside, `git checkout HEAD -- .`, copy it back, verify
+status is 1 line and the diff is intact. Do NOT run
+`git checkout --` / `git restore` on anything else.
+Lesson for later batches: create worker worktrees with a
+full checkout (not `--no-checkout`) or verify
+`git status --short | wc -l` is 1 before the worker
+starts editing. Also: the 1.21.2 raw `client.jar` /
+`server.jar` are obfuscated/bundler jars — javap finds
+nothing in them; the 1.21.2 evidence jars are
+`client-named.jar` / `server-game-named.jar` (same as
+1.21.1). Bare `javap` is not on the VM's PATH — use
+`~/workspace/tools/jdk-25/bin/javap`.
+
+- **Item 26 (entity_nbt.rs, ported — 3 changes).**
+  Salmon has no size in 1.21.1: `Salmon$Variant` is
+  class-not-found in 1.21.1, present in 1.21.2
+  (SMALL/MEDIUM/LARGE, `"type"` key, bucket tags,
+  weighted finalizeSpawn 30/50/15); the four Rust
+  salmon-size sites plus `SALMON_SIZES` are gone. The
+  removed `minecraft:salmon/size` component exists as a
+  literal in neither version's jars — a Horizon-side
+  fiction. PrimedTnt has no `explosion_power` in 1.21.1
+  (no field, no `DEFAULT_EXPLOSION_POWER`, no
+  `TAG_EXPLOSION_POWER`; `explode()` hardcodes 4.0f);
+  `tnt_power()` now always returns 4.0 and
+  `tnt_to_nbt()` never writes (and strips a stale)
+  `explosion_power`. Dolphin has no age in 1.21.1
+  (`extends WaterAnimal`; 1.21.2 extends
+  `AgeableWaterCreature`, whose super chain writes/reads
+  `Age` + `ForcedAge`); `saves_age()` now excludes
+  `Species::Dolphin`. 18 named methods judged;
+  ShulkerBullet NBT, `AttributeMap.load`,
+  `MobBucketItem.spawn` verified no-change. Carried:
+  `game/tnt.rs` still 1.21.2-form (its two
+  `explosion_power` tests pin the 1.21.2 behaviour; they
+  return early without prepared resources, so no CI
+  impact — `tnt.rs` has its own later items 62/308 rank
+  2 and 489 rank 3); `mobs/finalize.rs` salmon weighted
+  variant + dolphin 10% baby branches; `mobs/dolphin.rs`
+  baby dolphins + `canAttack` + `mobInteract` breeding;
+  `mobs/aquatic.rs` `salmon_scale` + `mobs/living.rs`
+  scale by variant (1.21.1 every salmon is scale 1.0);
+  `mobs/species.rs` + `finalize.rs` `ageable()` /
+  `can_be_a_baby()` still list Dolphin;
+  ShulkerBullet tick / `Projectile.tick` restructure +
+  hurt split live in the projectile module;
+  `entity_nbt.rs` never saves/loads Dolphin
+  `TreasurePosX/Y/Z` (both versions write them).
+- **Item 27 (recipe_book.rs, ported — 4 changes).**
+  Placement gate is the ghost, not last-placed: 1.21.2
+  `tryPlaceRecipe` refuses on `!isCraftable &&
+  recipe == lastPlacedRecipe`; 1.21.1 `mouseClicked`
+  refuses iff `!isCraftable &&
+  ghostRecipe.getRecipe() == recipe`. `RecipeUi` now
+  carries `ghost_recipe`, `try_place` refuses via
+  `place_refused`, `last_placed` kept as the
+  ghost-packet proxy. `keyPressed` Enter/Space re-place
+  removed (1.21.1 ends with `iconst_0` after search-box
+  handling; no 1.21.1 recipe-book class uses
+  `CommonInputs`). Magnifier click removed (1.21.2-only
+  `magnifierIconPlacement`; 1.21.1 only the `EditBox`
+  takes the click). `RecipeButton` cycle order is
+  craftable-first (1.21.1 `getOrderedRecipes()` =
+  craftable ++ rest; 1.21.2 returns entry order filtered
+  by status); `order_button_entries` applied in
+  `build_view`. 11 named methods judged; `getXOrigin`,
+  `updateStackedContents`, `ClientRecipeBook.add`
+  special-skip, `RecipeBookTabButton.startAnimation`,
+  `OverlayRecipeComponent.init` verified no-change.
+  `removed` flags inverted: `GhostSlots`,
+  `GhostSlots$GhostSlot`, `SmithingTrimDemoSlotDisplay`
+  exist in 1.21.2 only. Carried: CF1 PlaceRecipe /
+  PlaceGhostRecipe wire format is the 1.21.2 form
+  (protocol crate, `recipes.rs`); CF2 overlay ingredient
+  clock freezes under Ctrl; CF3 trim-demo toast is the
+  1.21.2 random demo (1.21.1 deterministic); CF4
+  server-entries path assumes 1.21.2-style server
+  entries (item 22 scope); CF5 lib comments citing
+  1.21.2 classes.
+- **Item 28 (body_anim.rs, ported — procedural poses).**
+  Parrot `prepare(State)` arms restored (FLYING legs
+  +0.6981317, PARTY legs zRot ∓0.34906584, SITTING wings
+  ∓0.0873, legs y += 1.9, legs xRot += PI/2 — the first
+  worker had dropped them; 1.21.2 `prepare(Pose)` has
+  identical arms). Bee antennae have no baby guard in
+  either version (no `BabyBeeModel`/`AdultBeeModel` in
+  either jar). Strider has no baby branch in either
+  version (no `BabyStriderModel`/`AdultStriderModel`, no
+  `bristle0/1/2` parts; baby size comes from
+  `StriderRenderer.scale`). Rabbit hop is procedural (no
+  `RabbitAnimation`/`BabyRabbitAnimation` in either
+  jar), fox is a branch-for-branch match (no
+  `FoxBabyAnimation`, no pouncing pose), goat/polar
+  bear/armadillo/llama/bat/frog/snow golem/endermite/
+  silverfish no-change. 17 pinning tests (14 carried,
+  3 new). The new `rabbit(p, s, jump_completion)`
+  signature broke the `horizon-client-lib` test target
+  at `mobs/rabbit.rs:602` (E0061); the call site is
+  rewritten for the procedural form as part of this
+  item (completion from the mob's hop clock). 10 named
+  methods judged; 15 report classes accounted for
+  (`ParrotModel$Pose` is 1.21.2-only). Carried: rabbit
+  hop duration is 15 in the Rust but vanilla is 10 in
+  BOTH 1.21.1 and 1.21.2 (`bipush 10` in
+  `handleEntityEvent(1)`/`startJumping` — pre-existing
+  defect, not a delta) — `rabbit.rs:262`, `:443` and the
+  tests pinning 15 (`:590`, `:613`, `:645`, `:661`,
+  `:721`) need a follow-up fix; armadillo
+  walk-when-hiding (`walk()` runs only when not hiding;
+  vanilla `animateWalk` runs unconditionally); frog
+  swimming flag uses `in_water`, vanilla uses
+  `isInWaterOrBubble()`.
+- **Item 29 (gfx.rs, ported — 1 change).** The block
+  outline is one vanilla stroke in 1.21.1: `Options`
+  has only `highContrast` (no
+  `highContrastBlockOutline`), `RenderType` has no
+  `secondaryBlockOutline`, `LevelRenderer.renderLevel`
+  calls `renderHitOutline` exactly once (black
+  0,0,0,0.4f, before translucent terrain); 1.21.2 draws
+  `secondaryBlockOutline` + `lines()` when high-contrast
+  is on. Removed the `lines_secondary` pipeline and the
+  secondary branch from `draw_outline`, removed the
+  after-translucent-terrain outline draw site, buffer
+  fill now writes one stroke via `block_outline_stroke`
+  (custom colour or `0x6600_0000`). 5 named methods
+  judged; `addSkyPass` gating, `allChanged`
+  structural-only, `entityOutlineTarget` (Rust already
+  the 1.21.1 PostChain form), `playJukeboxSong`
+  (1.21.1-only, no Rust counterpart in `gfx.rs`),
+  `Window.onFramebufferResize`,
+  `ProjectionType`/`LayeringTransform` (1.21.2-only;
+  1.21.1 `VIEW_OFFSET_Z_LAYERING` 0.99975586 ==
+  1 − 1/4096), BoatRenderer water-mask,
+  `SectionRenderDispatcher` int origins,
+  `OutlineBufferSource` identical — all no-change.
+  `removed` flags inverted for `ProjectionType`.
+  Carried: `game.rs:9911` still reads a
+  `highContrastBlockOutline` settings bool into
+  `Frame.outline_high_contrast` (renderer now ignores
+  it); `gfx/core_lines.rs` secondary pipeline now
+  unreachable; section fade-in cites
+  `getVisibility`/`uploadedTime`, which exist in neither
+  version (1.21.1 pops sections in with no fade —
+  owner call whether the fade is intended); stale
+  26.3-only citations left in `gfx.rs`
+  (`executeClassicTransparency`, `executeOit`,
+  `shouldRenderDarkDisc`).
+- **Item 30 (potions.rs, ported — 2 changes).**
+  Weaving death origin: 1.21.1
+  `WeavingMobEffect.onMobRemoved` calls
+  `spawnCobwebsRandomlyAround(level, random,
+  entity.getOnPos())`; 1.21.2 passes
+  `entity.blockPosition()` (feet block);
+  `effects_on_death` now uses a `weaving_origin`
+  helper replicating `getOnPos()` (supporting block
+  when set, else `floor(y − 1e-5)`). Potion drink
+  duration is 32 ticks: 1.21.1
+  `PotionItem`/`OminousBottleItem.getUseDuration`
+  return `bipush 32` (`finishUsingItem`/
+  `getUseAnimation` present); 1.21.2 has none of those
+  (drinking moved to the CONSUMABLE component, absent
+  in 1.21.1 data); `tick_drinking` now falls back to 32
+  when `use_duration == 0`. 15 named methods judged;
+  Absorption/Oozing/Infested effects,
+  `AreaEffectCloud` (duration/4 in both), potion/bottle
+  use paths, `Screen.showsActiveEffects` (1.21.1
+  `canSeeEffects` ≥32px rule), `Potion` class — all
+  no-change. Carried: `game/item_use.rs::use_duration`
+  should return 32 for potion/ominous_bottle in the
+  1.21.1 tree (the `potions.rs` fallback fixes the
+  countdown; the first-person drink pose still sees 0);
+  `brewing.rs::contents_name_key` applies 1.21.2
+  `PotionContents.customName` (no `customName` in
+  1.21.1); cloud `scaled_duration` floors to ≥1 while
+  vanilla does integer duration/4; `infested_silverfish`
+  spawns on `next_float() > 0.1` vs vanilla `< 0.1`
+  (measure-zero edge).
