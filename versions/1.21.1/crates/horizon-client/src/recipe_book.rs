@@ -1,7 +1,7 @@
 //! The recipe book: what the book shows for each menu (`RecipeBookType`
 //! tabs, `RecipeBookCategories`, groups), which recipes the player can craft
 //! with the items at hand (`StackedItemContents.canCraft` and the biggest
-//! craftable stack), where a recipe goes in a grid (`PlaceRecipeHelper`) and
+//! craftable stack), where a recipe goes in a grid (`PlaceRecipe`) and
 //! the book's saved settings.
 use crate::{
     crafting::{Ingredient, Placement, Recipe, Recipes},
@@ -120,7 +120,7 @@ impl BookType {
             .chain(categories.iter().map(|c| Tab::Category(*c)))
             .collect()
     }
-    /// The categories the search tab lists, in `SearchRecipeBookCategory` order.
+    /// The categories the search tab lists, in `RecipeBookCategories` aggregate order.
     fn search_categories(self) -> &'static [Category] {
         use Category::*;
         match self {
@@ -194,7 +194,7 @@ pub enum Tab {
     Category(Category),
 }
 impl Tab {
-    /// The tab's icon items (`TabInfo`).
+    /// The tab's icon items (`RecipeBookCategories`).
     pub fn icons(self) -> (&'static str, Option<&'static str>) {
         use Category::*;
         match self {
@@ -263,7 +263,7 @@ impl Entry {
             Display::Furnace(i) => vec![i],
         }
     }
-    /// `CraftingRecipeBookComponent.canDisplay` for a grid.
+    /// `Recipe.canCraftInDimensions` for a grid.
     pub fn fits(&self, grid_width: usize, grid_height: usize) -> bool {
         match &self.display {
             Display::Shaped { width, height, .. } => grid_width >= *width && grid_height >= *height,
@@ -271,7 +271,7 @@ impl Entry {
             Display::Furnace(_) => true,
         }
     }
-    /// The size the recipe takes in the grid (`PlaceRecipeHelper`).
+    /// The size the recipe takes in the grid (`PlaceRecipe`).
     pub fn size_in(&self, grid_width: usize, grid_height: usize) -> (usize, usize) {
         match &self.display {
             Display::Shaped { width, height, .. } => (*width, *height),
@@ -303,7 +303,7 @@ impl Entry {
     }
 }
 
-/// `PlaceRecipeHelper.placeRecipe`: the grid index each entry goes to; a
+/// `PlaceRecipe.placeRecipe`: the grid index each entry goes to; a
 /// recipe smaller than half the grid is centred.
 pub fn place_cells<T: Clone>(
     grid_width: usize,
@@ -387,6 +387,18 @@ impl Book {
         let mut entries = Vec::new();
         let group = |s: &str| (!s.is_empty()).then(|| s.to_owned());
         for (name, recipe) in &recipes.crafting {
+            // `ClientRecipeBook.categorizeAndGroupRecipes` skips incomplete
+            // recipes (`Recipe.isIncomplete`): a shapeless recipe with no
+            // ingredients, or a shaped one with an empty cell. The loader
+            // keeps them — they still craft — so the book drops them here.
+            let incomplete = match recipe {
+                Recipe::Shapeless { ingredients, .. } => ingredients.is_empty(),
+                Recipe::Shaped { cells, .. } => cells.iter().flatten().any(|i| i.items.is_empty()),
+                Recipe::Special(_) => false,
+            };
+            if incomplete {
+                continue;
+            }
             let (category, grp) = recipes.meta.get(name).cloned().unwrap_or_default();
             let (display, result) = match recipe {
                 Recipe::Shaped {
@@ -474,8 +486,8 @@ impl Book {
             server_groups: HashMap::new(),
         }
     }
-    /// `RecipeDisplayEntry.canCraft`: the recipe's placement ingredients
-    /// (`craftingRequirements`) can all be found in `stock`.
+    /// `RecipeCollection.canCraft`: the recipe's placement ingredients can
+    /// all be found in `stock`.
     pub fn can_craft(&self, entry: &Entry, stock: &crate::menu::place::Stacked) -> bool {
         // A server's entry: the ingredients it sent, none meaning not craftable.
         if let Some(requirements) = self.server_requirements.get(&entry.display_id) {
@@ -487,8 +499,8 @@ impl Book {
             .get(&entry.id)
             .is_some_and(|p| stock.can_craft(&p.ingredients.iter().collect::<Vec<_>>()))
     }
-    /// Numbers the entries as `RecipeManager.unpackRecipeInfo` numbers the
-    /// displays: every recipe in id order, each with its displays.
+    /// Numbers the entries in registration order, each with its displays.
+    /// 1.21.1 has no display ids; the numbering is the display system's.
     pub fn set_display_ids(&mut self, index: &RecipeIndex) {
         let mut previous: Option<(String, i32)> = None;
         for e in &mut self.entries {
@@ -566,7 +578,10 @@ impl Book {
                         // `SlotDisplay.AnyFuel`: every item with a cooking fuel
                         // component, the registry's component lookup listing the
                         // items of one component value together, the values in
-                        // the order of their first item.
+                        // the order of their first item. 1.21.1 has no cooking
+                        // fuel component — its ghost lists
+                        // `AbstractFurnaceBlockEntity.getFuel()` in map order —
+                        // so for vanilla data this is always empty.
                         let mut groups: Vec<(String, Vec<ItemStack>)> = Vec::new();
                         for item in &items.registry_order {
                             let Some(fuel) = items.get(item).and_then(|i| i.fuel.as_ref()) else {
@@ -673,7 +688,7 @@ impl ClientBook {
         self.known.remove(&DisplayKey(display));
         self.highlight.remove(&display);
     }
-    /// `clear` (a replacing `ClientboundRecipeBookAddPacket`): the table keeps its size.
+    /// `clear` (a replacing `ClientboundRecipePacket` with state INIT): the table keeps its size.
     pub fn clear(&mut self) {
         self.known.clear();
         self.highlight.clear();
@@ -682,7 +697,7 @@ impl ClientBook {
     pub fn displays(&self) -> Vec<i32> {
         self.known.entries().map(|(k, _)| k.0).collect()
     }
-    /// `rebuildCollections` then `getCollection(tab)`: per category, a
+    /// `setupCollections` then `getCollection(tab)`: per category, a
     /// collection per entry without a group or per group, in the order the
     /// known displays iterate; the search tab lists its categories in turn.
     pub fn collections(&self, book: &Book, book_type: BookType, tab: Tab) -> Vec<Collection> {
@@ -995,14 +1010,14 @@ struct Known {
     special: bool,
     displays: usize,
     first_display: i32,
-    /// `RecipeDisplay.craftingStation`: the workstation item of its displays.
+    /// The workstation item of its displays.
     station: &'static str,
     /// `Recipe.showNotification`: unlocking it shows the `RecipeToast`.
     notify: bool,
     /// `result.id`, for the recipes the book doesn't list.
     result: Option<String>,
 }
-/// `RecipeDisplay.craftingStation` of a recipe type.
+/// The workstation item of a recipe type.
 pub(crate) fn crafting_station(kind: &str) -> &'static str {
     match kind {
         "minecraft:smelting" => "minecraft:furnace",
@@ -1063,8 +1078,8 @@ impl RecipeIndex {
                 },
             );
         }
-        // RecipeManager.unpackRecipeInfo numbers the displays in registration
-        // order (path, then namespace), not in the order of the ids' text.
+        // The displays are numbered in registration order (path, then
+        // namespace), not in the order of the ids' text.
         let mut order: Vec<_> = recipes
             .iter_mut()
             .map(|(id, r)| (crate::crafting::registration_key(id), r))
@@ -1224,8 +1239,8 @@ pub struct Settings {
     pub to_be_displayed: BTreeSet<String>,
 }
 impl Settings {
-    /// `ServerRecipeBook.addRecipes`: the displays added (the count
-    /// `/recipe give` reports) and the recipes now known, in order.
+    /// `ServerRecipeBook.addRecipes`: the recipes added (one display each,
+    /// so the count `/recipe give` reports) and the recipes now known, in order.
     pub fn add_recipes(&mut self, index: &RecipeIndex, ids: &[String]) -> (usize, Vec<String>) {
         let mut displays = 0;
         let mut added = Vec::new();
@@ -1272,9 +1287,9 @@ impl Settings {
         }
         Ok(self.add_recipes(index, &recipes).1)
     }
-    /// `ServerRecipeBook.removeRecipes`: the display ids removed, which its
-    /// `ClientboundRecipeBookRemovePacket` lists (a transmute recipe has one
-    /// per material count).
+    /// `ServerRecipeBook.removeRecipes`: the display ids removed, which 1.21.1's
+    /// `ClientboundRecipePacket` (REMOVE) lists as recipe ids (a transmute recipe
+    /// has one per material count).
     pub fn remove_recipes(&mut self, index: &RecipeIndex, ids: &[String]) -> Vec<i32> {
         let mut displays = Vec::new();
         for id in ids {
@@ -1297,32 +1312,28 @@ impl Settings {
     pub fn read(tag: Option<&Tag>) -> Self {
         Self::read_valid(tag, &|_| true)
     }
-    /// `ServerRecipeBook.loadUntrusted`: unknown recipes are dropped. Without
-    /// both lists the compound does not decode and nothing is read.
+    /// `ServerRecipeBook.fromNbt`: each list read when present (a missing one
+    /// means empty), unknown recipes dropped; the flags read the same way.
     pub fn read_valid(tag: Option<&Tag>, valid: &dyn Fn(&str) -> bool) -> Self {
         let mut s = Self::default();
         let Some(tag) = tag else { return s };
         let ids = |key: &str| match tag.get(key) {
-            Some(Tag::List(list)) => Some(
-                list.iter()
-                    .filter_map(|t| match t {
-                        Tag::String(id) => Some(id.to_string_lossy()),
-                        _ => None,
-                    })
-                    .map(|id| {
-                        if id.contains(':') {
-                            id
-                        } else {
-                            format!("minecraft:{id}")
-                        }
-                    })
-                    .filter(|id| valid(id))
-                    .collect::<BTreeSet<String>>(),
-            ),
-            _ => None,
-        };
-        let (Some(recipes), Some(to_be_displayed)) = (ids("recipes"), ids("toBeDisplayed")) else {
-            return s;
+            Some(Tag::List(list)) => list
+                .iter()
+                .filter_map(|t| match t {
+                    Tag::String(id) => Some(id.to_string_lossy()),
+                    _ => None,
+                })
+                .map(|id| {
+                    if id.contains(':') {
+                        id
+                    } else {
+                        format!("minecraft:{id}")
+                    }
+                })
+                .filter(|id| valid(id))
+                .collect::<BTreeSet<String>>(),
+            _ => BTreeSet::new(),
         };
         let flag = |k: &str| matches!(tag.get(k), Some(Tag::Byte(b)) if *b != 0);
         for b in BookType::ALL {
@@ -1330,8 +1341,8 @@ impl Settings {
             s.open[b.index()] = flag(open);
             s.filtering[b.index()] = flag(filter);
         }
-        s.recipes = recipes;
-        s.to_be_displayed = to_be_displayed;
+        s.recipes = ids("recipes");
+        s.to_be_displayed = ids("toBeDisplayed");
         s
     }
     /// The compound written to the player file (vanilla's lists follow an
@@ -1340,13 +1351,10 @@ impl Settings {
         let mut entries: Vec<(&str, Tag)> = Vec::new();
         for b in BookType::ALL {
             let (open, filter) = b.keys();
-            // The codec omits settings at their default (false).
-            if self.open[b.index()] {
-                entries.push((open, Tag::Byte(1)));
-            }
-            if self.filtering[b.index()] {
-                entries.push((filter, Tag::Byte(1)));
-            }
+            // `RecipeBookSettings.write` writes all eight booleans, false
+            // ones included (`CompoundTag.putBoolean`).
+            entries.push((open, Tag::Byte(self.open[b.index()] as i8)));
+            entries.push((filter, Tag::Byte(self.filtering[b.index()] as i8)));
         }
         let list = |ids: &BTreeSet<String>| {
             Tag::List(ids.iter().map(|i| Tag::String(i.as_str().into())).collect())
@@ -1667,6 +1675,72 @@ mod tests {
         assert_eq!(back.recipes, s.recipes);
     }
     #[test]
+    fn settings_write_emits_all_eight_flags() {
+        // `RecipeBookSettings.write` writes every boolean, false ones
+        // included: a book with nothing open still carries all eight keys.
+        let written = Settings::default().write();
+        for b in BookType::ALL {
+            let (open, filter) = b.keys();
+            assert!(matches!(written.get(open), Some(Tag::Byte(0))), "{open}");
+            assert!(
+                matches!(written.get(filter), Some(Tag::Byte(0))),
+                "{filter}"
+            );
+        }
+    }
+    #[test]
+    fn a_book_missing_one_list_still_loads_the_other() {
+        // `ServerRecipeBook.fromNbt` reads each list when present (a missing
+        // one means empty): a compound with only `recipes` still loads them.
+        use horizon_world::nbt::{Compound, Tag};
+        let mut compound = Compound::new();
+        compound.insert(
+            "recipes".into(),
+            Tag::List(vec![Tag::String("minecraft:stick".into())]),
+        );
+        compound.insert("isGuiOpen".into(), Tag::Byte(1));
+        let tag = Tag::Compound(compound);
+        let read = Settings::read_valid(Some(&tag), &|_| true);
+        assert_eq!(
+            read.recipes,
+            ["minecraft:stick".to_owned()].into_iter().collect()
+        );
+        assert!(read.to_be_displayed.is_empty());
+        assert!(read.open[BookType::Crafting.index()]);
+    }
+    #[test]
+    fn an_incomplete_recipe_never_reaches_the_book() {
+        // `ClientRecipeBook.categorizeAndGroupRecipes` skips incomplete
+        // recipes: a shapeless recipe with no ingredients has no book entry,
+        // while a normal recipe beside it does.
+        let root =
+            std::env::temp_dir().join(format!("horizon-book-incomplete-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("items.json"),
+            r#"{"minecraft:stick":{},"minecraft:flint":{}}"#,
+        )
+        .unwrap();
+        let dir = root.join("data/minecraft/recipe");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("empty.json"),
+            r#"{"type":"minecraft:crafting_shapeless","ingredients":[],"result":{"id":"minecraft:stick"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("stick.json"),
+            r#"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:flint"],"result":{"id":"minecraft:stick"}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let recipes = Recipes::from_sources(&root, &items, &PackOverlay::NONE, Vec::new()).unwrap();
+        let book = Book::build(&recipes, &items);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(book.entry("minecraft:empty").is_none());
+        assert!(book.entry("minecraft:stick").is_some());
+    }
+    #[test]
     fn a_knowledge_book_unlocks_its_recipes_and_is_used_up() {
         let root =
             std::env::temp_dir().join(format!("horizon-knowledge-book-{}", std::process::id()));
@@ -1734,8 +1808,8 @@ mod tests {
         assert_eq!(hand, None);
     }
 
-    /// `RecipeManager.unpackRecipeInfo` numbers the displays in registration
-    /// order: the file's path (with `.json`) first, then its namespace.
+    /// The displays are numbered in registration order: the file's path
+    /// (with `.json`) first, then its namespace.
     #[test]
     fn display_ids_follow_registration_order() {
         let root =
