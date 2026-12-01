@@ -148,6 +148,37 @@ completed: exit 0, "Done in 306.6 s".
 - `horizon-prepare` completes end-to-end: exit 0, "Done in
   306.6 s", after the datagen-reports fix above.
 
+## Crate-tests on this branch: 53 pre-existing failures (not the port)
+
+`crate-tests` on the branch head (run 46587054431, head f496c1d4)
+fails with 53 failures in 4 suites; the defect suite passes and
+the port's new test
+(`salmon_unknown_size_reads_small_in_1_21_2`) passes. The failure
+set is identical to the same workflow on main (run 46409166856,
+Nov 30, head 401e2dcf — 53 failures, same names): no failure is
+introduced by this port and none is fixed by it. The failures are
+the 1.21.2 tree's pre-existing test health, carried from the pin:
+
+- horizon-world datafix, 4: the tree carries the 26.3 file-fixer
+  form (`FILE_FIXES` incl. 4899; `files.rs` opens "as 26.3 does")
+  while 1.21.2 vanilla has no filefix system (arrived in 26.1) —
+  the 1.21.3 tree already carries the correct no-filefix form.
+  `item_stacks_of_1_20_take_components` is the known "text
+  components stay JSON strings" gap (a 1.21.5 fix).
+- horizon-client-render packs/datapack, 3: pack compatibility
+  ranges, overlays/filters, world-install packs.
+- horizon-client lib, 3: vibration particles, remote-options
+  layout, launch-api reference doc out of date.
+- horizon-client executable (game), 43: title screens 28 (world
+  selection/backup/optimization mode assertions), lan
+  advancements 5, save 3, item_sync 3, projectiles/lan guest/
+  server_packs/realms 1 each.
+
+Per the programme's rule, the port merges when its own suites pass
+and the failures are provably pre-existing; full-green is a
+separate test-health job for the 1.21.2 line, not a per-port
+blocker.
+
 ## Harness subset: no local profile (skipped, CI to measure)
 
 No local harness profile was measured. The 1.21.6 publish
