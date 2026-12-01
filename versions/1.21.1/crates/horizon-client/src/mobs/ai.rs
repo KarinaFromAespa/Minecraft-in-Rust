@@ -1055,11 +1055,11 @@ fn honey_slide(
     level_random: &mut LegacyRandom,
     events: &mut Vec<MobEvent>,
 ) {
-    let old_delta_y = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
-    let new_delta_y = |dy: f64| (dy - 0.08) * f64::from(0.98_f32);
     let [x, y, z] = p.map(f64::from);
     let pos = m.position;
-    if m.on_ground || pos.y > y + 0.9375 - 1.0e-7 || old_delta_y(m.velocity.y) >= -0.08 {
+    // 1.21.1 reads the stored velocity raw (the getOldDeltaY /
+    // getNewDeltaY wrappers are 1.21.2's).
+    if m.on_ground || pos.y > y + 0.9375 - 1.0e-7 || m.velocity.y >= -0.08 {
         return;
     }
     let dx = (x + 0.5 - pos.x).abs();
@@ -1070,12 +1070,11 @@ fn honey_slide(
     }
     // doSlideMovement
     let v = m.velocity;
-    let old = old_delta_y(v.y);
-    m.velocity = if old < -0.13 {
-        let factor = -0.05 / old;
-        Vec3::new(v.x * factor, new_delta_y(-0.05), v.z * factor)
+    m.velocity = if v.y < -0.13 {
+        let factor = -0.05 / v.y;
+        Vec3::new(v.x * factor, -0.05, v.z * factor)
     } else {
-        Vec3::new(v.x, new_delta_y(-0.05), v.z)
+        Vec3::new(v.x, -0.05, v.z)
     };
     m.fall_distance = 0.0;
     // maybeDoSlideEffects: the slide sound (one time in five, unless silent),

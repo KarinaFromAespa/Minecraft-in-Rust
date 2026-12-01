@@ -690,7 +690,34 @@ pub fn villager_food(item: &str) -> Option<i32> {
 }
 
 impl Items {
+    /// `#minecraft:is_fire` in 1.21.1, from the version's own damage-type tag:
+    /// `in_fire`, `campfire`, `on_fire`, `lava`, `hot_floor`,
+    /// `unattributed_fireball`, `fireball`.
+    const IS_FIRE_DAMAGE_TYPES: [&'static str; 7] = [
+        "minecraft:in_fire",
+        "minecraft:campfire",
+        "minecraft:on_fire",
+        "minecraft:lava",
+        "minecraft:hot_floor",
+        "minecraft:unattributed_fireball",
+        "minecraft:fireball",
+    ];
+
+    /// `ItemStack.canBeHurtBy` for a fire damage type: in 1.21.1 a stack with
+    /// the `fire_resistant` component refuses any damage in `#minecraft:is_fire`
+    /// (the stack's own component, or its item's default). 1.21.2 replaced it
+    /// with `damage_resistant`, which the branch below still honours for
+    /// stacks that carry it.
     pub fn resists_fire(&self, stack: &ItemStack, source: &str) -> bool {
+        if Self::IS_FIRE_DAMAGE_TYPES.contains(&source)
+            && (stack
+                .data()
+                .and_then(|data| data.other("minecraft:fire_resistant"))
+                .is_some()
+                || self.get(&stack.item).is_some_and(|i| i.fire_resistant))
+        {
+            return true;
+        }
         if let Some(data) = stack.data()
             && let Some((_, v)) = data
                 .other
@@ -707,7 +734,7 @@ impl Items {
                 _ => false,
             };
         }
-        self.get(&stack.item).is_some_and(|i| i.fire_resistant)
+        false
     }
 
     /// `ItemStack.canBeHurtBy` for the cactus damage type: a `damage_resistant`
@@ -871,8 +898,12 @@ impl Items {
             items.insert(
                 id.clone(),
                 ItemInfo {
-                    fire_resistant: c["minecraft:damage_resistant"]["types"].as_str()
-                        == Some("#minecraft:is_fire"),
+                    // 1.21.1 carries `fire_resistant` as a unit component;
+                    // 1.21.2 replaced it with `damage_resistant` naming
+                    // `#minecraft:is_fire`, which the second arm still reads.
+                    fire_resistant: c.get("minecraft:fire_resistant").is_some()
+                        || c["minecraft:damage_resistant"]["types"].as_str()
+                            == Some("#minecraft:is_fire"),
                     id: id.clone(),
                     max_stack: c["minecraft:max_stack_size"].as_u64().unwrap_or(64) as u32,
                     max_damage: c["minecraft:max_damage"].as_u64().unwrap_or(0) as u32,
@@ -2865,6 +2896,39 @@ mod consume_effect_tests {
         // An unknown minecraft: kind and a missing type are dropped.
         assert!(parse_consume_effect(&v(r#"{"type":"minecraft:future"}"#)).is_none());
         assert!(parse_consume_effect(&v(r#"{"amount":42}"#)).is_none());
+    }
+
+    /// 1.21.1 `ItemStack.canBeHurtBy`: a `fire_resistant` stack refuses
+    /// `#minecraft:is_fire` damage and nothing else; a 1.21.2-form
+    /// `damage_resistant` stack keeps its own read.
+    #[test]
+    fn fire_resistant_is_the_1_21_1_form() {
+        let items = Items::for_tests(HashMap::new());
+        let stack = |data: Option<crate::item_data::StackData>| ItemStack {
+            item: Arc::from("minecraft:netherite_ingot"),
+            count: 1,
+            damage: 0,
+            extra: data.map(Box::new),
+        };
+        let mut resistant = crate::item_data::StackData::default();
+        resistant.set_other(
+            "minecraft:fire_resistant",
+            Some(horizon_world::nbt::Tag::Compound(Default::default())),
+        );
+        let fire = stack(Some(resistant));
+        assert!(items.resists_fire(&fire, "minecraft:lava"));
+        assert!(items.resists_fire(&fire, "minecraft:in_fire"));
+        assert!(!items.resists_fire(&fire, "minecraft:magic"));
+        assert!(!items.resists_fire(&stack(None), "minecraft:lava"));
+        let mut legacy = crate::item_data::StackData::default();
+        legacy.set_other(
+            "minecraft:damage_resistant",
+            Some(horizon_world::nbt::Tag::compound([(
+                "types",
+                horizon_world::nbt::Tag::String("#minecraft:is_fire".into()),
+            )])),
+        );
+        assert!(items.resists_fire(&stack(Some(legacy)), "minecraft:lava"));
     }
 }
 

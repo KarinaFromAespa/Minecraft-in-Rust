@@ -121,15 +121,6 @@ pub(super) fn blast_reaches(center: [f64; 3], diameter: f64, at: [f64; 3]) -> bo
     d / diameter <= 1.0
 }
 
-/// `ItemEntity.ignoreExplosion` through
-/// `ServerExplosion.shouldAffectBlocklikeEntities`: an explosion that does not
-/// affect blocklike entities is ignored entirely by a dropped item. With
-/// `mobGriefing` off that is every blast that keeps blocks; with it on, none
-/// (no wind charge goes through `server_explode`).
-fn items_ignore_explosion(mob_griefing: bool, interaction: BlockInteraction) -> bool {
-    !mob_griefing && interaction == BlockInteraction::Keep
-}
-
 /// Whether a blast leaves item frames, paintings, cushions and armour stands
 /// alone. Without `mobGriefing`, a blast that keeps blocks is ignored
 /// (`ServerExplosion.shouldAffectBlocklikeEntities` through their
@@ -670,7 +661,6 @@ impl Game<'_> {
             vehicles_ignore: self.combat.blast_owner.is_none()
                 && self.blast_attacker().is_some()
                 && !self.ui.rules.bool("mob_griefing"),
-            items_ignore: items_ignore_explosion(self.ui.rules.bool("mob_griefing"), interaction),
             spared: exploding.filter(|_| self.combat.explosion_source_named),
         };
         let (items_len, orbs_len) = (self.dropped.len(), self.orbs.len());
@@ -722,12 +712,12 @@ impl Game<'_> {
                             log::warn!("Horizon: explosion: enderman teleport: {e}");
                         }
                     }
-                    // `ItemEntity.hurtServer`: the damage comes off `Health`
+                    // `ItemEntity.hurt`: the damage comes off `Health`
                     // (5 to start) in f32 and the item is destroyed at zero, so
-                    // a survivor keeps the health the blast left it. The nether
-                    // star is `ItemStack.canBeHurtBy`'s explosion exception, and
-                    // a blast with a source entity under `mobGriefing` off never
-                    // reaches here (`items_ignore`).
+                    // a survivor keeps the health the blast left it. A nether
+                    // star is immune to explosions (`hurt`'s own check), and
+                    // every blast reaches here: 1.21.1 has no
+                    // `ignoreExplosion` override for items.
                     EntityHandle::Item(i) => {
                         let item = &mut self.dropped[i];
                         if &*item.stack.item != "minecraft:nether_star" {
@@ -1469,20 +1459,6 @@ mod tests {
         assert_eq!(blast_resistance(0.3, Some(0.8), false), 0.3, "already low");
         assert_eq!(blast_resistance(4.0, Some(0.8), true), 4.0, "wither immune");
         assert_eq!(blast_resistance(4.0, None, false), 4.0, "another blast");
-    }
-
-    /// A dropped item survives a mob's blast untouched while `mobGriefing` is
-    /// off, and is thrown and hurt as usual by one that destroys blocks or by
-    /// any blast with the rule back on.
-    #[test]
-    fn items_ignore_a_blast_that_keeps_blocks_with_griefing_off() {
-        assert!(items_ignore_explosion(false, BlockInteraction::Keep));
-        assert!(!items_ignore_explosion(false, BlockInteraction::Destroy));
-        assert!(!items_ignore_explosion(
-            false,
-            BlockInteraction::DestroyWithDecay
-        ));
-        assert!(!items_ignore_explosion(true, BlockInteraction::Keep));
     }
 
     #[test]
