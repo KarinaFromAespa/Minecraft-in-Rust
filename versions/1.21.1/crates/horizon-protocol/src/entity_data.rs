@@ -305,8 +305,8 @@ fn legacy_rgb_write(color: i32, w: &mut Writer) {
 }
 
 /// Serializer ids in EntityDataSerializers registration order, as of the
-/// pinned 1.21.3 (from the named jar's `<clinit>` register calls, not the
-/// field declaration order). 1.21.3 still has COMPOUND_TAG (16) and no cow,
+/// pinned 1.21.1 (from the named jar's `<clinit>` register calls, not the
+/// field declaration order). 1.21.1 still has COMPOUND_TAG (16) and no cow,
 /// wolf-sound, pig or chicken variants — those arrived in 1.21.5 — nor the
 /// sound variants, copper golem states, resolvable profile, humanoid arm or
 /// dye colour of 1.21.9 and later.
