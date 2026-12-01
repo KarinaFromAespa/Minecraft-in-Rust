@@ -36,46 +36,64 @@ fn item_stacks_of_1_20_take_components() {
 
 #[test]
 fn level_data_of_1_20_moves_to_the_new_fields() {
+    // 1.21.9's level.dat still reads `Difficulty`/`DifficultyLocked`/`hardcore`
+    // and `GameRules` as a string map (`PrimaryLevelData`): the
+    // `difficulty_settings` compound and the `game_rules` rename are later
+    // versions' forms (datafix keys 4658 and 4771, past 1.21.9's 4554), so a
+    // 1.20 level updated to 1.21.9 keeps the fields it came with. The `spawn`
+    // compound is 1.21.9's own form (datafix key 4548): `SpawnX`/`SpawnY`/
+    // `SpawnZ`/`SpawnAngle` move into it.
     let mut level = snbt(
         "{DataVersion: 3465, Difficulty: 3b, DifficultyLocked: 1b, hardcore: 0b, SpawnX: 1, SpawnY: 64, SpawnZ: -3, \
          SpawnAngle: 90.0f, GameRules: {doFireTick: \"false\", keepInventory: \"true\", randomTickSpeed: \"5\"}}",
     );
     update(Ty::Level, &mut level, 3465, CURRENT);
-    let settings = level
-        .get("difficulty_settings")
-        .expect("difficulty settings");
+    assert_eq!(level.get("Difficulty"), Some(&Tag::Byte(3)));
+    assert_eq!(level.get("DifficultyLocked"), Some(&Tag::Byte(1)));
+    assert_eq!(level.get("hardcore"), Some(&Tag::Byte(0)));
+    assert!(level.get("difficulty_settings").is_none());
+    let rules = level.get("GameRules").expect("game rules");
+    assert_eq!(rules.get("doFireTick"), Some(&Tag::String("false".into())));
     assert_eq!(
-        dynamic::as_str(settings.get("difficulty")).as_deref(),
-        Some("hard")
-    );
-    assert_eq!(settings.get("locked"), Some(&Tag::Byte(1)));
-    let rules = level.get("game_rules").expect("game rules");
-    assert_eq!(rules.get("minecraft:keep_inventory"), Some(&Tag::Byte(1)));
-    assert_eq!(rules.get("minecraft:random_tick_speed"), Some(&Tag::Int(5)));
-    assert_eq!(
-        rules.get("minecraft:fire_spread_radius_around_player"),
-        Some(&Tag::Int(0))
+        rules.get("keepInventory"),
+        Some(&Tag::String("true".into()))
     );
     assert_eq!(
-        level.get("spawn").and_then(|s| s.get("pos")),
+        rules.get("randomTickSpeed"),
+        Some(&Tag::String("5".into()))
+    );
+    assert!(level.get("game_rules").is_none());
+    let spawn = level.get("spawn").expect("spawn");
+    assert_eq!(
+        spawn.get("pos"),
         Some(&Tag::IntArray(vec![1, 64, -3]))
     );
+    assert!(level.get("SpawnX").is_none());
+    assert!(level.get("SpawnY").is_none());
+    assert!(level.get("SpawnZ").is_none());
+    assert!(level.get("SpawnAngle").is_none());
 }
 
 #[test]
 fn block_states_take_their_new_field_names() {
+    // The palette `Name`/`Properties` -> `id`/`properties` rename is a
+    // 26.x datafix (key 5006, past 1.21.9's 4554): a 1.20 chunk updated to
+    // 1.21.9 keeps the `Properties` field 1.21.9's chunk loader reads. The
+    // `chain` -> `iron_chain` rename is 1.21.9's own (key 4541), so the
+    // `Name` does move, and the chunk's version is bumped to current.
     let mut chunk = snbt(
-        "{DataVersion: 4903, Status: \"minecraft:full\", sections: [{Y: 0b, block_states: \
+        "{DataVersion: 3465, Status: \"minecraft:full\", sections: [{Y: 0b, block_states: \
          {palette: [{Name: \"minecraft:chain\", Properties: {axis: \"y\"}}]}}]}",
     );
     update_chunk(&mut chunk, "minecraft:the_nether", Some("minecraft:noise"));
     let section = &dynamic::stream(chunk.get("sections"))[0];
     let state = &dynamic::stream(section.get("block_states").and_then(|b| b.get("palette")))[0];
     assert_eq!(
-        dynamic::as_str(state.get("id")).as_deref(),
-        Some("minecraft:chain")
+        dynamic::as_str(state.get("Name")).as_deref(),
+        Some("minecraft:iron_chain")
     );
-    assert!(state.get("properties").is_some());
+    assert!(state.get("Properties").is_some());
+    assert!(state.get("id").is_none());
     assert_eq!(chunk.get("DataVersion"), Some(&Tag::Int(CURRENT)));
 }
 
@@ -111,5 +129,35 @@ fn block_states_from_before_the_flattening_take_their_new_names() {
     assert_eq!(
         native_upgrade_block_state("minecraft:stone", &granite, FLATTENING),
         ("minecraft:stone".to_owned(), granite.to_vec())
+    );
+}
+
+#[test]
+fn saved_data_types_cover_both_layouts() {
+    // 1.21.9's flat ids, and the 26.x namespaced forms kept as fallback.
+    assert_eq!(saved_data_type("scoreboard.dat"), Some(Ty::SavedScoreboard));
+    assert_eq!(
+        saved_data_type("minecraft/scoreboard.dat"),
+        Some(Ty::SavedScoreboard)
+    );
+    assert_eq!(saved_data_type("chunks.dat"), Some(Ty::SavedTickets));
+    assert_eq!(
+        saved_data_type("minecraft/chunk_tickets.dat"),
+        Some(Ty::SavedTickets)
+    );
+    assert_eq!(saved_data_type("minecraft/raids.dat"), Some(Ty::SavedRaids));
+    // 1.21.9 defines these saved-data types, so their names map (1.21.3 has
+    // no DataFixTypes entry for them and maps them to nothing).
+    assert_eq!(
+        saved_data_type("minecraft/ender_dragon_fight.dat"),
+        Some(Ty::SavedEnderDragonFight)
+    );
+    assert_eq!(
+        saved_data_type("minecraft/world_border.dat"),
+        Some(Ty::SavedWorldBorder)
+    );
+    assert_eq!(
+        saved_data_type("minecraft/stopwatches.dat"),
+        Some(Ty::SavedStopwatches)
     );
 }
