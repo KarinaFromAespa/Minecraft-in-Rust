@@ -15,6 +15,8 @@ use super::scrub_server::{
 use super::scrub_timeline::{with_scrub_ring, with_scrub_ring_mut};
 use super::snapshots::{BreathSnapshot, DragonSnapshot, RocketSnapshot, TridentSnapshot};
 use super::types::*;
+use crate::game::potions::rreturn_potions::{PotionStateExt, ThrownPotionsSnapshot};
+use super::rrtl::rrtl_truncate_client_after;
 use horizon_client::{
     block_entity_anim::BlockEntityAnims,
     boss_overlay::BossOverlay,
@@ -55,17 +57,17 @@ pub struct AnchorClientState {
     pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub projectiles:
         horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
-    pub crystals: horizon_client::join_seq::JoinList<Crystal>,
-    pub paintings: horizon_client::join_seq::JoinList<Painting>,
-    pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
+    pub crystals: Vec<Crystal>,
+    pub paintings: Vec<Painting>,
+    pub item_frames: Vec<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
-    pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
+    pub cushions: Vec<Cushion>,
+    pub others: Vec<OtherEntity>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
     pub rockets: Vec<RocketSnapshot>,
     pub breath_clouds: Vec<BreathSnapshot>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub thrown_potions: ThrownPotionsSnapshot,
     pub particles: Vec<horizon_client::particles::Particle>,
     pub elder_guardians: Vec<i32>,
@@ -100,7 +102,7 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
                 id: t.id,
                 nbt: t.to_nbt(uuid, registry, raw),
                 previous: t.previous,
-                in_ground_time: t.in_ground_time,
+                in_ground_time: t.in_ground_time as i32,
                 no_physics: t.no_physics,
                 owner: t.owner,
                 guest: t.guest,
@@ -133,7 +135,9 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
+                // 1.21.7's `Breath` has no motion: vanilla area-effect clouds
+                // are stationary, so captures record a zero velocity.
+                motion: [0.0; 3],
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -175,7 +179,13 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
         fangs: game.fangs.list.clone(),
         thrown_potions: game.potions.rreturn_capture_thrown(),
         particles: game.particles.live().cloned().collect(),
-        elder_guardians: game.particles.elder_guardians().to_vec(),
+        // 1.21.7 keeps no per-guardian list: a single `elder_apparition`
+        // countdown on `Creatures` stands in for the whole apparition.
+        elder_guardians: if game.creatures.elder_apparition > 0 {
+            vec![game.creatures.elder_apparition]
+        } else {
+            Vec::new()
+        },
         player: game.player.clone(),
         yaw: game.yaw,
         pitch: game.pitch,
@@ -233,7 +243,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     if let Some(d) = anchor.dragon.and_then(|ds| ds.to_live(game.level.seed)) {
         game.dragon.replace(d);
     } else {
-        game.dragon.discard();
+        game.dragon.take();
     }
     let registry = game.pack.assets.registry;
     game.tridents.clear();
@@ -242,7 +252,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
             let mut t = crate::game::trident::ThrownTrident::from_nbt(n, &ts.nbt, registry);
             t.id = ts.id;
             t.previous = ts.previous;
-            t.in_ground_time = ts.in_ground_time;
+            t.in_ground_time = ts.in_ground_time as u32;
             t.no_physics = ts.no_physics;
             t.owner = ts.owner;
             t.guest = ts.guest;
@@ -265,17 +275,13 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     for bs in &anchor.breath_clouds {
         if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
             cloud.id = bs.id;
-            cloud.motion = bs.motion;
             cloud.from_dragon = bs.from_dragon;
             cloud.victims = bs.victims.clone();
             game.breath_clouds.push(cloud);
         } else if bs.from_dragon || bs.potion_none {
             game.breath_clouds.push(super::super::dragon::Breath {
-                attachment_lifetime: Default::default(),
-                join: Default::default(),
                 id: bs.id,
                 at: bs.at,
-                motion: bs.motion,
                 radius: bs.radius,
                 age: bs.age,
                 duration: bs.duration,
@@ -291,9 +297,9 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     for p in anchor.particles {
         game.particles.push(p);
     }
-    for _ in 0..anchor.elder_guardians.len() {
-        game.particles.elder_guardian();
-    }
+    // 1.21.7 tracks the apparition as one countdown on `Creatures`: restore
+    // the longest stored remainder (0 when the anchor had none).
+    game.creatures.elder_apparition = anchor.elder_guardians.iter().copied().max().unwrap_or(0);
     let level = horizon_client::particles::ParticleLevel {
         world: &game.world,
         facts: game.res.facts(),
@@ -302,7 +308,6 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
             .player
             .as_ref()
             .map(|p| ([p.position.x, p.position.y, p.position.z], p.velocity.y)),
-        cached_chunk: std::cell::Cell::new(None),
     };
     game.particles.tick(&level);
     game.particles.sounds.clear();
@@ -615,13 +620,11 @@ pub fn commit_scrub(game: &mut Game<'_>) {
     s.applied_block_tick = final_tick;
     drop(s);
 
-    game.extras.frame_partial_ticks = None;
     let saved_anchor = ANCHOR_STATE.with(|cell| cell.borrow_mut().take());
 
     if final_tick < anchor {
         let t_commit_start = std::time::Instant::now();
         apply_interpolated_poses_to_game(game, final_time);
-        game.extras.frame_partial_ticks = None;
 
         let (did_rollback, restored_frozen, mat_us, srb_us) = if let Some(server) = &game.integrated {
             server
@@ -762,8 +765,6 @@ pub fn cancel_scrub(game: &mut Game<'_>) {
     s.applied_block_tick = anchor;
     drop(s);
 
-    game.extras.frame_partial_ticks = None;
-
     if applied != anchor {
         apply_block_rewind_to_game(game, applied, anchor);
     }
@@ -773,7 +774,6 @@ pub fn cancel_scrub(game: &mut Game<'_>) {
         restore_anchor_client_state(game, anchor_state);
     } else {
         apply_interpolated_poses_to_game(game, anchor as f64);
-        game.extras.frame_partial_ticks = None;
     }
 
     with_scrub_ring_mut(|r| {
@@ -843,7 +843,6 @@ pub fn render_hud(game: &Game<'_>, draw: &mut horizon_client::hud::HudBatch) {
                     Dim::Overworld => 0xFF44DD55,
                     Dim::Nether => 0xFFCC44FF,
                     Dim::End => 0xFFFFFF55,
-                    Dim::Extra(_) => 0xFF55AAFF,
                 };
                 game.native_fill(draw, [mx - 1.0, bar_y - 2.0, 2.0, bar_h + 4.0], color);
             }
@@ -873,7 +872,6 @@ pub fn render_hud(game: &Game<'_>, draw: &mut horizon_client::hud::HudBatch) {
         Dim::Overworld => "OW",
         Dim::Nether => "NETHER",
         Dim::End => "END",
-        Dim::Extra(_) => "DIM",
     };
 
     let time_str = format!(

@@ -1,6 +1,21 @@
 use super::rrtl::*;
 use std::sync::Mutex;
 
+/// Live bytes the allocator holds, summed over the tagged heap census.
+/// 1.21.7 has no `allocator_stats::live_bytes()`; the census only counts
+/// while the `alloc-census` feature is on, so this is `None` without it.
+fn allocator_live_bytes() -> Option<u64> {
+    if !horizon_threads::HEAP_CENSUS {
+        return None;
+    }
+    Some(
+        horizon_threads::heap_census::census()
+            .iter()
+            .map(|(_, bytes)| (*bytes).max(0) as u64)
+            .sum(),
+    )
+}
+
 #[derive(Default, Clone)]
 pub struct SubCounter {
     pub count: u64,
@@ -198,7 +213,7 @@ fn flush_window_summary(d: &mut ScrubMemDiagnostics, current_tick: i64, cur_mem:
     let start_mem = d.window_start_mem.unwrap_or(cur_mem);
     let total_rss_delta_mb = cur_mem.delta_rss_kb(&start_mem) as f64 / 1024.0;
     let total_size_delta_mb = cur_mem.delta_size_kb(&start_mem) as f64 / 1024.0;
-    let mi_live_mb = horizon_threads::allocator_stats::live_bytes()
+    let mi_live_mb = allocator_live_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
     let (mi_commit, _) = horizon_threads::allocator_commit();
@@ -811,7 +826,7 @@ pub fn get_perf_report_tree() -> String {
     let res_mb = horizon_threads::process_memory::resident_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
-    let live_mb = horizon_threads::allocator_stats::live_bytes()
+    let live_mb = allocator_live_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
     let (commit, peak) = horizon_threads::allocator_commit();

@@ -11,6 +11,9 @@ use std::{
 const MAX_AUDIO_CACHE_ENTRIES: usize = 128;
 const MAX_AUDIO_CACHE_BYTES: usize = 32 * 1024 * 1024;
 
+/// `SoundSource.RECORDS` in `SOUND_SOURCES` (`horizon-client-core/src/sound_source.rs`).
+const RECORDS_SOURCE: usize = 2;
+
 struct ReverseAudioCache {
     map: FxHashMap<String, (Arc<Vec<f32>>, u32)>,
     order: VecDeque<String>,
@@ -167,7 +170,9 @@ pub fn prewarm_reverse_sound(game: &Game<'_>, identifier: &str) {
         return;
     }
     let asset_path = format!("assets/{namespace}/{sound_path}");
-    if let Ok(bytes) = game.pack.source.read(&asset_path) {
+    // 1.21.7 has no pack source reader: read the asset straight off disk
+    // from the resource root the audio engine itself resolves against.
+    if let Ok(bytes) = std::fs::read(game.options.resources.join(&asset_path)) {
         let _ = audio_worker_tx().send(DecodeAudioJob {
             key: cache_key,
             bytes,
@@ -178,7 +183,7 @@ pub fn prewarm_reverse_sound(game: &Game<'_>, identifier: &str) {
 }
 
 pub fn play_scrub_sounds(
-    game: &Game<'_>,
+    game: &mut Game<'_>,
     sounds_to_play: Vec<(SoundRecord, bool)>,
     to_tick: i64,
     jog_accel: f64,
@@ -215,28 +220,19 @@ pub fn play_scrub_sounds(
                 }
             }
             if !played {
-                let mut sound = if s.relative {
-                    mod_api::SoundPlay::ui(&norm)
-                } else {
-                    mod_api::SoundPlay::at(
-                        &norm,
-                        mod_api::SoundSource::Records,
-                        s.position,
-                    )
-                };
-                sound.pitch = (0.85 * speed_factor).clamp(0.5, 2.0);
-                sound.volume = 0.9;
-                game.play_local_sound(&sound, 0);
+                // 1.21.7 has no `mod_api::SoundPlay`/`SoundSource`: play the
+                // event on the Records source directly instead.
+                let pitch = (0.85 * speed_factor).clamp(0.5, 2.0);
+                game.audio.play_on(RECORDS_SOURCE, &norm, at, 0.9, pitch);
             }
         } else {
-            let mut sound = if s.relative {
-                mod_api::SoundPlay::ui(&norm)
-            } else {
-                mod_api::SoundPlay::at(&norm, mod_api::SoundSource::Records, s.position)
-            };
-            sound.pitch = speed_factor.clamp(0.5, 2.0);
-            sound.volume = 0.9;
-            game.play_local_sound(&sound, 0);
+            game.audio.play_on(
+                RECORDS_SOURCE,
+                &norm,
+                at,
+                0.9,
+                speed_factor.clamp(0.5, 2.0),
+            );
         }
     }
 }

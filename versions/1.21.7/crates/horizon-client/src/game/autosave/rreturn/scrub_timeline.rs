@@ -5,7 +5,16 @@ use super::super::{
 };
 use super::scrub_audio::prewarm_reverse_sound;
 use super::scrub_perf::*;
+use super::rrtl::{
+    MobPoseRecord, ParticleTickState, RRTL_SEGMENT_TICKS, rrtl_clear_client,
+    rrtl_load_client_mobs_frame, rrtl_load_particle_frame, rrtl_seal_client_segment,
+    rrtl_truncate_client_after,
+};
 use super::snapshots::{BreathSnapshot, DragonSnapshot, RocketSnapshot, TridentSnapshot};
+use super::types::with_state;
+use crate::game::fishing::rreturn_fishing::HookExt;
+use crate::game::potions::rreturn_potions::{PotionStateExt, ThrownPotionsSnapshot};
+use horizon_world::nbt::Tag;
 use horizon_client::{
     block_entity_anim::BlockEntityAnims,
     boss_overlay::BossOverlay,
@@ -18,7 +27,6 @@ use horizon_client::{
     world::Weather,
     worldborder::WorldBorder,
 };
-use horizon_core::geometry::Vec3;
 use crate::game::{
     boats::Boat,
     minecarts::Minecart,
@@ -28,7 +36,7 @@ use horizon_world::piston_shape::MovingPistonState;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 pub const MAX_SCRUB_TICKS: usize = 24_000;
@@ -265,7 +273,7 @@ impl PreviewEntityPool {
                     id: t.id,
                     nbt: t.to_nbt(uuid, registry, raw),
                     previous: t.previous,
-                    in_ground_time: t.in_ground_time,
+                    in_ground_time: t.in_ground_time as i32,
                     no_physics: t.no_physics,
                     owner: t.owner,
                     guest: t.guest,
@@ -314,14 +322,8 @@ pub struct ScrubHistoryRing {
     last_inventory: Option<Arc<Vec<Option<ItemStack>>>>,
     last_armor: Option<Arc<[Option<ItemStack>; 4]>>,
     last_offhand: Option<Arc<Option<ItemStack>>>,
-    last_paintings_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_paintings: Arc<Vec<Painting>>,
-    last_frames_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_item_frames: Arc<Vec<ItemFrame>>,
     last_stands_stamp: Option<horizon_client::join_seq::ListStamp>,
     last_armor_stands: Arc<Vec<ArmorStand>>,
-    last_cushions_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_cushions: Arc<Vec<Cushion>>,
     last_others: Arc<Vec<OtherEntity>>,
     last_breath: Arc<Vec<BreathSnapshot>>,
     last_fangs: Arc<Vec<super::super::fangs::Fangs>>,
@@ -435,14 +437,8 @@ impl ScrubHistoryRing {
             last_inventory: None,
             last_armor: None,
             last_offhand: None,
-            last_paintings_stamp: None,
-            last_paintings: Arc::new(Vec::new()),
-            last_frames_stamp: None,
-            last_item_frames: Arc::new(Vec::new()),
             last_stands_stamp: None,
             last_armor_stands: Arc::new(Vec::new()),
-            last_cushions_stamp: None,
-            last_cushions: Arc::new(Vec::new()),
             last_others: Arc::new(Vec::new()),
             last_breath: Arc::new(Vec::new()),
             last_fangs: Arc::new(Vec::new()),
@@ -470,14 +466,8 @@ impl ScrubHistoryRing {
         self.last_inventory = None;
         self.last_armor = None;
         self.last_offhand = None;
-        self.last_paintings_stamp = None;
-        self.last_paintings = Arc::new(Vec::new());
-        self.last_frames_stamp = None;
-        self.last_item_frames = Arc::new(Vec::new());
         self.last_stands_stamp = None;
         self.last_armor_stands = Arc::new(Vec::new());
-        self.last_cushions_stamp = None;
-        self.last_cushions = Arc::new(Vec::new());
         self.last_others = Arc::new(Vec::new());
         self.last_breath = Arc::new(Vec::new());
         self.last_fangs = Arc::new(Vec::new());
@@ -939,7 +929,7 @@ impl ScrubHistoryRing {
                 vel: [tr.velocity.x, tr.velocity.y, tr.velocity.z],
                 yaw: tr.yaw,
                 pitch: tr.pitch,
-                extra_i32: tr.in_ground_time,
+                extra_i32: tr.in_ground_time as i32,
             })
             .collect();
 
@@ -969,25 +959,12 @@ impl ScrubHistoryRing {
             })
             .collect();
 
-        let p_stamp = game.paintings.stamp();
-        let paintings = if self.last_paintings_stamp == Some(p_stamp) {
-            Arc::clone(&self.last_paintings)
-        } else {
-            let arc = Arc::new(game.paintings.iter().cloned().collect());
-            self.last_paintings_stamp = Some(p_stamp);
-            self.last_paintings = Arc::clone(&arc);
-            arc
-        };
+        // 1.21.7 keeps paintings in a plain `Vec` with no join stamp, so the
+        // stamp-dedup has nothing to compare against; always take a fresh copy.
+        let paintings: Arc<Vec<Painting>> = Arc::new(game.paintings.clone());
 
-        let f_stamp = game.item_frames.stamp();
-        let item_frames = if self.last_frames_stamp == Some(f_stamp) {
-            Arc::clone(&self.last_item_frames)
-        } else {
-            let arc = Arc::new(game.item_frames.iter().cloned().collect());
-            self.last_frames_stamp = Some(f_stamp);
-            self.last_item_frames = Arc::clone(&arc);
-            arc
-        };
+        // Same: item frames live in a plain `Vec` in 1.21.7.
+        let item_frames: Arc<Vec<ItemFrame>> = Arc::new(game.item_frames.clone());
 
         let a_stamp = game.armor_stands.stamp();
         let armor_stands = if self.last_stands_stamp == Some(a_stamp) {
@@ -999,15 +976,8 @@ impl ScrubHistoryRing {
             arc
         };
 
-        let c_stamp = game.cushions.stamp();
-        let cushions = if self.last_cushions_stamp == Some(c_stamp) {
-            Arc::clone(&self.last_cushions)
-        } else {
-            let arc = Arc::new(game.cushions.iter().cloned().collect());
-            self.last_cushions_stamp = Some(c_stamp);
-            self.last_cushions = Arc::clone(&arc);
-            arc
-        };
+        // Same: cushions live in a plain `Vec` in 1.21.7.
+        let cushions: Arc<Vec<Cushion>> = Arc::new(game.cushions.clone());
 
         let others = if game.others.is_empty() && self.last_others.is_empty() {
             Arc::clone(&self.last_others)
@@ -1032,7 +1002,9 @@ impl ScrubHistoryRing {
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
+                        // 1.21.7's `Breath` has no motion: vanilla area-effect
+                        // clouds are stationary, so captures record zero velocity.
+                        motion: [0.0; 3],
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -1097,7 +1069,13 @@ impl ScrubHistoryRing {
         let t_part_0 = std::time::Instant::now();
         let particle_states = self.track_live_particles(game);
         let live_particle_count = particle_states.len();
-        let elder_guardians = game.particles.elder_guardians().to_vec();
+        // 1.21.7 keeps no per-guardian list: a single `elder_apparition`
+        // countdown on `Creatures` stands in for the whole apparition.
+        let elder_guardians = if game.creatures.elder_apparition > 0 {
+            vec![game.creatures.elder_apparition]
+        } else {
+            Vec::new()
+        };
 
         game.audio.record_heard = true;
         let mut sounds = Vec::new();

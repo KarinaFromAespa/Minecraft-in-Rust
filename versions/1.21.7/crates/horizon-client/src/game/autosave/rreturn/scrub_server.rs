@@ -1,9 +1,14 @@
 use super::super::{Dim, Game};
 use super::capture::{capture_guests_snapshot, snapshot_stopwatches_elapsed};
+use super::policy::RollbackPolicy;
 use super::rrtl::*;
 use super::scrub_perf::*;
 use super::snapshots::*;
 use super::types::*;
+use crate::game::dragon::rreturn_dragon::FightExt;
+use crate::game::end::rreturn_end::EndExt;
+use crate::game::potions::rreturn_potions::{PotionStateExt, ThrownPotionsSnapshot};
+use crate::game::stats::rreturn_stats::StatsExt;
 use horizon_client::{
     chunk::Chunk,
     command_storage::CommandStorage,
@@ -12,7 +17,7 @@ use horizon_client::{
     gamerules::GameRules,
     items::ItemStack,
     raid::Raids,
-    save::block_entity_encode,
+    save::{encode_block_entity, read_dat},
     scoreboard::Scoreboard,
     sculk::WardenSpawnTracker,
     world::{HealthRules, Weather},
@@ -20,12 +25,12 @@ use horizon_client::{
 };
 use horizon_core::{
     geometry::Vec3,
-    nbt::Tag,
     position::{BlockPos, ChunkPos},
-    random::LevelRandom,
+    random::LegacyRandom,
     ticks::ChunkTicks,
 };
 use horizon_world::attachments::Attachments;
+use horizon_world::nbt::Tag;
 use horizon_world::level::{BlockEventData, MovingPiston, Ticks};
 use std::{
     cell::RefCell,
@@ -42,6 +47,25 @@ const HEADER_KEYFRAME_STRIDE: usize = 5;
 
 fn in_chunk(pos: Vec3, cx: i32, cz: i32) -> bool {
     (pos.x.floor() as i32 >> 4) == cx && (pos.z.floor() as i32 >> 4) == cz
+}
+
+/// Chunk keys whose membership changed since `cursor` (`ChunkMap::deltas_since`):
+/// 1.21.7's map tracks membership only, and the scrub observers only need new
+/// or replaced chunk arcs (content edits never replace the arc), so the
+/// membership deltas are the touched set; `None` falls back to a full scan.
+fn touched_chunk_keys(
+    chunks: &horizon_client::chunk_map::ChunkMap,
+    cursor: u64,
+) -> Option<Vec<(i32, i32)>> {
+    chunks.deltas_since(cursor).map(|deltas| {
+        deltas
+            .filter_map(|(_, delta)| match delta {
+                horizon_client::chunk_map::ChunkMembershipDelta::Added(key)
+                | horizon_client::chunk_map::ChunkMembershipDelta::Removed(key) => Some(key),
+                horizon_client::chunk_map::ChunkMembershipDelta::Reset => None,
+            })
+            .collect()
+    })
 }
 
 fn in_chunk_arr(pos: [f64; 3], cx: i32, cz: i32) -> bool {
@@ -144,7 +168,7 @@ fn capture_chunk_entities_active(game: &Game<'_>, cx: i32, cz: i32) -> UnloadedC
                 id: t.id,
                 nbt: t.to_nbt(uuid, registry, raw),
                 previous: t.previous,
-                in_ground_time: t.in_ground_time,
+                in_ground_time: t.in_ground_time as i32,
                 no_physics: t.no_physics,
                 owner: t.owner,
                 guest: t.guest,
@@ -175,7 +199,9 @@ fn capture_chunk_entities_active(game: &Game<'_>, cx: i32, cz: i32) -> UnloadedC
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
+                // 1.21.7's `Breath` has no motion: vanilla area-effect clouds
+                // are stationary, so captures record a zero velocity.
+                motion: [0.0; 3],
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -420,7 +446,7 @@ pub struct UnloadedChunkJournal {
     pub unloaded_set: HashSet<(Dim, i32, i32)>,
     pub region_first_seen: FxHashMap<PathBuf, i64>,
     pub regions_initialized: bool,
-    touch_cursors: HashMap<Dim, (u64, u64)>,
+    touch_cursors: HashMap<Dim, u64>,
 }
 
 impl UnloadedChunkJournal {
@@ -470,7 +496,11 @@ impl UnloadedChunkJournal {
     ) -> (Vec<((i32, i32, i32), BlockEntity)>, Vec<((i32, i32, i32), Tag)>) {
         let mut bes = Vec::new();
         let mut names = Vec::new();
-        for &pos in world.block_entities.in_chunk((cx, cz)) {
+        for (&pos, _) in world
+            .block_entities
+            .boxes()
+            .filter(|(p, _)| (p.0 >> 4) == cx && (p.2 >> 4) == cz)
+        {
             if let Some(be) = world.block_entities.get(&pos) {
                 bes.push((pos, be.clone()));
             }
@@ -552,8 +582,8 @@ impl UnloadedChunkJournal {
             self.scan_regions(&game.world_root, tick);
         }
         let active_cursor = self.touch_cursors.get(&game.dim).copied();
-        let active_touched: Option<Vec<(i32, i32)>> = active_cursor
-            .and_then(|c| game.world.chunks.touched_since(c).map(|it| it.copied().collect()));
+        let active_touched: Option<Vec<(i32, i32)>> =
+            active_cursor.and_then(|c| touched_chunk_keys(&game.world.chunks, c));
         if let Some(keys) = active_touched {
             let mut seen = HashSet::with_capacity(keys.len());
             for (cx, cz) in keys {
@@ -569,7 +599,7 @@ impl UnloadedChunkJournal {
             }
         }
         self.touch_cursors
-            .insert(game.dim, game.world.chunks.touch_cursor());
+            .insert(game.dim, game.world.chunks.membership_revision());
 
         for (&dim, parked) in &game.levels.parked {
             let p_cursor = self.touch_cursors.get(&dim).copied();
@@ -744,8 +774,6 @@ fn mob_unchanged(live: &super::super::Mob, prev: &super::super::Mob) -> bool {
         && live.swell == prev.swell
         && live.ambient_timer == prev.ambient_timer
         && live.random.state() == prev.random.state()
-        && live.random.cached_gaussian().map(f64::to_bits)
-            == prev.random.cached_gaussian().map(f64::to_bits)
         && live.limb_position.to_bits() == prev.limb_position.to_bits()
         && live.limb_speed.to_bits() == prev.limb_speed.to_bits()
         && live.anim.attack_anim.to_bits() == prev.anim.attack_anim.to_bits()
@@ -836,7 +864,7 @@ struct CowGuestRecord {
     stats: Arc<BTreeMap<String, BTreeMap<String, i32>>>,
     seen_credits: bool,
     post_effects: Arc<Vec<String>>,
-    attachments: Arc<horizon_mod_runtime::attachments::ResidentAttachments>,
+    attachments: Arc<Attachments>,
     saved: Arc<Option<Tag>>,
     hook: Option<HookSnapshot>,
     motion: Option<Arc<horizon_client::motion::PlayerMotion>>,
@@ -961,7 +989,7 @@ struct CowGuestPrev {
     stats: Option<Arc<BTreeMap<String, BTreeMap<String, i32>>>>,
     post_effects: Option<Arc<Vec<String>>>,
     saved: Option<Arc<Option<Tag>>>,
-    attachments: Option<Arc<horizon_mod_runtime::attachments::ResidentAttachments>>,
+    attachments: Option<Arc<Attachments>>,
     recipe_book: Option<Arc<horizon_client::recipe_book::Settings>>,
     motion: Option<Arc<horizon_client::motion::PlayerMotion>>,
 }
@@ -1192,14 +1220,14 @@ struct CowLevelRecord {
     border: Arc<WorldBorder>,
     shulker_anims: Arc<Vec<([i32; 3], horizon_client::block_entity_anim::Shulker)>>,
     gateway_anims: Arc<Vec<([i32; 3], horizon_client::block_entity_anim::EndGateway)>>,
-    fangs: Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+    fangs: Arc<horizon_client::join_seq::JoinList<super::super::fangs::Fangs>>,
     ominous_spawners: Arc<Vec<(u32, Tag)>>,
     portals_entities: Arc<HashMap<u32, horizon_client::nether_portal::PortalState>>,
     lectern_pulses: Arc<Vec<((i32, i32, i32), i32)>>,
     lid_openers: Arc<HashMap<(i32, i32, i32), i32>>,
     inhabited_changes: Vec<((i32, i32), Option<i64>)>,
     end_clock: i64,
-    random: LevelRandom,
+    random: LegacyRandom,
     forced_chunks: Arc<HashSet<(i32, i32)>>,
     chunk_tick_changes: Vec<((i32, i32), Option<Arc<(ChunkTicks, ChunkTicks)>>)>,
     random_tick_value: i32,
@@ -1223,7 +1251,7 @@ struct CowLevelRecord {
     item_frames: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>>,
     armor_stands: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>>,
     cushions: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Cushion>>,
-    others: Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>>,
+    others: Arc<horizon_client::join_seq::JoinList<super::super::commands::OtherEntity>>,
     crystals: Arc<horizon_client::join_seq::JoinList<super::super::dragon::Crystal>>,
     dragon: Option<Arc<DragonSnapshot>>,
     tridents: Arc<Vec<TridentSnapshot>>,
@@ -1235,7 +1263,7 @@ struct CowLevelRecord {
     persist_raw_changes: Vec<(u32, Option<Arc<Tag>>)>,
     persist_passenger_slots: Arc<HashMap<u32, Vec<super::super::persist::PassengerSlot>>>,
     raids_mem: Option<Arc<Raids>>,
-    last_hurt_by_player: Arc<HashMap<u32, super::super::combat::PlayerCredit>>,
+    last_hurt_by_player: Arc<HashMap<u32, Option<u32>>>,
     love_cause: Arc<HashMap<u32, Option<u32>>>,
 }
 
@@ -1272,7 +1300,7 @@ struct ServerTickRecord {
     phantom_tick: i32,
     player_extra: Arc<Option<Tag>>,
     shoulder_time: Arc<HashMap<[i32; 4], i64>>,
-    fangs: Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+    fangs: Arc<horizon_client::join_seq::JoinList<super::super::fangs::Fangs>>,
     ominous_spawners: Arc<Vec<(u32, Tag)>>,
     portals_entities: Arc<HashMap<u32, horizon_client::nether_portal::PortalState>>,
     end_gateway_cooldowns: Arc<HashMap<u32, i32>>,
@@ -1282,7 +1310,7 @@ struct ServerTickRecord {
     lead_killers: Arc<HashMap<u32, (u128, Dim)>>,
     lid_openers: Arc<HashMap<(i32, i32, i32), i32>>,
     entity_attachments: Arc<FxHashMap<u32, Attachments>>,
-    player_attachments: Arc<horizon_mod_runtime::attachments::ResidentAttachments>,
+    player_attachments: Arc<Attachments>,
     guest_attachments: Arc<HashMap<u128, Attachments>>,
     scheduled_events: Arc<Vec<super::super::functions::Scheduled>>,
     scoreboard: Arc<Scoreboard>,
@@ -1371,7 +1399,7 @@ impl ServerSegment {
 
 #[derive(Default)]
 struct CowLevelPrev {
-    chunk_touch_cursor: Option<(u64, u64)>,
+    chunk_touch_cursor: Option<u64>,
     chunks: FxHashMap<(i32, i32), Arc<Chunk>>,
     chunks_dirty_since_hdr: bool,
     chunks_hdr_arc: Option<Arc<FxHashMap<(i32, i32), Arc<Chunk>>>>,
@@ -1452,7 +1480,7 @@ struct CowGlobalPrev {
     lead_killers: Option<Arc<HashMap<u32, (u128, Dim)>>>,
     cmd_post_effects: Option<Arc<Vec<String>>>,
     mob_players: Option<Arc<FxHashMap<u32, u32>>>,
-    player_attachments: Option<Arc<horizon_mod_runtime::attachments::ResidentAttachments>>,
+    player_attachments: Option<Arc<Attachments>>,
     guests: HashMap<u128, CowGuestPrev>,
     levels: HashMap<Dim, CowLevelPrev>,
 }
@@ -1487,16 +1515,16 @@ fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::Falli
 }
 
 fn empty_others(
-) -> Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>> {
+) -> Arc<horizon_client::join_seq::JoinList<super::super::commands::OtherEntity>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>>,
+        Arc<horizon_client::join_seq::JoinList<super::super::commands::OtherEntity>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_fangs() -> Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>> {
+fn empty_fangs() -> Arc<horizon_client::join_seq::JoinList<super::super::fangs::Fangs>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+        Arc<horizon_client::join_seq::JoinList<super::super::fangs::Fangs>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
@@ -1601,8 +1629,8 @@ fn empty_passenger_slots() -> Arc<HashMap<u32, Vec<super::super::persist::Passen
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
-fn empty_hurt_by_player() -> Arc<HashMap<u32, super::super::combat::PlayerCredit>> {
-    static E: OnceLock<Arc<HashMap<u32, super::super::combat::PlayerCredit>>> = OnceLock::new();
+fn empty_hurt_by_player() -> Arc<HashMap<u32, Option<u32>>> {
+    static E: OnceLock<Arc<HashMap<u32, Option<u32>>>> = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
@@ -1640,7 +1668,7 @@ fn diff_chunks_via_touch(
     let mut changes = Vec::new();
     let touched_opt: Option<Vec<(i32, i32)>> = prev
         .chunk_touch_cursor
-        .and_then(|c| world.chunks.touched_since(c).map(|it| it.copied().collect()));
+        .and_then(|c| touched_chunk_keys(&world.chunks, c));
     if let Some(keys) = touched_opt {
         let mut seen = HashSet::with_capacity(keys.len());
         for pos in keys {
@@ -1695,7 +1723,7 @@ fn diff_chunks_via_touch(
             }
         }
     }
-    prev.chunk_touch_cursor = Some(world.chunks.touch_cursor());
+    prev.chunk_touch_cursor = Some(world.chunks.membership_revision());
     changes
 }
 
@@ -1840,7 +1868,13 @@ fn diff_block_entities_native_cow(
             }
         }
         for &(cpos, _) in chunk_changes {
-            for &pos in world.block_entities.in_chunk(cpos) {
+            // 1.21.7 has no `BlockEntities::in_chunk`: scan the table and
+            // keep the entries in this chunk (O(all BEs) per chunk).
+            for (&pos, _) in world
+                .block_entities
+                .boxes()
+                .filter(|(p, _)| (p.0 >> 4) == cpos.0 && (p.2 >> 4) == cpos.1)
+            {
                 candidates.insert(pos);
             }
         }
@@ -1854,7 +1888,11 @@ fn diff_block_entities_native_cow(
     }
 
     for &cpos in world.modified.iter() {
-        for &pos in world.block_entities.in_chunk(cpos) {
+        for (&pos, _) in world
+            .block_entities
+            .boxes()
+            .filter(|(p, _)| (p.0 >> 4) == cpos.0 && (p.2 >> 4) == cpos.1)
+        {
             candidates.insert(pos);
         }
     }
@@ -1871,7 +1909,11 @@ fn diff_block_entities_native_cow(
         for &(px, pz) in player_chunks {
             for dz in -2..=2 {
                 for dx in -2..=2 {
-                    for &pos in world.block_entities.in_chunk((px + dx, pz + dz)) {
+                    for (&pos, _) in world
+                        .block_entities
+                        .boxes()
+                        .filter(|(p, _)| (p.0 >> 4) == px + dx && (p.2 >> 4) == pz + dz)
+                    {
                         candidates.insert(pos);
                     }
                 }
@@ -1879,12 +1921,25 @@ fn diff_block_entities_native_cow(
         }
     }
 
-    let tickers = world.block_entities.ticker_slots();
-    for &(pos, _) in tickers.iter() {
+    // 1.21.7 has no `ticker_slots` reader on `&World` (`tickers()` needs
+    // `&mut`): recompute the ticking set from the state table instead, which
+    // the game builds on its first block-entity tick. Including a block
+    // entity whose state ticks but whose slot is not live yet is safe here:
+    // candidates are only diffed against the previous snapshot.
+    for (&pos, _) in world.block_entities.boxes() {
+        let state = world
+            .chunks
+            .get(&(pos.0 >> 4, pos.2 >> 4))
+            .map_or(world.air, |c| c.block(pos.0 & 15, pos.1, pos.2 & 15))
+            .0;
+        if world.block_entities.ticking(state) != horizon_client::block_entities::Ticking::Yes
+        {
+            continue;
+        }
         if world.block_entities.is_asleep(&pos) {
             continue;
         }
-        if is_active_dim && !game.block_ticking_at(pos.0, pos.2) {
+        if is_active_dim && !game.tickets.levels().block_ticking_at(pos.0, pos.2) {
             continue;
         }
         candidates.insert(pos);
@@ -1904,7 +1959,7 @@ fn diff_block_entities_native_cow(
         };
         let is_new = !prev.block_entities.contains_key(&pos);
         let block_name = &facts.get(world.block(pos.0, pos.1, pos.2)).name;
-        let encoded = block_entity_encode::encode(pos, be, block_name.as_ref());
+        let encoded = encode_block_entity(pos, be, block_name.as_ref());
         let unchanged = !is_new
             && prev
                 .be_encoded_tags
@@ -2197,11 +2252,20 @@ fn capture_cow_level_direct(
     let dropped = cow_stamped!(dropped, dropped_stamp, game.dropped);
     let orbs = cow_stamped!(orbs, orbs_stamp, game.orbs);
     let tnts = cow_stamped!(tnts, tnts_stamp, game.tnts);
-    let paintings = cow_stamped!(paintings, paintings_stamp, game.paintings);
-    let item_frames = cow_stamped!(item_frames, frames_stamp, game.item_frames);
+    // 1.21.7 keeps these lists as plain `Vec`s with no join stamp: wrap them
+    // in a fresh `JoinList` so the stamp machinery still applies. A fresh
+    // stamp never matches the previous tick's, so these four always clone;
+    // the dedup is unrecoverable without a game-side stamp or `PartialEq`.
+    let paintings_live = horizon_client::join_seq::JoinList::from(game.paintings.clone());
+    let paintings = cow_stamped!(paintings, paintings_stamp, paintings_live);
+    let item_frames_live =
+        horizon_client::join_seq::JoinList::from(game.item_frames.clone());
+    let item_frames = cow_stamped!(item_frames, frames_stamp, item_frames_live);
     let armor_stands = cow_stamped!(armor_stands, stands_stamp, game.armor_stands);
-    let cushions = cow_stamped!(cushions, cushions_stamp, game.cushions);
-    let crystals = cow_stamped!(crystals, crystals_stamp, game.crystals);
+    let cushions_live = horizon_client::join_seq::JoinList::from(game.cushions.clone());
+    let cushions = cow_stamped!(cushions, cushions_stamp, cushions_live);
+    let crystals_live = horizon_client::join_seq::JoinList::from(game.crystals.clone());
+    let crystals = cow_stamped!(crystals, crystals_stamp, crystals_live);
 
     let projectiles = cow_stamped_or_empty!(
         projectiles,
@@ -2216,12 +2280,14 @@ fn capture_cow_level_direct(
     let others = if game.others.is_empty() {
         empty_others()
     } else {
-        Arc::new(game.others.clone())
+        Arc::new(horizon_client::join_seq::JoinList::from(game.others.clone()))
     };
     let fangs = if game.fangs.list.is_empty() {
         empty_fangs()
     } else {
-        Arc::new(game.fangs.list.clone())
+        Arc::new(horizon_client::join_seq::JoinList::from(
+            game.fangs.list.clone(),
+        ))
     };
 
     let tridents = if game.tridents.is_empty() {
@@ -2239,7 +2305,7 @@ fn capture_cow_level_direct(
                         id: t.id,
                         nbt: t.to_nbt(uuid, registry, raw),
                         previous: t.previous,
-                        in_ground_time: t.in_ground_time,
+                        in_ground_time: t.in_ground_time as i32,
                         no_physics: t.no_physics,
                         owner: t.owner,
                         guest: t.guest,
@@ -2284,7 +2350,9 @@ fn capture_cow_level_direct(
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
+                        // 1.21.7's `Breath` has no motion: vanilla area-effect
+                        // clouds are stationary, so captures record zero velocity.
+                        motion: [0.0; 3],
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -2338,7 +2406,13 @@ fn capture_cow_level_direct(
     let block_events = if game.block_ticks.block_events.is_empty() {
         empty_block_events()
     } else {
-        Arc::new(game.block_ticks.block_events.clone())
+        Arc::new(
+            game.block_ticks
+                .block_events
+                .iter()
+                .cloned()
+                .collect::<VecDeque<_>>(),
+        )
     };
     let moving_pistons = if game.block_ticks.moving_pistons.is_empty() {
         empty_moving_pistons()
@@ -3354,7 +3428,16 @@ impl ServerScrubJournal {
         {
             Arc::clone(p)
         } else {
-            let arc = Arc::new(game.player_state.attachments.clone());
+            let arc = Arc::new(
+                // 1.21.7 has no `Game::player_state.attachments`: the host
+                // player's attachments live in the entity-attachments map
+                // under the level's player UUID.
+                game.level
+                    .player_uuid
+                    .and_then(|uuid| game.entity_attachments.get(&uuid))
+                    .cloned()
+                    .unwrap_or_default(),
+            );
             self.cow_prev.player_attachments = Some(Arc::clone(&arc));
             arc
         };
@@ -3422,7 +3505,9 @@ impl ServerScrubJournal {
         let fangs = if game.fangs.list.is_empty() {
             empty_fangs()
         } else {
-            Arc::new(game.fangs.list.clone())
+            Arc::new(horizon_client::join_seq::JoinList::from(
+                game.fangs.list.clone(),
+            ))
         };
         let ominous_spawners = if game.ominous_spawners.is_empty() {
             empty_ominous()
@@ -3468,7 +3553,16 @@ impl ServerScrubJournal {
         let entity_attachments = if game.entity_attachments.is_empty() {
             empty_entity_attachments()
         } else {
-            Arc::new(game.entity_attachments.clone())
+            // 1.21.7 keys entity attachments by UUID; the record keys them by
+            // entity id, so translate through `persist.uuids` (id -> UUID).
+            // Attachments whose UUID has no entity id are dropped here.
+            let mut by_id: FxHashMap<u32, Attachments> = FxHashMap::default();
+            for (id, uuid) in game.persist.uuids.iter() {
+                if let Some(atts) = game.entity_attachments.get(uuid) {
+                    by_id.insert(*id, atts.clone());
+                }
+            }
+            Arc::new(by_id)
         };
         let guest_attachments = match &game.lan {
             Some(host)
@@ -3482,7 +3576,7 @@ impl ServerScrubJournal {
                     host.hub
                         .guests
                         .iter()
-                        .map(|g| (g.uuid, (*g.attachments).clone()))
+                        .map(|g| (g.uuid, g.attachments.clone()))
                         .collect(),
                 )
             }
@@ -3522,7 +3616,7 @@ impl ServerScrubJournal {
             next_entity: game.next_entity,
             ticked_entities_through: game.ticked_entities_through,
             ordered_announced: game.ordered.announced,
-            cat_tick: game.creatures.cat.next_tick,
+            cat_tick: game.creatures.cat_tick,
             phantom_tick: game.stats.rreturn_phantom_tick(),
             player_extra,
             shoulder_time,

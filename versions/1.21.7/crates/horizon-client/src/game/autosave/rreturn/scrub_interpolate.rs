@@ -2,6 +2,8 @@ use super::super::Game;
 use super::rrtl::{MobPoseRecord, ParticleTickState};
 use super::scrub_audio::play_scrub_sounds;
 use super::scrub_timeline::{with_scrub_ring, EntityPoseRecord};
+use crate::game::fishing::rreturn_fishing::GameFishingExt;
+use crate::game::potions::rreturn_potions::PotionStateExt;
 use horizon_client::{
     block_entity_anim::ChestLid,
     containers::BlockEntity,
@@ -232,8 +234,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         }
     }
 
-    game.extras.frame_partial_ticks = Some((alpha, alpha));
-
     game.world.day_time = left_frame.day_time;
 
     let l_rain = left_frame.weather.rain_level.1;
@@ -342,7 +342,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         p.head_yaw = interp_p_yaw;
         p.pitch = interp_p_pitch;
         p.teleported = true;
-        p.teleported_delta = [false; 3];
         p.sprinting = chosen_frame.player_sprinting;
         p.local_crouching = chosen_frame.player_sneaking;
         p.fall_flying = chosen_frame.player_fall_flying;
@@ -615,7 +614,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 tr.velocity = Vec3::ZERO;
                 tr.yaw = pose.yaw;
                 tr.pitch = pose.pitch;
-                tr.in_ground_time = pose.extra_i32;
+                tr.in_ground_time = pose.extra_i32 as u32;
                 game.tridents.push(tr);
             }
         }
@@ -719,24 +718,20 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
             game.dragon.replace(d);
         }
     } else {
-        game.dragon.discard();
+        game.dragon.take();
     }
 
     game.breath_clouds.clear();
     for bs in chosen_frame.breath_clouds.iter() {
         if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
             cloud.id = bs.id;
-            cloud.motion = bs.motion;
             cloud.from_dragon = bs.from_dragon;
             cloud.victims = bs.victims.clone();
             game.breath_clouds.push(cloud);
         } else if bs.from_dragon || bs.potion_none {
             game.breath_clouds.push(super::super::dragon::Breath {
-                attachment_lifetime: Default::default(),
-                join: Default::default(),
                 id: bs.id,
                 at: bs.at,
-                motion: bs.motion,
                 radius: bs.radius,
                 age: bs.age,
                 duration: bs.duration,
@@ -814,7 +809,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
             );
         }
         _ => {
-            game.hook.discard();
+            game.hook.take();
         }
     }
 
@@ -875,9 +870,9 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
     for p in interpolated_particles {
         game.particles.push(p);
     }
-    for _ in 0..chosen_frame.elder_guardians.len() {
-        game.particles.elder_guardian();
-    }
+    // 1.21.7 tracks the apparition as one countdown on `Creatures`: restore
+    // the longest stored remainder (0 when the frame had none).
+    game.creatures.elder_apparition = chosen_frame.elder_guardians.iter().copied().max().unwrap_or(0);
     let world = &game.world;
     let facts = game.res.facts();
     let collision = game.res.collision();
@@ -890,7 +885,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         facts,
         collision,
         player: player_vel,
-        cached_chunk: std::cell::Cell::new(None),
     };
     game.particles.tick(&level);
     game.particles.sounds.clear();
@@ -1140,7 +1134,7 @@ pub fn apply_block_rewind_to_game(game: &mut Game<'_>, from_tick: i64, to_tick: 
 }
 
 pub fn apply_timeline_sounds_to_game(
-    game: &Game<'_>,
+    game: &mut Game<'_>,
     from_tick: i64,
     to_tick: i64,
     jog_accel: f64,
