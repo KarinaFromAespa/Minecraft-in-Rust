@@ -2350,6 +2350,101 @@ category tests, the 242 header test and the 245 substr_by_width test all
 pass. CI crate-tests 46560998477 SUCCESS on exact head 06667264.
 Rank 3-5 CLOSE: 69/105.
 
+Group G10 (2026-12-01): items 244, 248, 249, 250, 251, 252, 253, 254 - 2 ported,
+6 no-change. Mobs/world zero-named: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored); the coordinator
+spot-verified each load-bearing jar claim personally. Item 244 (sponge /
+frosted ice): no-change - the sponge BFS matches 1.21.3 branch for
+branch: breadthFirstTraversal(pos, 6, 65) > 1, the start node counted, a
+failed predicate skipping expansion, BucketPickup pickup (non-empty stack
+accepts; waterlogged blocks drain and accept, the null-player barrier
+rule included), LiquidBlock flowing or source set to air, kelp /
+kelp_plant / seagrass / tall_seagrass dropResources then air, anything
+else skipped. Frosted ice pick-block gives nothing in both (1.21.3
+getCloneItemStack returns ItemStack.EMPTY; the Rust has no frosted-ice
+item, so picked_stack returns None). The only jar deltas are 1.21.4-only:
+breadthFirstTraversal takes a TraversalNodeStatus Function instead of a
+Predicate, and getCloneItemStack becomes a protected 4-arg method. Item
+248 (horse inventory): ported - the Rust drew the 1.21.4 form: one generic
+container/slot sprite at both slots. 1.21.3's
+HorseInventoryScreen.renderBg draws three distinct 18x18 sprites:
+container/horse/saddle_slot at (left+7, top+17) when saddleable, and
+container/horse/llama_armor_slot for a llama or
+container/horse/armor_slot otherwise at (left+7, top+35) when
+canUseSlot(BODY) - all three verified present in the 1.21.3 client jar's
+assets and absent from 1.21.4's, which replaced them with one
+container/slot via drawSlot. The fix draws the three 1.21.3 sprites at
+the same positions and corrects the old comment that wrongly claimed the
+1.21.3 screen drew no slot icons (the menu slots have no getNoItemIcon,
+but renderBg draws the sprites directly). A nautilus (no 1.21.3 vanilla
+screen) keeps the armour sprite. The chest-slots sprite, background and
+entity preview are unchanged in both versions. Item 249 (statistics):
+no-change - the delta is list plumbing with identical behaviour: 1.21.4
+folds setRenderHeader(true, 22) into a 5-arg ObjectSelectionList ctor,
+adds an ItemStatisticsList.mouseClicked override that calls clickedHeader
+with the same transform the 1.21.3 base uses (x = mouseX - (getX() +
+width/2 - rowWidth/2), y = mouseY - getY() + scrollAmount - 4), and
+clickedHeader stops calling the base (which returns false). The Rust
+already matches 1.21.3: header sort buttons at getColumnX(c) - 18 (75 +
+40c), 18x18, the sort cycle down/up/off of sortByColumn, and the sort
+icons. Item 250 (panda): no-change - the delta is render-state plumbing:
+1.21.4 moves the panda's held item from LivingEntityRenderState into a
+new HoldingEntityRenderState (heldItem ItemStackRenderState, extracted by
+extractHoldingEntityRenderState) and the PandaHoldsItemLayer ctor drops
+its ItemRenderer argument. The Rust reads the held item from the mob (the
+1.21.3 entity-driven form) with the exact 1.21.3 layer transform: shown
+only while sitting and not scared, translate (0.1, 1.4, -0.6) with the
+eating bite (z -= 0.2*sin(age*0.6) + 0.2, y -= 0.09*sin(age*0.6)), GROUND
+context. Item 251 (flat world list): ported - the Rust drew the 1.21.4
+form: underlined column titles inside the list (renderHeader) at (left+2,
+top+3) with a 14-pixel header reservation pushing the rows down. 1.21.3
+has no DetailsList header at all: CreateFlatWorldScreen.render draws the
+plain (not underlined) columnType at (width/2 - 92 - 16, 32) and
+columnHeight right-aligned to that x + 2 + 213, both with a shadow. The
+fix moves the titles to the screen positions (left+2, 32) and (right -
+title-width - 3, 32), drops the underline and the header reservation (rows now
+start 4 below the list top, as getRowTop does; content is layers*20 + 4),
+and removes the header row from the narration. The 20px rows stay (a
+known divergence from both versions' 24px rows, not this delta). New test
+a_layer_row_starts_four_pixels_below_the_lists_top; the scrollbar test now
+expects 45.0 (was 59.0 with the header). All 9 flat tests pass. Item 252
+(port-pack settings): no-change - settings.rs upgrades noise-settings
+JSON (26.2 to 26.3 form) and embeds no biome tables, so the 1.21.3 to
+1.21.4 OverworldBiomeBuilder delta touches nothing in it: 1.21.4 removed
+the Winter Drop experiment (the Modifier field and
+PLATEAU_BIOMES_VARIANT_WINTER_DROP, with pale garden moving into the
+normal tables and windswept hills replacing the winter-drop variants).
+The 1.21.3 variant machinery already lives in the Rust's worldgen
+biome_source/codec.rs (overworld_winter_drop preset, Modifier.WINTER_DROP
+list). Item 253 (block-entity tickers): no-change - the only difference is
+construction plumbing: 1.21.3's RebindableTickingBlockEntityWrapper ctor
+takes the owning LevelChunk, 1.21.4's takes only the TickingBlockEntity.
+tick, isRemoved, getPos, getType and toString are byte-identical apart
+from constant-pool numbers. The Rust models the wrapper's behaviour
+(rebind keeps the slot) without modelling its ctor. Item 254 (dispenser):
+no-change - both halves are 1.21.4-only plumbing. SpawnEggItem.getType
+gains a HolderLookup.Provider argument in 1.21.4; 1.21.3's getType(stack)
+reads entity_data (or the egg's default type), which is how the Rust
+resolves the kind (entity_data id, else the item name minus _spawn_egg),
+and the spawned mob is the same. DispenserBlock's getRenderShape override
+(MODEL) is dropped in 1.21.4 because the base BlockBehaviour.getRenderShape
+already returns MODEL in both versions; the Rust defaults render shape to
+Model. Carried: vanilla draws the statistics sort arrow one slot left of
+its button (getColumnX - 36) and the header click zone covers both (dx in
+[-36, 0]); the Rust draws the arrow over the button and only the 18px
+button is clickable - a pre-existing divergence from both versions, not
+this delta; on spawn failure the Rust returns the egg unshrunk while
+1.21.3's DispenseItemBehavior$1 shrinks it regardless (EntityType.spawn's
+null return is unchecked), and on exception vanilla returns EMPTY - a
+pre-existing divergence from both versions, unverified as a live defect
+(spawn_mob_at fails only for unknown kinds); a nautilus mount menu keeps
+the armour-slot sprite (no 1.21.3 vanilla screen exists for it).
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on both touched leaf files; the 9 flat tests, the 2 mount
+tests and the 5 stats tests all pass.
+Rank 3-5 CLOSE: 77/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
