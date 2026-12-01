@@ -252,8 +252,6 @@ impl Game<'_> {
         wind_charge: bool,
         blocks: &[[i32; 3]],
     ) -> Vec<(u32, [f64; 3])> {
-        // ServerExplosion.shouldAffectBlocklikeEntities
-        let blocklike = !breeze && !wind_charge && self.ui.rules.bool("mob_griefing");
         let diameter = f64::from(radius * 2.0);
         let distance = |p: [f64; 3]| {
             ((p[0] - center[0]).powi(2) + (p[1] - center[1]).powi(2) + (p[2] - center[2]).powi(2))
@@ -298,11 +296,11 @@ impl Game<'_> {
         let multiplier = f64::from(multiplier);
         // Every other entity takes `Entity.pushFromExplosion` alike: its
         // distance is from its feet, its direction from its eyes. A kind sits
-        // out where its `ignoreExplosion` says (items and visible stands for a
-        // charge, vehicles for a mob's burst with mob griefing off).
+        // out where its `ignoreExplosion` says (vehicles for a mob's burst
+        // with mob griefing off; in 1.21.1 items and stands never ignore
+        // a burst).
         let burst = Blast {
             vehicles_ignore: breeze && !self.ui.rules.bool("mob_griefing"),
-            items_ignore: !blocklike,
             spared: None,
         };
         let source = self.creatures.wind_source;

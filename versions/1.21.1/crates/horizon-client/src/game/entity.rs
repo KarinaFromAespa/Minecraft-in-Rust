@@ -50,8 +50,6 @@ pub(super) enum ThunderHit {
 pub(super) struct Blast {
     /// `VehicleEntity.ignoreExplosion`: a mob's blast, with mob griefing off.
     pub(super) vehicles_ignore: bool,
-    /// `ItemEntity.ignoreExplosion` (`shouldAffectBlocklikeEntities`).
-    pub(super) items_ignore: bool,
     /// The exploding mob, which `getEntities(source, box)` leaves out.
     pub(super) spared: Option<u32>,
 }
@@ -1226,9 +1224,9 @@ impl Entity for ItemEntity {
     fn thunder_hit(&self) -> ThunderHit {
         ThunderHit::Item
     }
-    fn ignores_explosion(&self, blast: &Blast) -> bool {
-        blast.items_ignore
-    }
+    // 1.21.1 has no `ItemEntity.ignoreExplosion` override, so the default
+    // (`Entity.ignoreExplosion`, false) stands: every blast hurts and
+    // pushes a dropped item.
     fn explosion_eye_height(&self) -> f64 {
         0.2125
     }
@@ -1518,10 +1516,10 @@ impl Entity for ArmorStand {
     fn selector_target(&self) -> Option<Target> {
         Some(Target::Stand(self.id))
     }
-    /// `ArmorStand.ignoreExplosion`: a visible stand feels only a burst that
-    /// affects block-like entities (`items_ignore` is that flag, negated).
-    fn ignores_explosion(&self, blast: &Blast) -> bool {
-        self.invisible || blast.items_ignore
+    /// `ArmorStand.ignoreExplosion`: an invisible stand ignores a burst
+    /// (1.21.1 has no `shouldAffectBlocklikeEntities` gate on it).
+    fn ignores_explosion(&self, _blast: &Blast) -> bool {
+        self.invisible
     }
     /// `EntityType.ARMOR_STAND`'s size, halved when small; a marker has none.
     fn explosion_box(&self) -> Aabb {

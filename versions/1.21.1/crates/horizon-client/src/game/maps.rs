@@ -1837,8 +1837,16 @@ impl Game<'_> {
                         // translates by 0.1 in text space: -0.025 - 0.1.
                         -0.125,
                     )) * glam::Mat4::from_scale(glam::Vec3::new(f1, f1, 1.0));
+                    // 1.21.1's background is the last `behind` vertices, above
+                    // the glyphs in text space as Font's +0.01 effect is over
+                    // their 0; the shifts stay as they were.
+                    let background_from = text_batch.vertices.len().saturating_sub(behind);
                     for (i, quad) in text_batch.vertices.as_chunks::<6>().0.iter().enumerate() {
-                        let z_shift = if i * 6 < behind { 0.0005 } else { -0.0005 };
+                        let z_shift = if i * 6 >= background_from {
+                            0.0005
+                        } else {
+                            -0.0005
+                        };
                         for v in [quad[5], quad[2], quad[1], quad[0]] {
                             out.push(Vertex {
                                 normal: [0; 4],

@@ -1007,17 +1007,12 @@ impl ItemEntity {
             }
         }
     }
-    /// `HoneyBlock.isSlidingDown` then `doSlideMovement`. `getOldDeltaY` /
-    /// `getNewDeltaY` wrap the stored velocity the same way they do for every
-    /// entity (`vy / 0.98F + 0.08`).
+    /// `HoneyBlock.isSlidingDown` then `doSlideMovement`: 1.21.1 reads the
+    /// stored velocity raw (the `getOldDeltaY` / `getNewDeltaY` wrappers are
+    /// 1.21.2's), and the slide resets the fall distance.
     pub(crate) fn honey_block_inside(&mut self, pos: [i32; 3]) {
-        let old_delta_y = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
-        let new_delta_y = |dy: f64| (dy - 0.08) * f64::from(0.98_f32);
         let [x, y, z] = pos.map(f64::from);
-        if self.on_ground
-            || self.position.y > y + 0.9375 - 1.0e-7
-            || old_delta_y(self.velocity.y) >= -0.08
-        {
+        if self.on_ground || self.position.y > y + 0.9375 - 1.0e-7 || self.velocity.y >= -0.08 {
             return;
         }
         let dx = (x + 0.5 - self.position.x).abs();
@@ -1027,13 +1022,13 @@ impl ItemEntity {
             return;
         }
         let v = self.velocity;
-        let old = old_delta_y(v.y);
-        self.velocity = if old < -0.13 {
-            let factor = -0.05 / old;
-            Vec3::new(v.x * factor, new_delta_y(-0.05), v.z * factor)
+        self.velocity = if v.y < -0.13 {
+            let factor = -0.05 / v.y;
+            Vec3::new(v.x * factor, -0.05, v.z * factor)
         } else {
-            Vec3::new(v.x, new_delta_y(-0.05), v.z)
+            Vec3::new(v.x, -0.05, v.z)
         };
+        self.fall_distance = 0.0;
     }
     fn has_infinite_pickup_delay(&self) -> bool {
         self.pickup_delay == i64::from(i16::MAX) || self.pickup_delay == i64::from(u32::MAX)
@@ -2701,9 +2696,7 @@ impl ArmorStand {
     /// `ArmorStand.hasPhysics` / `Entity.isAffectedByBlocks` exclude markers
     /// and NoGravity stands. Slide effects are separate from this movement.
     pub fn apply_honey_slide(&mut self, world: &World, facts: &BlockFacts) {
-        let old_delta_y = |dy: f64| dy / f64::from(0.98_f32) + 0.08;
-        if self.marker || self.no_gravity || self.on_ground || old_delta_y(self.velocity.y) >= -0.08
-        {
+        if self.marker || self.no_gravity || self.on_ground || self.velocity.y >= -0.08 {
             return;
         }
         // Entity.checkInsideBlocks: test the deflated body against block cells,
@@ -2724,17 +2717,18 @@ impl ArmorStand {
                     if dx + 1.0e-7 <= overlap && dz + 1.0e-7 <= overlap {
                         continue;
                     }
-                    // HoneyBlock.doSlideMovement, including its float-widened
-                    // getOldDeltaY/getNewDeltaY conversion around air travel.
-                    let old = old_delta_y(self.velocity.y);
-                    if old < -0.13 {
-                        let factor = -0.05 / old;
+                    // HoneyBlock.doSlideMovement: 1.21.1 reads the stored
+                    // velocity raw (the getOldDeltaY/getNewDeltaY wrappers
+                    // are 1.21.2's).
+                    if self.velocity.y < -0.13 {
+                        let factor = -0.05 / self.velocity.y;
                         self.velocity.x *= factor;
                         self.velocity.z *= factor;
                     }
-                    self.velocity.y = (-0.05 - 0.08) * f64::from(0.98_f32);
+                    self.velocity.y = -0.05;
                     self.enchantment_fall_distance = 0.0;
-                    // The new oldDeltaY is -0.05, so another honey cell cannot slide again.
+                    // The new velocity is -0.05, above isSlidingDown's -0.08
+                    // floor, so another honey cell cannot slide again.
                     return;
                 }
             }
@@ -3678,36 +3672,31 @@ mod honey_slide_tests {
         }
     }
 
-    fn old_delta_y(dy: f64) -> f64 {
-        dy / f64::from(0.98_f32) + 0.08
-    }
-    fn new_delta_y(dy: f64) -> f64 {
-        (dy - 0.08) * f64::from(0.98_f32)
-    }
-
     #[test]
     fn a_falling_item_beside_honey_slides_down() {
         // Item width 0.25: overlap 0.5625. Honey at (0, 10, 0); centre 0.5.
         // x = -0.0625 is against the west face (inset 1/16).
+        // 1.21.1 reads the fall speed raw: -0.20 is past -0.13, so the
+        // horizontal speed scales by -0.05 / -0.20 and the fall flattens to
+        // -0.05 (1.21.2's getOldDeltaY form would leave -0.1274).
         let mut item = falling_item(-0.0625, 10.4, 0.5, 0.12, -0.20, 0.04);
-        assert!(old_delta_y(-0.20) < -0.08);
-        assert!(old_delta_y(-0.20) >= -0.13);
+        item.fall_distance = 2.5;
         item.honey_block_inside([0, 10, 0]);
-        assert_eq!(item.velocity.x, 0.12);
-        assert_eq!(item.velocity.z, 0.04);
-        assert_eq!(item.velocity.y, new_delta_y(-0.05));
+        assert_eq!(item.velocity.x, 0.03);
+        assert_eq!(item.velocity.z, 0.01);
+        assert_eq!(item.velocity.y, -0.05);
+        assert_eq!(item.fall_distance, 0.0);
     }
 
     #[test]
     fn a_fast_fall_scales_the_horizontal_speed() {
         let mut item = falling_item(-0.0625, 10.4, 0.5, 0.2, -0.30, -0.1);
-        let old = old_delta_y(-0.30);
-        assert!(old < -0.13);
+        // 1.21.1 scales by the raw fall speed, not getOldDeltaY's.
+        let factor = -0.05 / -0.30;
         item.honey_block_inside([0, 10, 0]);
-        let factor = -0.05 / old;
         assert_eq!(item.velocity.x, 0.2 * factor);
         assert_eq!(item.velocity.z, -0.1 * factor);
-        assert_eq!(item.velocity.y, new_delta_y(-0.05));
+        assert_eq!(item.velocity.y, -0.05);
     }
 
     #[test]
@@ -3729,7 +3718,7 @@ mod honey_slide_tests {
         assert_eq!(centred.velocity.y, -0.20, "inside, not on a side");
 
         let mut slow = falling_item(-0.0625, 10.4, 0.5, 0.0, -0.04, 0.0);
-        assert!(old_delta_y(-0.04) >= -0.08);
+        // -0.04 is above isSlidingDown's -0.08 floor, so no slide.
         slow.honey_block_inside([0, 10, 0]);
         assert_eq!(slow.velocity.y, -0.04);
     }

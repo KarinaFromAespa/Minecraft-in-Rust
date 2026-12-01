@@ -1,9 +1,11 @@
-//! Minecarts (`AbstractMinecart` with `OldMinecartBehavior`): following
-//! rails and slopes, powered and activator rails, coming off the track,
-//! riding with the rider's push, pushing by players and other carts,
-//! `MinecartItem` placement, `VehicleEntity` breaking, the chest, hopper,
-//! furnace and TNT variants, saving, and `AbstractMinecartRenderer`'s old
-//! rail-following render with the display block.
+//! Minecarts (`AbstractMinecart`): following rails and slopes, powered and
+//! activator rails, coming off the track, riding with the rider's push,
+//! pushing by players and other carts, `MinecartItem` placement,
+//! `VehicleEntity` breaking, the chest, hopper, furnace and TNT variants,
+//! saving, and `MinecartRenderer`'s rail-following render with the display
+//! block. 1.21.1 has no minecart behaviour split, so the live path is the
+//! old inline form; the 1.21.2 experimental path stays behind the
+//! `minecart_improvements` flag, which this version never enables.
 use super::{Game, Hit, InteractTarget, Keys, entity::Entity};
 use horizon_client::actions::Action;
 use horizon_client::entity_rules::EntityRules;
@@ -181,9 +183,9 @@ pub(super) struct Minecart {
 /// `EntityType.MINECART`'s `sized(0.98F, 0.7F)`: float dimensions, widened.
 pub(super) const WIDTH: f64 = 0.98_f32 as f64;
 pub(super) const HEIGHT: f64 = 0.7_f32 as f64;
-/// `EntityEvent.TNT_PRIME`. `MinecartTNT.primeFuse` broadcasts it;
+/// `MinecartTNT.EVENT_PRIME` (10). `MinecartTNT.primeFuse` broadcasts it;
 /// `MinecartTNT.handleEntityEvent` answers by calling `primeFuse`.
-pub(super) const TNT_PRIME_EVENT: i8 = 70;
+pub(super) const TNT_PRIME_EVENT: i8 = 10;
 mod display;
 use display::{cart_render_bounds, display_offset, shown_unless_air};
 pub(super) use display::{default_display_offset, forget_unreadable_display};
@@ -296,7 +298,10 @@ pub(super) fn cart_push_from(feet: Vec3, cart: Vec3) -> Option<(f64, f64)> {
     let k = f64::from(0.1f32) * 0.5;
     Some((xa / d * pow * k, za / d * pow * k))
 }
-/// `MinecartFurnace.calculateNewPushAlong`: project the push onto movement.
+/// `MinecartFurnace.calculateNewPushAlong` (1.21.2): project the push onto
+/// the movement, keeping its length. 1.21.1 has no such method: its push is
+/// two doubles, turned onto the horizontal movement in `moveAlongTrack` and
+/// normalised to unit in `applyNaturalSlowdown`.
 fn push_along(push: Vec3, movement: Vec3) -> Vec3 {
     if push.horizontal_distance_squared() > 1.0e-4 && movement.horizontal_distance_squared() > 0.001
     {
@@ -312,9 +317,10 @@ pub(super) const SEAT: f64 = PASSENGER_Y - 0.6;
 /// The placeholder container key under which an open cart's items live.
 pub(super) const CART_KEY_Y: i32 = horizon_client::lan::menu::VEHICLE_KEY_Y;
 
-/// `OldMinecartBehavior.pushAndPickupEntities`: living entities the cart
-/// offers `startRiding` instead of `Entity.push`. Players click to board;
-/// iron golems always push; a cart that already has a rider is `isVehicle`.
+/// `AbstractMinecart.tick`'s inline push-and-pickup (1.21.1 has no
+/// `pushAndPickupEntities` method): living entities the cart offers
+/// `startRiding` instead of `Entity.push`. Players click to board; iron
+/// golems always push; a cart that already has a rider is `isVehicle`.
 fn pickup_instead_of_push(species: Species, is_passenger: bool, cart_is_vehicle: bool) -> bool {
     !cart_is_vehicle && !is_passenger && species != Species::IronGolem
 }
@@ -389,7 +395,8 @@ pub(super) struct Rail {
     powered: bool,
 }
 impl Minecart {
-    /// `Minecart.tick`: stationary rotation does not turn the passenger.
+    /// `Minecart.tick` (1.21.2; 1.21.1 has no such override): stationary
+    /// rotation does not turn the passenger.
     pub(super) fn accumulate_rotation(&mut self) {
         self.passenger_yaw_delta = 0.0;
         if self.kind == CartKind::Rideable && self.position.subtract(self.previous).length() > 0.01
@@ -399,7 +406,8 @@ impl Minecart {
             self.rotation_offset %= 360.0;
         }
     }
-    /// `Minecart.positionRider`: double rotLerp, then round back to float.
+    /// `Minecart.positionRider` (1.21.2; 1.21.1 has no such override):
+    /// double rotLerp, then round back to float.
     /// Only yaw follows; the player's pitch and manual look remain their own.
     pub(super) fn rotate_passenger(&mut self, yaw: &mut f32) {
         let mut delta =
@@ -567,7 +575,7 @@ impl Game<'_> {
             .get(self.world.block(x, y, z))
             .full_collision
     }
-    /// `OldMinecartBehavior.getPos`: the point on the rail under (x, y, z).
+    /// `AbstractMinecart.getPos`: the point on the rail under (x, y, z).
     fn rail_pos(&self, x: f64, y: f64, z: f64) -> Option<[f64; 3]> {
         let [xt, yt, zt] = self.rail_block(Vec3::new(x, y, z));
         let rail = self.rail(xt, yt, zt)?;
@@ -595,7 +603,7 @@ impl Game<'_> {
         }
         Some(out)
     }
-    /// `OldMinecartBehavior.getPosOffs`.
+    /// `AbstractMinecart.getPosOffs`.
     fn rail_pos_offs(&self, mut x: f64, y: f64, mut z: f64, offs: f64) -> Option<[f64; 3]> {
         let [xt, yt, zt] = self.rail_block(Vec3::new(x, y, z));
         let rail = self.rail(xt, yt, zt)?;
@@ -616,7 +624,7 @@ impl Game<'_> {
         self.rail_pos(x, y, z)
     }
     /// `AbstractMinecart.canCollideWith`, for `Entity.collide`'s `getEntityCollisions`:
-    /// `AbstractBoat.canVehicleCollide` takes any other cart, boat, shulker or pushable mob and
+    /// `Boat.canVehicleCollide` takes any other cart, boat, shulker or pushable mob and
     /// player, except one riding this cart. A cart that runs into one has a horizontal
     /// collision, which sets a TNT minecart off.
     fn cart_entity_collisions(&self, c: &Minecart) -> Vec<Aabb> {
@@ -756,13 +764,26 @@ impl Game<'_> {
         }
     }
     /// `applyNaturalSlowdown` (with `MinecartFurnace`'s push); `factor` is
-    /// `getSlowdownFactor`: 0.997 riding, the empty cart's own by behavior.
+    /// the empty cart's own slowdown: 0.997 riding, 0.96 otherwise.
     fn natural_slowdown(&self, c: &mut Minecart, ridden: bool, factor: f64) -> Vec3 {
         let mut v = c.velocity;
         let water = c.in_water;
         if c.kind == CartKind::Furnace {
-            if c.push.length_squared() > 1.0e-7 {
-                c.push = push_along(c.push, v);
+            // 1.21.1 has no `calculateNewPushAlong`: its push is two doubles,
+            // normalised to unit here and added as a unit push. 1.21.2 instead
+            // projects the push onto the movement and adds it at full length.
+            let push_sq = if self.minecart_improvements() {
+                c.push.length_squared()
+            } else {
+                c.push.horizontal_distance_squared()
+            };
+            if push_sq > 1.0e-7 {
+                c.push = if self.minecart_improvements() {
+                    push_along(c.push, v)
+                } else {
+                    let len = push_sq.sqrt();
+                    Vec3::new(c.push.x / len, 0.0, c.push.z / len)
+                };
                 v = Vec3::new(v.x * 0.8 + c.push.x, 0.0, v.z * 0.8 + c.push.z);
                 if water {
                     v = Vec3::new(v.x * 0.1, 0.0, v.z * 0.1);
@@ -789,8 +810,8 @@ impl Game<'_> {
         out
     }
     /// `Entity.isVehicle` for a cart: the local player, a LAN guest or a mob
-    /// sits in it. `getSlowdownFactor` (0.997) and the 0.75 speed scale key on
-    /// this, not on who rides.
+    /// sits in it. The 0.997 slowdown and the 0.75 speed scale key on this,
+    /// not on who rides.
     fn cart_is_vehicle(&self, id: u32) -> bool {
         self.riding == Some(id)
             || self.ridden_by_guest(id)
@@ -799,7 +820,7 @@ impl Game<'_> {
                 .iter()
                 .any(|m| !m.removed && m.extra.mount == Some(id))
     }
-    /// `OldMinecartBehavior.moveAlongTrack`.
+    /// `AbstractMinecart.moveAlongTrack`.
     fn move_along_track(
         &mut self,
         c: &mut Minecart,
@@ -931,6 +952,19 @@ impl Game<'_> {
                 }
             }
         }
+        if c.kind == CartKind::Furnace {
+            // `MinecartFurnace.moveAlongTrack`: after the base walk the push
+            // turns onto the movement, keeping its length. 1.21.1 stores the
+            // push as two doubles, so it follows the horizontal movement only
+            // (the 1.21.2 form projects the 3D push, gravity included).
+            let h2 = c.velocity.horizontal_distance_squared();
+            let p2 = c.push.horizontal_distance_squared();
+            if p2 > 1.0e-4 && h2 > 0.001 {
+                let h = h2.sqrt();
+                let p = p2.sqrt();
+                c.push = Vec3::new(c.velocity.x / h * p, 0.0, c.velocity.z / h * p);
+            }
+        }
         step
     }
     /// `Entity.checkInsideBlocks` for a recorded move of the cart from `from`
@@ -992,15 +1026,17 @@ impl Game<'_> {
         f64::from(self.ui.rules.int("max_minecart_speed")) * if c.in_water { 0.5 } else { 1.0 }
             / 20.0
     }
-    /// `AbstractMinecart.getRedstoneDirection` (over the old port's
-    /// conductor proxy): which way a powered rail pushes a resting cart.
+    /// The powered-rail branch of `AbstractMinecart.moveAlongTrack` (1.21.1
+    /// has no `getRedstoneDirection` method; the direction is inline there):
+    /// which way a powered rail pushes a resting cart.
     fn redstone_direction(&self, pos: [i32; 3], shape: Shape) -> Vec3 {
         let (dx, dz) = match shape {
             Shape::NorthSouth => (0, 1),
             Shape::EastWest => (1, 0),
             _ => return Vec3::ZERO,
         };
-        // The push points away from the signal's side (getRedstoneDirection).
+        // The push points away from the signal's side (the powered-rail
+        // branch of `moveAlongTrack`).
         if self.conductor(pos[0] - dx, pos[1], pos[2] - dz) {
             Vec3::new(f64::from(dx), 0.0, f64::from(dz))
         } else if self.conductor(pos[0] + dx, pos[1], pos[2] + dz) {
@@ -1495,9 +1531,9 @@ impl Game<'_> {
                 self.cart_inside_blocks(c, slot, from, to);
             }
         }
-        // OldMinecartBehavior.tick ends with pushAndPickupEntities, before
-        // AbstractMinecart.tick's updateFluidInteraction. The experiment still
-        // uses this fallback until its per-move pickup/push retry is ported.
+        // `AbstractMinecart.tick` ends with the inline push-and-pickup, before
+        // its `updateFluidInteraction`. The experiment still uses this
+        // fallback until its per-move pickup/push retry is ported.
         self.push_from_ticked_cart(c, slot, index);
         // AbstractMinecart.tick: updateFluidInteraction, a stream pushes the cart.
         c.in_water = c.push_by_fluid(&self.world, &self.res.motion().fluids).0 > 0.0;
@@ -1605,8 +1641,8 @@ impl Game<'_> {
         }
     }
     /// `MinecartTNT.primeFuse`: fuse 80, then `Level.broadcastEntityEvent`
-    /// (`EntityEvent.TNT_PRIME`, 70) and `SoundEvents.TNT_PRIMED`. A client
-    /// that receives 70 only sets the fuse (`handleEntityEvent`).
+    /// (`MinecartTNT.EVENT_PRIME`, 10) and `SoundEvents.TNT_PRIMED`. A client
+    /// that receives 10 only sets the fuse (`handleEntityEvent`).
     fn prime_cart(&mut self, c: &mut Minecart) {
         if !self.ui.rules.bool("tnt_explodes") {
             return;
@@ -1618,7 +1654,7 @@ impl Game<'_> {
         self.audio
             .play("minecraft:entity.tnt.primed", Some(at), 1.0, 1.0);
     }
-    /// `MinecartTNT.handleEntityEvent`: event 70 calls `primeFuse`, which on a
+    /// `MinecartTNT.handleEntityEvent`: event 10 calls `primeFuse`, which on a
     /// client only sets the fuse to 80. The window then counts it down
     /// (`MinecartTNT.tick`) for the smoke, the flash and the swell.
     pub(super) fn remote_tnt_cart_event(&mut self, id: i32, event: i8) {
@@ -1769,7 +1805,7 @@ impl Game<'_> {
             }
         }
     }
-    /// `OldMinecartBehavior.pushAndPickupEntities` for carts, at the end of
+    /// `AbstractMinecart.tick`'s inline cart push for carts, at the end of
     /// cart `i`'s own tick: each other cart in its box (0.2 wider on each
     /// side) gets `push(cart i)`. Running it per cart, after that cart moved
     /// and before the next one does, is what splits stacked carts apart.
@@ -1842,7 +1878,7 @@ impl Game<'_> {
         index.near = near;
         self.pickup_from_cart(i, index);
     }
-    /// `OldMinecartBehavior.pushAndPickupEntities` for living entities in cart
+    /// `AbstractMinecart.tick`'s inline push-and-pickup for living entities in cart
     /// `i`'s box (0.2 wider on each side): only a rideable cart moving at
     /// `horizontalDistanceSqr() >= 0.01` picks up; an eligible mob boards an
     /// empty cart (`startRiding`); others get `Entity.push`.
@@ -2358,14 +2394,26 @@ impl Game<'_> {
                 let fuel = held
                     .as_ref()
                     .is_some_and(|s| matches!(&*s.item, "minecraft:coal" | "minecraft:charcoal"));
+                // The fuel-add borrow ends before `consume_held` takes
+                // `&mut self`.
+                let added = {
+                    let c = &mut self.carts[i];
+                    if fuel && c.fuel + 3600 <= 32000 {
+                        c.fuel += 3600;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if added && !self.creative {
+                    self.consume_held();
+                }
+                // `MinecartFurnace.interact`: a fueled cart aims its push away
+                // from the player whether or not fuel was added this click.
                 let c = &mut self.carts[i];
-                if fuel && c.fuel + 3600 <= 32000 {
-                    c.fuel += 3600;
+                if c.fuel > 0 {
                     let p = self.player.as_ref().map_or(c.position, |p| p.position);
                     c.push = Vec3::new(c.position.x - p.x, 0.0, c.position.z - p.z);
-                    if !self.creative {
-                        self.consume_held();
-                    }
                 }
             }
             CartKind::Tnt => {
@@ -3685,8 +3733,9 @@ mod tests {
 
     #[test]
     fn furnace_push_keeps_its_length_under_gravity() {
-        // Gravity gives the movement a vertical part. The push turns onto the
-        // movement at the same 3D length every tick, as vanilla's does.
+        // `push_along` (the 1.21.2 form, used by the experimental path):
+        // gravity gives the movement a vertical part, and the push turns
+        // onto the movement at the same 3D length every tick.
         let movement = Vec3::new(0.2, -0.04, 0.0);
         let mut push = Vec3::new(0.5, 0.0, 0.0);
         for _ in 0..1000 {
@@ -3717,6 +3766,98 @@ mod tests {
         assert_eq!(saved.get("PushZ"), Some(&Tag::Double(0.25f64.to_bits())));
         let loaded = Minecart::from_nbt(&saved, 1, CartKind::Furnace).unwrap();
         assert_eq!(loaded.push, Vec3::new(0.5, 0.0, 0.25));
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_furnace_slowdown_adds_a_unit_push() {
+        // `MinecartFurnace.applyNaturalSlowdown` (1.21.1): the push is
+        // normalised to unit before it is added, so a furnace fueled from two
+        // blocks away pushes no harder than one fueled from one block away.
+        // The 1.21.2 form adds it at full length.
+        use crate::game::native_machines::tests::server_game;
+        let game = server_game();
+        assert!(!game.minecart_improvements());
+        let mut cart = Minecart::new(1, CartKind::Furnace, Vec3::new(5.5, 64.5, 8.5));
+        cart.velocity = Vec3::new(0.2, 0.0, 0.0);
+        cart.push = Vec3::new(2.0, 0.0, 0.0);
+        let out = game.natural_slowdown(&mut cart, false, 0.96);
+        assert_eq!(cart.push, Vec3::new(1.0, 0.0, 0.0));
+        assert!((out.x - (0.2 * 0.8 + 1.0) * 0.96).abs() < 1e-12);
+        assert_eq!(out.y, 0.0);
+        assert_eq!(out.z, 0.0);
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_furnace_turns_its_push_onto_the_track() {
+        // `MinecartFurnace.moveAlongTrack` (1.21.1): after the walk the push
+        // turns onto the movement, keeping its length; the slowdown before it
+        // has already normalised it to unit, so a fueled cart's push ends up
+        // unit along the rail.
+        use crate::game::native_machines::tests::server_game;
+        let mut game = server_game();
+        let registry = game.pack.assets.registry;
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        let rail = registry.default_state("minecraft:rail").unwrap();
+        let mut east_west = registry.state(rail).unwrap().clone();
+        east_west
+            .properties
+            .insert("shape".into(), "east_west".into());
+        let rail = registry.id(&east_west).unwrap();
+        for x in 0..16 {
+            for z in 0..16 {
+                game.world.set(x, 63, z, stone).unwrap();
+            }
+        }
+        for x in 1..9 {
+            game.world.set(x, 64, 8, rail).unwrap();
+        }
+        let mut cart = Minecart::new(1, CartKind::Furnace, Vec3::new(5.5, 64.5, 8.5));
+        cart.velocity = Vec3::new(0.3, 0.0, 0.0);
+        cart.push = Vec3::new(2.0, 0.0, 0.0);
+        let track = game.rail(5, 64, 8).unwrap();
+        game.move_along_track(&mut cart, [5, 64, 8], &track, [0.0; 2]);
+        assert!((cart.push.x - 1.0).abs() < 1e-12);
+        assert_eq!(cart.push.y, 0.0);
+        assert!((cart.push.z - 0.0).abs() < 1e-12);
+        assert!((cart.velocity.x - (0.3 * 0.8 + 1.0) * 0.96).abs() < 1e-12);
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_fueled_furnace_aims_its_push_without_new_fuel() {
+        // `MinecartFurnace.interact` (1.21.1): a cart that already has fuel
+        // aims its push away from the player even when no fuel is added.
+        use super::InteractTarget;
+        use crate::game::native_machines::tests::server_game;
+        use horizon_client::motion::PlayerMotion;
+        let mut game = server_game();
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(3.5, 64.5, 8.5)).unwrap());
+        let mut cart = Minecart::new(1, CartKind::Furnace, Vec3::new(5.5, 64.5, 8.5));
+        cart.fuel = 3600;
+        game.carts.push(cart);
+        assert!(game.interact_cart(Some(InteractTarget {
+            id: 1,
+            location: [5.5, 64.5, 8.5]
+        })));
+        assert_eq!(game.carts[0].fuel, 3600);
+        assert_eq!(game.carts[0].push, Vec3::new(2.0, 0.0, 0.0));
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_tnt_cart_answers_event_ten_not_seventy() {
+        // `MinecartTNT.EVENT_PRIME` is 10 in 1.21.1 (and 1.21.2); the 70 the
+        // code used was the 26.3 form, which a vanilla 1.21.1 server never sends.
+        use crate::game::native_machines::tests::server_game;
+        let mut game = server_game();
+        let cart = Minecart::new(1, CartKind::Tnt, Vec3::new(5.5, 64.5, 8.5));
+        game.carts.push(cart);
+        game.remote_tnt_cart_event(1, 70);
+        assert_eq!(game.carts[0].fuse, -1);
+        game.remote_tnt_cart_event(1, 10);
+        assert_eq!(game.carts[0].fuse, 80);
     }
 }
 horizon_client::impl_joined!(Minecart);
@@ -3766,7 +3907,7 @@ mod tnt_impact_tests {
     #[test]
     #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
     fn a_tnt_cart_stopped_head_on_by_a_wall_does_not_blow_up() {
-        // OldMinecartBehavior.moveAlongTrack: the move zeroes the blocked x
+        // `AbstractMinecart.moveAlongTrack`: the move zeroes the blocked x
         // and the track's re-pointing scales what is left, so MinecartTNT
         // reads no speed at the wall.
         assert!(!runs_into_the_wall(
@@ -3791,7 +3932,7 @@ mod tnt_impact_tests {
     #[test]
     #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
     fn a_cart_on_a_slope_presses_a_plate_at_its_temporary_position() {
-        // OldMinecartBehavior.moveAlongTrack places the cart at the rail's top
+        // `AbstractMinecart.moveAlongTrack` places the cart at the rail's top
         // height, moves it horizontally (Entity.move records the step) and settles
         // it on the slope; the tick's applyEffectsFromBlocks still sweeps the step.
         let mut game = server_game();
@@ -3840,7 +3981,7 @@ mod cart_push_tests {
     use horizon_client::{items::ItemStack, save::RolledLoot};
     use horizon_core::geometry::Vec3;
 
-    /// Two chest carts pushed apart (`OldMinecartBehavior.pushAndPickupEntities`):
+    /// Two chest carts pushed apart (`AbstractMinecart.tick`'s inline push):
     /// the push runs on copies of the ticked cart, and the one still holding
     /// its mineshaft roll keeps the roll, so it is saved as its loot table.
     #[test]

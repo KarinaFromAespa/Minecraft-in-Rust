@@ -2950,12 +2950,12 @@ impl Game<'_> {
             );
         }
     }
-    /// `AbstractContainerScreen.showTooltipWithItemInHand`: a hovered stack's
-    /// tooltip shows while a stack is carried only when its image says so, as
-    /// a bundle's contents do (`ClientBundleTooltip`).
-    pub(super) fn tooltip_with_carried(&self, stack: &ItemStack) -> bool {
+    /// `AbstractContainerScreen.renderTooltip` (1.21.1): a carried stack hides
+    /// every hovered tooltip outright. There is no `showTooltipWithItemInHand`
+    /// (1.21.2), which lets a hovered stack through when it has a tooltip
+    /// image, as a bundle's contents grid does.
+    pub(super) fn tooltip_with_carried(&self, _stack: &ItemStack) -> bool {
         self.carried.is_none()
-            || horizon_client::bundle::Contents::of(self.items(), stack).is_some()
     }
     /// Hovered-slot tooltip on the plain inventory, crafting and container screens.
     pub(super) fn draw_slot_tooltip(&mut self, batch: &mut HudBatch) {

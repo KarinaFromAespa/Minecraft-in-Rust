@@ -677,7 +677,7 @@ impl Game<'_> {
     }
     /// The lines of one name tag, `o` from the camera: the text at
     /// `text_alpha` in its layer, on the translucent black background
-    /// (in `text_layer` like the glyphs, a hair behind) when `background`.
+    /// (in `text_layer` like the glyphs, a hair in front) when `background`.
     /// Returns the glyph pixels the atlas still needs.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn name_tag_quads(
@@ -796,15 +796,19 @@ impl Game<'_> {
                     &self.gui.atlas,
                     x - 1.0,
                     y0 + 9.0,
-                    width + 1.0,
+                    width + 2.0,
                     1.0,
                     // The batch takes RGBA: the line as ARGB, swapped.
                     horizon_client::hud_layout::abgr(alpha | style.line),
                 );
             }
+            // 1.21.1's background is the last `behind` vertices, in front of
+            // the glyphs (Font's background effect sits at +0.01 over their
+            // 0): a hair toward the camera, not away from it.
+            let background_from = batch.vertices.len().saturating_sub(behind);
             for (i, quad) in batch.vertices.as_chunks::<6>().0.iter().enumerate() {
-                let shift = if i * 6 < behind {
-                    away
+                let shift = if i * 6 >= background_from {
+                    -away
                 } else {
                     glam::Vec3::ZERO
                 };
