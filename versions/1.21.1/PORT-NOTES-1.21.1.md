@@ -166,6 +166,101 @@ report light 0 (element light emission arrived in
 `(state, level, pos)`. `compile-exporters` passes both
 sides (client 21.5 s, server 23.0 s).
 
+## Rank 1: closed (10 of 10)
+
+Jars: the real 1.21.1 named jars, obtained from Mojang's public
+manifest into `~/workspace/mcir-work/1.21.1/jars/` (SHA-1 verified,
+never committed): `client-named.jar` (8269/8269 classes remapped)
+and `server-game-named.jar` (6148/6148). The 1.21.2 named jars
+from the 1.21.2 port are the other side of each comparison. The
+`leakage-audit/jars/1.21.1-server.jar` is a bundler jar (4 classes)
+and was not used as evidence. Every verdict below was checked
+against the version's own jars with `javap`/Vineflower, never
+against the diff labels.
+
+- **Item 1 (components, +1 −11): no-change.** 1.21.1 has 57
+  component types, 1.21.2 has 67. The +1 is FIRE_RESISTANT
+  (id 21); the 11 removed are CONSUMABLE, DAMAGE_RESISTANT,
+  DEATH_PROTECTION, ENCHANTABLE, EQUIPPABLE, GLIDER, ITEM_MODEL,
+  REPAIRABLE, TOOLTIP_STYLE, USE_COOLDOWN, USE_REMAINDER. The
+  Rust `item.rs` pinned table matches the jar 46/46; the 11
+  unpinned kinds round-trip as `Component::Raw`; the v1_21_3
+  adapter step's DROPPED_COMPONENTS lists all 11 with ids
+  matching the 1.21.2 jar.
+- **Item 2 (protocol): no-change.** Full packet tables verified
+  against both jars (GameProtocols/LoginProtocols bytecode order
+  plus the packet-type name maps). 1.21.1 login has
+  `game_profile` at 2 where 1.21.2 has `login_finished` at 2;
+  1.21.1 play has `recipe` 65 and `set_carried_item` 83; the 9
+  removed packets sit at their 1.21.2 ids
+  (entity_position_sync 32, move_minecart_along_track 49,
+  player_rotation 67, recipe_book_add 68, recipe_book_remove 69,
+  recipe_book_settings 70, set_cursor_item 90, set_held_slot 99,
+  set_player_inventory 102). Play sb 58/58, login 6/5,
+  configuration 17/8, status 2/2, handshake 1/1 — identical
+  order. One display-name-only difference: Rust NAMES id 0 is
+  "bundle_delimiter" vs vanilla's "bundle" id string — same
+  numeric id 0, same convention in 1.21.2/1.21.3/1.21.4/26.3.
+  The Rust code already implements the rewire.
+- **Items 3–8 (six regen tables): no-change.** All six files
+  hash-match `regen-determinism.json` (fresh == committed, no
+  overrides). `version.rs` constants (767/3955/48.0/34.0) and
+  BUILD_TIME "Thu Aug 08 12:21:55 UTC 2024" verified against
+  `client.jar`'s version.json. `ids.rs` fully verified (see
+  item 2). `tracking.rs`: 130 entries = 130 jar entity types;
+  sampled values match decompiled EntityType. `command_order`
+  root 83 vs 84, the only difference `rotate`
+  (RotateCommand exists in the 1.21.2 jar only). `vanilla_order`:
+  only diff is `rotate` removed. `command_suggestions` 290 vs
+  270; the extra entries are 1.21.1-only forms.
+- **Item 9 (save-format, DataFixers 4080 → 3955): ported — two
+  code changes.**
+  - (a) V705 ITEM_TO_ENTITY boat map: 1.21.1 maps every boat to
+    the generic boat entity; the tree carried the 1.21.2
+    per-wood form (`boat` → `oak_boat`). Fixed in
+    `datafix/items.rs` (`item_to_entity`): `boat` and
+    `bamboo_raft` → `minecraft:boat`, all 8 wood boats →
+    `minecraft:boat`, all 8 wood chest boats and
+    `bamboo_chest_raft` → `minecraft:chest_boat`. The test
+    `boats_take_the_generic_entity_id` pins it through
+    `add_names`. It runs via the pre-1.20.5 item-stack read
+    hook, not a version-keyed fix, so it is not gated out.
+  - (b) File fixer: the tree carried the 26.3 file-fixer form
+    (`FILE_FIXES` incl. 4899); 1.21.1 predates the 26.1
+    filefix system (DataVersion 4772) and both 1.21.1 named
+    jars carry 0 filefix entries. Ported the 1.21.3 no-filefix
+    form, adapted from the 1.21.2 fix on main (c0fe11a1): 7
+    files, 176+/724−. Note: 1.21.2's `files.rs` was already
+    fixed on main by c0fe11a1 (Dec 1 08:35 UTC) — the
+    file-fixer coordinator's 1.21.2 item is a no-op.
+  - The other 12 of the 13 changed datafix classes are
+    refactorings/inert, verified by decompiling both jars:
+    1.21.2-only schemas/fixes (4054–4071) are gated out by
+    `update()` (`k / 10 <= to_version`, CURRENT = 3955);
+    ExtraDataFixUtils patchSubType extraction;
+    ChunkPalettedStorageFix constants moved to
+    MappingConstants (same values); EffectDurationFix rename
+    (same semantics; the Rust code checks the item id against
+    the 4 potion items); EntityRenameFix /
+    NamedEntityWriteReadFix use the shared patchSubType;
+    V135/V1022/V1460 gain an inert "ender_pearls" schema
+    entry; V3818_3 components() extraction (identical
+    content). 1.21.1's last DataFixers schema is 3945 (world
+    3955); 1.21.2's is 4071 (world 4080). AttributesRename
+    exists in 1.21.1, renamed AttributesRenameLegacy in
+    1.21.2 (same call sites). DataFixTypes is identical
+    between the two jars.
+- **Item 10 (version facts): no-change.** SharedConstants in
+  both 1.21.1 named jars: WORLD_VERSION 3955, protocol 767,
+  "1.21.1", DATA_PACK_FORMAT 48, RESOURCE_PACK_FORMAT 34.
+  1.21.2: 4080/768/"1.21.2"/57/42. `adapter.rs` has V1_21_1
+  mapped; `net.rs` uses PROTOCOL_VERSION; no 768/4080 in
+  `version.rs` or `ids.rs`.
+
+Forced `cargo check -j 1 -p horizon-world -p horizon-client` on
+the touched crates: 0 errors, 0 warnings. Crate-tests run id
+(to be filled after dispatch): —.
+
 ## Verification
 
 - `cargo check --workspace --all-targets`: clean, 0 errors,
@@ -251,12 +346,13 @@ Inherited from 1.21.2, plus the new 1.21.1 findings:
 
 ### Behaviour work from the diff (not started)
 
-The 633 ranked items are the port's work list; **0 of 633 are
-closed**. The work is the save-format step (4080 → 3955: 0
-schemas, 1 fix, 13 datafix classes), the component-type and
-protocol items, the 407 harness reruns, and the 163 + 51 + 2
-rank-3/4/5 items — unattempted. The behaviour code in this
-tree is still the 26.3 base's.
+The 633 ranked items are the port's work list; **rank 1 is closed
+(10 of 10)** — see above. Rank 2–5 (623 items) are unattempted:
+the 407 harness reruns and the 163 + 51 + 2 rank-3/4/5 items.
+The rank-1 behaviour code is now 1.21.1's (the V705 boat map and
+the no-filefix form); the save-format step is otherwise the
+4080 → 3955 step the pin describes (0 schemas, 1 fix, 13
+datafix classes, of which 12 are refactorings/inert).
 
 ### Harness-oracle era ports
 
@@ -281,11 +377,13 @@ as deferred, never claimed.
 
 Pin set (protocol 767, world 3955); 6 of 6 tables regenerated;
 packet rewire, component re-pin, adapter re-base and oracle
-port done; workspace compiles (0 errors, 0 warnings);
-protocol tests 420 pass / 2 fail (the sandbox-network pair);
-prepare verified ok end-to-end. Harness profile: **not
-measured locally** (skipped — CI to measure). D6 deferred
-(owner).
+port done; rank 1 closed 10 of 10 (V705 boat map ported, file
+fixer carried to the no-filefix form; the rest verified
+no-change against the 1.21.1 jars); workspace compiles (0 errors,
+0 warnings); protocol tests 420 pass / 2 fail (the
+sandbox-network pair); prepare verified ok end-to-end. Harness
+profile: **not measured locally** (skipped — CI to measure).
+D6 deferred (owner).
 
 End main island (worldgen-verify): vanilla 1.21.1's
 `minecraft:end_islands` includes the central island cone in the
