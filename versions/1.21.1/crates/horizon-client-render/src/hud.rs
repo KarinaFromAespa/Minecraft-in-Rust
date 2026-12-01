@@ -2480,11 +2480,11 @@ impl HudBatch {
         }
     }
 
-    /// SubmitNodeCollection.submitNameTag's text in its own space (x right,
+    /// EntityRenderer.renderNameTag's text in its own space (x right,
     /// y down, in GUI pixels): centred at `-Font.width / 2`, drawn as
-    /// Font.prepareText draws any text (styles, fonts and glyph boxes; no
+    /// Font.drawInBatch draws any text (styles, fonts and glyph boxes; no
     /// shadow), over `background` (RGBA) unless its alpha is 0. Returns how
-    /// many vertices at the start of the batch are the background.
+    /// many vertices at the end of the batch are the background.
     pub fn name_tag(
         &mut self,
         atlas: &HudAtlas,
@@ -2494,18 +2494,17 @@ impl HudBatch {
         background: u32,
     ) -> usize {
         let x = -atlas.font.width_text(text) / 2.0;
-        let start = self.vertices.len();
         let advance = self.text_styled(atlas, text, x, y, color, false);
         if background >> 24 == 0 {
             return 0;
         }
-        // PreparedTextBuilder.markBackground: one pixel round the advances,
-        // from a pixel above the line to 9 below its top.
-        let glyphs = self.vertices.split_off(start);
-        self.fill(atlas, x - 1.0, y - 1.0, advance + 1.0, 10.0, background);
-        let behind = self.vertices.len() - start;
-        self.vertices.extend(glyphs);
-        behind
+        // Font.StringRenderOutput.finish (1.21.1): the background runs a
+        // pixel past the advances on both sides, from a pixel above the line
+        // to 9 below its top, and renders after the glyphs, in front of them
+        // (its effect depth is +0.01 over their 0).
+        let before = self.vertices.len();
+        self.fill(atlas, x - 1.0, y - 1.0, advance + 2.0, 10.0, background);
+        self.vertices.len() - before
     }
 }
 
@@ -4497,13 +4496,14 @@ texture=wide",
             [x + 5.9, -3.1, x + 15.1, 9.1],
             [x + 6.9, -3.1, x + 16.1, 9.1],
         ];
-        for (got, want) in boxes[1..].iter().zip(expected) {
+        for (got, want) in boxes[..expected.len()].iter().zip(expected) {
             assert!(near(*got, want), "{got:?} != {want:?}");
         }
         assert_eq!(boxes.len(), 1 + expected.len());
-        // The background first: a pixel round the advances, 10 pixels tall.
+        // The background last: a pixel past the advances on both sides
+        // (1.21.1's finish), 10 pixels tall.
         assert_eq!(behind, 6);
-        assert_eq!(boxes[0], [x - 1.0, -1.0, x + 15.0, 9.0]);
+        assert_eq!(boxes[expected.len()], [x - 1.0, -1.0, x + 16.0, 9.0]);
     }
 
     #[test]
