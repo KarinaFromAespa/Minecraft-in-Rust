@@ -328,23 +328,23 @@
     },
     "264": {
       "module": "crates/horizon-client-render/src/widgets.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is 1.21.4 adding a default getNarratables() to NarratableEntry (returns List.of(this)); 1.21.3 has no such method and its Screen keeps a flat List<NarratableEntry> narratables that narration walks directly, while 1.21.4's Screen calls getNarratables to flatten nested entries. The Rust records narratables as a flat per-frame list (widgets::narratables_mark / move_narratables), the 1.21.3 form, with no nested-entry flattening to add. No Rust edit."
     },
     "265": {
       "module": "crates/horizon-client/src/arrows.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is a refactor of EnderMan.isBeingStaredBy: 1.21.4 hoists the PLAYER_NOT_WEARING_DISGUISE_ITEM test out of isLookingAtMe (early return false), evaluates getEyeY eagerly into a double[] instead of a DoubleSupplier[], and its isLookingAtMe loop continues past a failed line of sight instead of returning it. For the enderman's single-value call the behaviour is identical in both versions: predicate first, cone 0.025 / distance, line of sight from the player's eye to the enderman's eye. The Rust's mobs/enderman.rs stared_at matches 1.21.3 exactly (carved-pumpkin check, dot > 1.0 - 0.025 / dist, line_of_sight eye to eye). No Rust edit. Carried: the Rust's creaking looked_at_by uses .any() over its three eye heights (the 1.21.4 continue semantics), while 1.21.3's isLookingAtMe returns hasLineOfSight's result for the first height passing the dot test, so a blocked first height returns false without trying the others - unverified as a live defect (needs a height that passes the dot test but is occluded while another is clear)."
     },
     "266": {
       "module": "crates/horizon-client/src/game/chiseled_bookshelf.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is 1.21.3's ChiseledBookShelfBlock.getRenderShape override (MODEL) being dropped in 1.21.4: BlockBehaviour.getRenderShape already returns MODEL in both versions (verified by javap on BlockBehaviour.getRenderShape in both jars). The Rust defaults render shape to Model, and game/chiseled_bookshelf.rs models only use/sounds. Same pattern as items 254 and 262. No Rust edit."
     },
     "267": {
       "module": "crates/horizon-client/src/game/debug_lines.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is 1.21.4 dropping two task-plumbing gates from RebuildTask.doTask: the hasAllNeighbors check (which called cancel() and returned CANCELLED) and a redundant second isCancelled re-check. The compile itself is identical in both versions. The Rust has no async rebuild task with cancellation gates: its streaming mesher submits a section only once its whole 3x3 is lit and no neighbour is still being lit (streaming.rs ready gate), the functional equivalent of 1.21.3's hasAllNeighbors check. Same pattern as item 263 (ResortTransparencyTask). No Rust edit."
     },
     "268": {
       "module": "crates/horizon-client/src/game/item_draw.rs",
@@ -358,13 +358,13 @@
     },
     "270": {
       "module": "crates/horizon-client/src/game/locator_bar.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is 1.21.4 adding a 7-arg GuiGraphics.drawWordWrap overload (Font, FormattedText, int, int, int, int, boolean shadow) and EnchantmentScreen.renderBg switching both its calls to it with false; the 6-arg 1.21.3 form hardcodes shadow false, so the rendering is identical. The Rust's enchantment screen (stations.rs) already matches 1.21.3: it draws the galactic text unshadowed and halves the disabled rows' colour with exactly ((-9937334) & 16711422) >> 1, the (color & 0xFEFEFE) >> 1 in the jar. No Rust edit. (The report maps this class to game/locator_bar.rs; the enchantment screen itself lives in game/stations.rs.)"
     },
     "271": {
       "module": "crates/horizon-client/src/game/maps.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is 1.21.4 removing the CompassItem.getSpawnPosition(Level) static helper (natural dimension -> GlobalPos.of(dimension, sharedSpawnPos), else null); its only 1.21.3 caller is ItemProperties' compass angle property, which 1.21.4 reworked with the item-model system. The Rust's compass_value (item_model.rs) already implements the 1.21.3 form: with no lodestone tracker it falls back to level.respawn, the shared spawn pos as a GlobalPos in minecraft:overworld, filtered to the current dimension, so a non-overworld compass spins randomly as in 1.21.3. No Rust edit."
     },
     "272": {
       "module": "crates/horizon-client/src/game/native_hooks.rs",
@@ -378,13 +378,13 @@
     },
     "274": {
       "module": "crates/horizon-client/src/game/sign_edit.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is a static-call retarget: AbstractSignEditScreen calls SignRenderer.getDarkColor in 1.21.3 and AbstractSignRenderer.getDarkColor in 1.21.4, where 1.21.4 moved the method unchanged to the new AbstractSignRenderer superclass (which 1.21.3 lacks; SignRenderer extends it in 1.21.4). The method is byte-identical in both versions (black + glowing -> -988212, else each channel x 0.4). The Rust's SignText::dark_color (signs.rs) implements it exactly, and sign_edit.rs uses it for the non-glowing side. No Rust edit. Carried (trivial): signs.rs:88's doc comment cites AbstractSignRenderer.getDarkColor, the 1.21.4-only class name - the implementation matches both versions, only the comment names the newer class."
     },
     "275": {
       "module": "crates/horizon-client/src/game/social.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G12] G12: NO-CHANGE - the only jar delta is a real visual one, but on the 1.21.4 side: PlayerEntry.render calls the 6-arg GuiGraphics.drawString (shadow false) for the player name and the status line in 1.21.3, and the 5-arg overload in 1.21.4, which delegates with shadow true. So 1.21.4 draws the social list's name and status with a drop shadow and 1.21.3 draws them flat. The Rust's social_screen::draw already matches 1.21.3: name and status are drawn with shadow false, and the constants match the jar (BG_FILL 0xFF4A4A4A, BG_FILL_REMOVED 0xFF303030, PLAYER_STATUS_COLOR 0x8CFFFFFF, SKIN_SHADE 0xBE000000, name white). No Rust edit."
     },
     "276": {
       "module": "crates/horizon-client/src/item_render.rs",

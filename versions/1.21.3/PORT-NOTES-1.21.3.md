@@ -2500,6 +2500,47 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 rustfmt run was needed. CI crate-tests 46567917612 SUCCESS on exact head a9d4001d.
 Rank 3-5 CLOSE: 85/105.
 
+Group G12 (2026-12-01): items 264, 265, 266, 267, 270, 271, 274, 275 - 0 ported,
+8 no-change. Long-tail verification sweep 2: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored; the 1.21.4 server-game jar holds
+no server classes, so its server-side classes were read from the 1.21.4 client
+jar, which carries them); the coordinator spot-verified each load-bearing jar
+claim personally. Item 264 (narratable entries): no-change - the only jar delta
+is 1.21.4 adding a default getNarratables() (List.of(this)) to NarratableEntry,
+used by 1.21.4's Screen to flatten nested entries; 1.21.3 has no such method and
+walks a flat narratables list, as the Rust's per-frame recording does. Item 265
+(enderman stare): no-change - 1.21.4's isBeingStaredBy is a refactor (predicate
+hoisted, getEyeY evaluated eagerly, isLookingAtMe continues past a failed line of
+sight); for the enderman's single-value call the behaviour is identical, and the
+Rust's stared_at matches 1.21.3 exactly. Item 266 (chiseled bookshelf):
+no-change - 1.21.3's getRenderShape override (MODEL) is dropped in 1.21.4 because
+the base already returns MODEL in both versions; same pattern as items 254 and
+262. Item 267 (section rebuild task): no-change - 1.21.4 drops the
+hasAllNeighbors gate and a redundant isCancelled re-check from
+RebuildTask.doTask; the Rust's streaming mesher submits a section only once its
+3x3 is lit, the same gate, and has no async task to cancel; same pattern as item
+263. Item 270 (enchantment screen): no-change - 1.21.4 adds a 7-arg drawWordWrap
+with a shadow flag and passes false; the Rust already draws the galactic text
+unshadowed with the exact (color & 0xFEFEFE) >> 1 halving for disabled rows.
+Item 271 (compass spawn): no-change - 1.21.4 removes the
+CompassItem.getSpawnPosition helper; the Rust's compass_value already falls back
+to the shared spawn pos in the overworld, the 1.21.3 form. Item 274 (sign edit):
+no-change - 1.21.4 moves getDarkColor unchanged to the new AbstractSignRenderer
+superclass; the Rust's dark_color implements it exactly. Item 275 (social player
+entry): no-change - the delta is real but on the 1.21.4 side (its PlayerEntry
+draws the name and status with a drop shadow via the 5-arg drawString, where
+1.21.3 passes false); the Rust draws them flat with constants matching the jar.
+Carried: the creaking looked_at_by uses .any() over its three eye heights (the
+1.21.4 continue semantics), while 1.21.3's isLookingAtMe returns hasLineOfSight's
+result for the first height passing the dot test, so a blocked first height
+returns false without trying the others - unverified as a live defect;
+signs.rs:88's doc comment cites AbstractSignRenderer.getDarkColor, the 1.21.4-only
+class name (implementation matches both versions).
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); no Rust files touched, so no
+rustfmt run was needed.
+Rank 3-5 CLOSE: 93/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
