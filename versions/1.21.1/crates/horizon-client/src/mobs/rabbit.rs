@@ -593,7 +593,8 @@ mod tests {
         m.age = 1;
         base_tick(&mut m);
         assert_eq!(m.anim.states[0].started, Some(1.0));
-        let completion = (m.extra.ints[JUMP_TICKS] as f32 + 0.5) / m.extra.ints[JUMP_DURATION] as f32;
+        let completion =
+            (m.extra.ints[JUMP_TICKS] as f32 + 0.5) / m.extra.ints[JUMP_DURATION] as f32;
         let mut poses = Poses::new(&m.kind.model);
         let state = anim::state(&m, 0.5);
         body_anim::rabbit(&mut poses, &state, completion);

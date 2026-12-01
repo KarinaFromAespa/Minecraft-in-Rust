@@ -1870,10 +1870,7 @@ mod tests {
     fn button_entries_are_craftable_first() {
         let mut entries = vec![(0, false), (1, true), (2, false), (3, true)];
         order_button_entries(&mut entries);
-        assert_eq!(
-            entries,
-            vec![(1, true), (3, true), (0, false), (2, false)]
-        );
+        assert_eq!(entries, vec![(1, true), (3, true), (0, false), (2, false)]);
         // All craftable, none craftable, and a single entry keep order.
         let mut entries = vec![(0, true), (1, true)];
         order_button_entries(&mut entries);
