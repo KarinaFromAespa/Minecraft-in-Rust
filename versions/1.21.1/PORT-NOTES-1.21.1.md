@@ -411,3 +411,139 @@ jar's EndIslandDensityFunction bytecode. The end-to-end worldgen
 test (`prepared_world_builds_and_generates_chunks`, run by the
 worldgen-verify CI job) now generates two chunks per dimension
 and dumps them as JSON; it caught this gap.
+
+## Rank 2, batch 1: items 11–15 (5 of 407)
+
+Method: a jardiff over the 108 classes in these five items
+(`rank2-1.21.1-b1/diff-1.21.2-1.21.1-client.json`, 104 common,
+0 added, 4 removed, 103 method-changed, 0 javap failures),
+then per-method normalised bytecode diffs
+(`method_diff.py`) against the 1.21.2 and 1.21.1
+client-named jars for every named method, judged against
+what the Rust module mirrors. All five ported; rank 2 is
+5/407. Verdicts and evidence live in
+`versions/1.21.1/rank2-progress.json`.
+
+- **Item 11 (creatures.rs, ported — 10 changes).**
+  Chicken lays its egg outright (1.21.1 has no
+  `gameplay/chicken_lay` table); sheep shear drops
+  1+nextInt(3) wool directly (no `shearing/sheep/<color>`
+  table); snow golem shear gives a carved pumpkin outright
+  (no `shearing/snow_golem` table; the bogged table is
+  byte-identical in both versions); a grown turtle drops
+  one scute directly (`gameplay/turtle_grow` exists in
+  neither version); amethyst projectile hit plays HIT then
+  CHIME with separate pitch draws (1.21.2 plays only
+  chime); enderpearl landing damage is `fall`
+  (`ender_pearl` damage type only in 1.21.2); enderpearl
+  use adds a 20-tick cooldown in code (the `use_cooldown`
+  component is 1.21.2-only); mace smash maps to
+  `player_attack` (`mace_smash` only in 1.21.2);
+  `Mob.convertTo` does not board riders onto the new mob
+  (1.21.2 `ConversionType.SINGLE` does); the ArrowModel
+  comment now cites ArrowRenderer (class absent in
+  1.21.1). 113 named-method signatures judged. Carried:
+  hurting-projectile tick order (`projectiles.rs`),
+  equipment population order (`mobs/finalize.rs`),
+  `mace_smash` strings in `mace.rs`,
+  `dispense_fixture.rs`, `world_cmds.rs`, `mobs.rs`,
+  tadpole grow-up sound (a pre-existing gap in both
+  versions), and the `farm.rs` chicken test whose premise
+  is now stale.
+- **Item 12 (motion.rs, ported — cross-file).**
+  `motion.rs` itself is unchanged: 95 named methods
+  diffed (119 overloads), every mirrored behaviour
+  identical or a pure refactor (the `travel` split, the
+  `hurt` → `hurtServer`/`hurtClient` split,
+  `getEffectiveGravity` inlined). The rerun surfaced one
+  port in `horizon-world/src/living_motion.rs`:
+  `LivingEntity.jumpFromGround` sets y to the jump power
+  outright in 1.21.1 (1.21.2 takes `max(jumpPower,
+  vel.y)`); the Rust now assigns plainly, with a pinning
+  test (upward 0.5 velocity → 0.42). Carried:
+  `checkInsideBlocks`/`applyEffectsFromBlocks` is a
+  structural difference (1.21.1 iterates the current AABB
+  per move with no path sweep, visited set or shape gate;
+  1.21.2 sweeps `boxTraverseBlocks` with dedup and a
+  collision-shape gate) — a deliberate port with harness
+  coverage, not attempted here. Also flagged:
+  `Entity.baseTick` client `clearFire`
+  (`motion/environment.rs`), `getViewYRot` rotLerp→lerp
+  (render/aim code), the `Entity.move` clip clause
+  (`horizon-world` `entity_move.rs:156`).
+- **Item 13 (game.rs, ported).** `BundleMouseActions`
+  is 1.21.2-only (class + `ServerboundSelectBundleItemPacket`
+  absent in 1.21.1): the wheel no longer selects a bundle
+  item (`bundle_scroll`/`takes_bundle_wheel` orphaned;
+  `mod bundles` kept behind `#[allow(dead_code)]` until
+  the selection machinery is removed as one follow-up).
+  The `leave_guest` comment is correct
+  (`ClientboundPlayerRotationPacket` absent in 1.21.1).
+  `SpinAttackEffectModel` comment corrected to
+  `SpinAttackEffectLayer` (class absent in 1.21.1).
+  `Direction.getApproximateNearest` comment corrected to
+  `getNearest` (renamed in 1.21.1, identical algorithm).
+  56 named methods judged. Correction:
+  1.21.1 `BundleContents` DOES retain
+  `selectedItem`/`getSelectedItem` — what 1.21.1 lacks
+  is the wheel-selection entry point. Carried:
+  bundle-selection remainder (`game/bundles.rs`,
+  `menu_clicks.rs`, `remote.rs`, `lan/containers.rs`,
+  `horizon-items` `bundle.rs`, `menu/bundle.rs`);
+  `InteractionResult` return mapping (horizon-world);
+  redstone Orientation system (horizon-world);
+  `Camera.setup` minecart-lerp case
+  (horizon-client-render).
+- **Item 14 (lan_actions.rs, ported — 3 changes).**
+  Creative drop throttle is a plain int
+  `dropSpamTickCount` with threshold 200 and no warn log
+  in 1.21.1 (1.21.2 `TickThrottler(20, 1480)` with the
+  "dropping items too fast" warn; `TickThrottler` absent
+  in 1.21.1). `handleSetCreativeModeSlot` has no
+  `setRemoteSlot` in 1.21.1 (`broadcastChanges` instead)
+  — the `menu_sent` write removed. Interact reach buffer
+  is 1.0 in 1.21.1 (3.0 in 1.21.2). Publish-time changes
+  verified correct (`rotation_forced`/`forceSetRotation`
+  absent, bundle-select packet absent,
+  `SetHeldSlot`→`SetCarriedItem`). 81 named methods
+  judged. Carried: `Player.attack` damage source, sweep
+  measure and sword check (`melee.rs`/`mace.rs`/
+  `motion.rs`); `causeFallDamage` (`motion.rs`);
+  `adjustSpawnLocation` (`respawn_anchor.rs`/`lan.rs`);
+  moved-too-quickly log + `recordMovementThroughBlocks`
+  (`hub.rs`/`lan_vehicles.rs`); `handlePlaceRecipe`
+  (`lan_crafting.rs`); `startRiding` known_movement
+  reset (`mounts.rs`). Open: `restoreFrom` keepInventory
+  attribute detail; the wonGame respawn-anchor
+  consumption question.
+- **Item 15 (remote.rs, ported — 3 changes).**
+  `handleMoveEntity` returns immediately for
+  locally-controlled entities (1.21.2 decodes the delta
+  and moves the codec base first).
+  `handleTeleportEntity` calls `syncPacketPositionCodec`
+  unconditionally (1.21.2 has the `removedPlayerVehicleId`
+  special case + `setValuesFromPositionPacket`).
+  `handleMovePlayer` has no passenger check (1.21.2
+  skips `setValuesFromPositionPacket` for passengers).
+  Publish-time changes verified correct
+  (`EntityPositionSync` absent, MoveVehicle snap,
+  RotateHead byte degrees,
+  `SetHeldSlot`→`SetCarriedItem`). 66 named methods
+  judged. Carried: `BundleItem.use` dribble-vs-drop-
+  contents (needs a coordinated multi-file port —
+  `remote.rs` + `use_hand.rs` + `using_item.rs`/
+  `item_use.rs` — or single-player desyncs); bundle
+  override/selection methods (`game/bundles.rs`,
+  `menu_clicks.rs`); `handleOpenSignEditor` fresh-entity
+  construction (`sign_edit.rs`); totem `death_protection`
+  component form (`game/totem.rs`); `handleExplosion`
+  `finalizeExplosion` (`lan_particles.rs`); MoveVehicle
+  pitch + boarding yaw (`remote_vehicles.rs`).
+
+Setup note: the five parallel workers' full `git worktree
+add` checkouts failed concurrently (exit 128, "Could not
+reset index file to revision 'HEAD'") — each recovered
+with `--no-checkout` + sparse checkout of
+`versions/1.21.1`. Disk was fine (92G free); the failure
+looks like concurrent-checkout contention, not capacity.
+
