@@ -1141,3 +1141,24 @@ client-26.3.jar — the server Rabbit class lives there
 under `animal/rabbit/`), so their trees are correct
 as-is. The change 10 → 15 happened at 26.1. No version
 was left unverified.
+
+Verification (branch `fix/rabbit-hop-duration-10`, head
+08ef7116; baselines on main f45ead10). Local `cargo
+check -j 1 -p horizon-client --lib` clean for all nine
+trees, 0 errors / 0 warnings, full output captured
+(1.21.3's first attempt died on an OOM SIGKILL of the
+`horizon-client` rustc under multi-stream load — no
+rustc diagnostic — and passed clean on retry once the
+cell quieted). Crate-tests: SUCCESS on the exact head
+for 1.21.3 (46740955700), 1.21.4 (46740972955) and 1.21.7
+(46741020915); the other six runs fail exactly one job
+(`crate tests <v> (linux)`) with failing-test sets
+identical to their main baselines — 1.21.1 38 = 38
+(46740925444 vs 46743712678), 1.21.2 24 = 24
+(46740939413 vs 46743727368), 1.21.5 25 = 25
+(46740989047 vs 46743742207), 1.21.6 23 = 23
+(46741004194 vs 46743756665), 1.21.8 31 = 31
+(46741035420 vs 46743907480), 1.21.9 15 = 15
+(46741049559 vs 46743770177) — zero new failures, zero
+rabbit failures in any run; all 11 rabbit tests pass
+per tree.
