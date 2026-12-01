@@ -12,6 +12,7 @@ use crate::worldgen::{
     int_range, optional,
     placement::PlacementContext,
     required,
+    simple_block::SimpleBlockError,
     state_provider::BlockStateProvider,
     tree_blocks::{self as tb, TreeBlocks},
 };
@@ -401,13 +402,29 @@ impl TreeDecorator {
                         tb::offset(origin, 0, 1, 0),
                     )?;
                 }
-                for (positions, chance) in [(&lists.logs, *trunk), (&lists.leaves, *leaves)] {
-                    for &pos in positions {
-                        if d.run.random.next_float() < chance {
-                            let down = tb::offset(pos, 0, -1, 0);
-                            if d.is_air(down)? {
-                                d.moss_hanger(down)?;
-                            }
+                // 1.21.3's `lambda$place$7` rolls `trunkProbability` twice
+                // per log: once for the hanger below, once for the moss
+                // carpet above (`MossyCarpetBlock.placeAt`, which 1.21.4
+                // drops entirely); the leaves roll once per leaf.
+                for &pos in &lists.logs {
+                    if d.run.random.next_float() < *trunk {
+                        let down = tb::offset(pos, 0, -1, 0);
+                        if d.is_air(down)? {
+                            d.moss_hanger(down)?;
+                        }
+                    }
+                    if d.run.random.next_float() < *trunk {
+                        let up = tb::offset(pos, 0, 1, 0);
+                        if d.is_air(up)? {
+                            d.place_moss_carpet(up)?;
+                        }
+                    }
+                }
+                for &pos in &lists.leaves {
+                    if d.run.random.next_float() < *leaves {
+                        let down = tb::offset(pos, 0, -1, 0);
+                        if d.is_air(down)? {
+                            d.moss_hanger(down)?;
                         }
                     }
                 }
@@ -542,13 +559,26 @@ impl<W: FeatureWorld + PlacementContext, R: RandomSource> Decorate<'_, '_, '_, W
         }
         self.set(p, tip)
     }
+    /// `MossyCarpetBlock.placeAt`: the updated carpet at `p` with its
+    /// topper above, flags 3, through the shared placement transitions.
+    fn place_moss_carpet(&mut self, p: [i32; 3]) -> TreeResult<(), W::Error> {
+        let carpet = self.default("minecraft:pale_moss_carpet")?;
+        self.blocks
+            .placement
+            .place(self.run.world, carpet, p, 3)
+            .map_err(|e| FeatureExecutionError::SimpleBlock(SimpleBlockError::Placement(e)))?;
+        Ok(())
+    }
     fn beehive(&mut self, lists: &Lists, probability: f32) -> TreeResult<(), W::Error> {
-        let (Some(first_log), Some(last_log)) = (lists.logs.first(), lists.logs.last()) else {
-            return Ok(());
-        };
+        // 1.21.3 rolls the probability before it looks at the logs at all,
+        // so an empty log list still consumes the draw (1.21.4 checks the
+        // list first and only rolls when there are logs).
         if self.run.random.next_float() >= probability {
             return Ok(());
         }
+        let (Some(first_log), Some(last_log)) = (lists.logs.first(), lists.logs.last()) else {
+            return Ok(());
+        };
         let hive_y = match lists.leaves.first() {
             Some(leaf) => (leaf[1] - 1).max(first_log[1] + 1),
             None => (first_log[1] + 1 + self.run.random.next_int_bound(3)?).min(last_log[1]),
