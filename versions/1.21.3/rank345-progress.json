@@ -283,8 +283,8 @@
     },
     "255": {
       "module": "crates/horizon-client/src/mobs/frog.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is 1.21.4 dropping the redundant setCanPassDoors(true) call from createPathFinder in both AmphibiousPathNavigation (AmphibiousNodeEvaluator(false)) and Frog$FrogPathNavigation (FrogNodeEvaluator(true)): 1.21.4's NodeEvaluator ctor now initialises canPassDoors to true, while 1.21.3's leaves it false, so the call is load-bearing in 1.21.3 and dead in 1.21.4. Behaviour is identical in both versions. The Rust already matches 1.21.3: Navigation::default sets can_pass_doors true, the frog keeps it while setting NavKind::Amphibious { prefers_shallow: true }, and the generic can_cut_corner covers the frog's WATER_BORDER override (true for WaterBorder, false only for FireInNeighbor / DamagingInNeighbor / WalkableDoor, matching PathNavigation.canCutCorner). No Rust edit."
     },
     "256": {
       "module": "crates/horizon-command/src/codec.rs",
@@ -293,38 +293,38 @@
     },
     "257": {
       "module": "widely named: client/gui/components/toasts",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the delta is the background draw: 1.21.3's render tiles the 160x32 toast/system sprite by hand (renderBackgroundRow: top row 28 high with a 20px left cap, middle rows from v=16 in 64px steps, bottom row from v=32-bottom; right cap up to 60px), while 1.21.4 does one blitSprite of the whole sprite, nine-sliced by the new system.png.mcmeta (160x64, borders left 17 / top 30 / right 4 / bottom 4; the 1.21.3 jar ships no such mcmeta). The Rust's background() nine-slices with the 1.21.4 column cuts (17 / width-4) but is pixel-identical to 1.21.3's tiling for the 32-high toasts it draws, verified against the sprite's pixels: the interior is flat per row, the notice icon (x 8..11, y 8..24) sits inside both forms' left cap, and the Rust's rows (v 0..28, v 28..32) are exactly 1.21.3's top and bottom rows. Width matches 1.21.3's ctor exactly (max(160, widest line) + 30); title at y+7 with a message / y+12 alone matches both versions. No Rust edit. Carried: the message line sits at y+19 vs vanilla's 18+12i in both versions (1px, unverified visually); the Rust has no multiline() path, so a long message widens the toast instead of wrapping at 200 and growing taller as both versions do - a divergence from both versions, not this delta."
     },
     "258": {
       "module": "widely named: client/resources/server",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is 1.21.4 marshalling updateToast through Minecraft.execute (a new lambda$updateToast$0 holding the old addOrUpdate call); requestStart, downloadStart, downloadedBytes, requestFinished and updateProgress are byte-identical apart from constant-pool numbers. The Rust already updates the toast on the game thread: the download thread sends only Progress events over a channel and PackNotifier::poll drains them on the game thread (reset/new = addOrUpdate). The state machine matches 1.21.3 exactly: count/total in download.pack.title, percent as bytes*100/size (integer division) or download.pack.progress.bytes with humanReadable when the size is unknown, forceHide when all packs arrive with no failures, download.pack.failed title with a null message when done with failures. No Rust edit."
     },
     "259": {
       "module": "crates/horizon-bots/src/main.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is the 1.21.4-only Storage.refreshEmptySections(LevelChunk), called from ClientChunkCache.replaceWithPacketData when the chunk is re-sent: for each section, an all-air section's SectionPos key is added to loadedEmptySections, otherwise the key is removed and level.onSectionBecomingNonEmpty is called if it was present. 1.21.3 has the loadedEmptySections set and the add/dropEmptySections maintenance in replace(), but no refresh method. The Rust keeps no such set anywhere (already recorded for item 231 at remote_chunks.rs:380 - a re-send diffs the sections' actual contents), and the bots' held set is just (x, z) pairs with a resent counter, so there is nothing to refresh. No Rust edit. Carried (from G7): if a future feature needs vanilla's empty-section light skipping, that tracking would have to be introduced, not just refreshEmptySections."
     },
     "260": {
       "module": "crates/horizon-client-core/src/lang.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the whole class is byte-identical apart from one renamed parameter type in lambda$extractLanguages$0: PackResources.getMetadataSection takes MetadataSectionSerializer in 1.21.3 and MetadataSectionType in 1.21.4, still passed LanguageMetadataSection.TYPE and still reading its languages() map. A 1.21.4 API rename with zero behaviour change. The Rust's lang::available reads the language sections from pack.mcmeta the same way. No Rust edit."
     },
     "261": {
       "module": "crates/horizon-client-input/src/gamepad.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is the 1.21.4-only ScreenRectangle.transformAxisAligned(Matrix4f): identity returns this, otherwise both corners are transformed and a new rect is built from the floored corners. Its only caller is 1.21.4's GuiGraphics.enableScissor, which applies the pose matrix to the scissor rect; every other method in the class is byte-identical. The Rust's scissor (Draw::Scissor in screen_draw.rs) takes the rect untransformed, the 1.21.3 form, and gamepad.rs cites ScreenRectangle only for its inclusive right-edge convention in a doc comment. No Rust edit."
     },
     "262": {
       "module": "crates/horizon-client-render/src/command_block.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is 1.21.3's CommandBlock.getRenderShape override (MODEL) being dropped in 1.21.4: BlockBehaviour.getRenderShape already returns MODEL in both versions (verified by javap on BlockBehaviour.getRenderShape in both jars). The Rust defaults render shape to Model (blocks.rs: the entry is Model unless the data says INVISIBLE or ENTITYBLOCK_ANIMATED), and command_block.rs models the block entity, not the shape. Same pattern as item 254 (DispenserBlock). No Rust edit."
     },
     "263": {
       "module": "crates/horizon-client-render/src/gfx/translucency.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G11] G11: NO-CHANGE - the only jar delta is 1.21.4 dropping two task-plumbing gates from ResortTransparencyTask.doTask: the hasAllNeighbors check (which set isCancelled and returned CANCELLED) and the redundant second isCancelled re-check. The sort itself is identical in both versions: the null/empty transparencyState cancel, createVertexSorting, the TranslucencyPointOfView.of(camera, sectionNode) skip (same POV and not axis-aligned), buildSortedIndexBuffer, and the upload with its handle. The Rust models the sort and the POV skip rule inline (translucency::SortState::update, called per frame from gfx.rs for visible sections, which were meshed only once their neighbours were resident) and has no async task gates to change. No Rust edit. Carried: the Rust also skips a resort when the camera stays in the same block while axis-aligned, where vanilla 1.21.3 resorts (same POV, axis-aligned, block unchanged) - a pre-existing divergence from both versions, documented in translucency.rs as 'Sub-block movement needs no upload', not this delta."
     },
     "264": {
       "module": "crates/horizon-client-render/src/widgets.rs",

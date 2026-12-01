@@ -2445,6 +2445,61 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 tests and the 5 stats tests all pass. CI crate-tests 46565352857 SUCCESS on exact head b2d42608.
 Rank 3-5 CLOSE: 77/105.
 
+Group G11 (2026-12-01): items 255, 257, 258, 259, 260, 261, 262, 263 - 0 ported,
+8 no-change. Long-tail verification sweep 1: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored); the coordinator
+spot-verified each load-bearing jar claim personally. Item 255 (frog /
+amphibious navigation): no-change - the only jar delta is 1.21.4 dropping
+the redundant setCanPassDoors(true) call from createPathFinder in both
+AmphibiousPathNavigation and Frog$FrogPathNavigation: 1.21.4's
+NodeEvaluator ctor now initialises canPassDoors to true, while 1.21.3's
+leaves it false, so the call is load-bearing in 1.21.3 and dead in 1.21.4.
+The Rust already matches 1.21.3: Navigation::default sets can_pass_doors
+true, the frog keeps it while setting NavKind::Amphibious {
+prefers_shallow: true }, and the generic can_cut_corner covers the frog's
+WATER_BORDER override. Item 257 (system toast): no-change - the delta is
+the background draw: 1.21.3 tiles the 160x32 toast/system sprite by hand
+(renderBackgroundRow), while 1.21.4 does one blitSprite nine-sliced by the
+new system.png.mcmeta (borders left 17 / right 4; the 1.21.3 jar ships no
+such mcmeta). The Rust's background() nine-slices with the 1.21.4 column
+cuts but is pixel-identical to 1.21.3's tiling for the 32-high toasts it
+draws, verified against the sprite's pixels (flat interior, the notice
+icon inside both forms' left cap, rows v 0..28 and v 28..32 exactly
+1.21.3's top and bottom rows); the width formula matches 1.21.3's ctor
+exactly. Item 258 (pack-download toast): no-change - the only jar delta
+is 1.21.4 marshalling updateToast through Minecraft.execute; the Rust
+already updates the toast on the game thread (the download thread sends
+only Progress events over a channel, PackNotifier::poll drains them) and
+its title/message state machine matches 1.21.3 exactly. Item 259 (chunk
+cache storage): no-change - the only jar delta is the 1.21.4-only
+Storage.refreshEmptySections, called when a chunk is re-sent; the Rust
+keeps no loadedEmptySections set anywhere (already recorded for item 231)
+and the bots' held set is just (x, z) pairs. Item 260 (language manager):
+no-change - the whole class is byte-identical apart from one renamed
+parameter type (getMetadataSection takes MetadataSectionSerializer in
+1.21.3, MetadataSectionType in 1.21.4), a pure API rename. Item 261
+(screen rectangle): no-change - the only jar delta is the 1.21.4-only
+transformAxisAligned, used only by 1.21.4's enableScissor to apply the
+pose matrix; the Rust's scissor takes the rect untransformed, the 1.21.3
+form. Item 262 (command block): no-change - 1.21.3's getRenderShape
+override (MODEL) is dropped in 1.21.4 because the base already returns
+MODEL in both versions; the Rust defaults render shape to Model. Item 263
+(transparency resort): no-change - 1.21.4 drops only the hasAllNeighbors
+gate and a redundant cancelled re-check from doTask; the sort and the
+point-of-view skip rule are identical, and the Rust models them inline.
+Carried: the system-toast message line sits at y+19 vs vanilla's 18+12i
+in both versions (1px, unverified visually), and the Rust has no
+multiline() path, so a long message widens the toast instead of wrapping
+at 200 and growing taller as both versions do; the Rust also skips a
+transparency resort when the camera stays in the same block while
+axis-aligned, where vanilla 1.21.3 resorts - a pre-existing divergence
+from both versions, documented in translucency.rs as 'Sub-block movement
+needs no upload'.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); no Rust files touched, so no
+rustfmt run was needed.
+Rank 3-5 CLOSE: 85/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
