@@ -2541,6 +2541,50 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 rustfmt run was needed. CI crate-tests 46571098789 SUCCESS on exact head cc0ea3c3.
 Rank 3-5 CLOSE: 93/105.
 
+Group G13 (2026-12-01): items 239, 277, 278, 279, 280, 281, 282, 283 - 2 ported,
+6 no-change. Long-tail verification sweep 3: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored; the 1.21.4 server-game jar holds
+no server classes, so its server-side classes were read from the 1.21.4 client
+jar, which carries them); the coordinator spot-verified each load-bearing jar
+claim personally. Item 239 (illusioner renderer): no-change - 1.21.4 drops the
+ItemRenderer argument from the $1 layer constructor and retypes its render
+state to ArmedEntityRenderState; the render body is the same super.render call,
+and the Rust has no Java-style layer constructor to change. Item 277 (glint
+atlas sprite loader): no-change - the delta is the metadata-section API
+migration (Serializer to Type) with the absent-section branch restructured;
+1.21.3's EMPTY has frameWidth/frameHeight -1, so orElse(EMPTY) gives the full
+image size exactly as 1.21.4's explicit branch does, and the Rust already
+implements that form. Item 278 (advancement manager): no-change - 1.21.4 passes
+the ResourceKey straight to the reload listener instead of elementsDirPath(key);
+the derived path and apply() are the same. Item 279 (model layers): no-change -
+PartDefinition's bake switches from ImmutableList.toImmutableList() to
+Stream.toList(), both unmodifiable, with identical ModelPart construction.
+Item 280 (stand-up / NodeEvaluator): no-change - the only delta is 1.21.4's
+constructor defaulting canPassDoors to true; stand_up.rs uses only
+isBurningBlock, identical in both versions, and the default question was already
+settled in rank 2 (items 121, 146, 188, 255). Item 281 (flowers): no-change -
+1.21.4 adds FlowerBlock.getBeeInteractionEffect() returning null; 1.21.3 has no
+such method, and the Rust's wither_rose_contact already implements the 1.21.3
+inline form. Item 282 (beehive decorator): PORTED - 1.21.4 checks the log list
+before rolling the probability, where 1.21.3 rolls first; the Rust had the
+1.21.4 order, so beehive() now rolls first (an empty log list still consumes
+the draw). The rest verified identical: WORLDGEN_FACING SOUTH, spawn directions
+East/South/West, the air pair test, the hive-height formula, 2 + nextInt(2)
+occupants at nextInt(599) ticks. Item 283 (pale moss decorator): PORTED - two
+1.21.4-form leaks fixed: the decorator now rolls trunkProbability a second time
+per log and places the moss carpet above it with placeAt semantics (updated
+state plus topper, flags 3) through the shared BlockPlacement transitions, which
+TreeBlocks now carries; and the ground patch is now
+minecraft:pale_moss_patch_bonemeal, since 1.21.3's data has no pale_moss_patch
+at all and the old key never resolved. Carried: the topper's per-side booleans
+draw from the world's random stream (the placement layer's standing design),
+where vanilla's placeAt draws them from the feature random, so the feature RNG
+stream matches 1.21.3 except for the topper draws.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024 --check
+clean on the three touched leaf files.
+Rank 3-5 CLOSE: 101/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

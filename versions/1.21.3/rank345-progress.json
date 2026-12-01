@@ -203,8 +203,8 @@
     },
     "239": {
       "module": "crates/horizon-client/src/mobs/illusioner.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 2/2 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is 1.21.4 dropping the ItemRenderer argument from IllusionerRenderer$1's constructor (ItemInHandLayer no longer takes it) and retyping its render method's state parameter from LivingEntityRenderState to ArmedEntityRenderState; the render body itself is the same super.render call in both versions, and the constructor still sets the IllagerModel hat visible. The Rust has no Java-style layer constructor to change: the illusioner's bow renders through the generic held-item path (render.rs held_item_transform) and its mirror images through illusioner::offsets/wobble. No Rust edit."
     },
     "240": {
       "module": "crates/horizon-client-render/src/trims.rs",
@@ -393,38 +393,38 @@
     },
     "277": {
       "module": "crates/horizon-client/src/item_render/glint_atlas.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is the metadata-section API migration in SpriteResourceLoader.loadSprite: 1.21.4 reads the animation section through MetadataSectionType instead of MetadataSectionSerializer and restructures the absent-section branch (isPresent, else a full-image FrameSize) instead of orElse(EMPTY). The observable behaviour is identical: 1.21.3's EMPTY has frameWidth/frameHeight -1, so calculateFrameSize returns the full image size, and a present section is checked for width/height multiples with the same error-and-null on failure. The Rust's glint_atlas.rs already implements the 1.21.3 form (no animation section -> whole image one frame; animation section -> frame_size with the multiple check, rejected otherwise). No Rust edit."
     },
     "278": {
       "module": "crates/horizon-client/src/lan/advancements.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is constructor plumbing in ServerAdvancementManager: 1.21.4 passes the ADVANCEMENT ResourceKey straight to SimpleJsonResourceReloadListener instead of Registries.elementsDirPath(key). The path that derives is the same, and apply() is byte-identical. The Rust's lan/advancements.rs loads the tree from the data files and has no such constructor plumbing. No Rust edit."
     },
     "279": {
       "module": "crates/horizon-client/src/mobs/model_layers.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is PartDefinition's bake collecting its children with Stream.toList() in 1.21.4 instead of ImmutableList.toImmutableList() in 1.21.3; both produce an unmodifiable list, and the ModelPart construction (setInitialPose then loadPose) is identical. The Rust's model_layers.rs bake collects children into a Vec and builds each ModelPart at its pose with the initial pose stored, the same form in both versions. No Rust edit."
     },
     "280": {
       "module": "crates/horizon-client/src/stand_up.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is NodeEvaluator's constructor initialising canPassDoors to true in 1.21.4, where 1.21.3 leaves it false; every other method (including isBurningBlock) is identical. The mapped file stand_up.rs uses only isBurningBlock semantics (fire/lava/magma/lit campfire plus the hurting plants and powder snow) in dangerous(), so nothing there changes. The canPassDoors-default question itself was already settled in rank 2 (items 121, 146, 188, 255): Navigation::default sets can_pass_doors true and each mob's register() states it explicitly where 1.21.3 requires it (parrot/wither true, creaking false). No Rust edit."
     },
     "281": {
       "module": "crates/horizon-items/src/flowers.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: NO-CHANGE - the only jar delta is 1.21.4 adding FlowerBlock.getBeeInteractionEffect() returning null; 1.21.3 has no such method, and no flower gains a bee effect in either version. The Rust already knows the 1.21.4 side of this extraction: creatures.rs wither_rose_contact implements the 1.21.3 inline form (WitherRoseBlock.entityInside, Wither for 40 ticks, not on peaceful). flowers.rs keeps the suspicious stew effects, which the diff does not touch. No Rust edit."
     },
     "282": {
       "module": "crates/horizon-world/src/level/feature_world.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G13] G13: PORTED - 1.21.4 reordered BeehiveDecorator.place: it fetches leaves/logs and returns on empty logs BEFORE rolling the probability, where 1.21.3 rolls first, so an empty log list still consumes one nextFloat draw in 1.21.3. The Rust had the 1.21.4 order (empty check, then roll). decorator.rs beehive() now rolls first and only then takes the logs, the 1.21.3 order. The rest was verified identical against the 1.21.3 jar and needed no change: WORLDGEN_FACING is SOUTH, the spawn directions are the horizontals except NORTH (East, South, West), the candidate needs the nest spot and the spot south of it both air, the hive height is max(first leaf y - 1, first log y + 1) or min(first log y + 1 + nextInt(3), last log y), and the occupants are 2 + nextInt(2) bees with nextInt(599) ticks in hive each."
     },
     "283": {
       "module": "crates/horizon-world/src/worldgen/feature_catalog.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port). PaleMossDecorator is PRESENT in 1.21.3 \u2014 pale moss predates 1.21.4; not resin/eyeblossom content. [G13]"
+      "verdict": "ported",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port). PaleMossDecorator is PRESENT in 1.21.3 \u2014 pale moss predates 1.21.4; not resin/eyeblossom content. [G13] G13: PORTED - 1.21.4 dropped PaleMossDecorator's trunk moss carpet and switched its ground-patch lookup from PALE_MOSS_PATCH_BONEMEAL to PALE_MOSS_PATCH, and the Rust had the 1.21.4 form on both counts. Two fixes, both verified against the 1.21.3 jars and data. (1) The decorator now rolls trunkProbability a second time per log and, when it passes and the block above is air, places the carpet with MossyCarpetBlock.placeAt semantics (updated carpet state plus topper, flags 3) through the shared BlockPlacement transitions, which TreeBlocks now carries (pale_moss_carpet added to its DEFAULTS). The hanger, ground roll and leaf roll are unchanged and match 1.21.3. (2) feature_catalog.rs now injects minecraft:pale_moss_patch_bonemeal as the ground patch: 1.21.3's data has no pale_moss_patch at all (that key is a 1.21.4 addition), so the old key never resolved and the ground patch never placed; the bonemeal patch is byte-identical in both versions' data while 1.21.4's pale_moss_patch differs (vegetation_chance 0.3 vs 0.6, xz_radius 2-4 vs 1-2). Carried: the topper's per-side booleans draw from the world's random stream through PlacementContext::next_world_boolean (the placement layer's standing design, documented on the trait), where vanilla's placeAt draws them from the feature random - so the feature RNG stream matches 1.21.3 except for the topper draws."
     },
     "284": {
       "module": "crates/horizon-world/src/worldgen/vegetation.rs",
