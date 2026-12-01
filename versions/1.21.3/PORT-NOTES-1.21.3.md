@@ -1936,8 +1936,8 @@ test executed and passed on CI; the book_drag (2), block_input (1) and
 trident (1) tests were listed as ignored (need prepared resources).
 Rank 3-5 CLOSE: 37/105.
 
-Group G6 (2026-12-01): items 215, 217, 220, 221, 222, 225, 226, 227 - 3 ported,
-5 no-change. Gameplay named small 2: all eight items verified against the
+Group G6 (2026-12-01): items 215, 217, 220, 221, 222, 225, 226, 227 - 4 ported,
+4 no-change. Gameplay named small 2: all eight items verified against the
 1.21.3 jars with javap (diff.json labels ignored); the coordinator
 spot-verified each load-bearing jar claim personally. Item 215
 (inventory slots / GuiGraphics): ported - inventory_slots.rs itself
