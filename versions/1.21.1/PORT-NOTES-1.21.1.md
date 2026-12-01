@@ -1084,3 +1084,25 @@ nothing in them; the 1.21.2 evidence jars are
   vanilla does integer duration/4; `infested_silverfish`
   spawns on `next_float() > 0.1` vs vanilla `< 0.1`
   (measure-zero edge).
+
+CI (batch 4): crate-tests run 46727333515 on docs head
+69709f76 FAILURE — failure-identical to the main
+baseline run 46727424109 on main 7c1582b7. Both fail
+exactly one job (`crate tests 1.21.1 (linux)`); the
+failing-test sets are identical (38 = 38, zero
+differences either way, same 4 suites: 10 + 3 + 4 +
+21). The branch passes 23 more tests than the baseline
+(6213 vs 6190 in the failing suites): all 9 new/renamed
+pinning tests pass in CI (dolphin age, weaving origin,
+recipe-book gate + button order, block outline, baby-bee
+antennae, baby-strider pose, partying-parrot legs +
+dance), and the new ignored 32-tick drink test accounts
+for the +1 ignored. Local `cargo check -j 1 -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (11m09s); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean, 0 errors / 0
+warnings (7m39s) — this is what caught the E0061 at
+`mobs/rabbit.rs:602` and the one unused-import warning
+after the fix, both fixed on the branch before CI.
+rustfmt clean on all five touched leaf files
+(`gfx.rs` not formatted — it is a module root).
