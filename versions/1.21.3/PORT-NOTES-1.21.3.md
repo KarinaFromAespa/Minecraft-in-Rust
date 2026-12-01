@@ -2237,7 +2237,8 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on all six touched leaf files; the 224 breaking-item test
 fails before the fix (picks block/dirt) and passes after; the 236
-toast-lines test passes.
+toast-lines test passes. CI crate-tests 46553472334 SUCCESS on exact head
+19d3d949.
 Rank 3-5 CLOSE: 61/105.
 
 ## Status
