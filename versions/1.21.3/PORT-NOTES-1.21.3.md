@@ -2585,6 +2585,35 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 clean on the three touched leaf files. CI crate-tests 46574822631 SUCCESS on exact head 05d8fc0c.
 Rank 3-5 CLOSE: 101/105.
 
+Group G14 (2026-12-01): items 285, 286, 287, 288 - 0 ported,
+4 no-change. Long-tail verification sweep 4: all four items verified against the
+1.21.3 jars with javap (diff.json labels ignored; the 1.21.4 server-game jar holds
+no server classes, so its server-side classes were read from the 1.21.4 client
+jar, which carries them); the coordinator spot-verified each load-bearing jar
+claim personally. Item 285 (tab navigation bar): no-change - 1.21.4 adds
+TabNavigationBar.isMouseOver, a layout-bounds check; 1.21.3 has none
+(GuiEventListener.isMouseOver defaults to false) and hover works through the
+child TabButtons, which is the form the Rust already implements per tab from
+the cursor and the tab bar rect. Item 286 (social interactions screen):
+no-change - the only delta is the getScrollAmount to scrollAmount rename from
+1.21.4 extracting the scroll state into the new AbstractScrollArea superclass
+(absent in 1.21.3); the three showPage call sites are otherwise identical, and
+the Rust reads its own social.scroll field. Item 287 (command-block minecart):
+no-change - 1.21.4 moves the op-only check from the per-class
+Entity.onlyOpCanSetNbt overrides to EntityType.OP_ONLY_CUSTOM_DATA, which
+holds exactly the three types the Rust's egg_op_only already lists
+(falling_block, command_block_minecart, spawner_minecart). Item 288 (poison
+effect): no-change - 1.21.4 only makes PoisonMobEffect public and extracts
+DAMAGE_INTERVAL = 25; both versions tick on the literal 25, and the Rust's
+every(25) is pinned by regeneration_and_poison_intervals. Carried: the social
+screen resets scroll to 0.0 on tab change and on search typing/backspace,
+while 1.21.3 preserves the live scroll amount through every refresh -
+unverified as a live defect, pre-existing, not this delta.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); no files changed, so no rustfmt
+run was needed.
+Rank 3-5 CLOSE: 105/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated

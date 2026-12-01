@@ -433,23 +433,23 @@
     },
     "285": {
       "module": "widely named: client/gui/components/tabs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14] G14: NO-CHANGE - the only jar delta is 1.21.4 adding TabNavigationBar.isMouseOver(double, double), a bounds check against the layout (x/y/width/height). 1.21.3 has no such method: GuiEventListener.isMouseOver defaults to false, and hover works through the child TabButtons (AbstractWidget bounds checks). The Rust has no TabNavigationBar struct at all; per-tab hover is computed from the cursor and the tab bar rect (stats_screen.rs draw_stats, create_world.rs tab_at), which is the 1.21.3 observable form. No Rust edit."
     },
     "286": {
       "module": "widely named: client/gui/screens/social",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14] G14: NO-CHANGE - the only jar delta is the scroll-amount getter rename: 1.21.4's SocialInteractionsScreen calls scrollAmount() where 1.21.3 calls getScrollAmount(), because 1.21.4 extracted the scroll state from AbstractSelectionList into a new superclass AbstractScrollArea (absent in 1.21.3). The three call sites are otherwise identical: showPage passes the live scroll amount through updatePlayerList into updateFiltersAndScroll, which restores it with setScrollAmount. The Rust keeps its own social.scroll field and reads it directly, so there is no getter to rename. No Rust edit. Carried: the Rust resets scroll to 0.0 on tab change (social.rs social_click) and on search typing or backspace (social_key, social_backspace, social_type), while 1.21.3 never sets the scroll to 0 in this screen - every refresh preserves the live amount - unverified as a live defect (needs an in-game check); pre-existing, not this delta."
     },
     "287": {
       "module": "widely named: world/entity/vehicle",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14] G14: NO-CHANGE - the only jar delta is 1.21.4 moving the op-only check from per-class overrides to EntityType.OP_ONLY_CUSTOM_DATA: Entity.onlyOpCanSetNbt (base false, overridden true by MinecartCommandBlock, MinecartSpawner and FallingBlockEntity in 1.21.3) is gone in 1.21.4, replaced by EntityType.onlyOpCanSetNbt returning OP_ONLY_CUSTOM_DATA.contains(this), and the set is exactly {FALLING_BLOCK, COMMAND_BLOCK_MINECART, SPAWNER_MINECART}. Same behaviour, different mechanism. The Rust already has the 1.21.3 form: block_entity_item.rs egg_op_only lists exactly those three types. No Rust edit."
     },
     "288": {
       "module": "crates/horizon-client-render/src/effects.rs",
-      "verdict": "open",
-      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14]"
+      "verdict": "no-change",
+      "evidence": "TRIAGE: CLOSE \u2014 1/1 classes present in the 1.21.3 jars; 0 named \u2014 batch verifies against the 1.21.3 jar (carry-over or port) [G14] G14: NO-CHANGE - the only jar delta is 1.21.4 making PoisonMobEffect public and extracting its interval as DAMAGE_INTERVAL = 25. Both versions' shouldApplyEffectTickThisTick use the literal 25 (interval 25 >> amp, tick % interval == 0) and applyEffectTick is byte-identical (1 magic damage while above 1 health). The Rust's effects.rs periodic already uses every(25) for poison, pinned by regeneration_and_poison_intervals (36 hits over 432 ticks at amp 1, interval 12). No Rust edit."
     },
     "289": {
       "module": "New in client/renderer/block/model: 7 classes (0 already named in Horizon)",
