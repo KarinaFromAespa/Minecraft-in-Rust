@@ -2241,6 +2241,115 @@ toast-lines test passes. CI crate-tests 46553472334 SUCCESS on exact head
 19d3d949.
 Rank 3-5 CLOSE: 61/105.
 
+Group G9 (2026-12-01): items 237, 238, 241, 242, 243, 245, 246, 247 - 4 ported,
+4 no-change. Screens zero-named: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored); the coordinator
+spot-verified each load-bearing jar claim personally. Item 237 (create
+world): no-change - the only difference is construction plumbing:
+1.21.3 SwitchGrid$Builder.build takes a Consumer<LayoutElement> and
+1.21.4 stores the layout with a layout() accessor. Geometry is
+identical: 44-wide switch buttons, label column width - 44, rows at
+gy+73/gy+97, labels vertically centred. The active conditions match too
+(structures = !isDebug, bonus chest = !isHardcore && !isDebug; the
+build-consumer lambda is the 1.21.3-only lambda$new$7). Item 238 (key
+binds): ported - the options lists' scrollbar sat 2px left of BOTH
+vanilla versions: the Rust used row-right + 8 (KeyBinds +178, other
+lists +163) while 1.21.3 getScrollbarPosition and 1.21.4 scrollBarX are
+both row-right + 10 (KeyBinds +180, other lists +165; verified from the
+1.21.3 jar: getDefaultScrollbarPosition = getRealRowRight() + 10, row
+widths 340/310). The KeyEntry reset/change buttons anchor on the same x,
+so they move with it. CategoryEntry.render draws its label with
+drawString(..., false) in 1.21.3 (shadow in 1.21.4); the Rust drew it
+with a shadow, and at rowTop + 7 where vanilla puts it at rowTop + 6
+(entryHeight = itemHeight - 4 = 16, so rowTop + 16 - 9 - 1). The fix adds
+a shadow flag to WKind::Text (false only for the KeyBinds category) and
+moves the label to rowTop + 6. The scroll mechanics already matched
+1.21.3 (scroll state in the list itself, no AbstractScrollArea; drag
+factor maxScroll/(height - thumb), thumb clamp 32..height-8, left button
+only). New tests scrollbar_column_sits_ten_past_the_rows_right_edge and
+key_binds_category_header_has_no_drop_shadow. Item 241 (font): no-change
+- the upload deltas are setFilter timing only. Both glyph uploads call
+NativeImage.upload with the same pixels and dest rect; 1.21.3 passes
+(mipmap=false, close=true) for TrueType and (false, false) for Bitmap
+through the 9-arg upload, which forwards to _upload with blur=false,
+clamp=false, so each upload sets filter (false, false) - mag NEAREST,
+min NEAREST - and TrueType closes its temp image; 1.21.4 calls the 8-arg
+upload (close only) and sets the same filter once in the FontTexture
+ctor. Final GL state is identical in both versions, and the Rust's font
+path already uses nearest filtering. FontTexture.load(ResourceManager),
+1.21.3-only, is an empty no-op; the ctor's only other difference is the
+same setFilter call. No Rust edit. Item 242 (pack screen): ported -
+TransferableSelectionList.renderHeader draws its title with
+drawString(..., false) in 1.21.3 (shadow in 1.21.4); the Rust drew it
+with a shadow, and 1px low at scroll 0 (vanilla y = min(getY()+3,
+getY()+4-scroll)). Both fixed; new test list_headers_have_no_drop_shadow
+pins the shadow and the min(getY()+3) cap. The rest already matched
+1.21.3: getScrollbarPosition is the getRight() - 6 override in both
+versions (the Rust's scroll_bar_x is x + width - 6), itemHeight 36 and
+headerHeight 13 in both (1.21.4's 6-arg ctor only folds in
+setRenderHeader), and the drag formula matches mouseDragged. Item 243
+(multiplayer): ported - in 1.21.3 every server-list text is drawn
+without a drop shadow (drawString ..., false), while 1.21.4 draws them
+with one: OnlineServerEntry's name, MOTD lines and player-count status,
+LANHeader's label and dots, and NetworkServerEntry's three lines. The
+Rust drew the server rows with a shadow (the 1.21.4 form); the LAN game
+rows were already shadowless. The server-row name, MOTD and status now
+draw shadowless, and the LAN header label moves from rowTop + 4 to
+rowTop + 12 with the dots from rowTop + 19 to rowTop + 21
+(LANHeader.render: y = rowTop + entryHeight/2 - 9/2 with entryHeight 32,
+dots 9 below; the Rust's comment wrongly cited LoadingDotsWidget, which
+neither version's LANHeader uses - both draw inline). Verified unchanged:
+the pinging-bars frame ((millis/100 + index*2) & 7, folded past 4), the
+MOTD split at entryWidth - 32 - 2 capped at 2 lines with 9px line steps,
+the status icon at rowLeft + entryWidth - 15, rowTop, 10x8. Item 245
+(advancements): ported - 1.21.3's AdvancementWidget keeps one truncated
+title line (Language.getVisualOrder(font.substrByWidth(title, 163))) with
+width seed 29 + font.width(title) + maxProgressWidth; 1.21.4 splits the
+title into lines (font.split(title, 163)) with an 80px minimum. The Rust
+used the 1.21.4 form (split + .max(80.0)); it now uses single-line
+substr_by_width (new Font::substr_by_width, mirroring split's boundary
+logic) with no 80-min. The description text is drawn with
+drawString(..., false), colour 0xFFAAAAAA in 1.21.3; 1.21.4's
+drawMultilineText draws it with a shadow, colour 0xFF00FF00. The Rust
+used the 1.21.4 form; the desc now draws shadowless 0xFFAAAAAA
+(title/progress keep their shadow, correct in both versions). Verified:
+getMaxProgressWidth is 0-diff, and the drawHover geometry coincides for
+single-line titles. New test substr_by_width_truncates_to_one_line
+(passes). Item 246 (fireworks): no-change - the render math is
+identical: cameraOrientation billboard, then if shotAtAngle Z 180, Y 180,
+X 90 degrees; GROUND display context; empty stacks skipped (1.21.3
+ItemRenderer.renderStatic early-returns on an empty stack, as the Rust's
+state.is_empty() check does). The 1.21.4 delta is only the model
+resolution plumbing (itemModelResolver vs itemRenderer field,
+updateForNonLiving); the Rust's resolve_item(..., seed 0) is
+behaviour-neutral here because a firework rocket has no model overrides
+for the seed to select. Only edit: the fireworks.rs doc comment cited the
+1.21.4-only updateForNonLiving; it now cites 1.21.3's
+FireworkEntityRenderer.extractRenderState. Item 247 (game-mode
+switcher): no-change - the only difference is inner vs static nested
+class: 1.21.3's GameModeSlot takes the outer screen parameter, 1.21.4's
+does not. Slot geometry is identical: x = width/2 - ALL_SLOTS_WIDTH/2 +
+i*31, y = height/2 - 31, with ALL_SLOTS_WIDTH = VALUES.length * 31 - 5 =
+119, so 119/2 = 59 by integer division. The Rust's slot_origin (width/2
+- 59 + index*31, height/2 - 31) matches exactly. No Rust edit. Carried:
+the Debug world type is unreachable on the Rust's create screen (the alt
+preset list is not modelled) - a pre-existing gap, not SwitchGrid's
+delta; the Language page keeps its own scrollbar value (Rust rows 220
+wide vs vanilla LanguageSelectionList 270, scrollbar w/2+145) - a
+separate layout gap; no OptionsList.HeaderEntry exists in either jar
+(both hold only Entry and OptionEntry); the multiplayer rows sit on a
++2/+2 content inset (cx, cy) vs vanilla's rowLeft/rowTop, so server-row
+texts are 2px right/down of vanilla and the MOTD wraps at 267px vs
+vanilla's 271px - a pre-existing divergence from both versions, not this
+delta; no draw-level test pins the multiplayer shadows (HudBatch records
+vertices, not text calls).
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all six touched leaf files; the 238 scrollbar and
+category tests, the 242 header test and the 245 substr_by_width test all
+pass.
+Rank 3-5 CLOSE: 69/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
