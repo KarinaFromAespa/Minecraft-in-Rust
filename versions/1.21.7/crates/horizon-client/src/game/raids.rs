@@ -274,7 +274,7 @@ impl Game<'_> {
             .join("data/minecraft/raids.dat")
     }
     /// The raids of the player's dimension (the previous one saved first).
-    fn load_raids(&mut self) {
+    pub(super) fn load_raids(&mut self) {
         if self.raiding.loaded == Some(self.dim) {
             return;
         }

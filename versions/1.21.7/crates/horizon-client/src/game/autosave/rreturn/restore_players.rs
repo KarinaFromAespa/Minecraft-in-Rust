@@ -2,7 +2,7 @@ use super::super::{Dim, Game};
 use super::policy::*;
 use super::snapshots::*;
 use crate::game::fishing::{
-    Hook,
+    Hook, State,
     rreturn_fishing::{GameFishingExt, HookExt},
 };
 use horizon_client::lan::guest::SavedBody;
@@ -684,7 +684,7 @@ pub fn restore_players_on_rollback(
                             h.fish_angle = hs.fish_angle;
                             h.open_water = hs.open_water;
                             if hs.state_bobbing {
-                                h.state = fishing::State::Bobbing;
+                                h.state = State::Bobbing;
                             }
                             if hs.rng_state != 0 {
                                 h.random = LegacyRandom::from_state(hs.rng_state);
@@ -769,7 +769,7 @@ pub fn restore_players_on_rollback(
                             h.fish_angle = hs.fish_angle;
                             h.open_water = hs.open_water;
                             if hs.state_bobbing {
-                                h.state = fishing::State::Bobbing;
+                                h.state = State::Bobbing;
                             }
                             if hs.rng_state != 0 {
                                 h.random = LegacyRandom::from_state(hs.rng_state);

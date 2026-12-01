@@ -60,7 +60,7 @@ fn fishing_loot(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum State {
+pub(super) enum State {
     Flying,
     Bobbing,
     Hooked(u32),
