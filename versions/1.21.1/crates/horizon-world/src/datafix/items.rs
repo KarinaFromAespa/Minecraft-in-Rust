@@ -149,16 +149,26 @@ fn item_to_entity(item: &str) -> Option<String> {
         | "minecraft:chest_minecart"
         | "minecraft:furnace_minecart"
         | "minecraft:tnt_minecart"
-        | "minecraft:hopper_minecart"
-        | "minecraft:bamboo_raft"
-        | "minecraft:bamboo_chest_raft" => Some(item.to_owned()),
-        "minecraft:boat" => Some("minecraft:oak_boat".into()),
+        | "minecraft:hopper_minecart" => Some(item.to_owned()),
+        // 1.21.1's V705 maps every boat to the generic boat entity: the
+        // boat split is 1.21.2's, which is why this pin maps the generic
+        // boat and the bamboo raft to `minecraft:boat` and every chest
+        // boat to `minecraft:chest_boat` (1.21.2 maps each to itself).
+        "minecraft:boat" | "minecraft:bamboo_raft" => Some("minecraft:boat".into()),
+        "minecraft:bamboo_chest_raft" => Some("minecraft:chest_boat".into()),
         _ => {
             let wood = item.strip_prefix("minecraft:")?;
-            let wood = wood
-                .strip_suffix("_chest_boat")
-                .or_else(|| wood.strip_suffix("_boat"))?;
-            BOAT_WOODS.contains(&wood).then(|| item.to_owned())
+            let (wood, chest) = match wood.strip_suffix("_chest_boat") {
+                Some(w) => (w, true),
+                None => (wood.strip_suffix("_boat")?, false),
+            };
+            BOAT_WOODS.contains(&wood).then(|| {
+                if chest {
+                    "minecraft:chest_boat".to_owned()
+                } else {
+                    "minecraft:boat".to_owned()
+                }
+            })
         }
     }
 }

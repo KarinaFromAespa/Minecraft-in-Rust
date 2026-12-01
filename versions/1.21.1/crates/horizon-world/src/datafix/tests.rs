@@ -134,3 +134,30 @@ fn block_states_from_before_the_flattening_take_their_new_names() {
         ("minecraft:stone".to_owned(), granite.to_vec())
     );
 }
+
+#[test]
+fn boats_take_the_generic_entity_id() {
+    // 1.21.1's V705 maps every boat to the generic boat entity; the
+    // per-wood boat split is 1.21.2's.
+    for (item, entity) in [
+        ("minecraft:boat", "minecraft:boat"),
+        ("minecraft:oak_boat", "minecraft:boat"),
+        ("minecraft:dark_oak_chest_boat", "minecraft:chest_boat"),
+        ("minecraft:bamboo_raft", "minecraft:boat"),
+        ("minecraft:bamboo_chest_raft", "minecraft:chest_boat"),
+    ] {
+        let mut stack = snbt(&format!(
+            "{{id: \"{item}\", Count: 1b, tag: {{EntityTag: {{}}}}}}"
+        ));
+        super::items::add_names(&mut stack);
+        let entity_tag = stack
+            .get("tag")
+            .and_then(|t| t.get("EntityTag"))
+            .expect("EntityTag");
+        assert_eq!(
+            dynamic::as_str(entity_tag.get("id")).as_deref(),
+            Some(entity),
+            "{item} should name {entity}"
+        );
+    }
+}
