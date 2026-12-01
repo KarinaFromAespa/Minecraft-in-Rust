@@ -384,8 +384,13 @@ pub fn saved_data_type(relative: &str) -> Option<Ty> {
     }
     Some(match name {
         "minecraft/custom_boss_events" => Ty::SavedCustomBossEvents,
-        "minecraft/scoreboard" => Ty::SavedScoreboard,
-        "minecraft/chunk_tickets" => Ty::SavedTickets,
+        // 1.21.5's `ScoreboardSaveData` type id is "scoreboard", flat
+        // under `data/`; the namespaced form is 26.x's (the 4772 file fix
+        // moves it). The old layout's flat file is upgraded in place.
+        "scoreboard" | "minecraft/scoreboard" => Ty::SavedScoreboard,
+        // 1.21.5's `ForcedChunksSavedData` FILE_ID is "chunks", flat under
+        // `data/`; the namespaced form is 26.x's.
+        "chunks" | "minecraft/chunk_tickets" => Ty::SavedTickets,
         "minecraft/world_border" => Ty::SavedWorldBorder,
         "minecraft/game_rules" => Ty::SavedGameRules,
         "minecraft/ender_dragon_fight" => Ty::SavedEnderDragonFight,
