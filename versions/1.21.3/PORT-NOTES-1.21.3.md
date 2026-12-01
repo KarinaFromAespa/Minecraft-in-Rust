@@ -2027,6 +2027,109 @@ executed and passed on CI (nine-slice, TNT fuse, the four body_anim
 tests, and the witch test). Rank 3-5 CLOSE:
 45/105.
 
+Group G7 (2026-12-01): items 208, 228, 229, 230, 231, 232, 233, 256 - 4 ported,
+4 no-change. Gameplay named small 3 + protocol: all eight items verified
+against the 1.21.3 jars with javap (diff.json labels ignored); the
+coordinator spot-verified each load-bearing jar claim personally. Item
+208 (CustomModelData hash): ported - the component is a single int in
+1.21.3 (`record(int value)` with DEFAULT); 1.21.4 is the record of
+floats/flags/strings/colors lists with EMPTY plus the
+getFloat/getBoolean/getString/getColor accessors. Removed the
+`bool_lists` field from the exact-hash Shape, its `of()` init and its
+`walk()` branch: a `flags` list now hashes as raw NBT bytes, never as
+booleans. New test custom_model_data_hashes_as_the_1_21_3_int pins the
+int case and the compound case (fails before the fix, passes after).
+Also removed the `model_data` and `nested_container` cases from the
+raw.rs predicate-hash table (21 -> 19): they pinned 1.21.4-form
+compounds. Item 228 (wind charge bounds): no-change -
+`AbstractWindCharge.makeBoundingBox` is no-arg in 1.21.3 (uses
+`position()`) vs a `Vec3` overload in 1.21.4, with identical math
+(normalized diff: only slot renumbering plus `aload_1` vs `position()`).
+The Rust `Projectile::bounds()` already uses the current position, -0.15
+lower, size 0.3125, matching 1.21.3 exactly. Item 229 (experiments
+screen): ported - `ExperimentsScreen.init` builds its `SwitchGrid` 310
+wide in 1.21.3 (`builder(310)`, `withInfoUnderneath(2, true)`,
+`withRowSpacing(4)`, built via `build(Consumer)`; warning
+`MultiLineTextWidget.setMaxWidth(310)`); 1.21.4 is 299 wide, built via
+`build()` + `layout()` and wrapped in a 1.21.4-only `ScrollArea`
+(absent from the 1.21.3 jars). Grid 310 -> info max width 266 (`width -
+paddingLeft - buttonWidth`, paddingLeft its default 0, buttonWidth 44,
+verified in `SwitchBuilder.lambda$build$4`). The Rust had the 1.21.4
+values (299 / 255); GRID is now 310.0 and INFO is GRID - BUTTON
+(266.0). New test the_grid_is_310_wide_as_in_1_21_3 pins grid_left(800)
+== 245, grid right edge 511, INFO == 266. Item 230 (fog colour):
+no-change - `FogRenderer.computeFogColor` differs only in form: 1.21.3
+calls `ARGB.red/green/blue/alpha(int)` + `ARGB.from8BitChannel(int)`,
+1.21.4 calls fused `ARGB.redFloat/greenFloat/blueFloat/alphaFloat(int)`;
+verified `redFloat(x) = from8BitChannel(red(x))` and
+`from8BitChannel(x) = x / 255.0f` - identical math. The Rust uses `(c >>
+16 & 255) as f32 / 255.0` etc., the 1.21.3 form. Item 231 (re-sent
+chunks): no-change - the only delta in
+`ClientChunkCache.replaceWithPacketData` is that 1.21.4 adds
+`storage.refreshEmptySections(chunk)` in the resident-chunk branch
+before `onChunkLoaded`; it re-scans sections into
+`loadedEmptySections`. 1.21.3's `Storage` has the set plus
+`addEmptySections`/`dropEmptySections` (called identically by
+`Storage.replace`/`drop` in both versions - 0-diff), but the re-send
+path does no emptiness bookkeeping, so re-sent chunks can leave stale
+emptiness (a 1.21.3 bug fixed in 1.21.4). The Rust has NO empty-section
+tracking at all: `take_resent_column`/`keep_unchanged_sections` diff
+actual section contents, re-light changed blocks and dirty changed
+sections - no cached emptiness can go stale. Only edit: a note on the
+`remote_chunk` doc comment. Item 232 (door interact): ported -
+`DoorInteractGoal.canUse` in 1.21.3 requires the navigation to open
+doors (`GroundPathNavigation.canOpenDoors`, checked after the path
+check, before the node loop); 1.21.4 drops ONLY that gate. Added the
+gate to `Interact::can_use` after the path check. Per-species
+`can_open_doors` values in the Rust already mirror vanilla 1.21.3
+(villager true, zombie via can_break_doors, piglin true, vindicator via
+raid state, bee/parrot/allay/wither false). New test
+a_mob_whose_navigation_cannot_open_doors_takes_no_door: a zombie with a
+wooden door on its path takes no door with can_open_doors false, and
+does with true. Item 233 (village walk): ported -
+`MoveThroughVillageGoal.canUse` in 1.21.3 saves the navigation's door
+flag, paths with the goal's own answer, and restores it (on both the
+direct and the fallback attempts; the door-truncation path at the end
+runs with the restored value); 1.21.4 sets it true instead. The Rust
+set `= true` after each `create_path_to`; it now saves and restores.
+Divergence is observable: a zombie with can_break_doors false got
+can_open_doors true left behind, which then matters for item 232's gate
+and later pathing. New test
+a_zombie_that_cannot_break_doors_keeps_its_navigation_closed: a zombie
+walks to a taken bed and its navigation is still closed afterwards.
+Item 256 (HolderSetCodec): no-change, behaviour - the only substantive
+difference in `homogenousList` is its factoring: 1.21.3 is
+`Codec.either(listCodec, elementCodec).xmap(...)` (with
+`ExtraCodecs.ensureHomogenous` validation and an `allowEmpty`
+short-circuit) while 1.21.4 is `ExtraCodecs.compactListCodec(elementCodec,
+listCodec)` = `Codec.either(listCodec, elementCodec).xmap(...)` with
+identical lambdas (size==1 -> right(first), else left).
+`decode`/`encode`/`lookupTag`/`decodeWithoutRegistry` are 0-diff. The
+Rust accepts a string (tag/id), a compound (inline holder) or a list
+(unchecked) - the accepted set of both versions. Only edit: the doc
+comment cited the 1.21.4 form (`compactListCodec`); it now cites the
+1.21.3 `either`+`xmap` form. Carried: the cit.rs test
+legacy_enchantment_lists_and_model_data still uses the 1.21.4-form
+custom_model_data floats syntax - a separate CIT question; no component
+decoder for `custom_model_data` was found in horizon-items - where the
+int-form component itself is decoded, if anywhere, is unverified; with
+many feature packs the 1.21.3 experiments screen has no scrolling (the
+grid overflows) - that IS the 1.21.3 form, not a defect; 1.21.4's
+`Entity` gained the `Vec3` makeBoundingBox overload used only by its
+new per-movement call sites - that belongs to an Entity item, not 228;
+if a future feature needs vanilla's empty-section light skipping, that
+tracking would have to be introduced, not just `refreshEmptySections`.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all touched leaf files except raw.rs, whose drift is
+pre-existing and untouched by this group; hash tests 9 pass (including
+the new 208 pin and the trimmed 19-case table); the 229 grid pin runs
+and passes locally. The 232 door-gate and 233 village-walk tests
+compile and pass locally but are vacuous here - no prepared resources
+exist on this VM (proven: an inverted assertion in the door test still
+passes) - their execution is owed to CI.
+Rank 3-5 CLOSE: 53/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
