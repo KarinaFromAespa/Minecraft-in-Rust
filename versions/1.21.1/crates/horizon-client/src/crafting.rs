@@ -976,7 +976,10 @@ impl Special {
             Self::RepairItem => Self::repair_pair(ctx, &stacks).is_some(),
         }
     }
-    /// `RepairItemRecipe.getItemsToCombine`.
+    /// `RepairItemRecipe.getItemsToCombine` (`canCombine`): the pair must be
+    /// of one damageable kind, one each — and both stacks actually damaged
+    /// (`has(MAX_DAMAGE)` and `has(DAMAGE)`); two pristine items do not
+    /// combine.
     fn repair_pair<'a>(
         ctx: &Context,
         stacks: &[&'a ItemStack],
@@ -984,12 +987,13 @@ impl Special {
         let [first, second] = stacks else {
             return None;
         };
-        let durable = |s: &ItemStack| ctx.facts(s).is_some_and(|f| f.max_damage > 0);
+        let combinable =
+            |s: &ItemStack| s.damage > 0 && ctx.facts(s).is_some_and(|f| f.max_damage > 0);
         (second.item == first.item
             && first.count == 1
             && second.count == 1
-            && durable(first)
-            && durable(second))
+            && combinable(first)
+            && combinable(second))
         .then_some((*first, *second))
     }
     /// `Recipe.assemble`; None is the empty stack.
@@ -2387,6 +2391,58 @@ mod tests {
         // The `item` key of older versions is no `id`, and a number names no item.
         assert!(result(r#"{"item":"ruby:ruby"}"#).is_none());
         assert!(result("42").is_none());
+    }
+
+    /// `RepairItemRecipe.canCombine` needs both stacks actually damaged
+    /// (`has(DAMAGE)` as well as `has(MAX_DAMAGE)`): two pristine swords
+    /// do not combine, and neither does one pristine sword with a damaged one.
+    #[test]
+    fn repair_needs_both_stacks_damaged() {
+        let mut facts = HashMap::new();
+        facts.insert(
+            Arc::from("minecraft:diamond_sword"),
+            Facts {
+                dye: None,
+                max_damage: 1561,
+                max_stack: 1,
+                remainder: None,
+            },
+        );
+        let recipes = Recipes {
+            crafting: vec![(
+                "repair_item".to_owned(),
+                Recipe::Special(Special::RepairItem),
+            )],
+            cooking: Vec::new(),
+            custom: HashMap::new(),
+            meta: HashMap::new(),
+            facts,
+            curses: HashSet::new(),
+            cook_index: Default::default(),
+        };
+        let pristine = ItemStack::new("minecraft:diamond_sword", 1);
+        let mut damaged = ItemStack::new("minecraft:diamond_sword", 1);
+        damaged.damage = 100;
+        let mut more_damaged = ItemStack::new("minecraft:diamond_sword", 1);
+        more_damaged.damage = 200;
+        let grid = |a: ItemStack, b: ItemStack| [Some(a), Some(b), None, None];
+        assert!(
+            recipes
+                .find(&grid(pristine.clone(), pristine.clone()), 2)
+                .is_none(),
+            "two pristine swords do not combine"
+        );
+        assert!(
+            recipes
+                .find(&grid(pristine.clone(), damaged.clone()), 2)
+                .is_none(),
+            "one pristine sword does not combine"
+        );
+        let (_, made) = recipes
+            .find(&grid(damaged, more_damaged), 2)
+            .expect("two damaged swords combine");
+        assert_eq!(&*made.item, "minecraft:diamond_sword");
+        assert!(made.damage < 1561);
     }
     #[test]
     fn a_shapeless_recipe_makes_the_item_its_bare_result_names() {
