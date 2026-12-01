@@ -1427,6 +1427,11 @@ enum WKind {
         text: Text,
         color: u32,
         centered: bool,
+        /// Whether the text casts a drop shadow (`GuiGraphics.drawString`
+        /// with `dropShadow` true). Most screen text does; a key-binds
+        /// category header (`KeyBindsList$CategoryEntry.render`) does not:
+        /// 1.21.3 draws it with `drawString(..., false)`.
+        shadow: bool,
     },
     LanguageRow {
         label: Text,
@@ -2386,11 +2391,15 @@ impl OptionsUi {
         }
     }
     fn scrollbar_x(&self, width: f32) -> f32 {
+        // `AbstractSelectionList.getScrollbarPosition` (1.21.3; `scrollBarX`
+        // in 1.21.4): the row's right edge plus the list outline padding
+        // (10). KeyBinds rows are 340 wide, the other options lists 310, so
+        // the column sits at floor(w/2) + 180 / + 165.
         (width / 2.0).floor()
             + match self.page() {
-                Page::KeyBinds => 178.0,
+                Page::KeyBinds => 180.0,
                 Page::Language => 118.0,
-                _ => 163.0,
+                _ => 165.0,
             }
     }
     fn filter_option_rows(&self, rows: Vec<Row>) -> Vec<Row> {
@@ -2997,6 +3006,7 @@ impl OptionsUi {
                 text: label,
                 color: u32::MAX,
                 centered: true,
+                shadow: true,
             },
             list: false,
             row: 0,
@@ -3030,6 +3040,7 @@ impl OptionsUi {
                         text: tr("options.title"),
                         color: u32::MAX,
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3107,6 +3118,7 @@ impl OptionsUi {
                         text: tr(Self::title(page)),
                         color: u32::MAX,
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3142,6 +3154,7 @@ impl OptionsUi {
                             text: tr("horizon.plain.official"),
                             color: 0xFFA0A0A0,
                             centered: true,
+                            shadow: true,
                         },
                         list: false,
                         row: 0,
@@ -3162,6 +3175,7 @@ impl OptionsUi {
                         text: tr(Self::title(page)),
                         color: u32::MAX,
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3179,7 +3193,7 @@ impl OptionsUi {
                         .then_with(|| lang::get(a.0).cmp(&lang::get(b.0)))
                 });
                 let row_left = cx - 170.0;
-                let scrollbar_x = row_left + 340.0 + 6.0 + 2.0;
+                let scrollbar_x = row_left + 340.0 + 10.0;
                 // VideoSettingsScreen.addTitle: a changed graphics API needs a restart.
                 if page == Page::Video && s.horizon.api != s.startup_api {
                     out.push(Widget {
@@ -3191,6 +3205,7 @@ impl OptionsUi {
                             text: tr("options.restartRequired"),
                             color: rgba(223, 80, 80, 255),
                             centered: true,
+                            shadow: true,
                         },
                         list: false,
                         row: 0,
@@ -3212,13 +3227,19 @@ impl OptionsUi {
                                 });
                         out.push(Widget {
                             x: 0.0,
-                            y: y + 7.0,
+                            // `CategoryEntry.render`: the label sits at
+                            // rowTop + entryHeight - 9 - 1, where the entry
+                            // height is itemHeight - 4 = 16, so rowTop + 6.
+                            y: y + 6.0,
                             w,
                             h: 9.0,
                             kind: WKind::Text {
                                 text: label,
                                 color: u32::MAX,
                                 centered: true,
+                                // `CategoryEntry.render` draws with
+                                // `drawString(..., false)`: no drop shadow.
+                                shadow: false,
                             },
                             list: false,
                             row: 0,
@@ -3236,6 +3257,7 @@ impl OptionsUi {
                             text: tr(name),
                             color: u32::MAX,
                             centered: false,
+                            shadow: true,
                         },
                         list: false,
                         row: 0,
@@ -3273,6 +3295,7 @@ impl OptionsUi {
                                 text: Text::empty(),
                                 color: rgba(255, 255, 0, 255),
                                 centered: false,
+                                shadow: true,
                             },
                             list: false,
                             row: 0,
@@ -3316,6 +3339,7 @@ impl OptionsUi {
                         text: tr(Self::title(page)),
                         color: u32::MAX,
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3370,6 +3394,7 @@ impl OptionsUi {
                         text: tr("options.languageAccuracyWarning"),
                         color: rgba(0xBA, 0xBA, 0xBA, 255),
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3402,6 +3427,7 @@ impl OptionsUi {
                         text: tr(Self::title(page)),
                         color: u32::MAX,
                         centered: true,
+                        shadow: true,
                     },
                     list: false,
                     row: 0,
@@ -3429,6 +3455,7 @@ impl OptionsUi {
                                     text: Text::literal(text),
                                     color: 0xFFA0A0A0,
                                     centered: true,
+                                    shadow: true,
                                 },
                                 list: false,
                                 row: 0,
@@ -3778,14 +3805,17 @@ impl OptionsUi {
                     text,
                     color,
                     centered,
+                    shadow,
                 } => {
                     if text.is_empty() {
                         batch.fill(atlas, wd.x, wd.y, wd.w, wd.h, *color);
                     } else if *centered {
                         let tw = atlas.font.width_text(text);
-                        // A list's header row (OptionsList.HeaderEntry,
-                        // KeyBindsList.CategoryEntry): a FocusableTextWidget
-                        // narrating its text, 4 pixels of padding round it.
+                        // A list's header row (`KeyBindsList.CategoryEntry`):
+                        // a FocusableTextWidget narrating its text, 4 pixels
+                        // of padding round it. (No `OptionsList.HeaderEntry`
+                        // exists in 1.21.3 or 1.21.4: both jars hold only
+                        // `Entry` and `OptionEntry`.)
                         if wd.list && *color == u32::MAX {
                             crate::widgets::narratable(|| {
                                 let x = wd.x + ((wd.w - tw) / 2.0).floor();
@@ -3803,10 +3833,10 @@ impl OptionsUi {
                             wd.x + ((wd.w - tw) / 2.0).floor(),
                             wd.y,
                             *color,
-                            true,
+                            *shadow,
                         );
                     } else {
-                        batch.text_styled(atlas, text, wd.x, wd.y, *color, true);
+                        batch.text_styled(atlas, text, wd.x, wd.y, *color, *shadow);
                     }
                 }
                 WKind::LanguageRow {
@@ -7286,6 +7316,69 @@ mod tests {
             ui.show(Page::Mouse);
             assert_eq!(ui.scrollbar_drag_y, None);
         }
+    }
+
+    #[test]
+    fn scrollbar_column_sits_ten_past_the_rows_right_edge() {
+        // `AbstractSelectionList.getScrollbarPosition` (1.21.3; `scrollBarX`
+        // in 1.21.4): the row's right edge plus the list outline padding
+        // (10). KeyBinds rows are 340 wide and centred, so the column is at
+        // floor(w/2) + 180; the other options lists' rows are 310 wide, so
+        // floor(w/2) + 165. The Language page keeps its own value: its rows
+        // are 220 wide here while vanilla's `LanguageSelectionList` rows are
+        // 270, a separate layout gap outside this item.
+        for (page, expected) in [
+            (Page::KeyBinds, 420.0),
+            (Page::Chat, 405.0),
+            (Page::Language, 358.0),
+        ] {
+            let mut ui = OptionsUi {
+                languages: languages(),
+                ..Default::default()
+            };
+            ui.show(page);
+            assert_eq!(ui.scrollbar_x(480.0), expected, "{page:?}");
+        }
+    }
+
+    #[test]
+    fn key_binds_category_header_has_no_drop_shadow() {
+        // `KeyBindsList$CategoryEntry.render` draws its label with
+        // `drawString(..., false)`; every other options-screen text keeps
+        // its shadow.
+        let s = Settings::default();
+        let mut ui = OptionsUi {
+            languages: languages(),
+            ..Default::default()
+        };
+        ui.show(Page::KeyBinds);
+        let (widgets, _, _, _) = ui.layout(&s, 480.0, 240.0);
+        let mut shadowless = 0;
+        for w in &widgets {
+            if let WKind::Text {
+                text,
+                centered,
+                shadow,
+                ..
+            } = &w.kind
+            {
+                // The category headers are the centred, bold and underlined
+                // texts (`Text::translate("key.category.minecraft.*")` with
+                // the bold+underlined style); the screen title is centred
+                // but plain, and the key names are not centred.
+                let is_header = *centered
+                    && !text.spans.is_empty()
+                    && text
+                        .spans
+                        .iter()
+                        .all(|s| s.style.bold == Some(true) && s.style.underlined == Some(true));
+                if is_header {
+                    assert!(!shadow, "{text:?}");
+                    shadowless += 1;
+                }
+            }
+        }
+        assert!(shadowless > 0, "no category header in the layout");
     }
 
     #[test]

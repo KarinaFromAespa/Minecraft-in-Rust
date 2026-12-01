@@ -1186,10 +1186,11 @@ impl Screen {
                             let server = &servers[k];
                             let icon = icons.get(&server.ip);
                             draw_server_icon(atlas, batch, icon.map(|p| p.as_slice()), i, cx, cy);
-                            batch.text(atlas, &server.name, cx + 35.0, cy + 1.0, u32::MAX, true);
-                            // OnlineServerEntry: up to two lines of MOTD, the
-                            // player count left of the status icon, all with
-                            // GuiGraphics.text's shadow.
+                            // `OnlineServerEntry.render`: the name, the MOTD
+                            // lines and the player count are all drawn with
+                            // `drawString(..., false)` in 1.21.3 — no drop
+                            // shadow. (The 1.21.4 form draws them with one.)
+                            batch.text(atlas, &server.name, cx + 35.0, cy + 1.0, u32::MAX, false);
                             let (motd, status, sprite) = match pings.get(&server.ip) {
                                 Some(Ping::Ok {
                                     motd, players, ms, ..
@@ -1242,7 +1243,7 @@ impl Screen {
                                     cx + 35.0,
                                     cy + 12.0 + 9.0 * n as f32,
                                     gray,
-                                    true,
+                                    false,
                                 );
                             }
                             let icon_x = cx + ROW_WIDTH - 4.0 - 15.0;
@@ -1254,7 +1255,7 @@ impl Screen {
                                 icon_x - sw - 5.0,
                                 cy + 1.0,
                                 gray,
-                                true,
+                                false,
                             );
                             // Hovering the row: the join arrow over the icon
                             // and the move arrows, each highlighted under
@@ -1283,8 +1284,13 @@ impl Screen {
                             }
                         }
                         Row::LanHeader => {
-                            // LANHeader's LoadingDotsWidget: the label, then
-                            // the dots on its last line, both centred.
+                            // `LANHeader.render` draws the label and the dots
+                            // itself (no `LoadingDotsWidget` in either
+                            // version): the label at rowTop + entryHeight/2 -
+                            // 9/2 = rowTop + 12, the dots 9 below it, both
+                            // centred on the screen and without a drop shadow
+                            // (`drawString(..., false)` in 1.21.3; the 1.21.4
+                            // form draws them with one).
                             let label = crate::lang::get_or(
                                 "lanServer.scanning",
                                 "Scanning for games on your local network",
@@ -1293,14 +1299,14 @@ impl Screen {
                             let lw = HudBatch::text_width(atlas, &label).ceil();
                             let lx = middle - (lw / 2.0).floor();
                             let centre = lx + (lw / 2.0).floor();
-                            batch.text(atlas, &label, lx, cy + 2.0, u32::MAX, false);
+                            batch.text(atlas, &label, lx, cy + 10.0, u32::MAX, false);
                             let dots = loading_dots(millis);
                             let dw = HudBatch::text_width(atlas, dots).ceil();
                             batch.text(
                                 atlas,
                                 dots,
                                 centre - (dw / 2.0).floor(),
-                                cy + 28.0 - 9.0 - 2.0,
+                                cy + 19.0,
                                 gray,
                                 false,
                             );
