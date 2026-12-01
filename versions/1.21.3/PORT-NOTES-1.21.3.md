@@ -2538,7 +2538,7 @@ signs.rs:88's doc comment cites AbstractSignRenderer.getDarkColor, the 1.21.4-on
 class name (implementation matches both versions).
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); no Rust files touched, so no
-rustfmt run was needed.
+rustfmt run was needed. CI crate-tests 46571098789 SUCCESS on exact head cc0ea3c3.
 Rank 3-5 CLOSE: 93/105.
 
 ## Status
