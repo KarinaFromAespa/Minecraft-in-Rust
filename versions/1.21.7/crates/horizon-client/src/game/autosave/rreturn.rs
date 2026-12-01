@@ -11847,7 +11847,9 @@ pub fn prewarm_reverse_sound(game: &Game<'_>, identifier: &str) {
         return;
     }
     let asset_path = format!("assets/{namespace}/{sound_path}");
-    if let Ok(bytes) = game.pack.source.read(&asset_path) {
+    // 1.21.7 has no pack source reader: read the asset straight off disk
+    // from the resource root the audio engine itself resolves against.
+    if let Ok(bytes) = std::fs::read(game.options.resources.join(&asset_path)) {
         let _ = audio_worker_tx().send(DecodeAudioJob {
             key: cache_key,
             bytes,
@@ -18650,7 +18652,7 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
         breath_clouds,
         fangs: game.fangs.list.clone(),
         thrown_potions: game.potions.rreturn_capture_thrown(),
-        particles: game.particles.live().cloned().collect(),
+        particles: game.particles.live().iter().cloned().collect(),
         elder_guardians: if game.creatures.elder_apparition > 0 {
             vec![game.creatures.elder_apparition]
         } else {

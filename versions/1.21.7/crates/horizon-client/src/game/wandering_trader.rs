@@ -34,6 +34,27 @@ impl Default for Spawner {
         }
     }
 }
+impl Spawner {
+    /// The spawner's clock as the `wandering_trader.dat` tag, built from
+    /// the live state instead of written to disk: the same tag
+    /// [`Game::save_wandering_trader`] writes. `None` before the data has
+    /// been loaded, when there is no live state to capture.
+    pub(super) fn to_save(&self) -> Option<Tag> {
+        if !self.loaded {
+            return None;
+        }
+        Some(Tag::compound([
+            (
+                "data",
+                Tag::compound([
+                    ("spawn_delay", Tag::Int(self.spawn_delay)),
+                    ("spawn_chance", Tag::Int(self.chance)),
+                ]),
+            ),
+            ("DataVersion", Tag::Int(horizon_world::DATA_VERSION)),
+        ]))
+    }
+}
 impl Creatures {
     /// A fresh spawner for a newly opened world.
     pub(super) fn reset_trader(&mut self) {
@@ -47,7 +68,7 @@ impl Game<'_> {
             .join("minecraft")
             .join("wandering_trader.dat")
     }
-    fn load_trader_data(&mut self) {
+    pub(super) fn load_trader_data(&mut self) {
         if self.creatures.trader.loaded {
             return;
         }

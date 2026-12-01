@@ -37,6 +37,11 @@ impl Traveller {
     pub fn cooldown(&self) -> i32 {
         self.state.cooldown
     }
+
+    /// Set the entity's portal cooldown, the ticks it stays out of a portal.
+    pub fn set_cooldown(&mut self, cd: i32) {
+        self.state.cooldown = cd;
+    }
 }
 
 /// The End gateway block an entity's box swept through

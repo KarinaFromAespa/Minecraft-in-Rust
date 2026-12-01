@@ -178,7 +178,7 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
         breath_clouds,
         fangs: game.fangs.list.clone(),
         thrown_potions: game.potions.rreturn_capture_thrown(),
-        particles: game.particles.live().cloned().collect(),
+        particles: game.particles.live().iter().cloned().collect(),
         // 1.21.7 keeps no per-guardian list: a single `elder_apparition`
         // countdown on `Creatures` stands in for the whole apparition.
         elder_guardians: if game.creatures.elder_apparition > 0 {
