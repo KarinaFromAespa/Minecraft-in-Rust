@@ -540,6 +540,135 @@ what the Rust module mirrors. All five ported; rank 2 is
   `finalizeExplosion` (`lan_particles.rs`); MoveVehicle
   pitch + boarding yaw (`remote_vehicles.rs`).
 
+## Rank 2, batch 2: items 16–20 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported, one
+no-change; rank 2 is 10/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`.
+
+- **Item 16 (render.rs, ported — 4 changes).**
+  Salmon always renders `salmon#main` (1.21.1 has no
+  `Salmon$Variant`; the small/large size models are
+  1.21.2-new). `setupRotations` autospin/Drowned/Phantom
+  use the live pitch (`getXRot()`) instead of the lerped
+  pitch (1.21.2 `extractRenderState` `xRot`); Fox keeps
+  its lerp. `BODY_PARTS` extended 6 to 12 in
+  `getAllParts` pre-order (head, hat, body, jacket,
+  arms+sleeves, legs+pants); ear/cloak are separate
+  layers, not baked parts. Stuck-in-body
+  `PlacementStyle`/`snapToFace` removed (1.21.2-only);
+  every copy lands in-cube, and the dead `on_surface`
+  flag dropped from `stuck_in_body` and its
+  `perspective.rs` caller. All 8 `removed=true` flags
+  verified inverted (1.21.2-new classes, absent in
+  1.21.1). 28 named methods judged. Carried: the
+  baby-model architecture (systematic `*_baby` keys vs
+  1.21.1 `AgeableListModel` scaling; baby wolf armor
+  guard, baby cat collar); the sheep wool/undercoat
+  layer structure vs 1.21.1's single `SheepFurLayer`
+  (needs the prepare key-mapping answer); the salmon
+  translate(0,0,-0.4) missing in `aquatic.rs`; the
+  `equine` `_baby` texture suffix with no such assets;
+  the wolf armor dyed overlay unverified.
+- **Item 17 (native_hooks.rs, no-change — doc-only).**
+  `ScheduledTickAccess` does not exist in 1.21.1
+  (1.21.2-only); docs now cite
+  `LevelAccessor.scheduleTick`. `Level.canHaveWeather`
+  is absent in 1.21.1; the doc cites
+  `hasSkyLight && !hasCeiling`. `getMinY` is the 1.21.2
+  rename of `getMinBuildHeight`. The `releaseUsing` doc
+  no longer attributes the `used` out-param/cooldown to
+  1.21.1 vanilla. All 46 named methods judged; the
+  hooks are a dispatch-only mod-API layer whose
+  contracts match 1.21.1. Carried (confirmed): the
+  1.21.2 component reads return nothing for real 1.21.1
+  data — food cannot be eaten, netherite burns, the
+  enchanting table offers nothing, anvil repair broken
+  (`DataComponents` registry verified: 1.21.1 has
+  FOOD/FIRE_RESISTANT only); the slime spawner/peaceful
+  check order wrong in `spawn_rules.rs`;
+  `split_dead_cube` missing child propagation + the
+  0.25 vs 0.26 offset; the `handleBlockBreakAction`
+  y == maxBuildHeight check missing in the guest path.
+  Unverified: `useItemOn` body, the hover-name/tooltip
+  builders, the `forEachModifier` fallback, the
+  `use_hand` flow.
+- **Item 18 (armor_stands.rs, ported — 2 changes).**
+  The 1.21.2 mob-griefing early return removed from
+  `command_damage_stand` (1.21.1 `ArmorStand.hurt` has
+  no such gate). `cause_stand_damage` now posts
+  `minecraft:entity_damage` via `stand_game_event`
+  when the stand survives, matching 1.21.1
+  `causeDamage`. Comment corrected: `WingsLayer`
+  (1.21.2) is `ElytraLayer` in 1.21.1 (`WingsLayer`
+  absent in 1.21.1 — the flag was not inverted). 21
+  named methods judged. Carried: the `EntityType`
+  renames (`MobSpawnType`→`EntitySpawnReason`, Level vs
+  ServerLevel, Optional loot table, per-wood
+  boats/Creaking); the `HumanoidArmorLayer`/
+  `SmithingScreen` `ArmorItem` gate vs the 1.21.2
+  component gate (needs an `ArmorItem` predicate in
+  item data); `ArmorStand.canTakeItem`'s `is_disabled`
+  check missing in `dispenser.rs`; `canUseSlot` lives
+  in `entities.rs`; `AbstractSkullBlock` `Equipable`
+  (HEAD slot) in 1.21.1.
+- **Item 19 (arrows.rs, ported — 1 change).**
+  `AbstractArrow.onHitBlock`'s back-off is now the hit
+  location minus the movement normalized and scaled by
+  0.05 (1.21.1); the signum-per-axis form was 1.21.2's.
+  `on_hit_block` calls `back_off`; the unused `signum`
+  helper removed; the `EnderMan.hurt` doc mention
+  fixed. All 25 named methods judged; the `removed`
+  flags were correct this time (no inversion). Carried:
+  the `AbstractArrow.lerpMotion` unstick leak in
+  `game/remote.rs` `remote_motion` (a grounded
+  arrow/trident unsticks on lerp with nonzero motion);
+  `Projectile.getOwner`/`hitTargetOrDeflectSelf`/
+  deflect dispatch and the `check_left_owner`
+  root-vehicle case live in `projectiles.rs`/game code;
+  `mayBreak` in `game/creatures.rs`; the
+  add/readAdditionalSaveData keys in `entity_nbt.rs`;
+  `BaseFireBlock.onPlace` elsewhere.
+- **Item 20 (piglin.rs, ported — 8 changes).**
+  Hoglin conversion uses `Params::KEEP_ALL` (1.21.1
+  `convertTo(ZOGLIN, true)` copies equipment and
+  `canPickUpLoot`). Conversion gated on `converting()`
+  (NoAI piglins/hoglins no longer zombify). Brute
+  player pickup gated to 12 blocks
+  (`PiglinBruteAi.TARGETING_RANGE`, acquisition-only).
+  `BabyFollowAdult` speed 0.6 (was 1.1). `piglin_hurt`
+  and `HuntHoglin::start` set anger 600
+  (`setAngerTarget`) and the hoglin hunt wait.
+  `hoglin_anim`: baby head set absolutely (lerp 2.0 to
+  5.0), mane -3.0 baby / -7.0 adult.
+  `broadcast_anger` implements
+  `setAngerTargetIfCloserThanCurrent`.
+  `AbstractPiglinModel` flag verified inverted (absent
+  in 1.21.1). All 20 named methods judged; candidate
+  (E) withdrawn as wrong (`canHunt()` stays true with
+  `HUNTED_RECENTLY`). Carried: `canReplaceCurrentItem`
+  crossbow/`piglin_preferred_weapons` in
+  `game/piglins.rs` (the tag does not exist in 1.21.1);
+  `getArmPose` `TieredItem` breadth needs item data in
+  the anim path; Zoglin closest-target priority and the
+  Hoglin breeding check need `goals.rs` state;
+  `receive_attack_target` player-skip needs
+  `creatures.rs` plumbing; broadcast recipients'
+  `ANGRY_AT` and the throw-gated-on-hurt-success need a
+  `MobEvent` change.
+
+Setup note (batch 2): the `--no-checkout` + sparse-checkout
+worktrees came up with an empty index (status showed
+everything deleted); each recovered with a plain
+`git checkout HEAD` in the worktree, which populated the
+sparse paths and left status clean. Bare `javap` is not on
+this VM's PATH — use `~/workspace/tools/jdk-25/bin/javap`
+(two workers first diffed "command not found" errors
+before catching it).
+
 Setup note: the five parallel workers' full `git worktree
 add` checkouts failed concurrently (exit 128, "Could not
 reset index file to revision 'HEAD'") — each recovered
