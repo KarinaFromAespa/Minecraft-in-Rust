@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_mouse_button(
     game: &mut Game<'_>,
     button: i32,

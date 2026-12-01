@@ -1,28 +1,32 @@
-use super::super::{
-    native_lifecycle::WorldPhase,
-    Game, LanHost,
-};
+use super::super::{native_lifecycle::WorldPhase, Game};
 use super::adaptive::tick_autosave_on_server;
 use super::capture::create_checkpoint_on_server;
 use super::hydration::hydrate_slot_from_disk_on_server;
 use super::load_disk::load_checkpoint_from_disk;
 use super::restore::rollback_checkpoint_on_server;
 use super::restore_client::apply_client_level_rollback;
+use super::scrub::{
+    cancel_scrub, commit_scrub, is_held_scrub, is_scrubbing, on_frame_render_pre,
+    on_mouse_scroll, render_hud, start_scrub, step_scrub_ticks,
+};
+use super::scrub_audio::clear_reverse_audio_cache;
+use super::scrub_server::{clear_server_scrub, record_server_tick};
+use super::scrub_timeline::with_scrub_ring_mut;
 use super::snapshots::*;
 use super::storage::has_disk_checkpoint;
+use super::tracker::loop_tracker;
 use super::types::*;
 use super::ui::{load_saved_settings, save_current_settings};
+use std::collections::HashSet;
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
-    if !game.playing() {
+    if !game.native_playing() {
         return;
     }
 
-    let scrub_key = game
-        .mod_key(MOD_ID, "scrub")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.u".to_owned());
+    let scrub_key = game.native_mod_key(MOD_ID, "scrub", "key.keyboard.u");
 
     let is_scrub_key = key == scrub_key
         || key.eq_ignore_ascii_case("key.keyboard.u")
@@ -85,18 +89,9 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
     if !pressed {
         return;
     }
-    let save_key = game
-        .mod_key(MOD_ID, "save")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f6".to_owned());
-    let load_key = game
-        .mod_key(MOD_ID, "load")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f7".to_owned());
-    let mode_key = game
-        .mod_key(MOD_ID, "anchor_menu")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f8".to_owned());
+    let save_key = game.native_mod_key(MOD_ID, "save", "key.keyboard.f6");
+    let load_key = game.native_mod_key(MOD_ID, "load", "key.keyboard.f7");
+    let mode_key = game.native_mod_key(MOD_ID, "anchor_menu", "key.keyboard.f8");
 
     if key == save_key {
         if let Some(server) = &game.integrated {
@@ -417,7 +412,8 @@ pub fn intercept_guest_die(
     if gi >= host.hub.guests.len() {
         return ControlFlow::Continue(());
     }
-    host.hub.guests.update(gi, |g| {
+    {
+        let g = &mut host.hub.guests[gi];
         g.health = 20.0;
         g.dead = false;
         g.death_time = 0;
@@ -441,7 +437,7 @@ pub fn intercept_guest_die(
             m.health.indicated_dir = None;
             let _ = m.set_health(20.0, false);
         }
-    });
+    }
     ControlFlow::Break(())
 }
 

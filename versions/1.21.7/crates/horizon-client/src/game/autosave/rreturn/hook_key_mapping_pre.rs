@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_key_mapping_pre(
     game: &mut Game<'_>,
     mapping: &str,

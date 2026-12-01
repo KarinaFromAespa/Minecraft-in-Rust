@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_frame_visuals(
     game: &Game<'_>,
     lines: &mut Vec<horizon_client::gizmos::Line>,

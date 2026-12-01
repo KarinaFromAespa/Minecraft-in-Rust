@@ -50,11 +50,11 @@ impl HookExt for Hook {
         state_bobbing: bool,
     ) -> Self {
         let p = Vec3::new(pos[0], pos[1], pos[2]);
-        let mut hook = Hook::remote(id, p, [0; 4]);
+        let mut hook = Hook::remote(id, p);
         hook.previous = Vec3::new(prev[0], prev[1], prev[2]);
         hook.velocity = Vec3::new(vel[0], vel[1], vel[2]);
         if rng_state != 0 {
-            hook.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(rng_state));
+            hook.random = LegacyRandom::from_state(rng_state);
         }
         hook.nibble = nibble;
         hook.time_until_lured = time_until_lured;
@@ -160,7 +160,7 @@ impl GameFishingExt for Game<'_> {
                 h.state = State::Bobbing;
             }
             if rng_state != 0 {
-                h.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(rng_state));
+                h.random = LegacyRandom::from_state(rng_state);
             }
         } else {
             let mut hook = Hook::rreturn_create_full(

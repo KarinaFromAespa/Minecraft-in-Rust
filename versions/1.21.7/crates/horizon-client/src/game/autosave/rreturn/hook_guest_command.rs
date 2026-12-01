@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_guest_command(
     game: &mut Game<'_>,
     conn: u32,

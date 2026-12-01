@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_render_frame_pre(
     game: &mut Game<'_>,
     world_partial: f32,

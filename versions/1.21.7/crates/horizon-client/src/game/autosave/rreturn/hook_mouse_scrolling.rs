@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_mouse_scrolling(
     game: &mut Game<'_>,
     scroll: [f64; 2],

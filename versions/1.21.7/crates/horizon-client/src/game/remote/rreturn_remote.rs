@@ -9,7 +9,7 @@ impl RemoteExt for Remote {
         self.camera = None;
         self.use_item = None;
         self.predictions.clear();
-        self.menu = ClientMenu::default();
+        self.menu = None;
         self.craft_result = None;
         self.menu_title = None;
         self.use_target = None;
@@ -22,7 +22,7 @@ impl RemoteExt for Remote {
         self.pending_items.clear();
         self.flash_on_set_health = false;
         self.destroying = None;
-        self.destroying_item = None;
+        self.destroying_item = String::new();
         self.is_destroying = false;
         self.destroy_delay = 0;
         self.pending_keys.clear();

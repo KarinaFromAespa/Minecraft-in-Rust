@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_guest_die(
     game: &mut Game<'_>,
     gi: usize,

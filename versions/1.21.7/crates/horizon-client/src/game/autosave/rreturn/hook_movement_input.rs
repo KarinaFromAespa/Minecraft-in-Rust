@@ -1,3 +1,4 @@
+use crate::game::Game;
 fn hook_movement_input(
     game: &Game<'_>,
 ) -> std::ops::ControlFlow<horizon_client::sprint::Keys> {
