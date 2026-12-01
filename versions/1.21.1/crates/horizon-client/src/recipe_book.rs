@@ -1734,7 +1734,7 @@ mod tests {
         )
         .unwrap();
         let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
-        let recipes = Recipes::from_sources(&root, &items, &PackOverlay::NONE, Vec::new()).unwrap();
+        let recipes = Recipes::load(&root, &items, &PackOverlay::NONE).unwrap();
         let book = Book::build(&recipes, &items);
         std::fs::remove_dir_all(&root).unwrap();
         assert!(book.entry("minecraft:empty").is_none());
