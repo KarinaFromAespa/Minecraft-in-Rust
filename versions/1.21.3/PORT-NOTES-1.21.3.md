@@ -2497,7 +2497,7 @@ from both versions, documented in translucency.rs as 'Sub-block movement
 needs no upload'.
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); no Rust files touched, so no
-rustfmt run was needed.
+rustfmt run was needed. CI crate-tests 46567917612 SUCCESS on exact head a9d4001d.
 Rank 3-5 CLOSE: 85/105.
 
 ## Status
