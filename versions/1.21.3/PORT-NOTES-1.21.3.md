@@ -2611,7 +2611,7 @@ while 1.21.3 preserves the live scroll amount through every refresh -
 unverified as a live defect, pre-existing, not this delta.
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); no files changed, so no rustfmt
-run was needed.
+run was needed. CI crate-tests 46577208175 SUCCESS on exact head dec7e7f9.
 Rank 3-5 CLOSE: 105/105.
 
 ## Status
