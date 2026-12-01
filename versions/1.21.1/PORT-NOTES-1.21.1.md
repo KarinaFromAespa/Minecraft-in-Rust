@@ -258,8 +258,22 @@ against the diff labels.
   `version.rs` or `ids.rs`.
 
 Forced `cargo check -j 1 -p horizon-world -p horizon-client` on
-the touched crates: 0 errors, 0 warnings. Crate-tests run id
-(to be filled after dispatch): —.
+the touched crates: 0 errors, 0 warnings. Crate-tests:
+branch run 46621135301 on head 5e69876f (failure) vs
+main-baseline run 46623840533 on main@32ce183a (failure).
+Failed job sets match exactly (resolve ok, `crate tests
+1.21.1 (linux)` fails, `defect suite 1.21.1` ok, on both),
+and the branch fails no test the baseline does not: branch
+38 failures, baseline 64, branch-only set empty — so the
+branch is CI-green by the proven-identical rule. The branch
+additionally fixes 26 `title::tests::*` tests that fail on
+main (the 26.3-form title code) and pass with the no-filefix
+form. The 38 shared failures are pre-existing in the 1.21.1
+tree on main, including the file-fixer fixture trap (test
+worlds at DataVersion 4079/4899 and chunks at 4000, all newer
+than this tree's 3955, so the upgrader — which never
+downgrades — leaves them unstamped); fixing those fixtures
+is test-health work for the line, not this port.
 
 ## Verification
 
