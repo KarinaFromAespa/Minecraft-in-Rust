@@ -1106,3 +1106,106 @@ warnings (7m39s) — this is what caught the E0061 at
 after the fix, both fixed on the branch before CI.
 rustfmt clean on all five touched leaf files
 (`gfx.rs` not formatted — it is a module root).
+
+## Rank 2, batch 5: items 31–35 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported, one
+no-change; rank 2 is 25/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`.
+
+- **Item 31 (anim.rs, ported — 7 changes).**
+  Crouching legs y = 12.2 absolute (1.21.2 has no 12.2f
+  anywhere in `HumanoidModel`); the spyglass arm must
+  not bob (`bobModelPart` guarded on `!= SPYGLASS`);
+  the attack animation has no `ageScale` in 1.21.1
+  (baby arms swing unscaled); the sheep baby head has
+  no `ageScale` (`head.y = 6.0 + eatScale·9.0`); the
+  drowned throw pose is applied twice (super poses once,
+  `DrownedModel` re-applies `xRot·0.5 − π`); the
+  drowned humanoid swim stroke (`h.swim` now set in the
+  zombie branch); swim attack-arm zeroing gated on
+  `swing > 0` with the unnamed-swing fallback to the
+  main arm. 7 new pinning tests, EXECUTED locally:
+  `cargo test -p horizon-client-lib --lib mobs::anim`
+  — 22 passed, 0 failed (15 pre-existing + 7 new).
+  Carried: enderman carrying/creepy branches
+  (`mobs/enderman.rs`); piglin baby ear 5° vs vanilla
+  30°, dancing left arm y +1.0, ADMIRING_ITEM/MELEE
+  pose selection (`mobs/piglin.rs`); the hat hierarchy
+  (sibling in 1.21.1 `createMesh` vs child in 1.21.2)
+  unverified — needs prepared 1.21.1 resources; the
+  swim head lerp needs prev-frame state in `AnimState`
+  (outside this file).
+- **Item 32 (tame.rs, ported — 4 changes).**
+  Baby wolf/cat/ocelot animation is the 1.21.1
+  adult-tree form (no `WOLF_BABY`/`CAT_BABY`/
+  `OCELOT_BABY` in `ModelLayers`, no `FelineModel` —
+  baby branches and halved deltas removed).
+  `giveMorningGift` rewritten to the 1.21.1
+  `randomTeleport` form (the tags
+  `entities_can_teleport_to` /
+  `dangerous_for_teleportation` exist in neither jar).
+  Cat bed goals use `#beds`/chest/lit furnace, not
+  `cats_can_lie_on`/`cats_can_sit_on` (absent from both
+  jars). `CatRelaxOnOwnerGoal.stop()` RNG draw gated
+  on the dawn window (0.77, 0.8). 6 new pinning tests
+  (CI-owed). Carried: the dead teleport tags are still
+  used in `mobs/enderman.rs`,
+  `game/commands/world_cmds.rs`, `game/consume.rs`;
+  the `CatRelaxOnOwnerGoal` foot computation
+  (opposite-of-facing vs `FACING.map`) unsettled.
+- **Item 33 (recipe_book.rs, ported — 3 changes).**
+  `Settings::write` emits all 8 booleans (4 types ×
+  `putBoolean` open/filtering); `Settings::read_valid`
+  is a lenient load (missing list reads empty; no
+  `loadUntrusted` in either version); `Book::build`
+  skips `isSpecial() || isIncomplete()` recipes.
+  Doc corrections to the 1.21.1 names (`PlaceRecipe`,
+  `RecipeBookCategories`, `setupCollections`,
+  `ClientboundRecipePacket`). 3 new pinning tests
+  (CI-owed). Carried: the display-system architecture
+  (this file + `game/recipe_book.rs` +
+  `protocol/packets/recipes.rs` are built on 1.21.2
+  displays, absent in 1.21.1); the ghost fuel table —
+  the `minecraft:cooking_fuel` component does not
+  exist, so `Providers::burn_time` returns 0 for all
+  vanilla fuels; recipe ordering is registration order,
+  1.21.1 uses hash order.
+- **Item 34 (network/codec, no-change — doc-only).**
+  19 of 22 `ByteBufCodecs` pairs byte-identical modulo
+  constant-pool indices; 1.21.2 adds 4 codecs (fixed
+  `LONG`, `ROTATION_BYTE`, `OPTIONAL_VAR_INT`,
+  `CONTAINER_ID`) and Rust already mirrors the 1.21.1
+  forms. The component registry (57 entries) matches
+  the 1.21.1 jar exactly. Comment-only corrections in
+  `entity_data.rs`, `item.rs`, `play/tests.rs`. Protocol
+  tests 421 passed / 2 failed (the same pre-existing
+  sandbox-network pair). Carried: `SpawnInfo` is the
+  1.21.2 form (`sea_level` absent in 1.21.1
+  `CommonPlayerSpawnInfo`; game types are bytes);
+  `SetTime` is the 26.3 form (clocks, no dayTime);
+  `PlaceGhostRecipe`/`PlaceRecipe` are the 1.21.2 forms
+  (VarInt + `RecipeDisplay` vs byte +
+  `ResourceLocation`).
+- **Item 35 (ai.rs, ported — 1 change).**
+  `eating_sound` now covers only Cat/Fox/Sniffer (the
+  1.21.1 hooks); `playEatingSound` is absent from the
+  whole 1.21.1 server jar and added in 1.21.2;
+  Armadillo/Pig/Frog/Goat have no 1.21.1 eating-sound
+  hook. Pinning test
+  `feeding_plays_only_the_1_21_1_eating_sounds`
+  (CI-owed). Carried: the endermite/silverfish spawner
+  exemption in `spawn_rules.rs` is 1.21.2-only; Vex
+  limited-life damage uses `Generic` instead of
+  `starve`; land-animal ambient interval default is 80,
+  not 120; `Animal.actuallyHurt` `resetLove` missing
+  from damage paths; `TEMPT_RANGE` does not exist in
+  1.21.1 (still referenced in `animal_brain.rs`,
+  `goals/tempt.rs`, `happy_ghast.rs`, `sulfur_cube.rs`,
+  `chat.rs`); creaking tree-wide (no creaking in
+  1.21.1).
+
+CI (batch 5): crate-tests run TBD on docs head TBD.
