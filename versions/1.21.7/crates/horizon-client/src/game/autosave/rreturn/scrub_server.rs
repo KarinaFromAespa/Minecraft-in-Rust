@@ -343,7 +343,7 @@ fn capture_chunk_entities_parked(
                 id: t.id,
                 nbt: t.to_nbt(uuid, registry, raw),
                 previous: t.previous,
-                in_ground_time: t.in_ground_time,
+                in_ground_time: t.in_ground_time as i32,
                 no_physics: t.no_physics,
                 owner: t.owner,
                 guest: t.guest,
@@ -374,7 +374,9 @@ fn capture_chunk_entities_parked(
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
+                // 1.21.7's `Breath` has no motion: vanilla area-effect clouds
+                // are stationary, so captures record a zero velocity.
+                motion: [0.0; 3],
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -603,8 +605,8 @@ impl UnloadedChunkJournal {
 
         for (&dim, parked) in &game.levels.parked {
             let p_cursor = self.touch_cursors.get(&dim).copied();
-            let p_touched: Option<Vec<(i32, i32)>> = p_cursor
-                .and_then(|c| parked.world.chunks.touched_since(c).map(|it| it.copied().collect()));
+            let p_touched: Option<Vec<(i32, i32)>> =
+                p_cursor.and_then(|c| touched_chunk_keys(&parked.world.chunks, c));
             if let Some(keys) = p_touched {
                 let mut seen = HashSet::with_capacity(keys.len());
                 for (cx, cz) in keys {
@@ -620,7 +622,7 @@ impl UnloadedChunkJournal {
                 }
             }
             self.touch_cursors
-                .insert(dim, parked.world.chunks.touch_cursor());
+                .insert(dim, parked.world.chunks.membership_revision());
         }
     }
 
@@ -830,7 +832,7 @@ struct CowGuestRecord {
     vehicle_order: i64,
     vehicle_good: Option<[f64; 3]>,
     spawn: Option<[f64; 3]>,
-    respawn_elsewhere: Option<(String, [i32; 3], f32, f32, bool)>,
+    respawn_elsewhere: Option<(String, [i32; 3], f32, bool)>,
     last_death: Option<(String, [i32; 3])>,
     health: f32,
     absorption: f32,
@@ -1263,7 +1265,7 @@ struct CowLevelRecord {
     persist_raw_changes: Vec<(u32, Option<Arc<Tag>>)>,
     persist_passenger_slots: Arc<HashMap<u32, Vec<super::super::persist::PassengerSlot>>>,
     raids_mem: Option<Arc<Raids>>,
-    last_hurt_by_player: Arc<HashMap<u32, Option<u32>>>,
+    last_hurt_by_player: Arc<HashMap<u32, PlayerCredit>>,
     love_cause: Arc<HashMap<u32, Option<u32>>>,
 }
 
@@ -1629,8 +1631,8 @@ fn empty_passenger_slots() -> Arc<HashMap<u32, Vec<super::super::persist::Passen
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
-fn empty_hurt_by_player() -> Arc<HashMap<u32, Option<u32>>> {
-    static E: OnceLock<Arc<HashMap<u32, Option<u32>>>> = OnceLock::new();
+fn empty_hurt_by_player() -> Arc<HashMap<u32, PlayerCredit>> {
+    static E: OnceLock<Arc<HashMap<u32, PlayerCredit>>> = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
@@ -2517,10 +2519,14 @@ fn capture_cow_level_direct(
     } else {
         Arc::new(game.persist.passenger_slots.clone())
     };
+    // The record keeps the killer as a UUID (`PlayerCredit`), like the
+    // snapshot: the guest connection behind `game.last_hurt_by_player`
+    // cannot be resolved at materialize time, when there is no game or hub.
+    // A credit whose guest has already left is dropped, as in capture.
     let last_hurt_by_player = if game.last_hurt_by_player.is_empty() {
         empty_hurt_by_player()
     } else {
-        Arc::new(game.last_hurt_by_player.clone())
+        Arc::new(hurt_by_player_from_game(game))
     };
     let love_cause = if game.love_cause.is_empty() {
         empty_love_cause()
@@ -2719,11 +2725,20 @@ fn capture_cow_parked_direct(
     let dropped = cow_stamped!(dropped, dropped_stamp, parked.dropped);
     let orbs = cow_stamped!(orbs, orbs_stamp, parked.orbs);
     let tnts = cow_stamped!(tnts, tnts_stamp, parked.tnts);
-    let paintings = cow_stamped!(paintings, paintings_stamp, parked.paintings);
-    let item_frames = cow_stamped!(item_frames, frames_stamp, parked.item_frames);
+    // 1.21.7 keeps these lists as plain `Vec`s with no join stamp: wrap them
+    // in a fresh `JoinList` so the stamp machinery still applies. A fresh
+    // stamp never matches the previous tick's, so these four always clone;
+    // the dedup is unrecoverable without a game-side stamp or `PartialEq`.
+    let paintings_live = horizon_client::join_seq::JoinList::from(parked.paintings.clone());
+    let paintings = cow_stamped!(paintings, paintings_stamp, paintings_live);
+    let item_frames_live =
+        horizon_client::join_seq::JoinList::from(parked.item_frames.clone());
+    let item_frames = cow_stamped!(item_frames, frames_stamp, item_frames_live);
     let armor_stands = cow_stamped!(armor_stands, stands_stamp, parked.armor_stands);
-    let cushions = cow_stamped!(cushions, cushions_stamp, parked.cushions);
-    let crystals = cow_stamped!(crystals, crystals_stamp, parked.crystals);
+    let cushions_live = horizon_client::join_seq::JoinList::from(parked.cushions.clone());
+    let cushions = cow_stamped!(cushions, cushions_stamp, cushions_live);
+    let crystals_live = horizon_client::join_seq::JoinList::from(parked.crystals.clone());
+    let crystals = cow_stamped!(crystals, crystals_stamp, crystals_live);
 
     let projectiles = cow_stamped_or_empty!(
         projectiles,
@@ -2738,12 +2753,16 @@ fn capture_cow_parked_direct(
     let others = if parked.others.is_empty() {
         empty_others()
     } else {
-        Arc::new(parked.others.clone())
+        Arc::new(horizon_client::join_seq::JoinList::from(
+            parked.others.clone(),
+        ))
     };
     let fangs = if parked.fangs.list.is_empty() {
         empty_fangs()
     } else {
-        Arc::new(parked.fangs.list.clone())
+        Arc::new(horizon_client::join_seq::JoinList::from(
+            parked.fangs.list.clone(),
+        ))
     };
 
     let tridents = if parked.tridents.is_empty() {
@@ -2762,7 +2781,7 @@ fn capture_cow_parked_direct(
                         id: t.id,
                         nbt: t.to_nbt(uuid, registry, raw),
                         previous: t.previous,
-                        in_ground_time: t.in_ground_time,
+                        in_ground_time: t.in_ground_time as i32,
                         no_physics: t.no_physics,
                         owner: t.owner,
                         guest: t.guest,
@@ -2807,7 +2826,10 @@ fn capture_cow_parked_direct(
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
+                        // 1.21.7's `Breath` has no motion: vanilla area-effect
+                        // clouds are stationary, so captures record a zero
+                        // velocity.
+                        motion: [0.0; 3],
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -2848,7 +2870,14 @@ fn capture_cow_parked_direct(
     let block_events = if parked.block_ticks.block_events.is_empty() {
         empty_block_events()
     } else {
-        Arc::new(parked.block_ticks.block_events.clone())
+        Arc::new(
+            parked
+                .block_ticks
+                .block_events
+                .iter()
+                .cloned()
+                .collect::<VecDeque<_>>(),
+        )
     };
     let moving_pistons = if parked.block_ticks.moving_pistons.is_empty() {
         empty_moving_pistons()
@@ -3954,7 +3983,7 @@ impl ServerScrubJournal {
                     border: (*lrec.border).clone(),
                     shulker_anims: (*lrec.shulker_anims).clone(),
                     gateway_anims: (*lrec.gateway_anims).clone(),
-                    fangs: (*lrec.fangs).clone(),
+                    fangs: (*lrec.fangs).to_vec(),
                     ominous_spawners: (*lrec.ominous_spawners).clone(),
                     portals_entities: (*lrec.portals_entities).clone(),
                     lectern_pulses: (*lrec.lectern_pulses).clone(),
@@ -3983,7 +4012,7 @@ impl ServerScrubJournal {
                     item_frames: (*lrec.item_frames).clone(),
                     armor_stands: (*lrec.armor_stands).clone(),
                     cushions: (*lrec.cushions).clone(),
-                    others: (*lrec.others).clone(),
+                    others: (*lrec.others).to_vec(),
                     crystals: (*lrec.crystals).clone(),
                     dragon: lrec.dragon.as_deref().cloned(),
                     tridents: (*lrec.tridents).clone(),
@@ -4043,7 +4072,7 @@ impl ServerScrubJournal {
             phantom_tick: rec.phantom_tick,
             player_extra: (*rec.player_extra).clone(),
             shoulder_time: (*rec.shoulder_time).clone(),
-            fangs: (*rec.fangs).clone(),
+            fangs: (*rec.fangs).to_vec(),
             ominous_spawners: (*rec.ominous_spawners).clone(),
             portals_entities: (*rec.portals_entities).clone(),
             end_gateway_cooldowns: (*rec.end_gateway_cooldowns).clone(),
