@@ -48,8 +48,9 @@ pub struct ParticleOptions {
     pub to_color: [f32; 3],
     /// `TrailParticleOption`: the point it flies to and how many ticks it takes.
     pub trail: Option<([f64; 3], i32)>,
-    /// `ItemParticleOption`: the particle sprite of each layer of the item's
-    /// model as resolved for the ground.
+    /// `ItemParticleOption`: the particle sprites of the item's model layers
+    /// as resolved for the ground; `BreakingItemParticle` takes the first,
+    /// the top model's particle icon (`BakedModel.getParticleIcon()`).
     pub item: Option<Vec<String>>,
     /// `GeyserParticleOptions.waterBlocks` and `GeyserBaseParticleOptions`'
     /// `waterBlocks` and `burstImpulseBase` (0 where the type has none).
@@ -114,7 +115,8 @@ impl ParticleOptions {
             ..Self::simple(ParticleType::Vibration)
         }
     }
-    /// `ItemParticleOption`: the stack's layer particle sprites (`BreakingItemParticle`).
+    /// `ItemParticleOption`: the stack's layer particle sprites (`BreakingItemParticle`
+    /// takes the first: the top model's particle icon).
     pub fn item(layers: Vec<String>) -> Self {
         Self {
             item: Some(layers),
@@ -190,7 +192,7 @@ impl ParticleOptions {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Sprite {
     /// Index into the engine's sprite table.
     Index(u32),
@@ -3486,7 +3488,12 @@ impl ParticleEngine {
                 let sprite = if ty == T::SulfurCubeGoo {
                     self.first(ty)
                 } else {
-                    // ItemStackRenderState.pickParticleMaterial.
+                    // 1.21.3's `BreakingItemParticle` takes the top model's
+                    // particle icon (`ItemRenderer.getModel(stack, level,
+                    // null, 0).getParticleIcon()`), the first layer here;
+                    // 1.21.4's `ItemStackRenderState.pickParticleIcon(random)`
+                    // draws a layer instead, and a null model falls back to
+                    // the missing sprite.
                     let layers = match ty {
                         T::Item => o.item.clone().unwrap_or_default(),
                         _ => self.item_sprites.get(&ty).cloned().unwrap_or_default(),
@@ -3494,8 +3501,7 @@ impl ParticleEngine {
                     if layers.is_empty() {
                         Sprite::Index(u32::MAX)
                     } else {
-                        let i = self.random.next_int_bound(layers.len() as i32).unwrap_or(0);
-                        Sprite::Named(layers[i as usize].clone())
+                        Sprite::Named(layers[0].clone())
                     }
                 };
                 let mut q = Particle::moving(r, ty, p, [0.0; 3]);
@@ -5219,6 +5225,21 @@ mod tests {
                 )
                 .is_none()
         );
+    }
+
+    #[test]
+    fn breaking_item_particles_take_the_top_models_particle_icon() {
+        // 1.21.3's `BreakingItemParticle` takes the top model's particle icon
+        // (`ItemRenderer.getModel(stack, level, null, 0).getParticleIcon()`);
+        // 1.21.4's `ItemStackRenderState.pickParticleIcon(random)` draws a
+        // layer instead, and seed 0 draws index 1 of two — so the old code
+        // picks the second layer here and this test fails on it.
+        let mut engine = ParticleEngine::new(Path::new(""), &HashMap::new(), &HashSet::new());
+        engine.seed_randoms(0, 0, 0);
+        let options =
+            ParticleOptions::item(vec!["block/stone".to_owned(), "block/dirt".to_owned()]);
+        let q = engine.make(&options, [0.0; 3], [0.0; 3], 0).unwrap();
+        assert_eq!(q.sprite, Sprite::Named("block/stone".to_owned()));
     }
 
     #[test]

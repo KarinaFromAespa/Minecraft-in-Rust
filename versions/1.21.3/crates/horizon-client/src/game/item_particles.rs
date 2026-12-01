@@ -1,5 +1,8 @@
-//! The sprites of item particles: `BreakingItemParticle.ItemParticleProvider.getSprite`
-//! resolves the stack's model for the ground and picks a layer's particle sprite.
+//! The sprites of item particles: 1.21.3's `BreakingItemParticle` resolves
+//! the stack's model for the ground (`ItemRenderer.getModel(stack, level,
+//! null, 0)`) and takes its particle icon (`BakedModel.getParticleIcon()`).
+//! 1.21.4 instead resolves a render state and draws a layer
+//! (`ItemStackRenderState.pickParticleIcon(random)`).
 use super::Game;
 use horizon_assets::item_model::DisplayContext;
 use horizon_client::{
@@ -12,8 +15,8 @@ use horizon_world::player_inventory::EquipmentSlot;
 use serde_json::Value;
 
 impl Game<'_> {
-    /// `ItemParticleOption(ITEM, stack)`: the layer particle sprites of the
-    /// stack's model resolved for the ground, with seed 0.
+    /// `ItemParticleOption(ITEM, stack)`: the top model's particle sprite of
+    /// the stack's model resolved for the ground, with seed 0.
     pub(super) fn item_particle(&self, stack: &ItemStack) -> ParticleOptions {
         let state = self.resolve_item(stack, DisplayContext::Ground, None, 0);
         ParticleOptions::item(state.layers.iter().map(|l| l.particle.clone()).collect())

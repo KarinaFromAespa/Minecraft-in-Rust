@@ -29,9 +29,9 @@ pub struct ScreenVertex {
     pub rect: [f32; 4],
     pub color: [f32; 4],
 }
-/// Linear filtering (`TextureMetadataSection.blur`), else nearest.
+/// Linear filtering (`TextureMetadataSection.isBlur`), else nearest.
 pub const SAMPLE_BLUR: u32 = 1;
-/// Clamp-to-edge addressing (`TextureMetadataSection.clamp`), else repeat.
+/// Clamp-to-edge addressing (`TextureMetadataSection.isClamp`), else repeat.
 pub const SAMPLE_CLAMP: u32 = 2;
 /// The sampling bits of a standalone texture's flags.
 pub fn sampling(flags: TextureFlags) -> u32 {

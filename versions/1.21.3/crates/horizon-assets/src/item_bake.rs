@@ -78,7 +78,7 @@ impl BakedItemModel {
     pub fn transform(&self, context: DisplayContext) -> Option<&ItemTransform> {
         context_index(context).and_then(|i| self.transforms[i].as_ref())
     }
-    /// `LayerRenderState.applyTransform`: the display transform followed by
+    /// `ItemTransform.apply` (`ItemRenderer.renderItemModelRaw`): the display transform followed by
     /// the item model's own local transformation.
     pub fn layer_matrix(&self, context: DisplayContext, local: &Mat4) -> Mat4 {
         item_transform_matrix(self.transform(context), context.left_hand()).mul(local)
