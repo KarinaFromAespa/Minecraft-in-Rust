@@ -83,6 +83,11 @@ mod breezes;
 mod brush;
 mod buckets;
 mod building_players;
+// 1.21.1 has no `BundleMouseActions`: the wheel-selection entry points
+// (`bundle_scroll`, `takes_bundle_wheel`) are unreachable now; what stays live
+// is the hover-clear path (`tick_bundle_hover`, `unselect_bundle`). The module
+// stays until the selection machinery is removed as a whole.
+#[allow(dead_code)]
 mod bundles;
 mod campfire;
 mod campfire_douse;
@@ -1945,7 +1950,8 @@ struct WorldRest {
     /// The slim model's right and left arms (3 pixels wide).
     player_arm_slim: [Option<horizon_client::mobs::Part>; 2],
     player_type: Option<Arc<horizon_client::mobs::MobType>>,
-    /// `SpinAttackEffectModel` (Riptide's spinning boxes).
+    /// `SpinAttackEffectLayer`'s spinning box (Riptide's effect; 1.21.1 has no
+    /// `SpinAttackEffectModel`, the layer bakes the part directly).
     spin_attack: Option<horizon_client::mobs::Part>,
     stations: horizon_client::stations::StationData,
 }
@@ -2223,7 +2229,10 @@ struct Game<'a> {
     inv_clicks: horizon_client::container_screen::Clicks,
     /// The Mouse Tweaks extra's drag and wheel (`tweaks`).
     tweaks: tweaks::Tweaks,
-    /// The wheel and hovered slot of `BundleMouseActions`.
+    /// The wheel and hovered slot of the bundle selection. 1.21.1 has no
+    /// `BundleMouseActions`: the wheel never selects, so the selection stays
+    /// cleared and a click takes the first item out; the state is kept for the
+    /// hover-clear calls in `remote` and `menu_clicks`.
     bundle_mouse: bundles::BundleMouse,
     /// The last inventory click, for the double click that gathers a stack.
     last_inv_click: Option<(std::time::Instant, Option<usize>, bool)>,
@@ -10700,17 +10709,16 @@ impl Game<'_> {
                     if self.screen == Screen::Options && d != 0.0 {
                         self.options_scroll(d)?;
                     }
-                    // A bundle under the cursor, or the pinned fuel list, takes the wheel first.
-                    let bundle = bundles::takes_bundle_wheel(self.screen)
-                        && d != 0.0
-                        && self.bundle_scroll(scaled(raw_x), scaled(raw_y))
-                        || self.recipe_fuel_scroll(d);
-                    if self.screen == Screen::Creative && d != 0.0 && !bundle {
+                    // The pinned fuel list takes the wheel first. 1.21.1 has no
+                    // `BundleMouseActions`: the wheel never selects a bundle's item,
+                    // so a click takes the first one out (`removeOne` with no selection).
+                    let wheel_taken = self.recipe_fuel_scroll(d);
+                    if self.screen == Screen::Creative && d != 0.0 && !wheel_taken {
                         self.creative_screen.wheel(f64::from(d), &self.pack.names);
                     }
                     if self.screen == Screen::Inventory
                         && d != 0.0
-                        && !bundle
+                        && !wheel_taken
                         && !self.tweak_scroll(d, self.inventory_target().0)
                     {
                         self.station_scroll(d);
@@ -12878,7 +12886,7 @@ fn outline_stop(
 /// `Hit` terms. `FlowingFluid.getShape` is the whole block under the same
 /// fluid and `getOwnHeight` (8/9) tall otherwise. A start inside the shape
 /// (tested 1e-7 of the way along) hits at the start, on the face opposite
-/// `Direction.getApproximateNearest(dir)`; from above it, a ray going down
+/// `Direction.getNearest(dir)`; from above it, a ray going down
 /// enters through the top while still in this block.
 fn clip_start_source(
     eye: [f64; 3],

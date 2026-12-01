@@ -825,8 +825,9 @@ impl Game<'_> {
     }
     /// `Mob.convertTo(type, ConversionParams.single(...))` for a mob already
     /// removed: a new mob of `kind`, made without spawn finalization, takes
-    /// its place with what `conversion::single` carries over, and the old
-    /// mob's riders move onto it. A zombie that comes out of it rolls
+    /// its place with what `conversion::single` carries over. The old mob's
+    /// riders stay on it and are ejected by the removal (1.21.1 does not
+    /// board them onto the new mob). A zombie that comes out of it rolls
     /// `Zombie.handleAttributes(special, CONVERSION)` (the
     /// `postConversionStep` of its `ConversionTracker`).
     pub(super) fn convert_to(
@@ -865,12 +866,11 @@ impl Game<'_> {
             );
         }
         let id = mob.id;
-        // ConversionType.SINGLE: the passengers get off and board the new mob.
-        for rider in self.mobs.iter_mut() {
-            if rider.extra.mount == Some(from.id) {
-                rider.extra.mount = Some(id);
-            }
-        }
+        // `Mob.convertTo`: the converted mob keeps its own ride
+        // (`conversion::single` copies the mount); its passengers stay on
+        // the old mob, and the removal ejects them (`Entity.setRemoved`
+        // runs `getPassengers().forEach(stopRiding)`). Only 1.21.2's
+        // `ConversionType.SINGLE` boards them onto the new mob.
         if let Some(raw) = horizon_client::entity_nbt::conversion_tags(self.persist_raw(from.id)) {
             self.persist.raw.insert(id, raw);
         }
@@ -3625,14 +3625,18 @@ impl Game<'_> {
                     self.post_game_event("minecraft:entity_place", at, ctx);
                 }
                 MobEvent::LayEgg { mob, at, pitch } => {
-                    // Chicken.aiStep: `dropFromGiftLootTable` says whether
-                    // anything dropped; only then the sound and the game event.
-                    if self.drop_gift_loot(mob, "minecraft:gameplay/chicken_lay", at) {
-                        self.audio
-                            .play("minecraft:entity.chicken.egg", Some(at), 1.0, pitch);
-                        let ctx = self.who_context(Some(Who::Mob(mob)), None);
-                        self.post_game_event("minecraft:entity_place", at, ctx);
-                    }
+                    // Chicken.aiStep: 1.21.1 has no `gameplay/chicken_lay`
+                    // table, so the egg is laid outright (sound and game
+                    // event with it), not rolled from a gift table.
+                    self.spawn_at_location(
+                        Vec3::new(at[0], at[1], at[2]),
+                        0.0,
+                        ItemStack::new("minecraft:egg", 1),
+                    );
+                    self.audio
+                        .play("minecraft:entity.chicken.egg", Some(at), 1.0, pitch);
+                    let ctx = self.who_context(Some(Who::Mob(mob)), None);
+                    self.post_game_event("minecraft:entity_place", at, ctx);
                 }
                 MobEvent::GiftLoot { mob, table, at } => {
                     // Turtle.ageBoundaryReached and Panda.afterSneeze: only
@@ -3644,7 +3648,18 @@ impl Game<'_> {
                     {
                         continue;
                     }
-                    self.drop_gift_loot(mob, table, at);
+                    // Turtle.ageBoundaryReached: no `gameplay/turtle_grow`
+                    // table exists in either version, so a grown turtle
+                    // drops one scute outright instead of rolling one.
+                    if table == "minecraft:gameplay/turtle_grow" {
+                        self.spawn_at_location(
+                            Vec3::new(at[0], at[1], at[2]),
+                            0.0,
+                            ItemStack::new("minecraft:turtle_scute", 1),
+                        );
+                    } else {
+                        self.drop_gift_loot(mob, table, at);
+                    }
                 }
             }
         }
@@ -5005,12 +5020,23 @@ impl Game<'_> {
         }
     }
     /// `AmethystBlock.onProjectileHit`: a projectile that strikes an amethyst
-    /// block rings `block.amethyst_block.chime` there, pitched by the level random.
+    /// block rings `block.amethyst_block.hit` and then
+    /// `block.amethyst_block.chime` there, each pitched by its own draw of
+    /// the level random.
     fn amethyst_projectile_hit(&mut self, pos: [i32; 3]) {
         let state = self.world.block(pos[0], pos[1], pos[2]);
         if &*self.res.facts().get(state).name != "minecraft:amethyst_block" {
             return;
         }
+        // 1.21.1 plays the hit first, then the chime; 1.21.2 dropped the hit.
+        let pitch = 0.5 + self.world.random.next_float() * 1.2;
+        self.level_events
+            .push(horizon_world::level::LevelEvent::Sound {
+                pos: BlockPos::new(pos[0], pos[1], pos[2]),
+                sound: "minecraft:block.amethyst_block.hit".into(),
+                volume: 1.0,
+                pitch,
+            });
         let pitch = 0.5 + self.world.random.next_float() * 1.2;
         self.level_events
             .push(horizon_world::level::LevelEvent::Sound {
@@ -5922,7 +5948,10 @@ impl Game<'_> {
                     }
                     self.previous_position = to;
                     if damage > 0.0 {
-                        self.hurt_player_by("minecraft:ender_pearl", damage);
+                        // ThrownEnderpearl.onHit: the landing hurts with
+                        // `damageSources().fall()`; the `ender_pearl` damage
+                        // type only exists from 1.21.2.
+                        self.hurt_player_by("minecraft:fall", damage);
                     }
                     self.audio.play(
                         "minecraft:entity.player.teleport",
@@ -6593,8 +6622,9 @@ impl Game<'_> {
         let mut handled = true;
         let mut ignited_creeper = false;
         let mut drops: Vec<(String, u32)> = Vec::new();
-        // The shearing table rolled, for the mods (none for a mooshroom).
-        let mut drops_table = String::new();
+        // The shearing table rolled, for the mods (none in 1.21.1: sheep,
+        // mooshroom and snow golem all drop outright, no table to roll).
+        let drops_table = String::new();
         let mob = (m.id, super::native_hooks::mob_kind(m));
         // `Sheep.shear`'s drops add a spread on top of the ItemEntity's own
         // motion; `MushroomCow.shear`'s do not.
@@ -6707,14 +6737,11 @@ impl Game<'_> {
                 );
                 m.extra.sheared = true;
                 let color = horizon_client::mobs::render::DYE_NAMES[m.extra.color as usize & 15];
-                drops_table = format!("minecraft:shearing/sheep/{color}");
-                let stacks = world_items!(self).loot_table(
-                    &drops_table,
-                    false,
-                    None,
-                    &mut self.world.random,
-                );
-                drops.extend(stacks.into_iter().map(|s| (s.item.to_string(), s.count)));
+                // Sheep.shear: 1.21.1 has no `shearing/sheep/<color>` table,
+                // so one to three wool of the sheep's colour, from the
+                // sheep's own random.
+                let count = (1 + m.random.next_int_bound(3).unwrap_or(0)) as u32;
+                drops.push((format!("minecraft:{color}_wool"), count));
                 wool = true;
                 self.damage_held_tool();
             }
@@ -7272,8 +7299,9 @@ impl Game<'_> {
         Ok(true)
     }
     /// `SnowGolem.mobInteract` and `Bogged.mobInteract` with shears: the
-    /// pumpkin or the mushrooms come off (the shearing loot table), the shear
-    /// game event is posted and the tool takes one damage.
+    /// pumpkin comes off (no table in 1.21.1) or the mushrooms come off (the
+    /// shearing loot table); the shear game event is posted and the tool
+    /// takes one damage.
     fn interact_shear_mob(&mut self, index: usize, item: &str) -> bool {
         let m = &self.mobs[index];
         if item != "minecraft:shears" || !m.alive() || m.extra.sheared {
@@ -7292,21 +7320,29 @@ impl Game<'_> {
             ),
             _ => return false,
         };
+        // SnowGolem.shear: 1.21.1 has no `shearing/snow_golem` table, so
+        // the carved pumpkin comes off outright at the eye height.
+        let snow_golem = m.species() == Species::SnowGolem;
         let at = m.position;
         let mob = (m.id, super::native_hooks::mob_kind(m));
         let tool = self.held().cloned();
         self.play_mob_bound_sound(index, sound, 7, 1.0, 1.0, false);
         self.mobs[index].extra.sheared = true;
-        let mut stacks = self.sequence_loot(table, table, tool.as_ref());
-        let origin = [at.x, at.y, at.z];
-        self.native_use_drops(
-            table,
-            origin,
-            None,
-            Some((mob.0, &mob.1)),
-            tool.as_ref(),
-            &mut stacks,
-        );
+        let stacks = if snow_golem {
+            vec![ItemStack::new("minecraft:carved_pumpkin", 1)]
+        } else {
+            let mut stacks = self.sequence_loot(table, table, tool.as_ref());
+            let origin = [at.x, at.y, at.z];
+            self.native_use_drops(
+                table,
+                origin,
+                None,
+                Some((mob.0, &mob.1)),
+                tool.as_ref(),
+                &mut stacks,
+            );
+            stacks
+        };
         for stack in stacks {
             self.spawn_at_location(at, height, stack);
         }
@@ -7425,6 +7461,11 @@ impl Game<'_> {
         // ItemStack.use's applyAfterUseComponentSideEffects: the pearl's
         // second is the `use_cooldown` component, as for any thrown item.
         self.apply_use_cooldown(stack);
+        // EnderpearlItem.use: a 20-tick cooldown, which 1.21.1 adds in code;
+        // the `use_cooldown` component carrying it only exists from 1.21.2.
+        if kind == ProjectileKind::EnderPearl {
+            self.add_cooldown(Arc::from("minecraft:ender_pearl"), 20);
+        }
         let sound = match kind {
             ProjectileKind::Snowball | ProjectileKind::Thrown(_) => {
                 "minecraft:entity.snowball.throw"
@@ -8202,8 +8243,8 @@ impl Game<'_> {
                 let m = glam::Mat4::from_translation(c)
                     * glam::Mat4::from_rotation_y((yaw - 90.0).to_radians())
                     * glam::Mat4::from_rotation_z(pitch.to_radians());
-                // ArrowRenderer: `state.shake = shakeTime - partialTicks`; ArrowModel.setupAnim
-                // rolls the root while the shake timer runs.
+                // ArrowRenderer: `shakeTime - partialTicks` rolls the arrow
+                // around its shaft while the shake timer runs.
                 let shake = a
                     .arrow
                     .as_ref()
@@ -8492,7 +8533,11 @@ pub(super) fn damage_type(kind: horizon_client::mobs::DamageKind, caused: bool) 
     match kind {
         K::Named(named) => named.name,
         K::PlayerAttack => "minecraft:player_attack",
-        K::MaceSmash => "minecraft:mace_smash",
+        // `Player.attack`: 1.21.1 has no `mace_smash` damage type (added in
+        // 1.21.2), so a mace's smash is a `player_attack` hit with the
+        // fall-distance bonus added; the kind stays distinct for the
+        // knockback and effect checks that key on it.
+        K::MaceSmash => "minecraft:player_attack",
         K::Spear => "minecraft:spear",
         K::MobAttack => "minecraft:mob_attack",
         K::Arrow => "minecraft:arrow",
