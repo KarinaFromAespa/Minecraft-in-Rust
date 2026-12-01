@@ -40,6 +40,11 @@ pub struct Manifest {
     pub description: String,
     #[serde(default)]
     pub authors: Vec<String>,
+    /// The SPDX licence identifier (`"GPL-3.0-only"`): the registry's
+    /// submission form requires it, so a mod copied from there carries it.
+    /// Informational only; the game does not enforce it.
+    #[serde(default)]
+    pub license: Option<String>,
     /// The API line the mod was built for: `0.1`, or `0.2` for content.
     pub api: String,
     #[serde(default)]
@@ -58,6 +63,98 @@ pub struct Manifest {
     /// accepted here, so the manifest keeps loading once it is promoted.
     #[serde(default)]
     pub experimental: Vec<Capability>,
+    /// A native mod's build table (`[native]`): the game and Horizon
+    /// revisions it was written against, and the modules and mixins its
+    /// sources stage into the game. Read by the native build flow
+    /// (docs/native-mods.md); the trait-mod side ignores it. Absent for
+    /// every non-native mod.
+    #[serde(default)]
+    pub native: Option<NativeManifest>,
+}
+
+/// A native mod's `[native]` table: what its sources were written against
+/// and where they go. All fields optional: a table naming only some of them
+/// still parses, and validation of the entries is the build flow's job, not
+/// the manifest gate's.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NativeManifest {
+    /// The Minecraft version the mod's sources target (`"26.3"`).
+    #[serde(default)]
+    pub game: Option<String>,
+    /// The exact Horizon revision the mod was written against.
+    #[serde(default)]
+    pub horizon: Option<String>,
+    /// The exact horizon-mixins revision the mod was written against.
+    #[serde(default)]
+    pub mixins: Option<String>,
+    /// `[[native.module]]`: a source file staged as a module of the game.
+    #[serde(default)]
+    pub module: Vec<NativeModule>,
+    /// `[[native.mixin]]`: a hook injected into a game function.
+    #[serde(default)]
+    pub mixin: Vec<NativeMixin>,
+}
+
+/// One `[[native.module]]` entry: a mod source staged into the game.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NativeModule {
+    /// The module's id within the mod.
+    #[serde(default)]
+    pub id: String,
+    /// The game file it is staged as a module of, relative to the tree root
+    /// (`"crates/horizon-client/src/game/world/autosave.rs"`).
+    #[serde(default)]
+    pub file: String,
+    /// The module name it is declared under (`"rreturn"`).
+    #[serde(default)]
+    pub name: String,
+    /// The mod source it comes from, relative to the mod
+    /// (`"src/runtime.rs"`).
+    #[serde(default)]
+    pub source: String,
+}
+
+/// One `[[native.mixin]]` entry: a helper injected into a game function.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NativeMixin {
+    /// The mixin's id within the mod.
+    #[serde(default)]
+    pub id: String,
+    /// The game function it hooks, as a path
+    /// (`"horizon_client::game::native_hooks::base::Game<'_>::native_command"`).
+    #[serde(default)]
+    pub target: String,
+    /// Where it injects (`"HEAD"`).
+    #[serde(default)]
+    pub kind: String,
+    /// Whether the helper may cancel the hooked call.
+    #[serde(default)]
+    pub cancellable: bool,
+    /// The mod source with the helper, relative to the mod
+    /// (`"src/hooks/hook_command.rs"`).
+    #[serde(default)]
+    pub helper: String,
+    /// The values the injection passes to the helper.
+    #[serde(default)]
+    pub bindings: Vec<NativeMixinBinding>,
+}
+
+/// One entry of a mixin's `bindings`: a value handed to the helper.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NativeMixinBinding {
+    /// The binding's name in the helper's signature.
+    #[serde(default)]
+    pub name: String,
+    /// Its type, as written in the manifest.
+    #[serde(default)]
+    pub ty: String,
+    /// The expression that produces it at the injection site.
+    #[serde(default)]
+    pub value: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -461,6 +558,79 @@ capabilities = ["game-read", "hud"]
         let with_storage = EXAMPLE.replace("\"hud\"", "\"hud\", \"storage\"");
         let m = Manifest::parse(&with_storage).unwrap();
         assert_eq!(m.check_imports(["horizon:mods/storage@0.1.0"]), Ok(()));
+    }
+
+    #[test]
+    fn rreturn_manifest_parses() {
+        // The real RReturn 0.2.0 manifest, staged verbatim at
+        // versions/1.21.7/mods/rreturn/horizon-mod.toml: it used to fail the
+        // gate on unknown fields `license`, then `native`.
+        let text = include_str!("../../../mods/rreturn/horizon-mod.toml");
+        let m = Manifest::parse(text).unwrap();
+        assert_eq!(m.id, "rreturn");
+        assert_eq!(m.api, "0.2");
+        assert_eq!(m.license.as_deref(), Some("GPL-3.0-only"));
+        assert_eq!(m.side, Side::Both);
+        assert_eq!(m.capabilities, [Capability::Registries]);
+        let native = m.native.as_ref().expect("native table");
+        assert_eq!(native.game.as_deref(), Some("26.3"));
+        assert_eq!(
+            native.horizon.as_deref(),
+            Some("2b77287de099c9316278ba7ac4d83590fdb7ef30")
+        );
+        assert_eq!(
+            native.mixins.as_deref(),
+            Some("e59da9094f0c2fdda6c627fe9eff22dec6a906f0")
+        );
+        assert_eq!(native.module.len(), 7);
+        let runtime = &native.module[0];
+        assert_eq!(runtime.id, "runtime");
+        assert_eq!(runtime.name, "rreturn");
+        assert_eq!(runtime.source, "src/runtime.rs");
+        assert_eq!(
+            runtime.file,
+            "crates/horizon-client/src/game/world/autosave.rs"
+        );
+        assert_eq!(native.mixin.len(), 19);
+        let key = &native.mixin[0];
+        assert_eq!(key.id, "native-key");
+        assert_eq!(key.kind, "HEAD");
+        assert!(!key.cancellable);
+        assert_eq!(key.helper, "src/hooks/hook_key.rs");
+        assert_eq!(key.bindings.len(), 3);
+        assert_eq!(key.bindings[0].name, "game");
+        assert_eq!(key.bindings[2].name, "action");
+        let guest_die = native
+            .mixin
+            .iter()
+            .find(|x| x.id == "guest-die")
+            .expect("guest-die mixin");
+        assert!(guest_die.cancellable);
+        assert_eq!(
+            guest_die.target,
+            "horizon_client::game::lan_actions::death_state::Game<'_>::guest_death_canceled"
+        );
+    }
+
+    #[test]
+    fn license_and_native_are_optional() {
+        let with_license = EXAMPLE.replace("api = \"0.1\"", "license = \"MIT\"\napi = \"0.1\"");
+        let m = Manifest::parse(&with_license).unwrap();
+        assert_eq!(m.license.as_deref(), Some("MIT"));
+        assert_eq!(m.native, None);
+        let native = format!("{EXAMPLE}[native]\ngame = \"26.3\"\n");
+        let m = Manifest::parse(&native).unwrap();
+        let native = m.native.as_ref().expect("native table");
+        assert_eq!(native.game.as_deref(), Some("26.3"));
+        assert_eq!(native.horizon, None);
+        assert!(native.module.is_empty());
+        assert!(native.mixin.is_empty());
+        // Strictness is kept: a typo inside [native] still fails the gate.
+        let typo = format!("{EXAMPLE}[native]\ngames = \"26.3\"\n");
+        assert!(Manifest::parse(&typo).is_err());
+        let typo_module =
+            format!("{EXAMPLE}[native]\n[[native.module]]\nid = \"m\"\nfil = \"x.rs\"\n");
+        assert!(Manifest::parse(&typo_module).is_err());
     }
 
     #[test]
