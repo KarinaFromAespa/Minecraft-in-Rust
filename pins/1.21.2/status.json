@@ -1,7 +1,7 @@
 {
  "behaviour": {
-  "closed": 0,
-  "note": "Pin/table infrastructure complete (same-protocol 768 delta from 1.21.3, world 4082 -> 4080, data pack 57.0 and resource pack 42.0 unchanged; no packet rewire or adapter re-base needed; 6/6 tables, two regenerated against 1.21.2's own jar, four confirmed unchanged); behaviour port unstarted. Behaviour code is still the 26.3 base's. The delta is 7 items: 3 rank-1 (pin, version facts), 2 rank-2 (harness reruns), 1 rank-3 (unproved), 1 rank-5.",
+  "closed": 5,
+  "note": "Behaviour port complete 2026-12-01 (5/7, ranks 3/2/0/0/0; 1 accepted with cause, 1 deferred \u2014 GetServerDetailsTask resource-pack download, Realms pass); crate-tests run 46587054431 failure-identical to main baseline run 46589245760 (53 pre-existing failures, branch passes one more test \u2014 the new salmon test).",
   "total": 7
  },
  "harness": {
