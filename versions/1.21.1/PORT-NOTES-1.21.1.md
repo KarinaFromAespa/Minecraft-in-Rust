@@ -547,3 +547,17 @@ with `--no-checkout` + sparse checkout of
 `versions/1.21.1`. Disk was fine (92G free); the failure
 looks like concurrent-checkout contention, not capacity.
 
+CI: crate-tests run 46637382722 on docs head 072c9414
+FAILURE — failure-identical to the main baseline run
+46639785109 on main 4021813c. Both fail exactly one job
+(`crate tests 1.21.1 (linux)`); the failing-test sets are
+identical (38 = 38, zero differences either way, same 4
+suites: 4 + 3 + 21 + 10). The branch passes one more test
+than the baseline (439 vs 438 in the horizon-world
+suite): the new `jump_from_ground_discards_upward_velocity`
+pinning test. Local `cargo check -p horizon-world
+-p horizon-client --lib` clean, 0 errors / 0 warnings;
+rustfmt clean on the touched leaf files except
+pre-existing drift (remote.rs imports + 5 hunks,
+boat_holder_movement_tests.rs).
+
