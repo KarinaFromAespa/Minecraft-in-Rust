@@ -186,7 +186,12 @@ pub fn fill_common_defaults(tag: &mut Tag) {
 /// The mobs that save `Age` and `AgeLocked`.
 fn saves_age(s: crate::mobs::Species) -> bool {
     use crate::mobs::{Species, finalize::ageable, species::can_be_a_baby};
-    s == Species::Tadpole || (ageable(s) && can_be_a_baby(s))
+    // 1.21.1 `Dolphin` extends `WaterAnimal`, not `AgeableMob`, so it never
+    // saves an age — even though the shared `ageable`/`can_be_a_baby` facts
+    // list it (they carry the 1.21.2 form, where it is an
+    // `AgeableWaterCreature` that can be a baby). A raw compound's age keys
+    // are dropped on save by the `ageable` branch below instead.
+    s == Species::Tadpole || (s != Species::Dolphin && ageable(s) && can_be_a_baby(s))
 }
 /// `LivingEntity` + `Mob` (+ `AgeableMob`, creeper and skeleton specifics).
 /// The mobs whose class extends vanilla's `Animal` (and so save `InLove`):
@@ -1192,10 +1197,6 @@ pub fn mob_to_nbt(
                 map.remove(&"Owner".into());
             }
             map.insert("Sitting".into(), Tag::Byte(i8::from(m.extra.sitting)));
-        }
-        "minecraft:salmon" => {
-            let size = SALMON_SIZES[usize::from(m.extra.variant).min(2)];
-            map.insert("type".into(), string(size));
         }
         // Pufferfish.addAdditionalSaveData: the puff state (0 small, 1 mid,
         // 2 full).
@@ -2815,26 +2816,18 @@ fn item_entity_to_nbt_saved(e: &ItemEntity, uuid: [i32; 4], raw: Option<&Tag>, i
     }
     tag
 }
-/// `PrimedTnt.readAdditionalSaveData`: `explosion_power`, 4 by default and
-/// clamped to 0..128.
-pub fn tnt_power(tag: &Tag) -> f32 {
-    // `getFloatOr` accepts any numeric tag, not only a float.
-    let power = match tag.get("explosion_power") {
-        Some(Tag::Byte(v)) => f32::from(*v),
-        Some(Tag::Short(v)) => f32::from(*v),
-        Some(Tag::Int(v)) => *v as f32,
-        Some(Tag::Long(v)) => *v as f32,
-        Some(Tag::Float(bits)) => f32::from_bits(*bits),
-        Some(Tag::Double(bits)) => f64::from_bits(*bits) as f32,
-        _ => 4.0,
-    };
-    power.clamp(0.0, 128.0)
+/// `PrimedTnt.readAdditionalSaveData`: 1.21.1 has no `explosion_power`
+/// field — `PrimedTnt.explode` always uses 4.0 — so any such tag in a
+/// loaded compound is ignored and the power is always 4.
+pub fn tnt_power(_tag: &Tag) -> f32 {
+    4.0
 }
 
-/// `PrimedTnt.addAdditionalSaveData`: its `fuse` and, when it is not the
-/// default, its `explosion_power`, the encoded live block state, and its
-/// `owner` (`EntityReference.store`). With no live owner, a loaded `owner`
-/// stays as the raw compound has it.
+/// `PrimedTnt.addAdditionalSaveData`: its `fuse`, the encoded live block
+/// state, and its `owner` (`EntityReference.store`). With no live owner, a
+/// loaded `owner` stays as the raw compound has it. 1.21.1 writes no
+/// `explosion_power`: the model's power is ignored on save, and a stale
+/// value a raw compound carried is dropped rather than written back out.
 #[allow(clippy::too_many_arguments)]
 pub fn tnt_to_nbt(
     position: Vec3,
@@ -2842,7 +2835,7 @@ pub fn tnt_to_nbt(
     on_ground: bool,
     fall_distance: f64,
     fuse: i32,
-    power: f32,
+    _power: f32,
     block_state: Tag,
     rotation: [f32; 2],
     uuid: [i32; 4],
@@ -2860,9 +2853,7 @@ pub fn tnt_to_nbt(
     }
     .tag(raw);
     put(&mut tag, "fuse", Tag::Short(fuse as i16));
-    if power != 4.0 {
-        put(&mut tag, "explosion_power", Tag::Float(power.to_bits()));
-    } else if let Tag::Compound(map) = &mut tag {
+    if let Tag::Compound(map) = &mut tag {
         map.remove(&"explosion_power".into());
     }
     put(&mut tag, "block_state", block_state);
@@ -4204,11 +4195,11 @@ fn read_villager(m: &mut Mob, tag: &Tag) {
 mod tnt_power_tests {
     use super::*;
 
-    /// `PrimedTnt.readAdditionalSaveData`: `explosion_power` defaults to 4 and
-    /// is clamped to 0..128 both ways, so a summoned `explosion_power:200` is
-    /// 128 and one that is absent is ordinary TNT.
+    /// `PrimedTnt.readAdditionalSaveData`: 1.21.1 has no `explosion_power`
+    /// field, so one in a loaded compound is ignored — a summoned
+    /// `explosion_power:200` is ordinary TNT, and so is one that is absent.
     #[test]
-    fn explosion_power_is_read_clamped_and_defaulted() {
+    fn explosion_power_is_ignored_and_always_four() {
         let with = |power: Option<f32>| {
             let mut map = std::collections::BTreeMap::new();
             if let Some(p) = power {
@@ -4217,22 +4208,21 @@ mod tnt_power_tests {
             Tag::Compound(map)
         };
         assert_eq!(tnt_power(&with(None)), 4.0);
-        assert_eq!(tnt_power(&with(Some(10.0))), 10.0);
-        assert_eq!(tnt_power(&with(Some(200.0))), 128.0);
-        assert_eq!(tnt_power(&with(Some(-3.0))), 0.0);
-        // Any numeric tag type counts, as with `getFloatOr`.
+        assert_eq!(tnt_power(&with(Some(10.0))), 4.0);
+        assert_eq!(tnt_power(&with(Some(200.0))), 4.0);
+        assert_eq!(tnt_power(&with(Some(-3.0))), 4.0);
+        // Any numeric tag type counts the same: ignored, not read.
         let numeric = |tag: Tag| {
             let mut map = std::collections::BTreeMap::new();
             map.insert("explosion_power".into(), tag);
             Tag::Compound(map)
         };
-        assert_eq!(tnt_power(&numeric(Tag::Int(50))), 50.0);
-        assert_eq!(tnt_power(&numeric(Tag::Byte(7))), 7.0);
-        assert_eq!(tnt_power(&numeric(Tag::Short(9))), 9.0);
-        assert_eq!(tnt_power(&numeric(Tag::Long(500))), 128.0);
-        assert_eq!(tnt_power(&numeric(Tag::Double(12.5f64.to_bits()))), 12.5);
-        // And it round-trips through the save, which writes it only when it is
-        // not the default.
+        assert_eq!(tnt_power(&numeric(Tag::Int(50))), 4.0);
+        assert_eq!(tnt_power(&numeric(Tag::Byte(7))), 4.0);
+        assert_eq!(tnt_power(&numeric(Tag::Short(9))), 4.0);
+        assert_eq!(tnt_power(&numeric(Tag::Long(500))), 4.0);
+        assert_eq!(tnt_power(&numeric(Tag::Double(12.5f64.to_bits()))), 4.0);
+        // And a save never carries one, whatever the model power was.
         let saved = tnt_to_nbt(
             Vec3::ZERO,
             Vec3::ZERO,
@@ -4246,7 +4236,8 @@ mod tnt_power_tests {
             None,
             None,
         );
-        assert_eq!(tnt_power(&saved), 10.0);
+        assert!(saved.get("explosion_power").is_none());
+        assert_eq!(tnt_power(&saved), 4.0);
         let plain = tnt_to_nbt(
             Vec3::ZERO,
             Vec3::ZERO,
@@ -4264,7 +4255,7 @@ mod tnt_power_tests {
     }
 
     #[test]
-    fn saved_power_uses_the_model_and_omits_stale_defaults() {
+    fn save_never_writes_explosion_power() {
         let block = string("minecraft:stone");
         let save = |power, raw| {
             tnt_to_nbt(
@@ -4296,22 +4287,19 @@ mod tnt_power_tests {
             Some(&raw_default),
             Some(&raw_stale),
         ] {
-            let saved = save(4.0, raw);
-            assert!(saved.get("explosion_power").is_none(), "stale raw {raw:?}");
-            assert_eq!(saved.get("fuse"), Some(&Tag::Short(80)));
-            assert_eq!(saved.get("block_state"), Some(&block));
-            assert_eq!(saved.get("owner"), Some(&Tag::IntArray(vec![91, 1, 0, 90])));
-            assert_eq!(saved.get("UUID"), Some(&Tag::IntArray(vec![91, 0, 0, 1])));
-            if raw.is_some() {
-                assert_eq!(saved.get("Silent"), Some(&Tag::Byte(1)));
-            }
-        }
-        for power in [0.0, 2.0, 5.0, 128.0] {
-            for raw in [None, Some(&raw_default), Some(&raw_stale)] {
-                assert_eq!(
-                    save(power, raw).get("explosion_power"),
-                    Some(&Tag::Float(power.to_bits()))
+            for power in [0.0, 2.0, 4.0, 5.0, 128.0] {
+                let saved = save(power, raw);
+                assert!(
+                    saved.get("explosion_power").is_none(),
+                    "model power {power}, stale raw {raw:?}"
                 );
+                assert_eq!(saved.get("fuse"), Some(&Tag::Short(80)));
+                assert_eq!(saved.get("block_state"), Some(&block));
+                assert_eq!(saved.get("owner"), Some(&Tag::IntArray(vec![91, 1, 0, 90])));
+                assert_eq!(saved.get("UUID"), Some(&Tag::IntArray(vec![91, 0, 0, 1])));
+                if raw.is_some() {
+                    assert_eq!(saved.get("Silent"), Some(&Tag::Byte(1)));
+                }
             }
         }
     }
@@ -6111,8 +6099,8 @@ fn write_axolotl_memories(m: &Mob, map: &mut Compound) {
         }
     }
 }
-/// Saved variants and fish/axolotl bucket flags. Missing variants use a
-/// medium salmon or index 0; a missing bucket flag is false.
+/// Saved variants and fish/axolotl bucket flags. Missing variants use
+/// index 0; a missing bucket flag is false.
 fn read_variant(m: &mut Mob, tag: &Tag) {
     use crate::mobs::Species as S;
     // AbstractFish/Axolotl.readAdditionalSaveData: false when absent.
@@ -6132,11 +6120,6 @@ fn read_variant(m: &mut Mob, tag: &Tag) {
                 v @ (0..=5 | 99) => v as u8,
                 _ => 0,
             }
-        }
-        S::Salmon => {
-            m.extra.variant = text(tag.get("type"))
-                .and_then(|t| SALMON_SIZES.iter().position(|v| *v == t))
-                .unwrap_or(1) as u8;
         }
         S::TropicalFish => {
             let packed = int("Variant");
@@ -6188,8 +6171,6 @@ fn restore_axolotl_memories(m: &mut Mob, tag: &Tag) {
     }
 }
 const AXOLOTL_VARIANTS: [&str; 5] = ["lucy", "wild", "gold", "cyan", "blue"];
-/// `Salmon.Variant` names, by id.
-const SALMON_SIZES: [&str; 3] = ["small", "medium", "large"];
 /// `TropicalFish.Pattern` names in enum order: the six small patterns, then
 /// the six large ones (the order of `extra.variant`).
 const TROPICAL_PATTERNS: [&str; 12] = [
@@ -6271,13 +6252,6 @@ pub fn bucket_components(m: &Mob) -> crate::item_data::StackData {
             .unwrap_or(&"lucy");
         data.set_other("minecraft:axolotl/variant", Some(string(variant)));
     }
-    // Salmon.saveToBucketTag: the size.
-    if m.species() == crate::mobs::Species::Salmon {
-        let size = SALMON_SIZES
-            .get(usize::from(m.extra.variant))
-            .unwrap_or(&"medium");
-        data.set_other("minecraft:salmon/size", Some(string(size)));
-    }
     // TropicalFish.saveToBucketTag: the pattern and both colours.
     if m.species() == crate::mobs::Species::TropicalFish {
         let dye = |i: u8| crate::mobs::render::DYE_NAMES[usize::from(i) & 15];
@@ -6343,15 +6317,6 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
     if m.species() == crate::mobs::Species::Axolotl
         && let Some(name) = text(components.other("minecraft:axolotl/variant"))
         && let Some(id) = AXOLOTL_VARIANTS
-            .iter()
-            .position(|&v| v == name.trim_start_matches("minecraft:"))
-    {
-        m.extra.variant = id as u8;
-    }
-    // Salmon.applyImplicitComponents: the size.
-    if m.species() == crate::mobs::Species::Salmon
-        && let Some(name) = text(components.other("minecraft:salmon/size"))
-        && let Some(id) = SALMON_SIZES
             .iter()
             .position(|&v| v == name.trim_start_matches("minecraft:"))
     {
@@ -7257,6 +7222,112 @@ mod sheep_nbt_tests {
         let back = mob_from_nbt(&bare, &types, 3, None).unwrap();
         assert!(!back.extra.flag);
         assert_eq!(back.extra.counter, 2400);
+    }
+
+    /// `Dolphin` in 1.21.1 is a `WaterAnimal`, not an `AgeableMob`: it never
+    /// saves `Age`, `AgeLocked` or `ForcedAge`, and a 1.21.2 compound naming
+    /// an age loads as an ordinary adult dolphin and re-saves without one.
+    #[test]
+    fn a_dolphin_has_no_age_in_1_21_1() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.local/horizon-client")
+            .join(horizon_core::VANILLA_VERSION);
+        if !root.join("items.json").exists() {
+            return;
+        }
+        let data = crate::mobs::MobTypes::load(&root).unwrap();
+        let types: HashMap<String, Arc<MobType>> = data
+            .types
+            .iter()
+            .map(|(k, v)| (k.clone(), Arc::new(v.clone())))
+            .collect();
+        // Even a model carrying a baby's age saves no age keys.
+        let mut m = Mob::new(
+            1,
+            types["minecraft:dolphin"].clone(),
+            Vec3::new(0.5, 64.0, 0.5),
+            0.0,
+        );
+        m.extra.age = -24000;
+        m.extra.forced_age = 3;
+        m.extra.age_locked = true;
+        let tag = mob_to_nbt(&m, [1, 2, 3, 4], None, None, |_| None);
+        assert!(tag.get("Age").is_none(), "{tag:?}");
+        assert!(tag.get("AgeLocked").is_none(), "{tag:?}");
+        assert!(tag.get("ForcedAge").is_none(), "{tag:?}");
+        // A 1.21.2 compound with an age loads as an adult dolphin — fed and
+        // wet still load — and re-saves without the age keys.
+        let foreign = Tag::compound([
+            ("id", string("minecraft:dolphin")),
+            ("Pos", doubles(&[0.5, 64.0, 0.5])),
+            ("Age", Tag::Int(-24000)),
+            ("ForcedAge", Tag::Int(5)),
+            ("AgeLocked", Tag::Byte(1)),
+            ("GotFish", Tag::Byte(1)),
+            ("Moistness", Tag::Int(100)),
+        ]);
+        let back = mob_from_nbt(&foreign, &types, 2, None).unwrap();
+        assert_eq!(back.extra.age, 0);
+        assert_eq!(back.extra.forced_age, 0);
+        assert!(!back.extra.age_locked);
+        assert!(back.extra.flag, "GotFish still loads");
+        assert_eq!(back.extra.counter, 100);
+        let retag = mob_to_nbt(&back, [1, 2, 3, 4], Some(&foreign), None, |_| None);
+        assert!(retag.get("Age").is_none(), "{retag:?}");
+        assert!(retag.get("ForcedAge").is_none(), "{retag:?}");
+        assert!(retag.get("AgeLocked").is_none(), "{retag:?}");
+        assert_eq!(number(retag.get("Moistness")), Some(100));
+    }
+
+    /// `Salmon` in 1.21.1 has no variant: no `Salmon$Variant`, no `type`
+    /// in the save, no size in the bucket tag, and no size component on
+    /// spawn. A 1.21.2 save naming a size loads as an ordinary salmon.
+    #[test]
+    fn a_salmon_has_no_size_in_1_21_1() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.local/horizon-client")
+            .join(horizon_core::VANILLA_VERSION);
+        if !root.join("items.json").exists() {
+            return;
+        }
+        let data = crate::mobs::MobTypes::load(&root).unwrap();
+        let types: HashMap<String, Arc<MobType>> = data
+            .types
+            .iter()
+            .map(|(k, v)| (k.clone(), Arc::new(v.clone())))
+            .collect();
+        let kind = types["minecraft:salmon"].clone();
+        // A fresh salmon's variant is whatever a spawn leaves it at; the
+        // save never names it, whatever it is.
+        let mut m = Mob::new(1, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
+        let fresh_variant = m.extra.variant;
+        m.extra.variant = 2;
+        let tag = mob_to_nbt(&m, [1, 2, 3, 4], None, None, |_| None);
+        assert!(tag.get("type").is_none(), "{tag:?}");
+        assert!(
+            bucket_components(&m)
+                .other("minecraft:salmon/size")
+                .is_none()
+        );
+        // A 1.21.2 compound naming a size loads as an ordinary salmon:
+        // the variant is whatever a fresh spawn leaves, not the named size.
+        let foreign = Tag::compound([
+            ("id", string("minecraft:salmon")),
+            ("Pos", doubles(&[0.5, 64.0, 0.5])),
+            ("type", string("large")),
+        ]);
+        let back = mob_from_nbt(&foreign, &types, 2, None).unwrap();
+        assert_eq!(back.extra.variant, fresh_variant);
+        // And a bucket carrying the 1.21.2 size component does not size it.
+        let mut bucket = crate::items::ItemStack::new("minecraft:salmon_bucket", 1);
+        bucket.extra = Some(Box::new(crate::item_data::StackData {
+            other: vec![("minecraft:salmon/size".into(), string("small"))],
+            ..Default::default()
+        }));
+        let mut spawned = Mob::new(3, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
+        spawned.extra.variant = 2;
+        apply_item_components(&mut spawned, &bucket);
+        assert_eq!(spawned.extra.variant, 2);
     }
 
     /// `WanderingTrader.addAdditionalSaveData`: the visit's countdown and the
