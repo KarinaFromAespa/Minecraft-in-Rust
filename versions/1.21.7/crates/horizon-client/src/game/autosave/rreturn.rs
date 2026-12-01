@@ -41,7 +41,7 @@ use horizon_client::{
     particles::Particle,
     raid::Raids,
     recipe_book::Settings as RecipeBookSettings,
-    save::{block_entity_encode, item_from_nbt, read_dat, write_dat, Level},
+    save::{encode_block_entity, item_from_nbt, read_dat, write_dat, Level},
     scoreboard::Scoreboard,
     sculk::WardenSpawnTracker,
     stopwatches::Stopwatches,
@@ -51,7 +51,7 @@ use horizon_client::{
 use horizon_core::{
     geometry::{Direction, Vec3},
     position::{BlockPos, ChunkPos},
-    random::{LegacyRandom, LevelRandom, RandomSource},
+    random::{LegacyRandom, RandomSource},
     ticks::ChunkTicks,
 };
 use horizon_world::food::Difficulty;
@@ -691,7 +691,6 @@ pub struct BreathSnapshot {
     pub id: u32,
     pub nbt: Tag,
     pub at: [f64; 3],
-    pub motion: [f64; 3],
     pub radius: f32,
     pub age: i32,
     pub duration: i32,
@@ -726,10 +725,10 @@ pub struct GuestSnapshot {
     pub bed: Option<[i32; 3]>,
     pub sleep_timer: u32,
     pub vehicle: Option<u32>,
-    pub vehicle_order: i64,
+    pub vehicle_order: u64,
     pub vehicle_good: Option<[f64; 3]>,
     pub spawn: Option<[f64; 3]>,
-    pub respawn_elsewhere: Option<(String, [i32; 3], f32, f32, bool)>,
+    pub respawn_elsewhere: Option<(String, [i32; 3], f32, bool)>,
     pub last_death: Option<(String, [i32; 3])>,
     pub health: f32,
     pub absorption: f32,
@@ -763,7 +762,7 @@ pub struct GuestSnapshot {
     pub stats: BTreeMap<String, BTreeMap<String, i32>>,
     pub seen_credits: bool,
     pub post_effects: Vec<String>,
-    pub attachments: horizon_mod_runtime::attachments::ResidentAttachments,
+    pub attachments: horizon_world::attachments::Attachments,
     pub saved: Option<Tag>,
     pub hook: Option<HookSnapshot>,
     pub motion: Option<horizon_client::motion::PlayerMotion>,
@@ -833,7 +832,7 @@ pub struct TridentSnapshot {
     pub id: u32,
     pub nbt: Tag,
     pub previous: Vec3,
-    pub in_ground_time: i32,
+    pub in_ground_time: u32,
     pub no_physics: bool,
     pub owner: u32,
     pub guest: Option<u32>,
@@ -860,14 +859,14 @@ pub struct LevelSnapshot {
     pub border: WorldBorder,
     pub shulker_anims: Vec<([i32; 3], horizon_client::block_entity_anim::Shulker)>,
     pub gateway_anims: Vec<([i32; 3], horizon_client::block_entity_anim::EndGateway)>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
     pub lectern_pulses: Vec<((i32, i32, i32), i32)>,
     pub lid_openers: HashMap<(i32, i32, i32), i32>,
     pub inhabited: FxHashMap<(i32, i32), i64>,
     pub end_clock: i64,
-    pub random: LevelRandom,
+    pub random: LegacyRandom,
     pub forced_chunks: HashSet<(i32, i32)>,
     pub chunk_ticks: HashMap<(i32, i32), (ChunkTicks, ChunkTicks)>,
     pub random_tick_value: i32,
@@ -875,7 +874,7 @@ pub struct LevelSnapshot {
     pub torch_toggles: Vec<(BlockPos, i64)>,
     pub moving_pistons: Vec<(BlockPos, MovingPiston)>,
     pub piston_pushes: Vec<(BlockPos, MovingPiston, f32)>,
-    pub block_events: VecDeque<BlockEventData>,
+    pub block_events: Vec<BlockEventData>,
     pub hoppers: HashMap<(i32, i32, i32), HopperState>,
     pub mobs: horizon_client::join_seq::JoinList<Mob>,
     pub dropped: horizon_client::join_seq::JoinList<ItemEntity>,
@@ -885,12 +884,12 @@ pub struct LevelSnapshot {
     pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
     pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
-    pub paintings: horizon_client::join_seq::JoinList<Painting>,
-    pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
+    pub paintings: Vec<Painting>,
+    pub item_frames: Vec<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
-    pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
-    pub crystals: horizon_client::join_seq::JoinList<Crystal>,
+    pub cushions: Vec<Cushion>,
+    pub others: Vec<OtherEntity>,
+    pub crystals: Vec<Crystal>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
     pub rockets: Vec<RocketSnapshot>,
@@ -902,7 +901,7 @@ pub struct LevelSnapshot {
     pub persist_passenger_slots: HashMap<u32, Vec<super::super::persist::PassengerSlot>>,
     pub raids_dat: Option<Vec<u8>>,
     pub raids_mem: Option<Raids>,
-    pub last_hurt_by_player: HashMap<u32, super::super::combat::PlayerCredit>,
+    pub last_hurt_by_player: HashMap<u32, snapshots::PlayerCredit>,
     pub love_cause: HashMap<u32, Option<u32>>,
 }
 
@@ -942,7 +941,7 @@ pub struct TimelineSnapshot {
     pub phantom_tick: i32,
     pub player_extra: Option<Tag>,
     pub shoulder_time: HashMap<[i32; 4], i64>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
     pub end_gateway_cooldowns: HashMap<u32, i32>,
@@ -952,7 +951,7 @@ pub struct TimelineSnapshot {
     pub lead_killers: HashMap<u32, (u128, Dim)>,
     pub lid_openers: HashMap<(i32, i32, i32), i32>,
     pub entity_attachments: FxHashMap<u32, Attachments>,
-    pub player_attachments: horizon_mod_runtime::attachments::ResidentAttachments,
+    pub player_attachments: horizon_world::attachments::Attachments,
     pub guest_attachments: HashMap<u128, Attachments>,
     pub scheduled_events: Vec<super::super::functions::Scheduled>,
     pub scoreboard: Scoreboard,
@@ -1443,7 +1442,7 @@ pub fn is_guest_safe(game: &Game<'_>, g: &horizon_client::lan::guest::Guest) -> 
     if imminent_tnt || imminent_creeper {
         return false;
     }
-    if !g.on_ground && !g.abilities.flying && !g.creative() && !g.spectator() {
+    if !g.on_ground && !g.flying && !g.creative() && !g.spectator() {
         let min_y = game.world.shape.min_y;
         let mut probe_y = by;
         let mut found_ground = false;
@@ -1985,7 +1984,6 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -2083,12 +2081,12 @@ fn capture_level_snapshot_opts(game: &Game<'_>, dim: Dim, read_disk_raids: bool)
         breath_clouds,
         thrown_potions: game.potions.rreturn_capture_thrown(),
         knot_ids: game.knot_ids.clone(),
-        persist_uuids: (*game.persist.uuids).clone(),
+        persist_uuids: game.persist.uuids.clone(),
         persist_raw: game.persist.raw.clone(),
         persist_passenger_slots: game.persist.passenger_slots.clone(),
         raids_dat,
         raids_mem,
-        last_hurt_by_player: game.last_hurt_by_player.clone(),
+        last_hurt_by_player: snapshots::hurt_by_player_from_game(game),
         love_cause: game.love_cause.clone(),
     }
 }
@@ -2172,7 +2170,6 @@ fn capture_parked_snapshot_opts(
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -2259,7 +2256,7 @@ fn capture_parked_snapshot_opts(
         breath_clouds,
         thrown_potions: ThrownPotionsSnapshot::default(),
         knot_ids: p.knot_ids.clone(),
-        persist_uuids: (*p.persist.uuids).clone(),
+        persist_uuids: p.persist.uuids.clone(),
         persist_raw: p.persist.raw.clone(),
         persist_passenger_slots: p.persist.passenger_slots.clone(),
         raids_dat,
@@ -2304,8 +2301,6 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
                 ),
                 None => {
                     let body = g.loaded_body.unwrap_or(SavedBody {
-                        invulnerable: false,
-                        invulnerable_time: 0,
                         fire_ticks: -20,
                         air: 300,
                         fall_distance: 0.0,
@@ -2402,9 +2397,9 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
                     ground,
                     game_mode: g.game_mode,
                     previous_game_mode: g.previous_game_mode,
-                    flying: g.abilities.flying,
-                    flying_speed: g.abilities.flying_speed,
-                    allow_flight: g.abilities.may_fly,
+                    flying: g.flying,
+                    flying_speed: g.flying_speed,
+                    allow_flight: g.allow_flight,
                     sprinting: g.sprinting,
                     sneaking: g.sneaking,
                     fall_flying: g.fall_flying,
@@ -2463,6 +2458,44 @@ pub fn capture_guests_snapshot(game: &Game<'_>) -> (HashMap<u128, GuestSnapshot>
     (guests, online)
 }
 
+/// 1.21.7 keys `Game::entity_attachments` by entity UUID, but the snapshot
+/// (and the disk format) keys them by entity id, as 26.3 did. Translate with
+/// the persist uuid table. An attachment whose entity has no uuid entry is
+/// dropped: the game resolves such a key to nothing anyway, and the capture
+/// worker's `hurt_by_player_from_game` drops unmapped connections the same way.
+fn entity_attachments_by_id(game: &Game<'_>) -> FxHashMap<u32, Attachments> {
+    let uuid_to_id: HashMap<[i32; 4], u32> = game
+        .persist
+        .uuids
+        .iter()
+        .map(|(&id, &uuid)| (uuid, id))
+        .collect();
+    let mut out = FxHashMap::default();
+    for (uuid, att) in &game.entity_attachments {
+        if let Some(&id) = uuid_to_id.get(uuid) {
+            out.insert(id, att.clone());
+        }
+    }
+    out
+}
+
+/// Reverse of [`entity_attachments_by_id`]: the snapshot's id-keyed map back
+/// to the game's uuid-keyed form, against the live persist table. For
+/// in-memory snapshots the ids are live ids, so every entry resolves; a disk
+/// id with no live uuid entry is dropped rather than dangling.
+fn entity_attachments_by_uuid(
+    game: &Game<'_>,
+    by_id: &FxHashMap<u32, Attachments>,
+) -> HashMap<[i32; 4], Attachments> {
+    let mut out = HashMap::with_capacity(by_id.len());
+    for (&id, att) in by_id {
+        if let Some(&uuid) = game.persist.uuids.get(&id) {
+            out.insert(uuid, att.clone());
+        }
+    }
+    out
+}
+
 pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnapshot> {
     let (guests, online) = capture_guests_snapshot(game);
     let mut levels = HashMap::new();
@@ -2492,7 +2525,10 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         dragon_fight_dat: None,
         fight_tag: Some(game.fight.rreturn_pack()),
         trader_dat: None,
-        trader_tag: game.creatures.trader.to_save(),
+        // 1.21.7: no Spawner::to_save; read the file the game writes on
+        // autosave (same pattern the COW uses below). It can lag the live
+        // state by up to one autosave; the live fields are private.
+        trader_tag: read_dat(&trader_dat_path(&game.world_root)),
         rand_sequences: game.rand_sequences.clone(),
         region_files: HashSet::new(),
         difficulty: game.ui.difficulty,
@@ -2508,7 +2544,7 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         next_entity: game.next_entity,
         ticked_entities_through: game.ticked_entities_through,
         ordered_announced: game.ordered.announced,
-        cat_tick: game.creatures.cat.next_tick,
+        cat_tick: game.creatures.cat_tick,
         phantom_tick: game.stats.rreturn_phantom_tick(),
         player_extra: game.level.player_extra.clone(),
         shoulder_time: game.creatures.shoulder_time.clone(),
@@ -2536,10 +2572,10 @@ pub fn capture_timeline_snapshot_in_memory(game: &Game<'_>) -> Arc<TimelineSnaps
         sleep_seen: game.sleep_seen,
         lead_killers: game.lead_killers.clone(),
         lid_openers: game.lid_openers.clone(),
-        entity_attachments: game.entity_attachments.clone(),
-        player_attachments: game.player_state.attachments.clone(),
+        entity_attachments: entity_attachments_by_id(game),
+        player_attachments: game.player_attachments.clone(),
         guest_attachments: game.lan.as_ref().map(|host| {
-            host.hub.guests.iter().map(|g| (g.uuid, (*g.attachments).clone())).collect()
+            host.hub.guests.iter().map(|g| (g.uuid, g.attachments.clone())).collect()
         }).unwrap_or_default(),
         scheduled_events: game.fns.schedule.clone(),
         scoreboard: game.score.board.clone(),
@@ -2685,7 +2721,10 @@ pub fn create_slot_checkpoint_on_server(
         dragon_fight_dat,
         fight_tag: Some(game.fight.rreturn_pack()),
         trader_dat,
-        trader_tag: game.creatures.trader.to_save(),
+        // 1.21.7: no Spawner::to_save; read the file the game writes on
+        // autosave (same pattern the COW uses below). It can lag the live
+        // state by up to one autosave; the live fields are private.
+        trader_tag: read_dat(&trader_dat_path(&game.world_root)),
         rand_sequences: game.rand_sequences.clone(),
         region_files,
         difficulty: game.ui.difficulty,
@@ -2701,7 +2740,7 @@ pub fn create_slot_checkpoint_on_server(
         next_entity: game.next_entity,
         ticked_entities_through: game.ticked_entities_through,
         ordered_announced: game.ordered.announced,
-        cat_tick: game.creatures.cat.next_tick,
+        cat_tick: game.creatures.cat_tick,
         phantom_tick: game.stats.rreturn_phantom_tick(),
         player_extra: game.level.player_extra.clone(),
         shoulder_time: game.creatures.shoulder_time.clone(),
@@ -2729,10 +2768,10 @@ pub fn create_slot_checkpoint_on_server(
         sleep_seen: game.sleep_seen,
         lead_killers: game.lead_killers.clone(),
         lid_openers: game.lid_openers.clone(),
-        entity_attachments: game.entity_attachments.clone(),
-        player_attachments: game.player_state.attachments.clone(),
+        entity_attachments: entity_attachments_by_id(game),
+        player_attachments: game.player_attachments.clone(),
         guest_attachments: game.lan.as_ref().map(|host| {
-            host.hub.guests.iter().map(|g| (g.uuid, (*g.attachments).clone())).collect()
+            host.hub.guests.iter().map(|g| (g.uuid, g.attachments.clone())).collect()
         }).unwrap_or_default(),
         scheduled_events: game.fns.schedule.clone(),
         scoreboard: game.score.board.clone(),
@@ -4088,11 +4127,10 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
                     .and_then(|tag| tag.get(horizon_world::attachments::ATTACHMENTS_KEY)),
             ) {
                 Ok(Some(data)) => {
-                    let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                    *a = horizon_world::attachments::Attachments::from_nbt(data.clone());
+                    let a = horizon_world::attachments::Attachments::from_nbt(data.clone());
                     a
                 }
-                _ => horizon_mod_runtime::attachments::ResidentAttachments::default(),
+                _ => horizon_world::attachments::Attachments::default(),
             };
 
             let mut guest_snap = GuestSnapshot {
@@ -4127,7 +4165,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
                 bed,
                 sleep_timer: g_val["sleep_timer"].as_u64().unwrap_or(0) as u32,
                 vehicle: g_val["vehicle"].as_u64().map(|v| v as u32),
-                vehicle_order: g_val["vehicle_order"].as_i64().unwrap_or(0),
+                vehicle_order: g_val["vehicle_order"].as_u64().unwrap_or(0),
                 vehicle_good,
                 spawn: None,
                 respawn_elsewhere: None,
@@ -4382,8 +4420,7 @@ pub fn load_slot_from_disk(world_root: &Path, slot: &str) -> Option<TimelineSnap
         .as_ref()
         .and_then(|t| match t.get("player_attachments") {
             Some(Tag::Compound(c)) => {
-                let mut a = horizon_mod_runtime::attachments::ResidentAttachments::default();
-                *a = horizon_world::attachments::Attachments::from_nbt(c.clone());
+                let a = horizon_world::attachments::Attachments::from_nbt(c.clone());
                 Some(a)
             }
             _ => None,
@@ -4762,7 +4799,7 @@ pub struct HydratedChunksResult {
     pub torch_toggles: Vec<(BlockPos, i64)>,
     pub moving_pistons: Vec<(BlockPos, MovingPiston)>,
     pub piston_pushes: Vec<(BlockPos, MovingPiston, f32)>,
-    pub block_events: VecDeque<BlockEventData>,
+    pub block_events: Vec<BlockEventData>,
     pub hoppers: HashMap<(i32, i32, i32), super::super::machines::HopperState>,
     pub end_clock: i64,
     pub level_rng: Option<u64>,
@@ -4785,7 +4822,7 @@ pub fn hydrate_chunks_from_disk(
     let mut disk_torch_toggles = Vec::new();
     let mut disk_moving_pistons = Vec::new();
     let mut disk_piston_pushes = Vec::new();
-    let mut disk_block_events = VecDeque::new();
+    let mut disk_block_events = Vec::new();
     let mut disk_chest_openers: Vec<((i32, i32, i32), (i32, f64))> = Vec::new();
     let mut disk_lid_openers: HashMap<(i32, i32, i32), i32> = HashMap::new();
     let mut disk_lectern_pulses: Vec<((i32, i32, i32), i32)> = Vec::new();
@@ -4891,12 +4928,11 @@ pub fn hydrate_chunks_from_disk(
                         a[5].as_i64(),
                     )
                 {
-                    disk_block_events.push_back(BlockEventData {
+                    disk_block_events.push(BlockEventData {
                         pos: BlockPos::new(x as i32, y as i32, z as i32),
                         block: BlockId(blk as u16),
                         param_a: pa as i32,
                         param_b: pb as i32,
-                        note_override: None,
                     });
                 }
             }
@@ -5142,24 +5178,24 @@ pub struct HydratedEntitiesResult {
     pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub tnts: horizon_client::join_seq::JoinList<PrimedTnt>,
     pub falling: horizon_client::join_seq::JoinList<FallingBlock>,
-    pub paintings: horizon_client::join_seq::JoinList<Painting>,
-    pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
+    pub paintings: Vec<Painting>,
+    pub item_frames: Vec<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
-    pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
-    pub crystals: horizon_client::join_seq::JoinList<Crystal>,
+    pub cushions: Vec<Cushion>,
+    pub others: Vec<OtherEntity>,
+    pub crystals: Vec<Crystal>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
     pub rockets: Vec<RocketSnapshot>,
     pub breath_clouds: Vec<BreathSnapshot>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub ominous_spawners: Vec<(u32, Tag)>,
     pub knot_ids: HashMap<[i32; 3], u32>,
     pub persist_uuids: HashMap<u32, [i32; 4]>,
     pub persist_raw: HashMap<u32, Tag>,
     pub persist_passenger_slots: HashMap<u32, Vec<super::super::persist::PassengerSlot>>,
     pub portals_entities: HashMap<u32, horizon_client::nether_portal::PortalState>,
-    pub last_hurt_by_player: HashMap<u32, super::super::combat::PlayerCredit>,
+    pub last_hurt_by_player: HashMap<u32, snapshots::PlayerCredit>,
     pub love_cause: HashMap<u32, Option<u32>>,
 }
 
@@ -5199,7 +5235,7 @@ pub fn hydrate_entities_from_disk(
                         .unwrap_or_else(|| a[1].as_u64().unwrap_or(0) as u128);
                     disk_last_hurt_by_player.insert(
                         k as u32,
-                        super::super::combat::PlayerCredit(cred),
+                        snapshots::PlayerCredit(cred),
                     );
                 }
             }
@@ -5548,7 +5584,7 @@ pub fn hydrate_entities_from_disk(
     let saved_cushions = std::mem::take(&mut game.cushions);
     let saved_others = std::mem::take(&mut game.others);
     let saved_crystals = std::mem::take(&mut game.crystals);
-    let saved_dragon = game.dragon.extract();
+    let saved_dragon = game.dragon.take();
     let saved_knot_ids = std::mem::take(&mut game.knot_ids);
     let saved_persist = std::mem::take(&mut game.persist);
     let saved_tridents = std::mem::take(&mut game.tridents);
@@ -5563,7 +5599,7 @@ pub fn hydrate_entities_from_disk(
     for &(cx, cz) in chunk_keys {
         let tags = cp_save.load_entities(cx, cz);
         if !tags.is_empty() {
-            game.world.queue_entity_nbt((cx, cz), tags);
+            game.world.loaded_entities.push(((cx, cz), tags));
         }
     }
     game.spawn_loaded_entities();
@@ -5630,9 +5666,9 @@ pub fn hydrate_entities_from_disk(
                 m.previous_swell = rt.previous_swell;
                 m.ambient_timer = rt.ambient_timer;
                 if rt.rng_state != 0 {
-                    m.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(
+                    m.random = LegacyRandom::from_state(
                         rt.rng_state,
-                    ));
+                    );
                 }
                 m.extra.anger = rt.anger;
                 m.extra.anger_end = rt.anger_end;
@@ -5656,7 +5692,7 @@ pub fn hydrate_entities_from_disk(
                 d.ticks = rt.ticks;
                 d.bob_offset = rt.bob_offset;
                 if rt.rng_state != 0 {
-                    d.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(rt.rng_state));
+                    d.random = LegacyRandom::from_state(rt.rng_state);
                 }
             }
         }
@@ -5666,19 +5702,19 @@ pub fn hydrate_entities_from_disk(
                 o.ticks = ticks;
             }
         }
-        game.creatures.projectiles.for_each_mut(|p| {
+        game.creatures.projectiles.iter_mut().for_each(|p| {
             map_id(&mut p.id);
             if let Some(owner) = p.owner.as_mut() {
                 map_who(owner);
             }
         });
-        game.boats.for_each_mut(|b| {
+        game.boats.iter_mut().for_each(|b| {
             map_id(&mut b.id);
             if let Some(&vel) = disk_boat_velocities.get(&b.id) {
                 b.velocity = vel;
             }
         });
-        game.carts.for_each_mut(|c| {
+        game.carts.iter_mut().for_each(|c| {
             map_id(&mut c.id);
             if let Some(&vel) = disk_cart_velocities.get(&c.id) {
                 c.velocity = vel;
@@ -5687,13 +5723,12 @@ pub fn hydrate_entities_from_disk(
         for t in game.tnts.iter_mut() {
             map_id(&mut t.id);
         }
-        game.falling.for_each_mut(|f| {
+        game.falling.iter_mut().for_each(|f| {
             map_id(&mut f.id);
         });
         for tnt_val in disk_tnts {
             if game.tnts.iter().all(|t| t.id != tnt_val.id) {
                 game.tnts.push(crate::game::tnt::PrimedTnt {
-                    attachment_lifetime: Default::default(),
                     id: tnt_val.id,
                     position: tnt_val.pos,
                     previous: tnt_val.pos,
@@ -5704,7 +5739,6 @@ pub fn hydrate_entities_from_disk(
                     on_ground: tnt_val.on_ground,
                     fall_distance: tnt_val.fall_distance,
                     rotation: tnt_val.rot,
-                    used_portal: false,
                     join: Default::default(),
                     stuck: Vec3::ZERO,
                     in_water: false,
@@ -5754,10 +5788,11 @@ pub fn hydrate_entities_from_disk(
                 game.load_falling(tag, None);
                 if !game.falling.is_empty() {
                     let last_idx = game.falling.len() - 1;
-                    game.falling.update(last_idx, |last| {
+                    {
+                        let last = &mut game.falling[last_idx];
                         last.id = fb.id;
                         last.rotation = fb.rot;
-                    });
+                    }
                 }
             }
         }
@@ -5794,9 +5829,10 @@ pub fn hydrate_entities_from_disk(
                 let _ = game.load_listed(&pr.kind, None, None, tag);
                 if !game.creatures.projectiles.is_empty() {
                     let last_idx = game.creatures.projectiles.len() - 1;
-                    game.creatures.projectiles.update(last_idx, |last| {
+                    {
+                        let last = &mut game.creatures.projectiles[last_idx];
                         last.id = pr.id;
-                    });
+                    }
                 }
             }
         }
@@ -5813,7 +5849,7 @@ pub fn hydrate_entities_from_disk(
         for c in &mut game.cushions {
             map_id(&mut c.id);
         }
-        game.others.for_each_mut(|o| map_id(&mut o.id));
+        game.others.iter_mut().for_each(|o| map_id(&mut o.id));
         for c in &mut game.crystals {
             map_id(&mut c.id);
         }
@@ -5831,13 +5867,13 @@ pub fn hydrate_entities_from_disk(
             }
             map_opt_id(&mut r.attached_to);
         }
-        game.breath_clouds.for_each_mut(|c| map_id(&mut c.id));
-        game.fangs.list.for_each_mut(|f| map_id(&mut f.id));
-        game.ominous_spawners.for_each_mut(|o| map_id(&mut o.id));
+        game.breath_clouds.iter_mut().for_each(|c| map_id(&mut c.id));
+        game.fangs.list.iter_mut().for_each(|f| map_id(&mut f.id));
+        game.ominous_spawners.iter_mut().for_each(|o| map_id(&mut o.id));
         for id in game.knot_ids.values_mut() {
             map_id(id);
         }
-        let old_uuids: HashMap<u32, [i32; 4]> = (*std::mem::take(&mut game.persist.uuids)).clone();
+        let old_uuids: HashMap<u32, [i32; 4]> = std::mem::take(&mut game.persist.uuids);
         for (mut k, v) in old_uuids {
             map_id(&mut k);
             game.persist.uuids.insert(k, v);
@@ -5904,7 +5940,6 @@ pub fn hydrate_entities_from_disk(
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -5946,11 +5981,11 @@ pub fn hydrate_entities_from_disk(
     let cushions = std::mem::replace(&mut game.cushions, saved_cushions);
     let others = std::mem::replace(&mut game.others, saved_others);
     let crystals = std::mem::replace(&mut game.crystals, saved_crystals);
-    let dragon = game.dragon.extract().as_ref().map(DragonSnapshot::from_live);
+    let dragon = game.dragon.take().as_ref().map(DragonSnapshot::from_live);
     if let Some(d) = saved_dragon {
         game.dragon.replace(d);
     } else {
-        game.dragon.discard();
+        game.dragon = None;
     }
     let knot_ids = std::mem::replace(&mut game.knot_ids, saved_knot_ids);
     let persist_mem = std::mem::replace(&mut game.persist, saved_persist);
@@ -5985,7 +6020,7 @@ pub fn hydrate_entities_from_disk(
         fangs,
         ominous_spawners,
         knot_ids,
-        persist_uuids: (*persist_mem.uuids).clone(),
+        persist_uuids: persist_mem.uuids.clone(),
         persist_raw: persist_mem.raw,
         persist_passenger_slots: persist_mem.passenger_slots,
         portals_entities: disk_portals_entities,
@@ -6045,7 +6080,7 @@ pub fn hydrate_level_from_disk(
 
     let hydrated_random = chunks_res
         .level_rng
-        .map(|st| LevelRandom::for_level(LegacyRandom::from_state(st)))
+        .map(|st| LegacyRandom::from_state(st))
         .unwrap_or_else(|| game.world.random.clone());
     let hydrated_rtv = chunks_res
         .random_tick_value
@@ -6056,7 +6091,6 @@ pub fn hydrate_level_from_disk(
         Dim::Overworld => "border_overworld",
         Dim::Nether => "border_nether",
         Dim::End => "border_end",
-        Dim::Extra(_) => "border_extra",
     };
     let hydrated_border = globals_tag
         .as_ref()
@@ -6433,9 +6467,9 @@ pub fn apply_level_snapshot_in_place(
             .map(|&(pos, piston)| ([pos.x, pos.y, pos.z], piston.shape_state()))
             .collect();
         game.block_ticks.piston_pushes = snap.piston_pushes.clone();
-        game.block_ticks.retain_block_events(|_| false);
+        game.block_ticks.block_events.retain(|_| false);
         for &ev in &snap.block_events {
-            game.block_ticks.queue_block_event(ev);
+            game.block_ticks.block_events.push(ev);
         }
     }
 
@@ -6463,9 +6497,10 @@ pub fn apply_level_snapshot_in_place(
             game.load_ominous_item_spawner(onbt.clone());
             let last_idx = game.ominous_spawners.len().saturating_sub(1);
             if !game.ominous_spawners.is_empty() {
-                game.ominous_spawners.update(last_idx, |last| {
+                {
+                    let last = &mut game.ominous_spawners[last_idx];
                     last.id = *oid;
-                });
+                }
             }
         }
         game.next_entity = saved_next;
@@ -6480,7 +6515,6 @@ pub fn apply_level_snapshot_in_place(
             m.previous_head_yaw = m.head_yaw;
             m.velocity = Default::default();
             m.extra.previous_velocity = Default::default();
-            m.extra.static_env_stamp = None;
             m.needs_sync = true;
             m.sync_position = true;
         }
@@ -6504,7 +6538,7 @@ pub fn apply_level_snapshot_in_place(
         if let Some(d) = snap.dragon.as_ref().and_then(|d| d.to_live(game.level.seed)) {
             game.dragon.replace(d);
         } else {
-            game.dragon.discard();
+            game.dragon = None;
         }
         game.knot_ids.clone_from(&snap.knot_ids);
         game.persist = Default::default();
@@ -6551,17 +6585,13 @@ pub fn apply_level_snapshot_in_place(
         for bs in &snap.breath_clouds {
             if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
                 cloud.id = bs.id;
-                cloud.motion = bs.motion;
                 cloud.from_dragon = bs.from_dragon;
                 cloud.victims = bs.victims.clone();
                 game.breath_clouds.push(cloud);
             } else if bs.from_dragon || bs.potion_none {
                 game.breath_clouds.push(super::super::dragon::Breath {
-                    attachment_lifetime: Default::default(),
-                    join: Default::default(),
                     id: bs.id,
                     at: bs.at,
-                    motion: bs.motion,
                     radius: bs.radius,
                     age: bs.age,
                     duration: bs.duration,
@@ -6619,7 +6649,6 @@ pub fn apply_level_snapshot_in_place(
     game.world.loaded_chunks.clear();
     game.world.modified.clear();
     if policy.blocks {
-        game.world.immediate_sections.clear();
         game.world.watched_writes.clear();
         if let Some(writes) = game.world.path_writes.as_mut() {
             writes.clear();
@@ -6647,7 +6676,31 @@ pub fn apply_level_snapshot_in_place(
     game.world.attachments = snap.world_attachments.clone();
     game.world.attachment_syncs.clear();
 
-    game.last_hurt_by_player = snap.last_hurt_by_player.clone();
+    // Reverse of snapshots::hurt_by_player_from_game: the snapshot keeps the
+    // killer's UUID; the game keeps the guest connection (None: the player in
+    // place). A killer whose guest has left has no connection any more and is
+    // dropped.
+    game.last_hurt_by_player = {
+        let local = game
+            .level
+            .player_uuid
+            .map(horizon_client::lan::playerdata::ints_uuid)
+            .unwrap_or(0);
+        let mut out = HashMap::with_capacity(snap.last_hurt_by_player.len());
+        for (&id, credit) in &snap.last_hurt_by_player {
+            if credit.0 == local {
+                out.insert(id, None);
+            } else if let Some(conn) = game
+                .lan
+                .as_ref()
+                .and_then(|h| h.hub.guests.iter().find(|g| g.uuid == credit.0))
+                .map(|g| g.conn)
+            {
+                out.insert(id, Some(conn));
+            }
+        }
+        out
+    };
     game.love_cause = snap.love_cause.clone();
     game.died.clear();
     game.combat = Default::default();
@@ -6682,7 +6735,7 @@ pub fn apply_level_snapshot_in_place(
     for be in game.world.block_entities.values_mut() {
         if let BlockEntity::Jukebox(j) = be {
             if j.playing {
-                j.loaded_clock = false;
+                j.song_clock_present = false;
                 j.ticks = 0;
             }
         }
@@ -6700,7 +6753,6 @@ pub fn apply_level_snapshot_in_place(
     game.creatures.smash_pushes.clear();
     game.creatures.sweeps.clear();
     game.creatures.ticked.clear();
-    game.creatures.deferred_hits = false;
     game.creatures.hook_targets.clear();
     game.creatures.hook_pulls.clear();
     game.creatures.tick_buffer.clear();
@@ -6762,7 +6814,6 @@ pub fn apply_level_snapshot_in_place(
     game.sign_edit = None;
     game.book = None;
     game.command_block_screen = None;
-    game.reset_entity_residency();
 
     bench_accum(Phase::SpawnNbt, t_entities);
     let entities_ms = (std::time::Instant::now() - t_entities).as_secs_f64() * 1000.0;
@@ -6989,7 +7040,7 @@ pub fn restore_players_on_rollback(
             if !tracked.is_empty() {
                 host.hub.guests[gi]
                     .send(&C::RemoveEntities(play::RemoveEntities { ids: tracked }));
-                host.hub.guests.update(gi, |g| g.tracker.clear());
+                host.hub.guests[gi].tracker.clear();
             }
 
             let mut close_windows = vec![0i32];
@@ -7024,7 +7075,7 @@ pub fn restore_players_on_rollback(
                     sound: None,
                 }));
             }
-            host.hub.guests.update(gi, |g| g.landing = false);
+            host.hub.guests[gi].landing = false;
 
             let is_singleplayer = host.hub.guests.len() == 1
                 || host.owner.as_ref().is_some_and(|o| o.uuid == uuid);
@@ -7057,7 +7108,8 @@ pub fn restore_players_on_rollback(
                 } else {
                     Vec::new()
                 };
-                host.hub.guests.update(gi, |g| {
+                {
+                    let g = &mut host.hub.guests[gi];
                     if policy.player_position {
                         g.dimension = gs.dimension.clone();
                         g.position = gs.position;
@@ -7071,13 +7123,12 @@ pub fn restore_players_on_rollback(
                     if policy.player_abilities {
                         g.game_mode = gs.game_mode;
                         g.previous_game_mode = gs.previous_game_mode;
-                        g.abilities.flying = gs.flying;
-                        g.abilities.flying_speed = gs.flying_speed;
-                        g.abilities.may_fly = gs.allow_flight;
+                        g.flying = gs.flying;
+                        g.flying_speed = gs.flying_speed;
+                        g.allow_flight = gs.allow_flight;
                     }
                     if policy.player_motion {
                         g.sprinting = gs.sprinting;
-                        g.client_sprinting = gs.sprinting;
                         g.sneaking = gs.sneaking;
                         g.fall_flying = gs.fall_flying;
                         g.client_is_floating = false;
@@ -7181,15 +7232,13 @@ pub fn restore_players_on_rollback(
                         event: 3,
                         param: gs.game_mode as f32,
                     }));
-                    g.send(&g.abilities_packet());
+                    g.send(&g.abilities());
                     g.seen_credits = gs.seen_credits;
                     g.post_effects = gs.post_effects.clone();
                     g.post_effects_dirty = true;
                     g.attachments = gs.attachments.clone();
                     g.saved = gs.saved.clone();
-                    g.equipment = Default::default();
                     g.anticheat = Default::default();
-                    g.record = None;
                     g.replay = None;
                     if let Ok(mut ch) = g.changes.lock() {
                         ch.clear();
@@ -7222,8 +7271,6 @@ pub fn restore_players_on_rollback(
                         food_exhaustion: gs.exhaustion,
                         food_tick_timer: gs.food_timer,
                         ticks_frozen: gs.ticks_frozen,
-                        invulnerable: false,
-                        invulnerable_time: 0,
                     });
                     let synced_attrs = g.motion.as_mut().map(|m| {
                         restore_player_motion(m, gs, policy, snap.game_time);
@@ -7324,12 +7371,8 @@ pub fn restore_players_on_rollback(
                         && let Some(pos) = snap.world_spawn
                     {
                         g.send(&C::SetDefaultSpawnPosition(play::SetDefaultSpawnPosition {
-                            pos: play::GlobalPos {
-                                dimension: "minecraft:overworld".to_owned(),
-                                pos,
-                            },
+                            pos,
                             yaw: snap.world_spawn_angle[0],
-                            pitch: snap.world_spawn_angle[1],
                         }));
                     }
 
@@ -7344,14 +7387,14 @@ pub fn restore_players_on_rollback(
                             action: play::BossAction::Remove,
                         }));
                     }
-                });
+                }
 
                 let mut cd_packets: Vec<(String, i32)> = Vec::new();
                 if let Some(play_state) = host.play.get_mut(&conn) {
                     let prev_shield_cd = play_state.shield_cooldown;
                     let prev_cooldowns = std::mem::take(&mut play_state.cooldowns);
                     let prev_stats = std::mem::take(&mut play_state.stats);
-                    let prev_hook = play_state.hook.extract();
+                    let prev_hook = play_state.hook.take();
                     let prev_left_game = play_state.left_game;
                     let prev_menus = if !policy.player_inventory {
                         Some((
@@ -7427,14 +7470,14 @@ pub fn restore_players_on_rollback(
                                 h.state = fishing::State::Bobbing;
                             }
                             if hs.rng_state != 0 {
-                                h.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(hs.rng_state));
+                                h.random = LegacyRandom::from_state(hs.rng_state);
                             }
                             play_state.hook.replace(h);
                         }
                     } else if let Some(h) = prev_hook {
                         play_state.hook.replace(h);
                     } else {
-                        play_state.hook.discard();
+                        play_state.hook = None;
                     }
                 }
                 for (group, duration) in cd_packets {
@@ -7455,6 +7498,7 @@ pub fn restore_players_on_rollback(
                                 at: gs.position,
                                 rotation: Some([gs.yaw, gs.pitch]),
                                 vehicle: None,
+                                cause: None,
                             });
                     } else {
                         host.hub.teleport(gi, Some(gs.position));
@@ -7511,18 +7555,17 @@ pub fn restore_players_on_rollback(
                                 h.state = fishing::State::Bobbing;
                             }
                             if hs.rng_state != 0 {
-                                h.random = horizon_core::random::EntityRandom::own(LegacyRandom::from_state(hs.rng_state));
+                                h.random = LegacyRandom::from_state(hs.rng_state);
                             }
                         } else {
                             game.spawn_remote_hook(
                                 hs.id,
-                                [0; 4],
-                                Vec3::new(hs.velocity[0], hs.velocity[1], hs.velocity[2]),
                                 Vec3::new(hs.position[0], hs.position[1], hs.position[2]),
+                                Vec3::new(hs.velocity[0], hs.velocity[1], hs.velocity[2]),
                                 ent_id,
                             );
                         }
-                    } else if let Some(h) = game.hook.extract() {
+                    } else if let Some(h) = game.hook.take() {
                         game.remove_remote_hook(h.id());
                     }
                 }
@@ -7532,29 +7575,31 @@ pub fn restore_players_on_rollback(
                 if let Some(play_state) = host.play.get_mut(&conn) {
                     *play_state = Default::default();
                 }
-                host.hub.guests.update(gi, |g| {
+                {
+                    let g = &mut host.hub.guests[gi];
                     g.inventory = vec![None; 36];
                     g.armor = [None, None, None, None];
                     g.offhand = None;
                     g.ender_items = vec![None; 27];
                     g.carried = None;
-                });
+                }
                 host.hub.send_inventory(gi);
             }
         }
         if !game.level_teleports.is_empty() {
-            game.run_level_teleports();
+            game.run_level_teleports(&mut host);
         }
         game.server_trips.clear();
         game.teleport_notes.clear();
         game.spawn_wait.clear();
         for gi in 0..host.hub.guests.len() {
             let conn = host.hub.guests[gi].conn;
-            host.hub.guests.update(gi, |g| {
+            {
+                let g = &mut host.hub.guests[gi];
                 g.landing = false;
                 g.loading = false;
                 g.load_timeout = 0;
-            });
+            }
             if let Some(play_state) = host.play.get_mut(&conn) {
                 play_state.portal = Default::default();
             }
@@ -7570,11 +7615,10 @@ pub fn restore_players_on_rollback(
         }
         let _ = horizon_client::lan::handoff::take_changed();
         if policy.world_time {
-            let overworld_clock = host
-                .hub
-                .sync_data()
-                .id("minecraft:world_clock", "minecraft:overworld")
-                .unwrap_or(0);
+            // 1.21.7 ships no `minecraft:world_clock` registry: the sync copy
+            // synthesizes the overworld entry as its only entry (id 0), and the
+            // Hub's own time_packet falls back to 0 the same way.
+            let overworld_clock = 0;
             let packet = horizon_protocol::packets::play::Clientbound::SetTime(
                 horizon_protocol::packets::play::SetTime {
                     game_time: game.world.game_time,
@@ -7696,7 +7740,6 @@ pub fn apply_client_level_rollback(game: &mut Game<'_>, slot: &str) {
     game.riding_cart_sounds = None;
     game.pad.menu.stop_craft();
     game.pad_clear_focus();
-    game.pad_player_replaced();
     game.far_beacons.clear();
     game.test_highlights.clear();
     game.spawner_tick_positions.clear();
@@ -7705,7 +7748,6 @@ pub fn apply_client_level_rollback(game: &mut Game<'_>, slot: &str) {
     game.particles.sounds.clear();
     game.pickups.clear();
     game.transient_blocks.clear();
-    game.world.immediate_sections.clear();
     game.destroying.clear();
     game.item_activation.reset();
     game.titles = Default::default();
@@ -8289,7 +8331,7 @@ pub fn apply_timeline_snapshot_on_server(
     game.sculk.tracker_loaded = true;
     game.sculk.darkness = snap.sculk_darkness;
     game.adv.toasts.clear();
-    game.adv.last_inventory = None;
+    game.adv.last_inventory = 0;
     game.adv.levitation = None;
     game.adv.marks = Default::default();
     game.adv.changed.clear();
@@ -8298,7 +8340,7 @@ pub fn apply_timeline_snapshot_on_server(
     game.next_entity = snap.next_entity;
     game.ticked_entities_through = snap.ticked_entities_through;
     game.ordered.announced = snap.ordered_announced;
-    game.creatures.cat.next_tick = snap.cat_tick;
+    game.creatures.cat_tick = snap.cat_tick;
     game.stats.rreturn_set_phantom_tick(snap.phantom_tick);
     game.level.player_extra = snap.player_extra.clone();
     game.creatures.shoulder_time = snap.shoulder_time.clone();
@@ -8310,9 +8352,10 @@ pub fn apply_timeline_snapshot_on_server(
             game.load_ominous_item_spawner(onbt.clone());
             let last_idx = game.ominous_spawners.len().saturating_sub(1);
             if !game.ominous_spawners.is_empty() {
-                game.ominous_spawners.update(last_idx, |last| {
+                {
+                    let last = &mut game.ominous_spawners[last_idx];
                     last.id = *oid;
-                });
+                }
             }
         }
         game.next_entity = saved_next;
@@ -8325,12 +8368,12 @@ pub fn apply_timeline_snapshot_on_server(
     if policy.block_entities {
         game.lid_openers = snap.lid_openers.clone();
     }
-    game.entity_attachments = snap.entity_attachments.clone();
-    game.player_state.attachments.clone_from(&snap.player_attachments);
+    game.entity_attachments = entity_attachments_by_uuid(game, &snap.entity_attachments);
+    game.player_attachments.clone_from(&snap.player_attachments);
     if let Some(host) = game.lan.as_mut() {
-        host.hub.guests.update_all(|g| {
+        host.hub.guests.iter_mut().for_each(|g| {
             if let Some(att) = snap.guest_attachments.get(&g.uuid) {
-                *g.attachments = att.clone();
+                g.attachments = att.clone();
             }
         });
     }
@@ -8338,7 +8381,7 @@ pub fn apply_timeline_snapshot_on_server(
         game.stats.events.clear();
     }
     game.fns.schedule = snap.scheduled_events.clone();
-    game.sync_schedule_registry();
+    game.sync_function_registries();
     game.cmds.post_effects = snap.cmd_post_effects.clone();
     game.exec = Default::default();
     game.maps = Default::default();
@@ -8362,12 +8405,18 @@ pub fn apply_timeline_snapshot_on_server(
             game.load_trader_data();
         }
         RollbackOrigin::ScrubSnapshot { .. } => {
+            // 1.21.7 has no Spawner::load: the game loads trader data from
+            // wandering_trader.dat (load_trader_data, next tick). Write the
+            // snapshot's tag there (or delete the file for "no data") and
+            // reset; the next wandering-trader tick picks it up. Resetting an
+            // unloaded trader is a no-op (it is already the default), so the
+            // else needs no "has state" guard.
             if let Some(tag) = &snap.trader_tag {
                 game.creatures.reset_trader();
-                game.creatures.trader.load(tag.get("data"));
-            } else if game.creatures.trader.to_save().is_some() {
+                let _ = write_dat(&trader_dat_path(&game.world_root), tag.clone());
+            } else {
                 game.creatures.reset_trader();
-                game.creatures.trader.load(None);
+                let _ = fs::remove_file(trader_dat_path(&game.world_root));
             }
         }
     }
@@ -8412,7 +8461,7 @@ pub fn apply_timeline_snapshot_on_server(
             }
             let saved_dim = game.dim;
             for (dim, items) in by_dim {
-                if game.dim != dim && game.enter_level(dim).is_err() {
+                if game.dim != dim && game.enter_level(None, dim).is_err() {
                     continue;
                 }
                 let mut temp_keys = Vec::new();
@@ -8548,7 +8597,6 @@ pub fn apply_timeline_snapshot_on_server(
                                     super::super::potions::potion_cloud_from_nbt(&bs.nbt)
                                 {
                                     cloud.id = bs.id;
-                                    cloud.motion = bs.motion;
                                     cloud.from_dragon = bs.from_dragon;
                                     cloud.victims = bs.victims.clone();
                                     game.breath_clouds.push(cloud);
@@ -8561,7 +8609,7 @@ pub fn apply_timeline_snapshot_on_server(
                                 game.load_ominous_item_spawner(onbt.clone());
                                 if !game.ominous_spawners.is_empty() {
                                     let last = game.ominous_spawners.len() - 1;
-                                    game.ominous_spawners.update(last, |o| o.id = *oid);
+                                    game.ominous_spawners[last].id = *oid;
                                 }
                             }
                             for (&id, &u) in &ent.persist_uuids {
@@ -8604,13 +8652,24 @@ pub fn apply_timeline_snapshot_on_server(
                     let _ = game.save.flush();
                     restored_unloaded_count += temp_keys.len();
                     for k in &temp_keys {
-                        let _ = game.world.unload_chunk(*k);
-                        game.world.block_entities.unload_chunks(&[*k]);
+                        let _ = game.world.chunks.remove(k);
+                        // 1.21.7 has no unload_chunks: drop this chunk's block
+                        // entities one by one (remove() clears their slots).
+                        let be_positions: Vec<(i32, i32, i32)> = game
+                            .world
+                            .block_entities
+                            .boxes()
+                            .filter(|(p, _)| (p.0 >> 4, p.2 >> 4) == *k)
+                            .map(|(p, _)| *p)
+                            .collect();
+                        for pos in be_positions {
+                            game.world.block_entities.remove(&pos);
+                        }
                     }
                 }
             }
             if game.dim != saved_dim {
-                let _ = game.enter_level(saved_dim);
+                let _ = game.enter_level(None, saved_dim);
             }
         }
         for p in future_region_files {
@@ -8643,8 +8702,6 @@ pub fn apply_timeline_snapshot_on_server(
             game.world.shape,
             game.level.seed,
             &game.level.enabled_features,
-            game.res.biomes().clone(),
-            None,
         ) {
             if let Some(tables) = game.save.tables.get() {
                 let _ = fresh_save.tables.set(Arc::clone(tables));
@@ -8659,7 +8716,7 @@ pub fn apply_timeline_snapshot_on_server(
     }
 
     if game.dim != target_dim {
-        let _ = game.enter_level(target_dim);
+        let _ = game.enter_level(None, target_dim);
     }
 
     let saved_dims: HashSet<Dim> = snap.levels.keys().copied().collect();
@@ -8684,7 +8741,7 @@ pub fn apply_timeline_snapshot_on_server(
 
     for dim in other_dims {
         if let Some(level_snap) = snap.levels.get(&dim) {
-            if game.enter_level(dim).is_ok() {
+            if game.enter_level(None, dim).is_ok() {
                 if need_force_disk || !is_hot_rollback || disk_files_changed > 0 {
                     let new_save = horizon_client::save::SaveDir::new(
                         game.save.root.clone(),
@@ -8708,7 +8765,7 @@ pub fn apply_timeline_snapshot_on_server(
         }
     }
     if game.dim != target_dim {
-        let _ = game.enter_level(target_dim);
+        let _ = game.enter_level(None, target_dim);
         if need_force_disk || !is_hot_rollback || disk_files_changed > 0 {
             let new_save = horizon_client::save::SaveDir::new(
                 game.save.root.clone(),
@@ -8980,7 +9037,7 @@ pub fn report_status_json(game: &Game<'_>) -> String {
                     _ => "survival",
                 },
                 "on_ground": g.on_ground,
-                "flying": g.abilities.flying,
+                "flying": g.flying,
             })
         });
 
@@ -9705,7 +9762,7 @@ fn handle_scrub_subcommand(game: &mut Game<'_>, args: &[&str], requester: Option
             let enabled = with_state(|st| st.scrub_enabled);
             let swinging = game.swing.current.is_some();
             let swing_anim = game.swing.animation;
-            let p_count = game.particle_count();
+            let p_count = game.particles.len();
             let s_count = with_scrub_ring(|r| r.frames.iter().map(|f| f.sounds.len()).sum::<usize>());
             let fov = game.view.fov_modifier;
             let walk_dist = game.avatar.walk_dist;
@@ -11212,7 +11269,9 @@ impl MobCompactPatch {
             previous_swell: m.previous_swell,
             ambient_timer: m.ambient_timer,
             rng_state: m.random.state(),
-            rng_gaussian: m.random.cached_gaussian(),
+            // 1.21.7: LegacyRandom's cached gaussian is not readable;
+            // stored as None for disk compat (see restore above).
+            rng_gaussian: None,
             anger: m.extra.anger,
             anger_end: m.extra.anger_end,
             counter: m.extra.counter,
@@ -11260,10 +11319,10 @@ impl MobCompactPatch {
         m.previous_swell = self.previous_swell;
         m.ambient_timer = self.ambient_timer;
         if self.rng_state != 0 || self.rng_gaussian.is_some() {
-            m.random = horizon_core::random::EntityRandom::own(LegacyRandom::from((
-                self.rng_state,
-                self.rng_gaussian,
-            )));
+            // 1.21.7: LegacyRandom exposes no readable cached gaussian, so a
+            // restored random reseeds from state only; the next gaussian draw
+            // after restore differs by one cached value from the captured one.
+            m.random = LegacyRandom::from_state(self.rng_state);
         }
         m.extra.anger = self.anger;
         m.extra.anger_end = self.anger_end;
@@ -11799,7 +11858,7 @@ pub fn prewarm_reverse_sound(game: &Game<'_>, identifier: &str) {
 }
 
 pub fn play_scrub_sounds(
-    game: &Game<'_>,
+    game: &mut Game<'_>,
     sounds_to_play: Vec<(SoundRecord, bool)>,
     to_tick: i64,
     jog_accel: f64,
@@ -11836,28 +11895,26 @@ pub fn play_scrub_sounds(
                 }
             }
             if !played {
-                let mut sound = if s.relative {
-                    mod_api::SoundPlay::ui(&norm)
-                } else {
-                    mod_api::SoundPlay::at(
-                        &norm,
-                        mod_api::SoundSource::Records,
-                        s.position,
-                    )
-                };
-                sound.pitch = (0.85 * speed_factor).clamp(0.5, 2.0);
-                sound.volume = 0.9;
-                game.play_local_sound(&sound, 0);
+                // 1.21.7 has no SoundPlay builder or play_local_sound; play the
+                // event directly. Relative (UI) sounds were recorded at the
+                // listener's position, so s.position plays them at full volume.
+                game.native_play_local_sound(
+                    &norm,
+                    s.position,
+                    0.9,
+                    (0.85 * speed_factor).clamp(0.5, 2.0),
+                    0,
+                );
             }
         } else {
-            let mut sound = if s.relative {
-                mod_api::SoundPlay::ui(&norm)
-            } else {
-                mod_api::SoundPlay::at(&norm, mod_api::SoundSource::Records, s.position)
-            };
-            sound.pitch = speed_factor.clamp(0.5, 2.0);
-            sound.volume = 0.9;
-            game.play_local_sound(&sound, 0);
+            // 1.21.7: no SoundPlay builder; play the event directly (see above).
+            game.native_play_local_sound(
+                &norm,
+                s.position,
+                0.9,
+                speed_factor.clamp(0.5, 2.0),
+                0,
+            );
         }
     }
 }
@@ -12155,14 +12212,8 @@ pub struct ScrubHistoryRing {
     last_inventory: Option<Arc<Vec<Option<ItemStack>>>>,
     last_armor: Option<Arc<[Option<ItemStack>; 4]>>,
     last_offhand: Option<Arc<Option<ItemStack>>>,
-    last_paintings_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_paintings: Arc<Vec<Painting>>,
-    last_frames_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_item_frames: Arc<Vec<ItemFrame>>,
     last_stands_stamp: Option<horizon_client::join_seq::ListStamp>,
     last_armor_stands: Arc<Vec<ArmorStand>>,
-    last_cushions_stamp: Option<horizon_client::join_seq::ListStamp>,
-    last_cushions: Arc<Vec<Cushion>>,
     last_others: Arc<Vec<OtherEntity>>,
     last_breath: Arc<Vec<BreathSnapshot>>,
     last_fangs: Arc<Vec<super::super::fangs::Fangs>>,
@@ -12276,14 +12327,8 @@ impl ScrubHistoryRing {
             last_inventory: None,
             last_armor: None,
             last_offhand: None,
-            last_paintings_stamp: None,
-            last_paintings: Arc::new(Vec::new()),
-            last_frames_stamp: None,
-            last_item_frames: Arc::new(Vec::new()),
             last_stands_stamp: None,
             last_armor_stands: Arc::new(Vec::new()),
-            last_cushions_stamp: None,
-            last_cushions: Arc::new(Vec::new()),
             last_others: Arc::new(Vec::new()),
             last_breath: Arc::new(Vec::new()),
             last_fangs: Arc::new(Vec::new()),
@@ -12311,14 +12356,8 @@ impl ScrubHistoryRing {
         self.last_inventory = None;
         self.last_armor = None;
         self.last_offhand = None;
-        self.last_paintings_stamp = None;
-        self.last_paintings = Arc::new(Vec::new());
-        self.last_frames_stamp = None;
-        self.last_item_frames = Arc::new(Vec::new());
         self.last_stands_stamp = None;
         self.last_armor_stands = Arc::new(Vec::new());
-        self.last_cushions_stamp = None;
-        self.last_cushions = Arc::new(Vec::new());
         self.last_others = Arc::new(Vec::new());
         self.last_breath = Arc::new(Vec::new());
         self.last_fangs = Arc::new(Vec::new());
@@ -12780,7 +12819,7 @@ impl ScrubHistoryRing {
                 vel: [tr.velocity.x, tr.velocity.y, tr.velocity.z],
                 yaw: tr.yaw,
                 pitch: tr.pitch,
-                extra_i32: tr.in_ground_time,
+                extra_i32: tr.in_ground_time as i32,
             })
             .collect();
 
@@ -12810,25 +12849,12 @@ impl ScrubHistoryRing {
             })
             .collect();
 
-        let p_stamp = game.paintings.stamp();
-        let paintings = if self.last_paintings_stamp == Some(p_stamp) {
-            Arc::clone(&self.last_paintings)
-        } else {
-            let arc = Arc::new(game.paintings.iter().cloned().collect());
-            self.last_paintings_stamp = Some(p_stamp);
-            self.last_paintings = Arc::clone(&arc);
-            arc
-        };
+        // 1.21.7: paintings are a plain Vec with no change stamp, so there
+        // is nothing to cache on; re-clone (the list is small).
+        let paintings = Arc::new(game.paintings.clone());
 
-        let f_stamp = game.item_frames.stamp();
-        let item_frames = if self.last_frames_stamp == Some(f_stamp) {
-            Arc::clone(&self.last_item_frames)
-        } else {
-            let arc = Arc::new(game.item_frames.iter().cloned().collect());
-            self.last_frames_stamp = Some(f_stamp);
-            self.last_item_frames = Arc::clone(&arc);
-            arc
-        };
+        // 1.21.7: item frames are a plain Vec with no change stamp.
+        let item_frames = Arc::new(game.item_frames.clone());
 
         let a_stamp = game.armor_stands.stamp();
         let armor_stands = if self.last_stands_stamp == Some(a_stamp) {
@@ -12840,15 +12866,8 @@ impl ScrubHistoryRing {
             arc
         };
 
-        let c_stamp = game.cushions.stamp();
-        let cushions = if self.last_cushions_stamp == Some(c_stamp) {
-            Arc::clone(&self.last_cushions)
-        } else {
-            let arc = Arc::new(game.cushions.iter().cloned().collect());
-            self.last_cushions_stamp = Some(c_stamp);
-            self.last_cushions = Arc::clone(&arc);
-            arc
-        };
+        // 1.21.7: cushions are a plain Vec with no change stamp.
+        let cushions = Arc::new(game.cushions.clone());
 
         let others = if game.others.is_empty() && self.last_others.is_empty() {
             Arc::clone(&self.last_others)
@@ -12873,7 +12892,6 @@ impl ScrubHistoryRing {
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -12938,7 +12956,13 @@ impl ScrubHistoryRing {
         let t_part_0 = std::time::Instant::now();
         let particle_states = self.track_live_particles(game);
         let live_particle_count = particle_states.len();
-        let elder_guardians = game.particles.elder_guardians().to_vec();
+        // 1.21.7: the apparition is one countdown, not a particle list;
+        // the snapshot only ever reads this Vec's length.
+        let elder_guardians = if game.creatures.elder_apparition > 0 {
+            vec![game.creatures.elder_apparition]
+        } else {
+            Vec::new()
+        };
 
         game.audio.record_heard = true;
         let mut sounds = Vec::new();
@@ -13326,7 +13350,6 @@ fn capture_chunk_entities_active(game: &Game<'_>, cx: i32, cz: i32) -> UnloadedC
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -13499,7 +13522,6 @@ fn capture_chunk_entities_parked(
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -13571,7 +13593,7 @@ pub struct UnloadedChunkJournal {
     pub unloaded_set: HashSet<(Dim, i32, i32)>,
     pub region_first_seen: FxHashMap<PathBuf, i64>,
     pub regions_initialized: bool,
-    touch_cursors: HashMap<Dim, (u64, u64)>,
+    touch_cursors: HashMap<Dim, u64>,
 }
 
 impl UnloadedChunkJournal {
@@ -13621,7 +13643,7 @@ impl UnloadedChunkJournal {
     ) -> (Vec<((i32, i32, i32), BlockEntity)>, Vec<((i32, i32, i32), Tag)>) {
         let mut bes = Vec::new();
         let mut names = Vec::new();
-        for &pos in world.block_entities.in_chunk((cx, cz)) {
+        for (&pos, _) in world.block_entities.boxes().filter(|(p, _)| (p.0 >> 4, p.2 >> 4) == (cx, cz)) {
             if let Some(be) = world.block_entities.get(&pos) {
                 bes.push((pos, be.clone()));
             }
@@ -13704,7 +13726,21 @@ impl UnloadedChunkJournal {
         }
         let active_cursor = self.touch_cursors.get(&game.dim).copied();
         let active_touched: Option<Vec<(i32, i32)>> = active_cursor
-            .and_then(|c| game.world.chunks.touched_since(c).map(|it| it.copied().collect()));
+            .and_then(|c| {
+                let mut keys = Vec::new();
+                for (_, d) in game.world.chunks.deltas_since(c)? {
+                    match d {
+                        horizon_client::chunk_map::ChunkMembershipDelta::Added(k)
+                        | horizon_client::chunk_map::ChunkMembershipDelta::Removed(k) => {
+                            keys.push(k);
+                        }
+                        // A reset rebuilds the whole map: answer nothing so the
+                        // caller falls back to a full scan, as it did before.
+                        horizon_client::chunk_map::ChunkMembershipDelta::Reset => return None,
+                    }
+                }
+                Some(keys)
+            });
         if let Some(keys) = active_touched {
             let mut seen = HashSet::with_capacity(keys.len());
             for (cx, cz) in keys {
@@ -13720,12 +13756,26 @@ impl UnloadedChunkJournal {
             }
         }
         self.touch_cursors
-            .insert(game.dim, game.world.chunks.touch_cursor());
+            .insert(game.dim, game.world.chunks.membership_revision());
 
         for (&dim, parked) in &game.levels.parked {
             let p_cursor = self.touch_cursors.get(&dim).copied();
             let p_touched: Option<Vec<(i32, i32)>> = p_cursor
-                .and_then(|c| parked.world.chunks.touched_since(c).map(|it| it.copied().collect()));
+                .and_then(|c| {
+                    let mut keys = Vec::new();
+                    for (_, d) in parked.world.chunks.deltas_since(c)? {
+                        match d {
+                            horizon_client::chunk_map::ChunkMembershipDelta::Added(k)
+                            | horizon_client::chunk_map::ChunkMembershipDelta::Removed(k) => {
+                                keys.push(k);
+                            }
+                            // A reset rebuilds the whole map: answer nothing so the
+                            // caller falls back to a full scan, as it did before.
+                            horizon_client::chunk_map::ChunkMembershipDelta::Reset => return None,
+                        }
+                    }
+                    Some(keys)
+                });
             if let Some(keys) = p_touched {
                 let mut seen = HashSet::with_capacity(keys.len());
                 for (cx, cz) in keys {
@@ -13741,7 +13791,7 @@ impl UnloadedChunkJournal {
                 }
             }
             self.touch_cursors
-                .insert(dim, parked.world.chunks.touch_cursor());
+                .insert(dim, parked.world.chunks.membership_revision());
         }
     }
 
@@ -13894,9 +13944,9 @@ fn mob_unchanged(live: &super::super::Mob, prev: &super::super::Mob) -> bool {
         && live.death_time == prev.death_time
         && live.swell == prev.swell
         && live.ambient_timer == prev.ambient_timer
+        // 1.21.7: LegacyRandom's cached gaussian is not readable (the
+        // capture stores None for it); only the state is comparable.
         && live.random.state() == prev.random.state()
-        && live.random.cached_gaussian().map(f64::to_bits)
-            == prev.random.cached_gaussian().map(f64::to_bits)
         && live.limb_position.to_bits() == prev.limb_position.to_bits()
         && live.limb_speed.to_bits() == prev.limb_speed.to_bits()
         && live.anim.attack_anim.to_bits() == prev.anim.attack_anim.to_bits()
@@ -13950,10 +14000,10 @@ struct CowGuestRecord {
     bed: Option<[i32; 3]>,
     sleep_timer: u32,
     vehicle: Option<u32>,
-    vehicle_order: i64,
+    vehicle_order: u64,
     vehicle_good: Option<[f64; 3]>,
     spawn: Option<[f64; 3]>,
-    respawn_elsewhere: Option<(String, [i32; 3], f32, f32, bool)>,
+    respawn_elsewhere: Option<(String, [i32; 3], f32, bool)>,
     last_death: Option<(String, [i32; 3])>,
     health: f32,
     absorption: f32,
@@ -13987,7 +14037,7 @@ struct CowGuestRecord {
     stats: Arc<BTreeMap<String, BTreeMap<String, i32>>>,
     seen_credits: bool,
     post_effects: Arc<Vec<String>>,
-    attachments: Arc<horizon_mod_runtime::attachments::ResidentAttachments>,
+    attachments: Arc<horizon_world::attachments::Attachments>,
     saved: Arc<Option<Tag>>,
     hook: Option<HookSnapshot>,
     motion: Option<Arc<horizon_client::motion::PlayerMotion>>,
@@ -14112,7 +14162,7 @@ struct CowGuestPrev {
     stats: Option<Arc<BTreeMap<String, BTreeMap<String, i32>>>>,
     post_effects: Option<Arc<Vec<String>>>,
     saved: Option<Arc<Option<Tag>>>,
-    attachments: Option<Arc<horizon_mod_runtime::attachments::ResidentAttachments>>,
+    attachments: Option<Arc<horizon_world::attachments::Attachments>>,
     recipe_book: Option<Arc<horizon_client::recipe_book::Settings>>,
     motion: Option<Arc<horizon_client::motion::PlayerMotion>>,
 }
@@ -14343,14 +14393,14 @@ struct CowLevelRecord {
     border: Arc<WorldBorder>,
     shulker_anims: Arc<Vec<([i32; 3], horizon_client::block_entity_anim::Shulker)>>,
     gateway_anims: Arc<Vec<([i32; 3], horizon_client::block_entity_anim::EndGateway)>>,
-    fangs: Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+    fangs: Arc<Vec<super::super::fangs::Fangs>>,
     ominous_spawners: Arc<Vec<(u32, Tag)>>,
     portals_entities: Arc<HashMap<u32, horizon_client::nether_portal::PortalState>>,
     lectern_pulses: Arc<Vec<((i32, i32, i32), i32)>>,
     lid_openers: Arc<HashMap<(i32, i32, i32), i32>>,
     inhabited_changes: Vec<((i32, i32), Option<i64>)>,
     end_clock: i64,
-    random: LevelRandom,
+    random: LegacyRandom,
     forced_chunks: Arc<HashSet<(i32, i32)>>,
     chunk_tick_changes: Vec<((i32, i32), Option<Arc<(ChunkTicks, ChunkTicks)>>)>,
     random_tick_value: i32,
@@ -14358,7 +14408,7 @@ struct CowLevelRecord {
     torch_toggles: Arc<Vec<(BlockPos, i64)>>,
     moving_pistons: Arc<Vec<(BlockPos, MovingPiston)>>,
     piston_pushes: Arc<Vec<(BlockPos, MovingPiston, f32)>>,
-    block_events: Arc<VecDeque<BlockEventData>>,
+    block_events: Arc<Vec<BlockEventData>>,
     hoppers: Arc<HashMap<(i32, i32, i32), super::super::machines::HopperState>>,
     mob_changes: Vec<(u32, Option<Arc<super::super::Mob>>)>,
     mob_order_changed: Option<Arc<Vec<u32>>>,
@@ -14370,12 +14420,12 @@ struct CowLevelRecord {
     carts: Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>,
     tnts: Arc<horizon_client::join_seq::JoinList<crate::game::tnt::PrimedTnt>>,
     falling: Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>,
-    paintings: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>,
-    item_frames: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>>,
+    paintings: Arc<Vec<horizon_client::entities::Painting>>,
+    item_frames: Arc<Vec<horizon_client::entities::ItemFrame>>,
     armor_stands: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>>,
-    cushions: Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Cushion>>,
-    others: Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>>,
-    crystals: Arc<horizon_client::join_seq::JoinList<super::super::dragon::Crystal>>,
+    cushions: Arc<Vec<horizon_client::entities::Cushion>>,
+    others: Arc<Vec<super::super::commands::OtherEntity>>,
+    crystals: Arc<Vec<super::super::dragon::Crystal>>,
     dragon: Option<Arc<DragonSnapshot>>,
     tridents: Arc<Vec<TridentSnapshot>>,
     rockets: Arc<Vec<RocketSnapshot>>,
@@ -14386,7 +14436,7 @@ struct CowLevelRecord {
     persist_raw_changes: Vec<(u32, Option<Arc<Tag>>)>,
     persist_passenger_slots: Arc<HashMap<u32, Vec<super::super::persist::PassengerSlot>>>,
     raids_mem: Option<Arc<Raids>>,
-    last_hurt_by_player: Arc<HashMap<u32, super::super::combat::PlayerCredit>>,
+    last_hurt_by_player: Arc<HashMap<u32, snapshots::PlayerCredit>>,
     love_cause: Arc<HashMap<u32, Option<u32>>>,
 }
 
@@ -14423,7 +14473,7 @@ struct ServerTickRecord {
     phantom_tick: i32,
     player_extra: Arc<Option<Tag>>,
     shoulder_time: Arc<HashMap<[i32; 4], i64>>,
-    fangs: Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+    fangs: Arc<Vec<super::super::fangs::Fangs>>,
     ominous_spawners: Arc<Vec<(u32, Tag)>>,
     portals_entities: Arc<HashMap<u32, horizon_client::nether_portal::PortalState>>,
     end_gateway_cooldowns: Arc<HashMap<u32, i32>>,
@@ -14433,7 +14483,7 @@ struct ServerTickRecord {
     lead_killers: Arc<HashMap<u32, (u128, Dim)>>,
     lid_openers: Arc<HashMap<(i32, i32, i32), i32>>,
     entity_attachments: Arc<FxHashMap<u32, Attachments>>,
-    player_attachments: Arc<horizon_mod_runtime::attachments::ResidentAttachments>,
+    player_attachments: Arc<horizon_world::attachments::Attachments>,
     guest_attachments: Arc<HashMap<u128, Attachments>>,
     scheduled_events: Arc<Vec<super::super::functions::Scheduled>>,
     scoreboard: Arc<Scoreboard>,
@@ -14522,7 +14572,7 @@ impl ServerSegment {
 
 #[derive(Default)]
 struct CowLevelPrev {
-    chunk_touch_cursor: Option<(u64, u64)>,
+    chunk_touch_cursor: Option<u64>,
     chunks: FxHashMap<(i32, i32), Arc<Chunk>>,
     chunks_dirty_since_hdr: bool,
     chunks_hdr_arc: Option<Arc<FxHashMap<(i32, i32), Arc<Chunk>>>>,
@@ -14561,16 +14611,8 @@ struct CowLevelPrev {
         Option<Arc<horizon_client::join_seq::JoinList<crate::game::minecarts::Minecart>>>,
     falling_stamp: Option<horizon_client::join_seq::ListStamp>,
     falling: Option<Arc<horizon_client::join_seq::JoinList<super::super::FallingBlock>>>,
-    paintings_stamp: Option<horizon_client::join_seq::ListStamp>,
-    paintings: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Painting>>>,
-    frames_stamp: Option<horizon_client::join_seq::ListStamp>,
-    item_frames: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ItemFrame>>>,
     stands_stamp: Option<horizon_client::join_seq::ListStamp>,
     armor_stands: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>>>,
-    cushions_stamp: Option<horizon_client::join_seq::ListStamp>,
-    cushions: Option<Arc<horizon_client::join_seq::JoinList<horizon_client::entities::Cushion>>>,
-    crystals_stamp: Option<horizon_client::join_seq::ListStamp>,
-    crystals: Option<Arc<horizon_client::join_seq::JoinList<super::super::dragon::Crystal>>>,
     knot_ids: Option<Arc<HashMap<[i32; 3], u32>>>,
     persist_uuids: HashMap<u32, [i32; 4]>,
     persist_uuids_dirty: bool,
@@ -14603,7 +14645,7 @@ struct CowGlobalPrev {
     lead_killers: Option<Arc<HashMap<u32, (u128, Dim)>>>,
     cmd_post_effects: Option<Arc<Vec<String>>>,
     mob_players: Option<Arc<FxHashMap<u32, u32>>>,
-    player_attachments: Option<Arc<horizon_mod_runtime::attachments::ResidentAttachments>>,
+    player_attachments: Option<Arc<horizon_world::attachments::Attachments>>,
     guests: HashMap<u128, CowGuestPrev>,
     levels: HashMap<Dim, CowLevelPrev>,
 }
@@ -14638,16 +14680,16 @@ fn empty_falling() -> Arc<horizon_client::join_seq::JoinList<super::super::Falli
 }
 
 fn empty_others(
-) -> Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>> {
+) -> Arc<Vec<super::super::commands::OtherEntity>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::ResidentList<super::super::commands::OtherEntity>>,
+        Arc<Vec<super::super::commands::OtherEntity>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
 
-fn empty_fangs() -> Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>> {
+fn empty_fangs() -> Arc<Vec<super::super::fangs::Fangs>> {
     static E: OnceLock<
-        Arc<horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>>,
+        Arc<Vec<super::super::fangs::Fangs>>,
     > = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(Default::default())))
 }
@@ -14677,9 +14719,9 @@ fn empty_ominous() -> Arc<Vec<(u32, Tag)>> {
     Arc::clone(E.get_or_init(|| Arc::new(Vec::new())))
 }
 
-fn empty_block_events() -> Arc<VecDeque<BlockEventData>> {
-    static E: OnceLock<Arc<VecDeque<BlockEventData>>> = OnceLock::new();
-    Arc::clone(E.get_or_init(|| Arc::new(VecDeque::new())))
+fn empty_block_events() -> Arc<Vec<BlockEventData>> {
+    static E: OnceLock<Arc<Vec<BlockEventData>>> = OnceLock::new();
+    Arc::clone(E.get_or_init(|| Arc::new(Vec::new())))
 }
 
 fn empty_moving_pistons() -> Arc<Vec<(BlockPos, MovingPiston)>> {
@@ -14752,8 +14794,8 @@ fn empty_passenger_slots() -> Arc<HashMap<u32, Vec<super::super::persist::Passen
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
-fn empty_hurt_by_player() -> Arc<HashMap<u32, super::super::combat::PlayerCredit>> {
-    static E: OnceLock<Arc<HashMap<u32, super::super::combat::PlayerCredit>>> = OnceLock::new();
+fn empty_hurt_by_player() -> Arc<HashMap<u32, snapshots::PlayerCredit>> {
+    static E: OnceLock<Arc<HashMap<u32, snapshots::PlayerCredit>>> = OnceLock::new();
     Arc::clone(E.get_or_init(|| Arc::new(HashMap::new())))
 }
 
@@ -14791,7 +14833,21 @@ fn diff_chunks_via_touch(
     let mut changes = Vec::new();
     let touched_opt: Option<Vec<(i32, i32)>> = prev
         .chunk_touch_cursor
-        .and_then(|c| world.chunks.touched_since(c).map(|it| it.copied().collect()));
+        .and_then(|c| {
+            let mut keys = Vec::new();
+            for (_, d) in world.chunks.deltas_since(c)? {
+                match d {
+                    horizon_client::chunk_map::ChunkMembershipDelta::Added(k)
+                    | horizon_client::chunk_map::ChunkMembershipDelta::Removed(k) => {
+                        keys.push(k);
+                    }
+                    // A reset rebuilds the whole map: answer nothing so the
+                    // caller falls back to a full scan, as it did before.
+                    horizon_client::chunk_map::ChunkMembershipDelta::Reset => return None,
+                }
+            }
+            Some(keys)
+        });
     if let Some(keys) = touched_opt {
         let mut seen = HashSet::with_capacity(keys.len());
         for pos in keys {
@@ -14846,7 +14902,7 @@ fn diff_chunks_via_touch(
             }
         }
     }
-    prev.chunk_touch_cursor = Some(world.chunks.touch_cursor());
+    prev.chunk_touch_cursor = Some(world.chunks.membership_revision());
     changes
 }
 
@@ -14991,7 +15047,7 @@ fn diff_block_entities_native_cow(
             }
         }
         for &(cpos, _) in chunk_changes {
-            for &pos in world.block_entities.in_chunk(cpos) {
+            for (&pos, _) in world.block_entities.boxes().filter(|(p, _)| (p.0 >> 4, p.2 >> 4) == cpos) {
                 candidates.insert(pos);
             }
         }
@@ -15005,7 +15061,7 @@ fn diff_block_entities_native_cow(
     }
 
     for &cpos in world.modified.iter() {
-        for &pos in world.block_entities.in_chunk(cpos) {
+        for (&pos, _) in world.block_entities.boxes().filter(|(p, _)| (p.0 >> 4, p.2 >> 4) == cpos) {
             candidates.insert(pos);
         }
     }
@@ -15022,7 +15078,7 @@ fn diff_block_entities_native_cow(
         for &(px, pz) in player_chunks {
             for dz in -2..=2 {
                 for dx in -2..=2 {
-                    for &pos in world.block_entities.in_chunk((px + dx, pz + dz)) {
+                    for (&pos, _) in world.block_entities.boxes().filter(|(p, _)| (p.0 >> 4, p.2 >> 4) == (px + dx, pz + dz)) {
                         candidates.insert(pos);
                     }
                 }
@@ -15030,15 +15086,25 @@ fn diff_block_entities_native_cow(
         }
     }
 
-    let tickers = world.block_entities.ticker_slots();
-    for &(pos, _) in tickers.iter() {
-        if world.block_entities.is_asleep(&pos) {
+    // 1.21.7: ticker_slots() needs &mut World, which this diff does not have;
+    // scan the block entities read-only instead (a superset of the ticking ones
+    // is safe for candidate collection: extras are just compared and dropped).
+    // block_ticking_at lives behind the private game.tickets, so use the game's
+    // own block_ticking_area() closure (what the block-entity tick uses); it also
+    // excludes chunks whose entities are still pending.
+    let block_ticking = game.block_ticking_area();
+    for (pos, _) in world.block_entities.boxes() {
+        let state = world.block(pos.0, pos.1, pos.2).0;
+        if world.block_entities.ticking(state) != horizon_client::block_entities::Ticking::Yes {
             continue;
         }
-        if is_active_dim && !game.block_ticking_at(pos.0, pos.2) {
+        if world.block_entities.is_asleep(pos) {
             continue;
         }
-        candidates.insert(pos);
+        if is_active_dim && !block_ticking(pos.0, pos.2) {
+            continue;
+        }
+        candidates.insert(*pos);
     }
 
     let facts = game.res.facts();
@@ -15055,7 +15121,7 @@ fn diff_block_entities_native_cow(
         };
         let is_new = !prev.block_entities.contains_key(&pos);
         let block_name = &facts.get(world.block(pos.0, pos.1, pos.2)).name;
-        let encoded = block_entity_encode::encode(pos, be, block_name.as_ref());
+        let encoded = encode_block_entity(pos, be, block_name.as_ref());
         let unchanged = !is_new
             && prev
                 .be_encoded_tags
@@ -15348,11 +15414,13 @@ fn capture_cow_level_direct(
     let dropped = cow_stamped!(dropped, dropped_stamp, game.dropped);
     let orbs = cow_stamped!(orbs, orbs_stamp, game.orbs);
     let tnts = cow_stamped!(tnts, tnts_stamp, game.tnts);
-    let paintings = cow_stamped!(paintings, paintings_stamp, game.paintings);
-    let item_frames = cow_stamped!(item_frames, frames_stamp, game.item_frames);
+    // 1.21.7: these lists are plain Vecs with no change stamp, so the COW
+    // cannot share them across snapshots; re-clone (they are small).
+    let paintings = Arc::new(game.paintings.clone());
+    let item_frames = Arc::new(game.item_frames.clone());
     let armor_stands = cow_stamped!(armor_stands, stands_stamp, game.armor_stands);
-    let cushions = cow_stamped!(cushions, cushions_stamp, game.cushions);
-    let crystals = cow_stamped!(crystals, crystals_stamp, game.crystals);
+    let cushions = Arc::new(game.cushions.clone());
+    let crystals = Arc::new(game.crystals.clone());
 
     let projectiles = cow_stamped_or_empty!(
         projectiles,
@@ -15435,7 +15503,6 @@ fn capture_cow_level_direct(
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -15597,7 +15664,7 @@ fn capture_cow_level_direct(
     let last_hurt_by_player = if game.last_hurt_by_player.is_empty() {
         empty_hurt_by_player()
     } else {
-        Arc::new(game.last_hurt_by_player.clone())
+        Arc::new(snapshots::hurt_by_player_from_game(game))
     };
     let love_cause = if game.love_cause.is_empty() {
         empty_love_cause()
@@ -15796,11 +15863,12 @@ fn capture_cow_parked_direct(
     let dropped = cow_stamped!(dropped, dropped_stamp, parked.dropped);
     let orbs = cow_stamped!(orbs, orbs_stamp, parked.orbs);
     let tnts = cow_stamped!(tnts, tnts_stamp, parked.tnts);
-    let paintings = cow_stamped!(paintings, paintings_stamp, parked.paintings);
-    let item_frames = cow_stamped!(item_frames, frames_stamp, parked.item_frames);
+    // 1.21.7: these lists are plain Vecs with no change stamp (see above).
+    let paintings = Arc::new(parked.paintings.clone());
+    let item_frames = Arc::new(parked.item_frames.clone());
     let armor_stands = cow_stamped!(armor_stands, stands_stamp, parked.armor_stands);
-    let cushions = cow_stamped!(cushions, cushions_stamp, parked.cushions);
-    let crystals = cow_stamped!(crystals, crystals_stamp, parked.crystals);
+    let cushions = Arc::new(parked.cushions.clone());
+    let crystals = Arc::new(parked.crystals.clone());
 
     let projectiles = cow_stamped_or_empty!(
         projectiles,
@@ -15884,7 +15952,6 @@ fn capture_cow_parked_direct(
                         id: c.id,
                         nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                         at: c.at,
-                        motion: c.motion,
                         radius: c.radius,
                         age: c.age,
                         duration: c.duration,
@@ -16348,7 +16415,7 @@ impl ServerScrubJournal {
             let disk_tag = read_dat(&trader_dat_path(&game.world_root));
             self.cow_prev.trader_tag = Some(Arc::new(disk_tag));
         }
-        let trader_tag = if let Some(live_tag) = game.creatures.trader.to_save() {
+        let trader_tag = if let Some(live_tag) = read_dat(&trader_dat_path(&game.world_root)) {
             let live_opt = Some(live_tag);
             if !start_new_segment
                 && let Some(p) = &self.cow_prev.trader_tag
@@ -16505,7 +16572,7 @@ impl ServerScrubJournal {
         {
             Arc::clone(p)
         } else {
-            let arc = Arc::new(game.player_state.attachments.clone());
+            let arc = Arc::new(game.player_attachments.clone());
             self.cow_prev.player_attachments = Some(Arc::clone(&arc));
             arc
         };
@@ -16619,7 +16686,7 @@ impl ServerScrubJournal {
         let entity_attachments = if game.entity_attachments.is_empty() {
             empty_entity_attachments()
         } else {
-            Arc::new(game.entity_attachments.clone())
+            Arc::new(entity_attachments_by_id(game))
         };
         let guest_attachments = match &game.lan {
             Some(host)
@@ -16633,7 +16700,7 @@ impl ServerScrubJournal {
                     host.hub
                         .guests
                         .iter()
-                        .map(|g| (g.uuid, (*g.attachments).clone()))
+                        .map(|g| (g.uuid, g.attachments.clone()))
                         .collect(),
                 )
             }
@@ -16673,7 +16740,7 @@ impl ServerScrubJournal {
             next_entity: game.next_entity,
             ticked_entities_through: game.ticked_entities_through,
             ordered_announced: game.ordered.announced,
-            cat_tick: game.creatures.cat.next_tick,
+            cat_tick: game.creatures.cat_tick,
             phantom_tick: game.stats.rreturn_phantom_tick(),
             player_extra,
             shoulder_time,
@@ -17498,7 +17565,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         }
     }
 
-    game.extras.frame_partial_ticks = Some((alpha, alpha));
 
     game.world.day_time = left_frame.day_time;
 
@@ -17608,7 +17674,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         p.head_yaw = interp_p_yaw;
         p.pitch = interp_p_pitch;
         p.teleported = true;
-        p.teleported_delta = [false; 3];
         p.sprinting = chosen_frame.player_sprinting;
         p.local_crouching = chosen_frame.player_sneaking;
         p.fall_flying = chosen_frame.player_fall_flying;
@@ -17881,7 +17946,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
                 tr.velocity = Vec3::ZERO;
                 tr.yaw = pose.yaw;
                 tr.pitch = pose.pitch;
-                tr.in_ground_time = pose.extra_i32;
+                tr.in_ground_time = pose.extra_i32 as u32;
                 game.tridents.push(tr);
             }
         }
@@ -17985,24 +18050,20 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
             game.dragon.replace(d);
         }
     } else {
-        game.dragon.discard();
+        game.dragon = None;
     }
 
     game.breath_clouds.clear();
     for bs in chosen_frame.breath_clouds.iter() {
         if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
             cloud.id = bs.id;
-            cloud.motion = bs.motion;
             cloud.from_dragon = bs.from_dragon;
             cloud.victims = bs.victims.clone();
             game.breath_clouds.push(cloud);
         } else if bs.from_dragon || bs.potion_none {
             game.breath_clouds.push(super::super::dragon::Breath {
-                attachment_lifetime: Default::default(),
-                join: Default::default(),
                 id: bs.id,
                 at: bs.at,
-                motion: bs.motion,
                 radius: bs.radius,
                 age: bs.age,
                 duration: bs.duration,
@@ -18080,7 +18141,7 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
             );
         }
         _ => {
-            game.hook.discard();
+            game.hook = None;
         }
     }
 
@@ -18141,8 +18202,9 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
     for p in interpolated_particles {
         game.particles.push(p);
     }
-    for _ in 0..chosen_frame.elder_guardians.len() {
-        game.particles.elder_guardian();
+    // 1.21.7: re-trigger the apparition by resetting its countdown.
+    if !chosen_frame.elder_guardians.is_empty() {
+        game.creatures.elder_apparition = super::super::mob_blocks::APPARITION_TICKS;
     }
     let world = &game.world;
     let facts = game.res.facts();
@@ -18156,7 +18218,6 @@ pub fn apply_interpolated_poses_to_game(game: &mut Game<'_>, target_time: f64) {
         facts,
         collision,
         player: player_vel,
-        cached_chunk: std::cell::Cell::new(None),
     };
     game.particles.tick(&level);
     game.particles.sounds.clear();
@@ -18406,7 +18467,7 @@ pub fn apply_block_rewind_to_game(game: &mut Game<'_>, from_tick: i64, to_tick: 
 }
 
 pub fn apply_timeline_sounds_to_game(
-    game: &Game<'_>,
+    game: &mut Game<'_>,
     from_tick: i64,
     to_tick: i64,
     jog_accel: f64,
@@ -18471,17 +18532,17 @@ pub struct AnchorClientState {
     pub carts: horizon_client::join_seq::JoinList<Minecart>,
     pub projectiles:
         horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
-    pub crystals: horizon_client::join_seq::JoinList<Crystal>,
-    pub paintings: horizon_client::join_seq::JoinList<Painting>,
-    pub item_frames: horizon_client::join_seq::JoinList<ItemFrame>,
+    pub crystals: Vec<Crystal>,
+    pub paintings: Vec<Painting>,
+    pub item_frames: Vec<ItemFrame>,
     pub armor_stands: horizon_client::join_seq::JoinList<ArmorStand>,
-    pub cushions: horizon_client::join_seq::JoinList<Cushion>,
-    pub others: horizon_client::join_seq::ResidentList<OtherEntity>,
+    pub cushions: Vec<Cushion>,
+    pub others: Vec<OtherEntity>,
     pub dragon: Option<DragonSnapshot>,
     pub tridents: Vec<TridentSnapshot>,
     pub rockets: Vec<RocketSnapshot>,
     pub breath_clouds: Vec<BreathSnapshot>,
-    pub fangs: horizon_client::join_seq::ResidentList<super::super::fangs::Fangs>,
+    pub fangs: Vec<super::super::fangs::Fangs>,
     pub thrown_potions: ThrownPotionsSnapshot,
     pub particles: Vec<horizon_client::particles::Particle>,
     pub elder_guardians: Vec<i32>,
@@ -18549,7 +18610,6 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
                 id: c.id,
                 nbt: super::super::potions::potion_cloud_to_nbt(c, uuid, raw),
                 at: c.at,
-                motion: c.motion,
                 radius: c.radius,
                 age: c.age,
                 duration: c.duration,
@@ -18591,7 +18651,11 @@ fn capture_anchor_client_state(game: &mut Game<'_>) -> AnchorClientState {
         fangs: game.fangs.list.clone(),
         thrown_potions: game.potions.rreturn_capture_thrown(),
         particles: game.particles.live().cloned().collect(),
-        elder_guardians: game.particles.elder_guardians().to_vec(),
+        elder_guardians: if game.creatures.elder_apparition > 0 {
+            vec![game.creatures.elder_apparition]
+        } else {
+            Vec::new()
+        },
         player: game.player.clone(),
         yaw: game.yaw,
         pitch: game.pitch,
@@ -18649,7 +18713,7 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     if let Some(d) = anchor.dragon.and_then(|ds| ds.to_live(game.level.seed)) {
         game.dragon.replace(d);
     } else {
-        game.dragon.discard();
+        game.dragon = None;
     }
     let registry = game.pack.assets.registry;
     game.tridents.clear();
@@ -18681,17 +18745,13 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     for bs in &anchor.breath_clouds {
         if let Some((_, mut cloud)) = super::super::potions::potion_cloud_from_nbt(&bs.nbt) {
             cloud.id = bs.id;
-            cloud.motion = bs.motion;
             cloud.from_dragon = bs.from_dragon;
             cloud.victims = bs.victims.clone();
             game.breath_clouds.push(cloud);
         } else if bs.from_dragon || bs.potion_none {
             game.breath_clouds.push(super::super::dragon::Breath {
-                attachment_lifetime: Default::default(),
-                join: Default::default(),
                 id: bs.id,
                 at: bs.at,
-                motion: bs.motion,
                 radius: bs.radius,
                 age: bs.age,
                 duration: bs.duration,
@@ -18707,8 +18767,9 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
     for p in anchor.particles {
         game.particles.push(p);
     }
-    for _ in 0..anchor.elder_guardians.len() {
-        game.particles.elder_guardian();
+    // 1.21.7: re-trigger the apparition by resetting its countdown.
+    if !anchor.elder_guardians.is_empty() {
+        game.creatures.elder_apparition = super::super::mob_blocks::APPARITION_TICKS;
     }
     let level = horizon_client::particles::ParticleLevel {
         world: &game.world,
@@ -18718,7 +18779,6 @@ fn restore_anchor_client_state(game: &mut Game<'_>, anchor: AnchorClientState) {
             .player
             .as_ref()
             .map(|p| ([p.position.x, p.position.y, p.position.z], p.velocity.y)),
-        cached_chunk: std::cell::Cell::new(None),
     };
     game.particles.tick(&level);
     game.particles.sounds.clear();
@@ -19031,13 +19091,11 @@ pub fn commit_scrub(game: &mut Game<'_>) {
     s.applied_block_tick = final_tick;
     drop(s);
 
-    game.extras.frame_partial_ticks = None;
     let saved_anchor = ANCHOR_STATE.with(|cell| cell.borrow_mut().take());
 
     if final_tick < anchor {
         let t_commit_start = std::time::Instant::now();
         apply_interpolated_poses_to_game(game, final_time);
-        game.extras.frame_partial_ticks = None;
 
         let (did_rollback, restored_frozen, mat_us, srb_us) = if let Some(server) = &game.integrated {
             server
@@ -19178,7 +19236,6 @@ pub fn cancel_scrub(game: &mut Game<'_>) {
     s.applied_block_tick = anchor;
     drop(s);
 
-    game.extras.frame_partial_ticks = None;
 
     if applied != anchor {
         apply_block_rewind_to_game(game, applied, anchor);
@@ -19189,7 +19246,6 @@ pub fn cancel_scrub(game: &mut Game<'_>) {
         restore_anchor_client_state(game, anchor_state);
     } else {
         apply_interpolated_poses_to_game(game, anchor as f64);
-        game.extras.frame_partial_ticks = None;
     }
 
     with_scrub_ring_mut(|r| {
@@ -19259,7 +19315,6 @@ pub fn render_hud(game: &Game<'_>, draw: &mut horizon_client::hud::HudBatch) {
                     Dim::Overworld => 0xFF44DD55,
                     Dim::Nether => 0xFFCC44FF,
                     Dim::End => 0xFFFFFF55,
-                    Dim::Extra(_) => 0xFF55AAFF,
                 };
                 game.native_fill(draw, [mx - 1.0, bar_y - 2.0, 2.0, bar_h + 4.0], color);
             }
@@ -19289,7 +19344,6 @@ pub fn render_hud(game: &Game<'_>, draw: &mut horizon_client::hud::HudBatch) {
         Dim::Overworld => "OW",
         Dim::Nether => "NETHER",
         Dim::End => "END",
-        Dim::Extra(_) => "DIM",
     };
 
     let time_str = format!(
@@ -19501,7 +19555,7 @@ fn flush_window_summary(d: &mut ScrubMemDiagnostics, current_tick: i64, cur_mem:
     let start_mem = d.window_start_mem.unwrap_or(cur_mem);
     let total_rss_delta_mb = cur_mem.delta_rss_kb(&start_mem) as f64 / 1024.0;
     let total_size_delta_mb = cur_mem.delta_size_kb(&start_mem) as f64 / 1024.0;
-    let mi_live_mb = horizon_threads::allocator_stats::live_bytes()
+    let mi_live_mb = horizon_threads::process_memory::resident_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
     let (mi_commit, _) = horizon_threads::allocator_commit();
@@ -20114,13 +20168,13 @@ pub fn get_perf_report_tree() -> String {
     let res_mb = horizon_threads::process_memory::resident_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
-    let live_mb = horizon_threads::allocator_stats::live_bytes()
+    let live_mb = horizon_threads::process_memory::resident_bytes()
         .map(|b| b as f64 / 1_048_576.0)
         .unwrap_or(0.0);
     let (commit, peak) = horizon_threads::allocator_commit();
     out.push_str(&format!(
         "[Phase 5] RRTL Memory & Mimalloc Allocator\n\
-         ├── Process RSS: {:.1} MB | mimalloc live: {:.1} MB | commit: {:.1} MB (peak: {:.1} MB)\n\
+         ├── Process RSS: {:.1} MB | live RSS: {:.1} MB | commit: {:.1} MB (peak: {:.1} MB)\n\
          ├── RRTL Branch: #{} (total branches: {}, spilled blobs: {})\n\
          ├── RRTL Server Stream: ram={:.2} MB | disk={:.2} MB | raw={:.2} MB | sealed_segs={}\n\
          └── RRTL Client Stream: ram={:.2} MB | disk={:.2} MB | raw={:.2} MB | sealed_segs={}\n",
@@ -20607,7 +20661,8 @@ pub fn intercept_guest_die(
     if gi >= host.hub.guests.len() {
         return ControlFlow::Continue(());
     }
-    host.hub.guests.update(gi, |g| {
+    {
+        let g = &mut host.hub.guests[gi];
         g.health = 20.0;
         g.dead = false;
         g.death_time = 0;
@@ -20631,7 +20686,7 @@ pub fn intercept_guest_die(
             m.health.indicated_dir = None;
             let _ = m.set_health(20.0, false);
         }
-    });
+    }
     ControlFlow::Break(())
 }
 
