@@ -14,6 +14,27 @@ fn current_data_is_left_alone() {
 }
 
 #[test]
+fn saved_data_types_cover_both_layouts() {
+    // 1.21.1's flat ids, and the 26.x namespaced forms kept as fallback.
+    assert_eq!(saved_data_type("scoreboard.dat"), Some(Ty::SavedScoreboard));
+    assert_eq!(
+        saved_data_type("minecraft/scoreboard.dat"),
+        Some(Ty::SavedScoreboard)
+    );
+    assert_eq!(saved_data_type("chunks.dat"), Some(Ty::SavedTickets));
+    assert_eq!(
+        saved_data_type("minecraft/chunk_tickets.dat"),
+        Some(Ty::SavedTickets)
+    );
+    assert_eq!(saved_data_type("minecraft/raids.dat"), Some(Ty::SavedRaids));
+    assert_eq!(saved_data_type("minecraft/ender_dragon_fight.dat"), None);
+    // 1.21.1 has no world-border or stopwatch saved data (no DataFixTypes
+    // entry), so those names map to nothing.
+    assert_eq!(saved_data_type("minecraft/world_border.dat"), None);
+    assert_eq!(saved_data_type("minecraft/stopwatches.dat"), None);
+}
+
+#[test]
 fn item_stacks_of_1_20_take_components() {
     let mut player = snbt(
         "{DataVersion: 3465, Inventory: [{Slot: 0b, id: \"minecraft:diamond_sword\", Count: 1b, \
@@ -112,4 +133,31 @@ fn block_states_from_before_the_flattening_take_their_new_names() {
         native_upgrade_block_state("minecraft:stone", &granite, FLATTENING),
         ("minecraft:stone".to_owned(), granite.to_vec())
     );
+}
+
+#[test]
+fn boats_take_the_generic_entity_id() {
+    // 1.21.1's V705 maps every boat to the generic boat entity; the
+    // per-wood boat split is 1.21.2's.
+    for (item, entity) in [
+        ("minecraft:boat", "minecraft:boat"),
+        ("minecraft:oak_boat", "minecraft:boat"),
+        ("minecraft:dark_oak_chest_boat", "minecraft:chest_boat"),
+        ("minecraft:bamboo_raft", "minecraft:boat"),
+        ("minecraft:bamboo_chest_raft", "minecraft:chest_boat"),
+    ] {
+        let mut stack = snbt(&format!(
+            "{{id: \"{item}\", Count: 1b, tag: {{EntityTag: {{}}}}}}"
+        ));
+        super::items::add_names(&mut stack);
+        let entity_tag = stack
+            .get("tag")
+            .and_then(|t| t.get("EntityTag"))
+            .expect("EntityTag");
+        assert_eq!(
+            dynamic::as_str(entity_tag.get("id")).as_deref(),
+            Some(entity),
+            "{item} should name {entity}"
+        );
+    }
 }
