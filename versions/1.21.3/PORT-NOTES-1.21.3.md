@@ -2582,7 +2582,7 @@ where vanilla's placeAt draws them from the feature random, so the feature RNG
 stream matches 1.21.3 except for the topper draws.
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024 --check
-clean on the three touched leaf files.
+clean on the three touched leaf files. CI crate-tests 46574822631 SUCCESS on exact head 05d8fc0c.
 Rank 3-5 CLOSE: 101/105.
 
 ## Status
