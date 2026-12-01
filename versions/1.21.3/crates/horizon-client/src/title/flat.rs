@@ -18,8 +18,6 @@ use std::{collections::BTreeSet, path::Path};
 const Y_SIZE: i32 = 4064;
 /// The list's row width (ObjectSelectionList.getRowWidth).
 const ROW_WIDTH: f32 = 220.0;
-/// The header row above the layers.
-const HEADER: f32 = 14.0;
 /// A layer or preset row.
 const LAYER_ROW: f32 = 20.0;
 const PRESET_ROW: f32 = 24.0;
@@ -453,7 +451,7 @@ fn list_area(state: &State, size: (f32, f32)) -> (f32, f32, f32, f32) {
     };
     let left = ((w - ROW_WIDTH) * 0.5).floor();
     let rows = match state.page {
-        Page::Layers => HEADER + state.settings.layers.len() as f32 * LAYER_ROW + 4.0,
+        Page::Layers => state.settings.layers.len() as f32 * LAYER_ROW + 4.0,
         Page::Presets => state.presets.len() as f32 * PRESET_ROW + 4.0,
     };
     (top, bottom, left, rows)
@@ -533,11 +531,11 @@ fn layer_row(state: &State, cursor: (f32, f32), size: (f32, f32)) -> Option<usiz
     if cursor.0 < left || cursor.0 >= left + ROW_WIDTH || cursor.1 < top || cursor.1 >= bottom {
         return None;
     }
-    let y = cursor.1 - top - 2.0 + state.scroll.amount;
-    if y < HEADER {
+    let y = cursor.1 - top - 4.0 + state.scroll.amount;
+    if y < 0.0 {
         return None;
     }
-    let row = ((y - HEADER) / LAYER_ROW).floor() as usize;
+    let row = (y / LAYER_ROW).floor() as usize;
     (row < state.settings.layers.len()).then_some(row)
 }
 fn preset_row(state: &State, cursor: (f32, f32), size: (f32, f32)) -> Option<usize> {
@@ -691,66 +689,50 @@ fn draw_layers(
     let first = batch.vertices.len();
     let mut pending = Vec::new();
     let right = left + ROW_WIDTH;
-    batch.text_styled(
-        atlas,
-        &Text::translate("createWorld.customize.flat.tile", &[]).underlined(),
-        left + 2.0,
-        top + 3.0,
-        u32::MAX,
-        true,
-    );
-    let height_header = Text::translate("createWorld.customize.flat.height", &[]).underlined();
-    let hw = HudBatch::text_width(atlas, &height_header.plain());
-    batch.text_styled(
+    // `CreateFlatWorldScreen.render` draws the column titles itself, above
+    // the list (the list has no header in 1.21.3): `columnType` at
+    // (width / 2 - 92 - 16, 32) and `columnHeight` right-aligned to that
+    // x + 2 + 213, both plain (no underline) with a shadow. 1.21.4 moved
+    // them into the list as an underlined `DetailsList.renderHeader`
+    // with a 13-pixel header; that is not the 1.21.3 form.
+    let tile = Text::translate("createWorld.customize.flat.tile", &[]).plain();
+    batch.text(atlas, &tile, left + 2.0, 32.0, u32::MAX, true);
+    let height_header = Text::translate("createWorld.customize.flat.height", &[]).plain();
+    let hw = HudBatch::text_width(atlas, &height_header);
+    batch.text(
         atlas,
         &height_header,
-        right - hw - 2.0,
-        top + 3.0,
+        right - hw - 3.0,
+        32.0,
         u32::MAX,
         true,
     );
     let offset = state.scroll.amount.trunc();
     let selected = state.selected;
-    // DetailsList: its header row ("Layer Material. Height"), then the layers
-    // top first, each "Selected: <item>. Height. <height>".
+    // DetailsList: the layers top first, each "Selected: <item>. Height. <height>".
     crate::widgets::narratable(|| {
         use crate::widgets::{ListKind, Narratable, Row, join_for_narration as join};
         let tr = |key: &str| Text::translate(key, &[]).plain();
         let height = tr("createWorld.customize.flat.height");
         let row = |i: usize| {
-            let narration = match i.checked_sub(1) {
-                None => join(&[&tr("createWorld.customize.flat.tile"), &height]),
-                Some(layer) => {
-                    let layer = &state.settings.layers[state.settings.layers.len() - 1 - layer];
-                    let item = Text::translate(
-                        "narrator.select",
-                        &[Text::literal(item_name(&layer.block))],
-                    )
+            let layer = &state.settings.layers[state.settings.layers.len() - 1 - i];
+            let item =
+                Text::translate("narrator.select", &[Text::literal(item_name(&layer.block))])
                     .plain();
-                    join(&[&item, &height, &layer.height.to_string()])
-                }
-            };
-            Row::new(i, narration)
+            Row::new(i, join(&[&item, &height, &layer.height.to_string()]))
         };
-        let over_header = cursor.1 >= top
-            && cursor.1 < bottom
-            && cursor.1 - top - 2.0 + state.scroll.amount < HEADER;
-        let hovered = if over_header {
-            Some(0)
-        } else {
-            layer_row(state, cursor, (w, h)).map(|r| r + 1)
-        };
+        let hovered = layer_row(state, cursor, (w, h)).map(row);
         Narratable::list(
             ListKind::Object,
-            state.settings.layers.len() + 1,
-            hovered.map(row),
-            selected.map(|r| row(r + 1)),
+            state.settings.layers.len(),
+            hovered,
+            selected.map(row),
             [0.0, top, w, bottom - top],
         )
         .key(crate::widgets::key_of(&"create_world/flat/layers"))
     });
     for (row, layer) in state.settings.layers.iter().rev().enumerate() {
-        let y = top + 2.0 + HEADER + row as f32 * LAYER_ROW - offset;
+        let y = top + 4.0 + row as f32 * LAYER_ROW - offset;
         let target = [left - 2.0, y - 1.0, ROW_WIDTH + 4.0, LAYER_ROW];
         row_target(&item_name(&layer.block), target, top, bottom);
         let hovered = ui::hovered(cursor, target[0], target[1], target[2], target[3]);
@@ -1107,7 +1089,7 @@ pub(super) fn selection_after_removal(row: usize, remaining: usize) -> Option<us
 mod tests {
     use super::{
         FlatLayer, FlatSettings, Page, Preset, ROW_WIDTH, State, buttons, click, drag, focus_row,
-        layer_item, list_area, preset_row, selection_after_removal, wheel,
+        layer_item, layer_row, list_area, preset_row, selection_after_removal, wheel,
     };
     use crate::item_render::ItemRenderer;
     use std::path::Path;
@@ -1208,8 +1190,29 @@ mod tests {
         // Inside the column: the drag scrolls to the end.
         click(&mut state, (bar + 1.0, top + 10.0), size);
         drag(&mut state, (bar + 1.0, top + 90.0), size);
-        // Ten layers hold 14 + 10 * 20 + 4 pixels over a 159-pixel list.
-        assert_eq!(state.scroll.amount, 59.0);
+        // Ten layers hold 10 * 20 + 4 pixels over a 159-pixel list (1.21.3
+        // has no list header; the old 14-pixel header is gone).
+        assert_eq!(state.scroll.amount, 45.0);
+    }
+
+    /// `getEntryAtPosition`: a layer row starts 4 below the list's top
+    /// (1.21.3's `DetailsList` has no header; the column titles are drawn
+    /// by the screen at y 32, not inside the list).
+    #[test]
+    fn a_layer_row_starts_four_pixels_below_the_lists_top() {
+        let mut state = State::new(Path::new("missing"), None);
+        state.settings.layers = (0..3)
+            .map(|_| FlatLayer {
+                block: "minecraft:dirt".into(),
+                height: 1,
+            })
+            .collect();
+        state.page = Page::Layers;
+        let size = (480.0, 262.0);
+        let (top, _, left, _) = list_area(&state, size);
+        assert_eq!(layer_row(&state, (left + 1.0, top + 3.0), size), None);
+        assert_eq!(layer_row(&state, (left + 1.0, top + 4.0), size), Some(0));
+        assert_eq!(layer_row(&state, (left + 1.0, top + 24.0), size), Some(1));
     }
 
     /// `CreateFlatWorldScreen.init` in 1.21.3 puts the footer buttons at
