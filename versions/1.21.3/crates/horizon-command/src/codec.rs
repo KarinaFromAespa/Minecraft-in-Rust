@@ -411,8 +411,10 @@ fn loot_entry_references(t: &Tag, reg: &Registries) -> Result<(), String> {
         _ => Ok(()),
     }
 }
-/// `HolderSetCodec`: either a `TagKey.hashedCodec` or `compactListCodec`,
-/// itself either a list or one `RegistryFileCodec` holder: an identifier the
+/// `HolderSetCodec`: either a `TagKey.hashedCodec` or a homogenous list,
+/// itself either a list or one `RegistryFileCodec` holder (`Codec.either`
+/// with an `xmap` that packs a one-element list; 1.21.4 factors the same
+/// construction out as `ExtraCodecs.compactListCodec`): an identifier the
 /// registry holds, or an inline table.
 fn loot_table_holder_set(t: &Tag, reg: &Registries) -> Result<(), String> {
     match t {

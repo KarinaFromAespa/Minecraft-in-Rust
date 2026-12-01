@@ -53,6 +53,8 @@ struct Interact {
 impl Interact {
     /// `DoorInteractGoal.canUse`: the mob bumped into something and a
     /// wooden door is on its path within 1.5 blocks, or at its own head.
+    /// 1.21.3 also requires the navigation to open doors
+    /// (`GroundPathNavigation.canOpenDoors`); 1.21.4 drops that gate.
     fn can_use(&mut self, m: &Mob, w: &MobWorld) -> bool {
         if !can_navigate_ground(m) || !m.horizontal_collision {
             return false;
@@ -60,6 +62,9 @@ impl Interact {
         let Some(path) = m.ai.nav.path.as_ref().filter(|p| !p.is_done()) else {
             return false;
         };
+        if !m.ai.nav.can_open_doors {
+            return false;
+        }
         for node in path
             .nodes
             .iter()
@@ -344,5 +349,52 @@ impl Goal for InteractWithDoor {
             }
         }
         self.close_doors(m, cx, from, to);
+    }
+}
+
+#[cfg(test)]
+mod door_interact_tests {
+    use super::*;
+    use crate::mobs::path::{Path, PathNode, PathType};
+    use crate::mobs::world::with_built_test_world;
+    use std::sync::Arc;
+
+    /// `DoorInteractGoal.canUse` in 1.21.3 requires the navigation to open
+    /// doors (`GroundPathNavigation.canOpenDoors`); 1.21.4 drops the gate.
+    /// A zombie that cannot break doors takes no door on its path, even
+    /// with a wooden door right on it.
+    #[test]
+    fn a_mob_whose_navigation_cannot_open_doors_takes_no_door() {
+        let build = |world: &mut crate::world::World,
+                     registry: &horizon_world::registry::BlockRegistry| {
+            world
+                .chunks
+                .insert((0, 0), Arc::new(crate::chunk::Chunk::empty(0, 0)));
+            let door = registry.default_state("minecraft:oak_door").unwrap();
+            world.set(0, 65, 1, door).unwrap();
+        };
+        let ran = with_built_test_world(&[], build, |w, types| {
+            let kind = types.types["minecraft:zombie"].clone();
+            let mut m = Mob::new(1, Arc::new(kind), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            m.horizontal_collision = true;
+            m.ai.nav.path = Some(Path {
+                nodes: vec![PathNode {
+                    x: 0,
+                    y: 64,
+                    z: 1,
+                    kind: PathType::Walkable,
+                }],
+                next: 0,
+                target: [0, 64, 1],
+                dist_to_target: 0.0,
+                reached: false,
+            });
+            let mut interact = Interact::default();
+            m.ai.nav.can_open_doors = false;
+            assert!(!interact.can_use(&m, w), "navigation cannot open doors");
+            m.ai.nav.can_open_doors = true;
+            assert!(interact.can_use(&m, w), "navigation can open doors");
+        });
+        let _ = ran;
     }
 }

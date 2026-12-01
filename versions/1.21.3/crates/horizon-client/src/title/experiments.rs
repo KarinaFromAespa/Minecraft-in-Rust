@@ -4,7 +4,7 @@
 //!
 //! The layout follows vanilla's: `HeaderAndFooterLayout` (a 33-pixel title
 //! header and footer, the contents starting 30 pixels under the header), a
-//! `MultiLineTextWidget` warning 310 wide, then a `SwitchGrid` 299 wide with
+//! `MultiLineTextWidget` warning 310 wide, then a `SwitchGrid` 310 wide with
 //! its information underneath each switch.
 use crate::{
     font::Font,
@@ -16,11 +16,12 @@ use crate::{
 /// `HeaderAndFooterLayout`'s header and footer.
 const HEADER: f32 = 33.0;
 const FOOTER: f32 = 33.0;
-/// `SwitchGrid.builder(299)`, its `DEFAULT_SWITCH_BUTTON_WIDTH` and the
-/// information's maximum width (`width - paddingLeft - buttonWidth`).
-const GRID: f32 = 299.0;
+/// `SwitchGrid.builder(310)`, its `DEFAULT_SWITCH_BUTTON_WIDTH` and the
+/// information's maximum width (`width - paddingLeft - buttonWidth`, with
+/// `paddingLeft` its default 0: `init` never calls `withPaddingLeft`).
+const GRID: f32 = 310.0;
 const BUTTON: f32 = 44.0;
-const INFO: f32 = 266.0 - 11.0;
+const INFO: f32 = GRID - BUTTON;
 /// `ExperimentsScreen.MAIN_CONTENT_WIDTH`: the warning's maximum width.
 const WARNING: f32 = 310.0;
 /// `withInfoUnderneath(2, true)`: two rows of information, always that tall.
@@ -219,4 +220,19 @@ pub fn repository_flags(resources: &std::path::Path, enabled: &[String]) -> Vec<
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `ExperimentsScreen.init` builds its `SwitchGrid` 310 wide in 1.21.3
+    /// (299 with a `ScrollArea` around it is 1.21.4): the grid's left edge
+    /// on an 800-wide screen, and the switch column's right edge with it.
+    #[test]
+    fn the_grid_is_310_wide_as_in_1_21_3() {
+        assert_eq!(ExperimentsScreen::grid_left(800.0), 245.0);
+        assert_eq!(ExperimentsScreen::grid_left(800.0) + GRID - BUTTON, 511.0);
+        assert_eq!(INFO, 266.0);
+    }
 }
