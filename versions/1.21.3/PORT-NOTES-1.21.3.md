@@ -2347,7 +2347,7 @@ Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on all six touched leaf files; the 238 scrollbar and
 category tests, the 242 header test and the 245 substr_by_width test all
-pass.
+pass. CI crate-tests 46560998477 SUCCESS on exact head 06667264.
 Rank 3-5 CLOSE: 69/105.
 
 ## Status
