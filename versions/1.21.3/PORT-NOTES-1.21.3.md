@@ -2127,7 +2127,9 @@ the new 208 pin and the trimmed 19-case table); the 229 grid pin runs
 and passes locally. The 232 door-gate and 233 village-walk tests
 compile and pass locally but are vacuous here - no prepared resources
 exist on this VM (proven: an inverted assertion in the door test still
-passes) - their execution is owed to CI.
+passes) - their execution was owed to CI. CI crate-tests 46547201997
+SUCCESS on exact head 02bfa97a: all four new tests executed and passed
+on CI (CustomModelData hash, grid, door gate, village walk).
 Rank 3-5 CLOSE: 53/105.
 
 ## Status
