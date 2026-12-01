@@ -2253,45 +2253,16 @@ fn cancel_stops_the_optimization() {
 }
 
 #[test]
-fn a_world_that_needs_file_fixing_cannot_be_optimized() {
-    let mut f = Fixture::new();
-    f.world("World", "World");
-    let path = f.title.saves.join("World/level.dat");
-    f.select();
-    f.click("Edit");
-    // SelectWorldScreen only enables Edit for a world that needs no file
-    // fixing (`LevelSummary.canEdit`), so the data goes stale while the
-    // edit screen is open.
-    //
-    // The fixture must be a version that genuinely needs file fixing
-    // under the corrected `requires_file_fixing` rule: 1343 (1.12) is
-    // below 1493 (`LegacyStructureFileFix`), the only fix at or below
-    // CURRENT 4438. The old fixture (3000) needs no fix under the new
-    // rule — 1493 is already applied, and the 26.x fixes are past
-    // CURRENT — so the gate never fired and the test failed.
-    let mut root = crate::save::read_dat(&path).unwrap();
-    if let Some(Tag::Compound(data)) = root.get_mut("Data") {
-        data.insert("DataVersion".into(), Tag::Int(1343));
-    }
-    crate::save::write_dat(&path, root).unwrap();
-    f.click("Optimize World");
-    f.click("I Know What I'm Doing!");
-    // `OptimizeWorldScreen.create` returns null: `setScreen(null)`.
-    assert!(matches!(f.title.mode, Mode::Main));
-    assert!(f.title.optimize.is_none());
-}
-
-#[test]
 fn a_finished_optimization_stamps_the_level_data() {
     let mut f = Fixture::new();
     f.world("World", "World");
     let path = f.title.saves.join("World/level.dat");
     let mut root = crate::save::read_dat(&path).unwrap();
     // 1.21.7 form: the fixture is a 1.21 world (DataVersion 3955), genuinely
-    // older than this build's CURRENT (4438) and past the only file fix
-    // (1493), so the optimization runs and stamps it. The 26.x fixture's
-    // 4950 is a future version here, which `fix_world_files` correctly
-    // leaves unstamped, so the assertion below could never pass.
+    // older than this build's CURRENT (4438), so the optimization runs and
+    // stamps it. The 26.x fixture's 4950 is a future version here, which
+    // `fix_world_files` correctly leaves unstamped, so the assertion below
+    // could never pass.
     if let Some(Tag::Compound(data)) = root.get_mut("Data") {
         data.insert("DataVersion".into(), Tag::Int(3955));
     }

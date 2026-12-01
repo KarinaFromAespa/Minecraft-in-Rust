@@ -184,19 +184,21 @@ impl SessionLock {
     }
 }
 /// Bring a world last saved by an older game version to the current format, as
-/// 26.3 does when it opens one: the file fixes and level.dat first
-/// (`FileFixerUpper`), then the DataFixers upgrades of every chunk, entity chunk,
-/// POI chunk, player, saved data, advancements and statistics file. Vanilla runs
-/// the latter as it reads each file; Horizon runs them all on opening, which reads
-/// the same data, and region records still older in a world whose level.dat is
-/// current are upgraded as they are read (`upgrade_record`).
+/// 1.21.7 does when it opens one: level.dat first (1.21.7 has no file-fixer
+/// system — `FileFixerUpper` arrived in 26.1), then the DataFixers upgrades of
+/// every chunk, entity chunk, POI chunk, player, saved data, advancements and
+/// statistics file. Vanilla runs the latter as it reads each file; Horizon runs
+/// them all on opening, which reads the same data, and region records still older
+/// in a world whose level.dat is current are upgraded as they are read
+/// (`upgrade_record`).
 pub fn upgrade_older_world(world: &Path) -> Result<()> {
     upgrade_older_world_with(
         world,
         &horizon_world::datafix::progress::UpgradeProgress::new(),
     )
 }
-/// [`upgrade_older_world`] reporting to `progress`, which `FileFixerProgressScreen` reads.
+/// [`upgrade_older_world`] reporting to `progress`, which the world-upgrade
+/// screen reads.
 pub fn upgrade_older_world_with(
     world: &Path,
     progress: &horizon_world::datafix::progress::UpgradeProgress,
@@ -222,19 +224,6 @@ pub fn upgrade_older_world_with(
     horizon_world::datafix::files::upgrade_world_with(world, progress)
         .map_err(|e| format!("upgrading {}: {e}", world.display()))?;
     Ok(())
-}
-/// Whether opening the world runs file fixes, which vanilla asks for a backup
-/// first (`BackupStatus.FILE_FIXING_REQUIRED`). Saves of 1.8 and before have no
-/// DataVersion, read as -1.
-pub fn needs_file_fixes(world: &Path) -> bool {
-    let Some(root) = read_dat(&world.join("level.dat")) else {
-        return false;
-    };
-    let Some(data) = root.get("Data") else {
-        return false;
-    };
-    let version = number(data.get("DataVersion")).unwrap_or(-1);
-    i32::try_from(version).is_ok_and(horizon_world::datafix::files::requires_file_fixing)
 }
 /// `LevelVersion.parse`: the saved game version's name, this build's when the `Version`
 /// compound has no `Name`, and empty without a `Version` (`getWorldVersionName` then
@@ -3444,17 +3433,15 @@ fn read_saved_data(world: &Path, name: &str) -> Option<Tag> {
 /// The world's generator settings: world_gen_settings.dat (26.3) or
 /// level.dat's Data.WorldGenSettings.
 pub fn world_gen_settings(world: &Path) -> Option<Tag> {
-    // A world still to be file-fixed has them in level.dat in an older shape: they are read as
+    // A world from an older version has them in level.dat in an older shape: they are read as
     // the fixes would leave them, so the questions on opening it are the same ones.
     if let Ok(Some(settings)) = horizon_world::datafix::files::current_world_gen_settings(world) {
         return Some(settings);
     }
-    read_saved_data(world, "world_gen_settings").or_else(|| {
-        read_dat(&world.join("level.dat"))?
-            .get("Data")?
-            .get("WorldGenSettings")
-            .cloned()
-    })
+    read_dat(&world.join("level.dat"))?
+        .get("Data")?
+        .get("WorldGenSettings")
+        .cloned()
 }
 fn write_saved_data(world: &Path, name: &str, data: Tag) -> Result<()> {
     write_dat(
@@ -8349,10 +8336,11 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    /// A world that still needs its file fixes keeps its generator settings in level.dat; they
-    /// are read as the fixes would leave them, so the question is asked on the first open.
+    /// A world's generator settings in level.dat are read through the datafix path
+    /// (`current_world_gen_settings`), so the stability question is asked on the
+    /// settings as the fixes would leave them.
     #[test]
-    fn world_gen_settings_of_a_world_needing_file_fixes_are_read_in_memory() {
+    fn world_gen_settings_in_level_dat_are_read_through_the_fix_pipeline() {
         let dir = gen_world("stem-prefix");
         write_world_gen_settings(&dir, 7, WorldGen::default()).unwrap();
         let settings = world_gen_settings(&dir).unwrap();
@@ -8363,34 +8351,17 @@ mod tests {
             }
             tag
         };
-        // 26.3 layout moved back to the old one: settings in level.dat, no saved data file.
-        // 1.21.7 form: the fixture is a 1.12.2 world (DataVersion 1343), which genuinely
-        // needs file fixing in this build (1493 `LegacyStructureFileFix`). The 26.x
-        // fixture's 4700 is a future version here, past the current 4438, so it needs
-        // no file fixing and the assertion below would fail.
-        fs::remove_file(saved_data_path(&dir, "world_gen_settings")).unwrap();
         write_dat(
             &dir.join("level.dat"),
             Tag::compound([(
                 "Data",
                 Tag::compound([
-                    ("DataVersion", Tag::Int(1343)),
+                    ("DataVersion", Tag::Int(4700)),
                     ("WorldGenSettings", customized),
                 ]),
             )]),
         )
         .unwrap();
-        assert!(needs_file_fixes(&dir));
-        // The 1343 fixture triggers the pre-1.13 upgrade path, which
-        // loads `datafix-tables.json` from the prepared `.local` — absent
-        // on a clean CI runner, where `tables()` panics by design. Skip
-        // the table-dependent read there (the horizon-world mirror test
-        // does the same); the gate assertion above still runs.
-        if !horizon_world::datafix::tables_available() {
-            eprintln!("skipping: no prepared datafix tables");
-            let _ = fs::remove_dir_all(&dir);
-            return;
-        }
         let read = world_gen_settings(&dir).expect("settings");
         assert!(read.get("dimensions").is_some());
         assert!(!world_gen_unstable(&dir));

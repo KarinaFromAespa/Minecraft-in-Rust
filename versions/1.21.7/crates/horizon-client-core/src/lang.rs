@@ -948,27 +948,6 @@ mod tests {
             ("restrictions_screen.button", "Restrictions..."),
             ("restrictions_screen.title", "Restrictions"),
             (
-                "selectWorld.backupQuestion.file_fixing_required",
-                "Create a backup before upgrading this world?",
-            ),
-            (
-                "selectWorld.backupWarning.file_fixing_required",
-                "This world needs to be upgraded before you can play it. We strongly suggest creating a backup before continuing in case you experience world corruption.",
-            ),
-            (
-                "selectWorld.requiresFileFixingTooltip.edit",
-                "This world needs to be upgraded to the latest version before you can edit it due to underlying changes to the world format.",
-            ),
-            (
-                "selectWorld.requiresFileFixingTooltip.play",
-                "This world needs to be upgraded to the latest version before you can play it due to underlying changes to the world format.",
-            ),
-            (
-                "selectWorld.requiresFileFixingTooltip.recreate",
-                "This world needs to be upgraded to the latest version before you can recreate it due to underlying changes to the world format.",
-            ),
-            ("selectWorld.upgrade_and_play", "Upgrade and Play"),
-            (
                 "selectWorld.waitingForBackup.message",
                 "Depending on the size of your world, this may take a while. Please do not close the game or shut off your device.",
             ),
