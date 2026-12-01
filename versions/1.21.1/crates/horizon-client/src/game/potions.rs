@@ -13,6 +13,7 @@ use horizon_assets::item_model::DisplayContext;
 use horizon_client::{
     block_entity_render::vertex_light,
     brewing,
+    collisions::SceneCollisions,
     effects::{EffectAction, EffectInstance, OmenTick, PlayerEffects},
     hud::HudBatch,
     hud_layout, hud_overlays, inventory_effects,
@@ -27,7 +28,9 @@ use horizon_core::{
     geometry::{Aabb, Axis, Direction, Vec3},
     random::{LegacyRandom, RandomSource},
 };
-use horizon_world::nbt::Tag;
+use horizon_world::{
+    collision_context::CollisionContext, ground_support::find_supporting_block, nbt::Tag,
+};
 
 /// Per-cloud settings; natural lingering clouds keep their creation defaults.
 pub(super) struct CloudSettings {
@@ -226,6 +229,15 @@ pub(super) fn mob_can_be_affected(
             || (effect != "regeneration" && effect != "poison")
     }
 }
+/// `Entity.getOnPos()`: the block the bearer stood on when one is known,
+/// else the block its feet are in (`floor(y - 1e-5)`).
+fn on_pos(feet: Vec3, supporting: Option<[i32; 3]>) -> [i32; 3] {
+    supporting.unwrap_or([
+        feet.x.floor() as i32,
+        (feet.y - 1.0e-5).floor() as i32,
+        feet.z.floor() as i32,
+    ])
+}
 impl Game<'_> {
     /// The dragon's breath (`AreaEffectCloud` with instant damage at
     /// `amplifier`) on a mob: what a cloud puts on it, `indirectMagic(cloud,
@@ -305,14 +317,10 @@ impl Game<'_> {
             }
         }
         if effects.contains(&"weaving") && (player || self.ui.rules.bool("mob_griefing")) {
-            self.spawn_cobwebs_around(
-                [
-                    feet.x.floor() as i32,
-                    feet.y.floor() as i32,
-                    feet.z.floor() as i32,
-                ],
-                random.as_deref_mut(),
-            );
+            // `WeavingMobEffect.onMobRemoved` spawns the cobwebs around the
+            // bearer's `getOnPos()`: the block it stood on, not the block its
+            // feet are in (`blockPosition()`, which 1.21.2 switched to).
+            self.spawn_cobwebs_around(self.weaving_origin(bounds, player), random.as_deref_mut());
         }
         if effects.contains(&"wind_charged") {
             // A burst centred at half the height, radius 3 to 5.
@@ -321,6 +329,50 @@ impl Game<'_> {
             let radius = 3.0 + r.next_float() * 2.0;
             let _ = self.wind_burst(center, radius, 1.0, false, false);
         }
+    }
+    /// `Entity.getOnPos()` for the dying bearer in `bounds`: the block it
+    /// stood on after its last move (`mainSupportingBlockPos`), else the block
+    /// its feet are in. The player keeps its own supporting block; a mob's is
+    /// worked out from its box, as `Entity.checkSupportingBlock` does — the
+    /// corpse has already left `self.mobs`, so its own is out of reach.
+    fn weaving_origin(&self, bounds: Aabb, player: bool) -> [i32; 3] {
+        let feet = bounds.bottom_center();
+        let supporting = if player {
+            self.player
+                .as_ref()
+                .and_then(|p| p.ground.supporting_block)
+                .map(|b| [b.x, b.y, b.z])
+        } else {
+            self.bearer_support(feet, bounds)
+        };
+        on_pos(feet, supporting)
+    }
+    /// `Entity.checkSupportingBlock` for a box that is no longer a mob's: the
+    /// block under it closest to `position`, as `game::sculk`'s
+    /// `supporting_block` works it out; none when nothing meets the slab
+    /// under its feet, so a bearer that died in the air falls back to its
+    /// feet block like vanilla's cleared `mainSupportingBlockPos` does.
+    fn bearer_support(&self, position: Vec3, bounds: Aabb) -> Option<[i32; 3]> {
+        let (min, max) = (bounds.min_position(), bounds.max_position());
+        let foot = Aabb::new(
+            Vec3::new(min.x, min.y - 1.0e-6, min.z),
+            Vec3::new(max.x, min.y, max.z),
+        );
+        let mut scene = SceneCollisions {
+            world: &self.world,
+            binding: self.collision,
+            subject: None,
+        };
+        find_supporting_block(
+            &mut scene,
+            CollisionContext::position(position.y),
+            position,
+            foot,
+            1_000_000,
+        )
+        .ok()
+        .flatten()
+        .map(|b| [b.x, b.y, b.z])
     }
     /// `WeavingMobEffect.spawnCobwebsRandomlyAround`: two or three cobwebs in
     /// free spaces with a solid floor, picked among 15 random blocks within one
@@ -770,12 +822,24 @@ impl Game<'_> {
         if &*stack.item != "minecraft:potion" && !ominous {
             return false;
         }
-        // the duration the use started with (32, as a mod's Start or Tick left it).
-        let duration = self.use_duration;
+        // The duration the use started with: `PotionItem.getUseDuration`
+        // (and `OminousBottleItem`'s) is 32 in 1.21.1, and there is no
+        // `CONSUMABLE` component for `use_duration` to read it from — the
+        // component the 1.21.2 form reads does not exist in 1.21.1 data — so
+        // a use the data left at 0 is a 32-tick drink, as a mod's Start or
+        // Tick left it. (The lasting home for the 32 is `use_duration` in
+        // `game/item_use.rs`, which the hand pose also reads.)
+        let duration = if self.use_duration == 0 {
+            32
+        } else {
+            self.use_duration
+        };
         let ticks = ticks + 1;
         let remaining = duration.saturating_sub_unsigned(ticks).max(0);
         let eye = self.eye_position().unwrap_or_default();
-        // Consumable.emitParticlesAndSounds: the drink sound every 4 ticks near the end.
+        // `LivingEntity.shouldTriggerItemUseEffects` with
+        // `triggerItemUseEffects`: the drink sound every 4 ticks near the
+        // end (past 7 ticks used, `remaining % 4 == 0`).
         if remaining <= 25 && remaining % 4 == 0 {
             let pitch = self.world.random.next_float() * 0.1 + 0.9;
             self.audio
@@ -800,8 +864,8 @@ impl Game<'_> {
         let eye = self.eye_position().unwrap_or_default();
         self.using = None;
         self.send_use_item_complete();
-        // Consumable.onConsume: the used statistic and the consume_item
-        // trigger, with the stack as drunk (before it shrinks).
+        // `PotionItem.finishUsingItem`: the used statistic and the
+        // consume_item trigger, with the stack as drunk (before it shrinks).
         self.award_stat("used", &stack.item, 1);
         self.trigger_item("minecraft:consume_item", stack);
         self.post_entity_event("minecraft:drink", horizon_client::mobs::Who::Player);
@@ -809,8 +873,9 @@ impl Game<'_> {
             self.drink_ominous_bottle(slot, stack);
             return true;
         }
-        // PotionContents.onConsume: the potion's and the custom effects, at the
-        // stack's POTION_DURATION_SCALE.
+        // `PotionItem.finishUsingItem` through `PotionContents.forEachEffect`:
+        // the potion's and the custom effects, at full duration (a drunk
+        // potion has no duration scale in 1.21.1).
         let (lasting, now) = PlayerEffects::contents_effects(
             &brewing::contents_effects(stack),
             stack.potion_duration_scale(),
@@ -2505,6 +2570,109 @@ mod tests {
         }];
         assert!(collect_dragon_breath(high_player, &mut ground_cloud).is_none());
         assert_eq!(ground_cloud[0].radius, 1.0);
+    }
+
+    /// `Entity.getOnPos()` for a weaving death: the block the bearer stood
+    /// on, else the block its feet are in — the feet block only when there
+    /// is no supporting block, and feet exactly on a block edge count as
+    /// the block below (`floor(y - 1e-5)`).
+    #[test]
+    fn a_weaving_death_spawns_around_the_block_stood_on() {
+        let feet = Vec3::new(10.5, 64.0, -2.5);
+        // Standing on stone at y 63: the cobwebs centre on the stone.
+        assert_eq!(on_pos(feet, Some([10, 63, -3])), [10, 63, -3]);
+        // No supporting block (died in the air) with the feet exactly on a
+        // block edge: the block below, as `floor(y - 1e-5)`.
+        assert_eq!(on_pos(feet, None), [10, 63, -3]);
+        // No supporting block, mid-block: the feet block.
+        assert_eq!(on_pos(Vec3::new(10.5, 64.5, -2.5), None), [10, 64, -3]);
+        // A supporting block need not be the feet block: a mob on a fence
+        // stands in the block above the fence it rests on.
+        assert_eq!(
+            on_pos(Vec3::new(10.5, 65.5, -2.5), Some([10, 64, -3])),
+            [10, 64, -3]
+        );
+    }
+}
+
+#[cfg(test)]
+mod drink_duration_tests {
+    use crate::game::{Audio, Game, Options, Progress, Settings, load_resources};
+    use horizon_client::items::ItemStack;
+    use horizon_core::geometry::Vec3;
+
+    fn with_game(test: impl FnOnce(&mut Game<'_>)) {
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.game_dir = Some(
+            std::path::PathBuf::from(std::env::var_os("HORIZON_HOME").unwrap())
+                .join(format!("h30-{:?}", std::thread::current().id())),
+        );
+        options.execution_role = crate::game::execution_role::ExecutionRole::IntegratedServer;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.player = Some(
+            horizon_client::motion::PlayerMotion::new(game.motion, Vec3::new(10.5, 64.0, -3.25))
+                .unwrap(),
+        );
+        game.creative = false;
+        test(&mut game);
+    }
+
+    /// `PotionItem.getUseDuration` is 32 in 1.21.1, and 1.21.1 data carries
+    /// no `CONSUMABLE` component for `use_duration` to read it from, so the
+    /// use starts at 0: a water potion still takes 32 ticks to drink, and
+    /// finishes on the 32nd tick leaving a glass bottle — not a one-tick
+    /// drink.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES and a scratch HORIZON_HOME"]
+    fn a_potion_takes_32_ticks_to_drink() {
+        with_game(|game| {
+            let stack = ItemStack::new("minecraft:potion", 1).with_potion("minecraft:water");
+            *game.held_mut() = Some(stack.clone());
+            let slot = game.held_slot();
+            assert!(game.start_using_item(), "the drink starts");
+            assert_eq!(
+                game.use_duration, 0,
+                "1.21.1 data has no CONSUMABLE to read a duration from"
+            );
+            for t in 0..31 {
+                assert!(
+                    game.tick_drinking(slot, t, &stack),
+                    "still drinking at tick {t}"
+                );
+                assert!(game.using.is_some(), "the use goes on at tick {t}");
+            }
+            assert!(game.tick_drinking(slot, 31, &stack));
+            assert!(game.using.is_none(), "finished on the 32nd tick");
+            assert_eq!(
+                game.held().map(|s| s.item.as_ref()),
+                Some("minecraft:glass_bottle"),
+                "the drunk potion leaves a glass bottle"
+            );
+        });
     }
 }
 
