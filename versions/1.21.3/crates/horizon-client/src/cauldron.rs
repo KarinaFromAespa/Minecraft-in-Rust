@@ -3,11 +3,14 @@
 //! with vanilla's `useItemOn`.
 use crate::items::{ItemStack, Items};
 
-/// `ItemTags.CAULDRON_CAN_REMOVE_DYE` membership.
+/// `ItemTags.DYEABLE` membership: vanilla 1.21.3 gates dye-washing on the
+/// `minecraft:dyeable` tag (leather armour, leather horse armour, wolf
+/// armour). The 26.3-only `minecraft:cauldron_can_remove_dye` tag does not
+/// exist in the 1.21.3 jars, so looking it up left the wash branch dead.
 pub fn removes_dye(items: &Items, item: &str) -> bool {
     items
         .item_tags
-        .get("minecraft:cauldron_can_remove_dye")
+        .get("minecraft:dyeable")
         .is_some_and(|members| members.contains(item))
 }
 use horizon_world::chunk::BlockState;
@@ -186,7 +189,7 @@ const COLORS: [&str; 16] = [
 
 /// The cauldron interaction of the held item (`useItemOn`); the hand stack is
 /// changed through `player`. `removes_dye` is whether the held item is in the
-/// `cauldron_can_remove_dye` tag.
+/// `dyeable` tag.
 pub fn interact(
     cauldron: &BlockState,
     under_water: bool,
@@ -432,5 +435,94 @@ mod tests {
             extinguished(&state("minecraft:powder_snow_cauldron", Some(1))),
             state("minecraft:cauldron", None)
         );
+    }
+
+    /// A hand holding one stack, so the wash can be inspected afterwards.
+    struct Washer {
+        hand: Option<ItemStack>,
+    }
+
+    impl Player for Washer {
+        fn creative(&self) -> bool {
+            false
+        }
+        fn hand(&mut self) -> &mut Option<ItemStack> {
+            &mut self.hand
+        }
+        fn add(&mut self, _: &mut ItemStack) -> bool {
+            true
+        }
+        fn contains(&self, _: &ItemStack) -> bool {
+            false
+        }
+        fn drop_stack(&mut self, _: ItemStack) {}
+    }
+
+    #[test]
+    fn dyed_leather_chestplate_and_wolf_armour_wash_in_a_water_cauldron() {
+        use std::collections::{HashMap, HashSet};
+        let mut tags: HashMap<String, HashSet<String>> = HashMap::new();
+        tags.insert(
+            "minecraft:dyeable".to_owned(),
+            [
+                "minecraft:leather_helmet",
+                "minecraft:leather_chestplate",
+                "minecraft:leather_leggings",
+                "minecraft:leather_boots",
+                "minecraft:leather_horse_armor",
+                "minecraft:wolf_armor",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        );
+        let items = Items::for_tests(tags);
+        // The 1.21.3 gate is `minecraft:dyeable`, not the 26.3-only
+        // `minecraft:cauldron_can_remove_dye` tag (absent from both jars).
+        assert!(removes_dye(&items, "minecraft:leather_chestplate"));
+        assert!(removes_dye(&items, "minecraft:wolf_armor"));
+        assert!(!removes_dye(&items, "minecraft:iron_chestplate"));
+        assert!(!removes_dye(&items, "minecraft:stone"));
+
+        let dyed = |id: &str| {
+            let mut stack = ItemStack::new(id, 1);
+            stack.data_mut().dyed_color = Some(0x1E_90FF);
+            stack
+        };
+        for id in ["minecraft:leather_chestplate", "minecraft:wolf_armor"] {
+            let water = state("minecraft:water_cauldron", Some(3));
+            let mut player = Washer {
+                hand: Some(dyed(id)),
+            };
+            let result = interact(&water, false, removes_dye(&items, id), &mut player);
+            assert_eq!(result.outcome, Outcome::Success);
+            assert_eq!(result.stat, Some("clean_armor"));
+            assert_eq!(
+                result.block,
+                Some(state("minecraft:water_cauldron", Some(2)))
+            );
+            assert!(result.lower_fill_level);
+            assert_eq!(
+                player
+                    .hand
+                    .as_ref()
+                    .and_then(|h| h.data())
+                    .and_then(|d| d.dyed_color),
+                None
+            );
+        }
+        // Undyed: no wash, the cauldron is untouched.
+        let water = state("minecraft:water_cauldron", Some(3));
+        let mut player = Washer {
+            hand: Some(ItemStack::new("minecraft:leather_chestplate", 1)),
+        };
+        let result = interact(
+            &water,
+            false,
+            removes_dye(&items, "minecraft:leather_chestplate"),
+            &mut player,
+        );
+        assert_eq!(result.outcome, Outcome::Pass);
+        assert_eq!(result.block, None);
     }
 }
