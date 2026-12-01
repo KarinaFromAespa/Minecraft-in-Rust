@@ -871,3 +871,24 @@ in `versions/1.21.1/rank2-progress.json`.
   clause; `checkInsideBlocks` vs
   `applyEffectsFromBlocks` stays the item-12 carried
   difference.
+
+CI (batch 3): crate-tests run 46667178165 on docs head
+f37a2f74 FAILURE — failure-identical to the main
+baseline run 46667254282 on main f77789c1. Both fail
+exactly one job (`crate tests 1.21.1 (linux)`); the
+failing-test sets are identical (38 = 38, zero
+differences either way, same 4 suites: 10 + 3 + 4 +
+21). The branch passes one more test than the baseline
+(5809 vs 5808): the new `repair_needs_both_stacks_damaged`
+and `fire_resistant_is_the_1_21_1_form` tests pass, and
+the deleted `items_ignore_a_blast_that_keeps_blocks_
+with_griefing_off` test (which pinned 1.21.2 behaviour
+removed by item 24) no longer runs. Local
+`cargo check -p horizon-world -p horizon-client --lib`
+clean, 0 errors / 0 warnings (one borrow error in the
+item-21 furnace interact, found by the forced check,
+fixed by scoping the fuel-add borrow; folded into the
+item-21 commit); rustfmt clean on the touched leaf
+files (entities.rs and mobs/ai.rs checked by hand —
+they declare external submodules, so no whole-file
+rustfmt).
