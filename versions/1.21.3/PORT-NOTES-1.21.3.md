@@ -2442,7 +2442,7 @@ the armour-slot sprite (no 1.21.3 vanilla screen exists for it).
 Local verification: forced cargo check -j 1 -p horizon-client --lib
 --bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
 --check clean on both touched leaf files; the 9 flat tests, the 2 mount
-tests and the 5 stats tests all pass.
+tests and the 5 stats tests all pass. CI crate-tests 46565352857 SUCCESS on exact head b2d42608.
 Rank 3-5 CLOSE: 77/105.
 
 ## Status
