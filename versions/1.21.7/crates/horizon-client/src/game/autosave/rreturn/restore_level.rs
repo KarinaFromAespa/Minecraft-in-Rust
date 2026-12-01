@@ -590,7 +590,7 @@ pub fn apply_level_snapshot_in_place(
     game.posed_rider = game.riding;
     game.use_delay = 0;
     game.forced_hit = None;
-    game.tick_hit = None.into();
+    game.tick_hit = None;
     game.tick_mob = None;
     game.use_failed = false;
 
