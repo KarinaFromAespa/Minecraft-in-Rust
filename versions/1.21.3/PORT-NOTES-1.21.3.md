@@ -2132,6 +2132,114 @@ SUCCESS on exact head 02bfa97a: all four new tests executed and passed
 on CI (CustomModelData hash, grid, door gate, village walk).
 Rank 3-5 CLOSE: 53/105.
 
+Group G8 (2026-12-01): items 205, 214, 218, 223, 224, 234, 235, 236 - 2 ported,
+6 no-change. Render/UI zero-named: all eight items verified against the
+1.21.3 jars with javap (diff.json labels ignored); the coordinator
+spot-verified each load-bearing jar claim personally. Item 205 (texture
+metadata): no-change - the only method that differs is the record
+constructor (Record vs Object super call); the blur/clamp fields and
+their decoding are identical in both versions: 1.21.3 reads them with
+GsonHelper.getAsBoolean(..., false) under the 'texture' section
+(TextureMetadataSectionSerializer), 1.21.4 with a CODEC of optional
+booleans defaulting false. The Rust's TextureFlags::from_mcmeta reads
+exactly that shape. Only edit: the screen_effects.rs doc comments cited
+the 1.21.4 record accessors blur()/clamp(); they now cite 1.21.3's
+isBlur()/isClamp(). Item 214 (item transforms): no-change - the only
+changed method is the 8-arg constructor (Record vs Object super call);
+getTransform is 0-diff, and the 1.21.3-only hasTransform is getTransform
+!= NO_TRANSFORM, which the Rust's Option return expresses.
+ItemDisplayContext has the same 9 values in both versions, and 1.21.3's
+Deserializer left-inherits-right fallback matches model.rs. The Rust's
+item_transform_matrix is 1.21.3's ItemTransform.apply (translate with
+left-hand sign flips, rotationXYZ in radians, scale) plus the -0.5
+translate from ItemRenderer.renderItemModelRaw. Only edit: the
+layer_matrix doc cited LayerRenderState.applyTransform, a method that
+exists in neither version (1.21.4's LayerRenderState has no such method;
+1.21.3 has no LayerRenderState at all); it now cites
+ItemTransform.apply. Item 218 (panorama): no-change - CubeMap.render is
+0-diff apart from the face access (1.21.3 images[i] array vs 1.21.4
+sides.get(i) list); the 85-degree FOV, near/far 0.05/10, rotationX(PI),
+rotateX, rotateY math is identical, as is the path construction
+(withPath(getPath + i)). The Rust's FACE_ORDER [1,3,5,4,0,2] was verified
+against 1.21.3's per-face quads: image 0 +Z, 1 +X, 2 -Z, 3 -X, 4 -Y, 5
++Y, laid into wgpu's +X,-X,+Y,-Y,+Z,-Z layers. PanoramaRenderer.render
+matches too: spin += deltaTicks * speed * 0.1, yaw = -spin, pitch 10.
+Only edits: doc comments that cited the 26.3-only CubeMapTexture (absent
+from both jars) now cite CubeMap/CubeMap.preload and the render face
+order. Item 223 (equippable): no-change - the delta is the model/assetId
+field swap (1.21.3 model: Optional<ResourceLocation>, codec field
+'model', Builder.setModel, EquipmentModels.CARPETS; 1.21.4 assetId:
+Optional<ResourceKey<EquipmentAsset>>, codec field 'asset_id',
+Builder.setAsset, EquipmentAssets.CARPETS); slot, equipSound,
+cameraOverlay, allowedEntities, dispensable, swappable, damageOnHurt and
+canBeEquippedBy are 0-diff. The menu reads only slot and
+allowed_entities, and no assetId/EquipmentAssets reference exists in the
+menu code. Item 224 (breaking-item particles): ported - 1.21.3's
+BreakingItemParticle ctor takes the ItemStack and resolves the top
+model's particle icon (ItemRenderer.getModel(stack, level, null,
+0).getParticleIcon()); 1.21.4's takes an ItemStackRenderState and its
+ctor calls pickParticleIcon(random), drawing a random layer (a null model
+falls back to the missing sprite). The Rust picked a random layer via the
+engine random (the 1.21.4 form, citing the non-existent
+ItemStackRenderState.pickParticleMaterial). It now takes the first layer,
+the top model's particle icon, with no layer draw. New test
+breaking_item_particles_take_the_top_models_particle_icon pins two layers
+with seed 0 (fails before the fix, picking block/dirt, passes after).
+Also fixed the item_particles.rs doc, which cited the 1.21.4-only
+ItemParticleProvider.getSprite (that half is item 269, ACCEPT). Verified
+the rest matches 1.21.3: gravity 1.0, quadSize halved, uo/vo =
+nextFloat()*3 with the (uo+1)/4, vo/4, uo/4, (vo+1)/4 UVs, velocity*0.1 +
+v for the Item option only, and the slime/snowball/cobweb providers
+constructing plain item stacks. Item 234 (blockstate loader): no-change -
+the 1.21.4 additions are a loader refactor over the same map:
+forResolving() streams models().values().map(LoadedModel::model),
+plainModels() is transformValues(models, LoadedModel::model); no
+filtering, no behaviour change. LoadedBlockModelDefinition is identical
+in both versions (the jardiff 'added ctor' was a visibility-parse
+artifact: 1.21.4's class is package-private). LoadedModel.model() is
+UnbakedModel in 1.21.3 vs UnbakedBlockStateModel in 1.21.4;
+UnbakedBlockStateModel exists in 1.21.3 too, extending UnbakedModel with
+visualEqualityGroup. The Rust loads definitions, binds them, resolves
+variant models and bakes - the 1.21.3 flow, with no
+forResolving/plainModels split because 1.21.3 has none. Item 235
+(ominous item spawner): no-change - 1.21.3's render is matched exactly: a
+null itemModel returns; scale = min(age,50)/50 over the first 50 ticks;
+spin = wrapDegrees(age*40) about Y (the Rust's rem_euclid form is the
+same rotation); full-bright 15728880 via vertex_light(0xFF);
+ItemEntityRenderer.renderMultipleFromCount at render time with a fresh
+random. The 1.21.4 form (ItemClusterRenderState + ItemModelResolver +
+stored RandomSource) is not in the Rust. Item 236 (tutorial toast):
+ported - 1.21.3's TutorialToast is fixed-size: Toast.height() default 32,
+title at (30,7) with the message at (30,18) (title alone at (30,12)),
+progress bar at y 28 (PROGRESS_BAR_Y), colours 0xFF500050 title / black
+message / 0xFF005500 green when smoothed >= progress else 0xFF550000 red,
+smoothed via clampedLerp with (time-last)/100. The Rust had the 1.21.4
+form: split_lines at 126px, height = 10 + 11*max(2,lines), centred
+text_y, bar at height-4, slots from the height. It now draws the title
+and the message each as one line at y 7 / y 18 in a fixed 32-tall,
+one-slot toast with the bar at y 28. The smoothing, colours and the
+8000ms social hint already matched 1.21.3. New test
+tutorial_toasts_keep_one_title_line_and_one_message_line pins the no-wrap
+decision at the toast_lines seam (a Game-level test would need prepared
+resources). Carried: the 9th 'on_shelf' display context is a Horizon
+extra in neither vanilla version; the Rust samples panorama faces linear
+while 1.21.3 preloads them via SimpleTexture with blur from their
+.png.mcmeta, default nearest (none ships in the jar) - a pre-existing
+gap in both versions, needs a render-crate decision, not this delta;
+whether equipment-model resolution anywhere reads the 1.21.3 model field
+or the 1.21.4 asset registry is a render-side question outside the menu
+file; the Rust has no visualEqualityGroup use (bake cache keys by model,
+same quads) - engine-wide, not this delta; the Rust's ominous-spawner
+cluster offsets use a deterministic item seed (item_id + damage) while
+1.21.3 re-rolls them every frame with RandomSource.create() - the
+engine's standing deterministic-geometry choice.
+Local verification: forced cargo check -j 1 -p horizon-client --lib
+--bins --tests green (0 errors, 0 warnings); rustfmt --edition 2024
+--check clean on all six touched leaf files; the 224 breaking-item test
+fails before the fix (picks block/dirt) and passes after; the 236
+toast-lines test passes.
+Rank 3-5 CLOSE: 61/105.
+
 ## Status
 
 Pin set (protocol 768, world 4082); 6 of 6 tables regenerated
