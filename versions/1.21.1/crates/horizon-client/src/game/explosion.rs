@@ -1,4 +1,4 @@
-//! `ServerExplosion`: exploded positions (vanilla ray march over a Java
+//! `Explosion`: exploded positions (vanilla ray march over a Java
 //! HashSet, so iteration and the following shuffle match vanilla's random
 //! draws), entity damage with exposure and knockback, block interaction with
 //! merged drops and TNT chain priming, and optional fire.
@@ -112,29 +112,13 @@ impl ExplosionSource {
     }
 }
 
-/// `ServerExplosion.hurtEntities`: an entity is hurt when its position is
+/// `Explosion.explode`: an entity is hurt when its position is
 /// within the blast's diameter of the centre.
 pub(super) fn blast_reaches(center: [f64; 3], diameter: f64, at: [f64; 3]) -> bool {
     let d =
         ((at[0] - center[0]).powi(2) + (at[1] - center[1]).powi(2) + (at[2] - center[2]).powi(2))
             .sqrt();
     d / diameter <= 1.0
-}
-
-/// Whether a blast leaves item frames, paintings, cushions and armour stands
-/// alone. Without `mobGriefing`, a blast that keeps blocks is ignored
-/// (`ServerExplosion.shouldAffectBlocklikeEntities` through their
-/// `ignoreExplosion`; no wind charge goes through `server_explode`), and one a
-/// mob causes does no harm (`BlockAttachedEntity.hurtServer` and
-/// `ArmorStand.hurtServer`: `source.getEntity() instanceof Mob`).
-pub(super) fn blast_spares_decorations(
-    mob_griefing: bool,
-    interaction: BlockInteraction,
-    by_mob: bool,
-    source_in_water: bool,
-) -> bool {
-    // `BlockAttachedEntity.ignoreExplosion`: a source in water first.
-    source_in_water || (!mob_griefing && (interaction == BlockInteraction::Keep || by_mob))
 }
 
 /// How far the blast's `center` is from `p`.
@@ -233,7 +217,7 @@ impl Game<'_> {
             )
         })
     }
-    /// `ServerExplosion.getSeenPercent` for an entity box.
+    /// `Explosion.getSeenPercent` for an entity box.
     pub(super) fn seen_percent(&self, center: [f64; 3], min: [f64; 3], max: [f64; 3]) -> f32 {
         let xs = 1.0 / ((max[0] - min[0]) * 2.0 + 1.0);
         let ys = 1.0 / ((max[1] - min[1]) * 2.0 + 1.0);
@@ -331,7 +315,7 @@ impl Game<'_> {
         };
         (taken, spared)
     }
-    /// `ServerExplosion.calculateExplodedPositions`; `resists` overrides one
+    /// `Explosion.explode`'s ray march; `resists` overrides one
     /// block's resistance (`ExplosionDamageCalculator.getBlockExplosionResistance`).
     fn exploded_positions(
         &mut self,
@@ -406,8 +390,8 @@ impl Game<'_> {
         }
         set.entries().map(|(k, _)| k.0).collect()
     }
-    /// `ServerExplosion.hurtEntities` for the player: damage scaled by
-    /// distance and exposure, through a raised shield (`hurtServer` blocks
+    /// `Explosion.explode`'s entity loop, for the player: damage scaled by
+    /// distance and exposure, through a raised shield (`hurt` blocks
     /// explosions like any attack from where the blast is), then the push
     /// (less with explosion knockback resistance; none for spectators or a
     /// creative player flying).
@@ -524,7 +508,7 @@ impl Game<'_> {
                     p.velocity.z + push[2],
                 );
                 if !(creative && flying) {
-                    // ServerExplosion.hitPlayers: the packet carries the push even when the hurt
+                    // Explosion.getHitPlayers: the packet carries the push even when the hurt
                     // also marks the velocity (its motion packet follows).
                     pushed = Some(push);
                 }
@@ -543,7 +527,7 @@ impl Game<'_> {
     }
 
     /// Where a blast at `center` reaches `entity`, unless it ignores the blast
-    /// or is out of range (`getEntities` and `ServerExplosion.hurtEntities`).
+    /// or is out of range (`getEntities` and `Explosion.explode`).
     /// Generic over the kind, so every walked list gets its own copy.
     fn blast_hit<E: Entity>(
         &self,
@@ -574,7 +558,7 @@ impl Game<'_> {
             push: Vec3::new(dir[0] * power, dir[1] * power, dir[2] * power),
         })
     }
-    /// `ServerExplosion.hurtEntities` (player, mobs, items, primed TNT, minecarts);
+    /// `Explosion.explode`'s entity loop (player, mobs, items, primed TNT, minecarts);
     /// the player takes `damage_type`. Returns the players whose clients add a
     /// push from the explosion packet, and how much (`explosion_hurt_player`).
     fn explosion_hurt_entities(
@@ -643,24 +627,25 @@ impl Game<'_> {
             }
             self.lan = Some(host);
         }
-        // Mobs. `WitherBoss.hurtServer`: a wither shrugs off an undead cause.
+        // Mobs. `WitherBoss.hurt`: a wither shrugs off an undead cause.
         let cause = self
             .combat
             .explosion_owner
             .or(exploding)
             .and_then(|id| self.mobs.iter().find(|m| m.id == id))
             .map(|m| m.species());
-        // `ServerExplosion.hurtEntities`: every entity in reach, on the walk. Each
+        // `Explosion.explode`: every entity in reach, on the walk. Each
         // answers `ignoreExplosion` itself (`Entity::ignores_explosion`); the rest
         // is the same for all, and only what a blast does to a kind differs. The
         // walk covers the entities there are now: what the blast drops or spawns
         // is not hit by it. Destroyed items and orbs are squeezed out afterwards
         // (as `retain` does), and a destroyed boat or cart shifts its list, so
         // `gone` counts how far.
+        // 1.21.1 has no `VehicleEntity.ignoreExplosion`: boats and carts are
+        // hurt by every blast in reach. (`VehicleEntity.ignoreExplosion` —
+        // a mob's blast with mobGriefing off — is 1.21.2-only.)
         let blast = Blast {
-            vehicles_ignore: self.combat.blast_owner.is_none()
-                && self.blast_attacker().is_some()
-                && !self.ui.rules.bool("mob_griefing"),
+            vehicles_ignore: false,
             spared: exploding.filter(|_| self.combat.explosion_source_named),
         };
         let (items_len, orbs_len) = (self.dropped.len(), self.orbs.len());
@@ -706,7 +691,7 @@ impl Game<'_> {
                         // its base is 0 for every mob type, so iron golems and
                         // ravagers are pushed.
                         hurt_mob(m, hurtable, cause, (amount, source));
-                        // Enderman.hurtServer teleports inside the hurt, before
+                        // Enderman.hurt teleports inside the hurt, before
                         // the push (the mob order stays as it was).
                         if let Err(e) = self.settle_hurt_teleports() {
                             log::warn!("Horizon: explosion: enderman teleport: {e}");
@@ -736,24 +721,24 @@ impl Game<'_> {
                             }
                         }
                     }
-                    // `ExperienceOrb.hurtServer` takes the damage off their 5 health.
+                    // `ExperienceOrb.hurt` takes the damage off their 5 health.
                     EntityHandle::Orb(i) => {
                         destroyed = self.orbs[i].hurt(amount);
                     }
-                    // `VehicleEntity.hurtServer` (explosions ignite TNT carts);
+                    // `VehicleEntity.hurt` (explosions ignite TNT carts);
                     // a destroyed one is gone before the push.
                     EntityHandle::Cart(i) => {
                         let len = self.carts.len();
                         self.hurt_cart(i, amount, false, true);
                         carts_gone += len - self.carts.len();
                     }
-                    // `VehicleEntity.hurtServer`: damage * 10, broken past 40.
+                    // `VehicleEntity.hurt`: damage * 10, broken past 40.
                     EntityHandle::Boat(i) => {
                         let len = self.boats.len();
                         self.hurt_boat(i, amount, false);
                         boats_gone += len - self.boats.len();
                     }
-                    // `hurtServer` does nothing to the rest.
+                    // `hurt` does nothing to the rest.
                     _ => {}
                 }
                 let mut velocity = [push.x, push.y, push.z];
@@ -807,7 +792,7 @@ impl Game<'_> {
         self.explosion_breaks_decorations(center, diameter, interaction);
         pushed
     }
-    /// `ServerExplosion.getIndirectSourceEntity`: the causing living entity,
+    /// `Explosion.getIndirectSourceEntity`: the causing living entity,
     /// including a TNT igniter or the player who broke an end crystal.
     pub(super) fn explosion_kill_credit(&self) -> Option<super::commands::Target> {
         use super::commands::Target;
@@ -824,16 +809,14 @@ impl Game<'_> {
         }
         self.crystal_blast_player()
     }
-    /// `blast_spares_decorations` for the blast going off now: its causing
-    /// mob (`blast_attacker`) is the source's entity.
-    pub(super) fn blast_spares_decorations(&self, interaction: BlockInteraction) -> bool {
-        let by_mob = self.blast_attacker().is_some();
-        blast_spares_decorations(
-            self.ui.rules.bool("mob_griefing"),
-            interaction,
-            by_mob,
-            self.combat.explosion_in_water,
-        )
+    /// Whether the blast going off now spares decorations: never, in 1.21.1.
+    /// `BlockAttachedEntity` has no `ignoreExplosion` here, and neither its
+    /// `hurt` nor `ArmorStand.hurt` gates on mobGriefing or a mob cause, so a
+    /// blast breaks paintings, cushions, frames and armour stands in reach
+    /// whatever the rules, its cause or its source in water. Kept because
+    /// `explosion_breaks_frames` asks it; it always answers false.
+    pub(super) fn blast_spares_decorations(&self, _interaction: BlockInteraction) -> bool {
+        false
     }
     /// `Entity.isInWater` for an entity box: `updateFluidInteraction` over the box.
     pub(super) fn bounds_in_water(&self, bounds: horizon_core::geometry::Aabb) -> bool {
@@ -841,33 +824,24 @@ impl Game<'_> {
             .fluids(bounds, bounds.max_position().y)
             .in_water
     }
-    /// `ServerExplosion.hurtEntities` for paintings, cushions and armour
+    /// `Explosion.explode`'s entity loop, for paintings, cushions and armour
     /// stands (item frames: `explosion_breaks_frames`). A painting or cushion
-    /// in reach is killed and dropped (`BlockAttachedEntity.hurtServer`,
+    /// in reach is killed and dropped (`BlockAttachedEntity.hurt`,
     /// `Painting.dropItem`, `Cushion.dropItem`). An armour stand that is
-    /// neither invisible nor a marker breaks (`ArmorStand.hurtServer` with
+    /// neither invisible nor a marker breaks (`ArmorStand.hurt` with
     /// `IS_EXPLOSION`: `brokenByAnything`, then `kill`): its equipment drops,
     /// the stand itself does not.
+    ///
+    /// 1.21.1 has no `BlockAttachedEntity.ignoreExplosion` and no mobGriefing
+    /// gate in `BlockAttachedEntity.hurt` or `ArmorStand.hurt`, so no blast
+    /// spares them: `interaction` is unused here.
     fn explosion_breaks_decorations(
         &mut self,
         center: [f64; 3],
         diameter: f64,
-        interaction: BlockInteraction,
+        _interaction: BlockInteraction,
     ) {
-        // An armour stand is no `BlockAttachedEntity`: a source in water does not spare it.
-        let by_mob = self.blast_attacker().is_some();
-        let spares_stands = blast_spares_decorations(
-            self.ui.rules.bool("mob_griefing"),
-            interaction,
-            by_mob,
-            false,
-        );
-        if !self.blast_spares_decorations(interaction) {
-            self.explosion_breaks_hanging(center, diameter);
-        }
-        if spares_stands {
-            return;
-        }
+        self.explosion_breaks_hanging(center, diameter);
         let mut i = 0;
         while i < self.armor_stands.len() {
             let a = &self.armor_stands[i];
@@ -881,7 +855,7 @@ impl Game<'_> {
             }
         }
     }
-    /// Paintings and cushions in reach (`BlockAttachedEntity.hurtServer`).
+    /// Paintings and cushions in reach (`BlockAttachedEntity.hurt`).
     fn explosion_breaks_hanging(&mut self, center: [f64; 3], diameter: f64) {
         let mut i = 0;
         while i < self.paintings.len() {
@@ -1050,7 +1024,7 @@ impl Game<'_> {
                 .play("minecraft:entity.generic.explode", Some(center), 4.0, pitch);
         }
         // ServerLevel.explode sends toBlow.size() whatever the interaction, and
-        // `ServerExplosion.isSmall` also covers an explosion that keeps blocks.
+        // `finalizeExplosion`'s particle choice also covers an explosion that keeps blocks.
         let block_count = targets.len();
         let small = radius < 2.0 || interaction == BlockInteraction::Keep;
         let (world, facts) = (&self.world, self.res.facts());
@@ -1188,7 +1162,7 @@ impl Game<'_> {
         Ok(())
     }
 
-    /// ServerExplosion: rays from a 16^3 grid lose (resistance + 0.3) * 0.3 per step.
+    /// `Explosion.explode`: rays from a 16^3 grid lose (resistance + 0.3) * 0.3 per step.
     /// A mob explosion (`ServerLevel.explode` with `ExplosionInteraction.MOB`:
     /// blocks are kept without mobGriefing, else the mob_explosion_drop_decay
     /// rule picks decay).
@@ -1298,7 +1272,7 @@ impl Game<'_> {
     }
 }
 
-/// `ServerExplosion.addOrAppendStack`: `ItemEntity.areMergable` (same item and
+/// `Explosion.addOrAppendStack`: `ItemEntity.areMergable` (same item and
 /// components, combined count within the item's max stack size), then
 /// `ItemEntity.merge(.., 16)`.
 fn add_or_append_stack(
@@ -1567,36 +1541,88 @@ mod tests {
         pushed(&m);
     }
 
+    /// 1.21.1 has no `BlockAttachedEntity.ignoreExplosion` and no
+    /// `VehicleEntity.ignoreExplosion`, and neither `BlockAttachedEntity.hurt`
+    /// nor `ArmorStand.hurt` gates on mobGriefing or a mob cause: a mob's
+    /// blast breaks paintings, cushions and armour stands and wrecks boats
+    /// even with mobGriefing off and its source in water.
     #[test]
-    fn mob_griefing_off_spares_decorations_from_kept_and_mob_blasts() {
-        use BlockInteraction::{Destroy, DestroyWithDecay, Keep};
-        // mobGriefing on: every blast breaks them, a creeper's included.
-        assert!(!blast_spares_decorations(
-            true,
-            DestroyWithDecay,
-            true,
-            false
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_mob_blast_breaks_decorations_and_wrecks_boats_with_griefing_off() {
+        use horizon_client::mobs::{Mob, Species};
+        let mut game = crate::game::native_machines::tests::server_game();
+        game.ui.rules.set(
+            "mob_griefing",
+            horizon_client::gamerules::Value::Bool(false),
+        );
+        // The exploding mob names the blast (`blast_attacker` reads it from
+        // the mob list); `explosion_source_named` spares it from the walk, as
+        // `getEntities(source, box)` leaves the source out.
+        let mut kind = (*zombie_type()).clone();
+        kind.species = Species::Creeper;
+        game.mobs.push(Mob::new(
+            7,
+            std::sync::Arc::new(kind),
+            Vec3::new(100.0, 64.0, 100.0),
+            0.0,
         ));
-        assert!(!blast_spares_decorations(true, Keep, true, false));
-        // Off: TNT still breaks them (ExplosionInteraction.TNT destroys blocks).
-        assert!(!blast_spares_decorations(false, Destroy, false, false));
-        assert!(!blast_spares_decorations(
-            false,
-            DestroyWithDecay,
-            false,
-            false
+        game.combat.explosion_source = Some(7);
+        game.combat.explosion_source_named = true;
+        game.combat.explosion_in_water = true;
+        let center = [8.5, 64.0, 8.5];
+        game.paintings.push(horizon_client::entities::Painting {
+            id: 1,
+            pos: [8, 64, 8],
+            facing: 0,
+            variant: std::sync::Arc::from("minecraft:kebab"),
+            width: 1,
+            height: 1,
+            check_interval: 0,
+        });
+        game.cushions.push(horizon_client::entities::Cushion {
+            id: 2,
+            position: Vec3::new(8.5, 64.0, 8.5),
+            pos: [8, 64, 8],
+            yaw: 0.0,
+            color: 0,
+            check_interval: 0,
+            custom_name: None,
+        });
+        game.armor_stands
+            .push(horizon_client::entities::ArmorStand::new(
+                3,
+                Vec3::new(8.5, 64.0, 8.5),
+                0.0,
+            ));
+        game.boats.push(super::super::boats::Boat::new(
+            4,
+            std::sync::Arc::from("oak"),
+            Vec3::new(8.5, 64.0, 8.5),
+            0.0,
         ));
-        // Off: a blast that keeps blocks, or one a mob causes, does not.
-        assert!(blast_spares_decorations(false, Keep, false, false));
-        assert!(blast_spares_decorations(false, Destroy, true, false));
-        // A source in water spares them whatever the rules (`BlockAttachedEntity.ignoreExplosion`).
-        assert!(blast_spares_decorations(
-            true,
-            DestroyWithDecay,
-            false,
-            true
-        ));
-        assert!(blast_spares_decorations(true, Destroy, true, true));
+        game.explosion_hurt_entities(
+            center,
+            4.0,
+            "minecraft:explosion",
+            BlockInteraction::Destroy,
+            &[],
+        );
+        assert!(
+            game.paintings.is_empty(),
+            "a mob's blast breaks paintings with mobGriefing off"
+        );
+        assert!(
+            game.cushions.is_empty(),
+            "a mob's blast breaks cushions with mobGriefing off"
+        );
+        assert!(
+            game.armor_stands.is_empty(),
+            "a mob's blast breaks armour stands with mobGriefing off"
+        );
+        assert!(
+            game.boats.is_empty(),
+            "a mob's blast wrecks boats with mobGriefing off"
+        );
     }
 
     /// The type a blast hurts with and the attacker its death message names
