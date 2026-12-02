@@ -2496,7 +2496,8 @@ pub fn takes_food(m: &Mob) -> bool {
 }
 /// `Animal.mobInteract` with its food in hand: an adult that can fall in
 /// love does, a baby grows up by a tenth, and either plays its eating sound
-/// (`Strider.mobInteract` plays its own afterwards). `None` when the animal
+/// — only a cat, a fox, a sniffer (`eating_sound`) or a strider
+/// (`Strider.mobInteract`, below) plays one in 1.21.1. `None` when the animal
 /// does not take the food; otherwise the sound to play, if any.
 pub fn feed_animal(
     m: &mut Mob,
@@ -2601,9 +2602,13 @@ pub fn age_up(m: &mut Mob, seconds: i32, forced: bool) {
         super::finalize::set_age(m, forced_age);
     }
 }
-/// `Animal.playEatingSound` (empty) and its overrides, as (sound, volume,
-/// pitch); `level` is the level's random. Pigs and cats play their sound
-/// variant's set.
+/// The eating sound a fed animal plays in 1.21.1, as (sound, volume,
+/// pitch); `level` is the level's random. There is no `Animal.playEatingSound`
+/// in 1.21.1 (that hook, with its armadillo, frog, goat and pig overrides,
+/// is 1.21.2): the sounds here come from the classes' own hooks — a cat and
+/// a fox play theirs in `usePlayerItem` (`getEatingSound`), a sniffer in
+/// `mobInteract` once `Animal.mobInteract` consumes. Every other animal
+/// plays nothing.
 pub fn eating_sound(
     m: &mut Mob,
     level: &mut impl RandomSource,
@@ -2611,30 +2616,17 @@ pub fn eating_sound(
     // Mth.randomBetween(level.getRandom(), 0.8, 1.2).
     let mut between = || level.next_float() * 0.4 + 0.8;
     let (sound, volume, pitch, entity_sound) = match m.species() {
-        // makeSound: getSoundVolume, getVoicePitch.
-        Species::Armadillo | Species::Pig | Species::SulfurCube => {
-            let sound = match m.species() {
-                Species::Armadillo => "entity.armadillo.eat",
-                Species::Pig => {
-                    super::finalize::variant_sound(m, "eat").unwrap_or("entity.pig.eat")
-                }
-                _ => "entity.small_sulfur_cube.eat",
-            };
-            let pitch = m.voice_pitch();
-            (sound, sound_volume(m), pitch, true)
-        }
-        // playSound(sound, 1, 1).
+        // Cat.usePlayerItem: CAT_EAT, playSound(sound, 1, 1).
         Species::Cat => (
             super::finalize::variant_sound(m, "eat").unwrap_or("entity.cat.eat"),
             1.0,
             1.0,
             true,
         ),
+        // Fox.usePlayerItem: getEatingSound is FOX_EAT, playSound(sound, 1, 1).
         Species::Fox => ("entity.fox.eat", 1.0, 1.0, true),
-        // level().playSound(null, this, sound, NEUTRAL, volume, pitch).
-        Species::Frog => ("entity.frog.eat", 2.0, 1.0, false),
-        Species::Goat if m.extra.screaming => ("entity.goat.screaming.eat", 1.0, between(), false),
-        Species::Goat => ("entity.goat.eat", 1.0, between(), false),
+        // Sniffer.mobInteract: getEatingSound is SNIFFER_EAT, a level sound
+        // (NEUTRAL, 1, 0.8-1.2) once Animal.mobInteract consumes.
         Species::Sniffer => ("entity.sniffer.eat", 1.0, between(), false),
         _ => return None,
     };
@@ -4559,6 +4551,49 @@ mod feed_tests {
         assert!(takes_food(&m), "a turtle without an egg takes it");
         assert!(feed_animal(&mut m, &mut level, None).is_some());
         assert_eq!(m.extra.in_love, 600);
+    }
+
+    /// `Animal.mobInteract` in 1.21.1 plays no eating sound through the
+    /// `Animal` base (there is no `playEatingSound` yet — that hook, with its
+    /// armadillo, frog, goat and pig overrides, is 1.21.2): only a cat, a fox
+    /// and a sniffer sound their food, each through its own hook, while a
+    /// pig, a goat and a frog eat in silence.
+    #[test]
+    fn feeding_plays_only_the_1_21_1_eating_sounds() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.local/horizon-client")
+            .join(horizon_core::VANILLA_VERSION);
+        if !root.join("entity-types.json").exists() {
+            return;
+        }
+        let data = MobTypes::load(&root).unwrap();
+        let mut level = LegacyRandom::new(0);
+        for (id, expected) in [
+            ("minecraft:pig", None),
+            ("minecraft:goat", None),
+            ("minecraft:frog", None),
+            ("minecraft:fox", Some(("entity.fox.eat", 1.0, 1.0))),
+            ("minecraft:cat", Some(("entity.cat.eat", 1.0, 1.0))),
+        ] {
+            let kind = Arc::new(data.types.get(id).unwrap().clone());
+            let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
+            m.extra.age = 0;
+            assert_eq!(
+                feed_animal(&mut m, &mut level, None),
+                Some(expected),
+                "{id}"
+            );
+        }
+        // Sniffer.mobInteract: SNIFFER_EAT at volume 1, pitch 0.8-1.2.
+        let kind = Arc::new(data.types.get("minecraft:sniffer").unwrap().clone());
+        let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
+        m.extra.age = 0;
+        let (name, volume, pitch) = feed_animal(&mut m, &mut level, None)
+            .flatten()
+            .expect("a sniffer sounds its food");
+        assert_eq!(name, "entity.sniffer.eat");
+        assert_eq!(volume, 1.0);
+        assert!((0.8..=1.2).contains(&pitch), "pitch {pitch}");
     }
 }
 

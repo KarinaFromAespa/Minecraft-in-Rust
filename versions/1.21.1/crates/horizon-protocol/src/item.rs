@@ -56,7 +56,7 @@ impl Drop for Nested {
     }
 }
 
-/// minecraft:data_component_type registry ids (1.21.4).
+/// minecraft:data_component_type registry ids (1.21.1).
 pub mod component {
     /// DataComponents' registry order at the pinned 1.21.1 (57 entries).
     /// These are PIN ids: they shift whenever the registry does, so a port
@@ -2649,11 +2649,11 @@ mod tests {
     #[test]
     fn components_read_past_keep_their_bytes() {
         // Vanilla 26.3's encoding (tools/test_item_wire_parity.py), re-based to the
-        // pinned 1.21.4 numbering, of a chestplate's
+        // pinned 1.21.1 numbering, of a chestplate's
         // armour trim (decoded: both holders are references), a banner's patterns
         // (one direct), a pot's sherds and a stew's effects: one server's
         // inventory, recipe book and advancements had them. The pot's value is
-        // in 1.21.4's own form (four item ids: brick, angler, brick, skull).
+        // in 1.21.1's own form (four item ids: brick, angler, brick, skull).
         // The trim carries its show flag (a tooltip-flagged component).
         for (hex, kind) in [
             ("01bd08010023050201", 35),

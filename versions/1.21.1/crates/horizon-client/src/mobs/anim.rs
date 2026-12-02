@@ -602,16 +602,17 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
             body_y = -body_y;
         }
         p.yrot("body", body_y);
-        let age_scale = if s.baby { 0.5 } else { 1.0 };
+        // HumanoidModel.setupAttackAnimation (1.21.1): the arm offsets
+        // are NOT scaled by the baby age scale — that factor is 1.21.2's.
         {
             let r = p.get("right_arm");
-            r[2] = body_y.msin() * 5.0 * age_scale;
-            r[0] = -body_y.mcos() * 5.0 * age_scale;
+            r[2] = body_y.msin() * 5.0;
+            r[0] = -body_y.mcos() * 5.0;
         }
         {
             let l = p.get("left_arm");
-            l[2] = -body_y.msin() * 5.0 * age_scale;
-            l[0] = body_y.mcos() * 5.0 * age_scale;
+            l[2] = -body_y.msin() * 5.0;
+            l[0] = body_y.mcos() * 5.0;
         }
         let arm = if swing_left { "left_arm" } else { "right_arm" };
         if h.stab {
@@ -663,15 +664,24 @@ pub(super) fn humanoid(p: &mut Poses, s: &State, h: &Hum) {
         p.get("left_arm")[3] += 0.4;
         p.get("right_leg")[2] += 4.0;
         p.get("left_leg")[2] += 4.0;
+        // HumanoidModel.setupAnim (1.21.1): a crouching model's legs sit
+        // at y 12.2, not the rest 12.0.
+        p.get("right_leg")[1] += 0.2;
+        p.get("left_leg")[1] += 0.2;
         p.get("head")[1] += 4.2;
         p.get("body")[1] += 3.2;
         p.get("left_arm")[1] += 3.2;
         p.get("right_arm")[1] += 3.2;
     }
-    bob(p, "right_arm", s.age, 1.0);
-    bob(p, "left_arm", s.age, -1.0);
+    // HumanoidModel.setupAnim: an arm raised to a spyglass does not bob.
+    if h.right != ArmPose::Spyglass {
+        bob(p, "right_arm", s.age, 1.0);
+    }
+    if h.left != ArmPose::Spyglass {
+        bob(p, "left_arm", s.age, -1.0);
+    }
     if h.swim > 0.0 {
-        swim(p, s.pos, h);
+        swim(p, s.pos, h, s.swing);
     }
 }
 /// `Mth.rotLerpRad`.
@@ -708,7 +718,7 @@ fn drowned_swim(p: &mut Poses, s: &State, amount: f32) {
 /// `HumanoidModel.setupSwimAnimation`: the stroke of both arms over 26
 /// walk-animation units, the head down and a slow flutter kick. The left arm
 /// eases the short way round, the right one linearly, as in vanilla.
-fn swim(p: &mut Poses, pos: f32, h: &Hum) {
+fn swim(p: &mut Poses, pos: f32, h: &Hum, swing: f32) {
     let amount = h.swim;
     if !h.fall_flying {
         let x = p.get("head")[3];
@@ -718,12 +728,17 @@ fn swim(p: &mut Poses, pos: f32, h: &Hum) {
         );
     }
     let swim_pos = pos % 26.0;
-    let right_amount = if h.swing_right_arm == Some(true) {
+    // HumanoidModel.setupSwimAnimation (1.21.1): the attacking arm stays
+    // out of the stroke while a swing runs (`attackTime > 0`, the
+    // interpolated attack animation); a swing with no hand named moves the
+    // main arm, as `getAttackArm` falls back to it.
+    let attack_right = h.swing_right_arm.unwrap_or(!h.left_main);
+    let right_amount = if attack_right && swing > 0.0 {
         0.0
     } else {
         amount
     };
-    let left_amount = if h.swing_right_arm == Some(false) {
+    let left_amount = if !attack_right && swing > 0.0 {
         0.0
     } else {
         amount
@@ -874,8 +889,9 @@ fn vanilla_setup(
             } else {
                 s.x_rot.to_radians()
             };
-            let age_scale = if s.baby { 0.5 } else { 1.0 };
-            p.get("head")[1] += pos_scale * 9.0 * age_scale;
+            // SheepModel.prepareMobModel (1.21.1): the head drops the full
+            // `pos_scale * 9.0` — no baby age factor, that is 1.21.2's.
+            p.get("head")[1] += pos_scale * 9.0;
             p.xrot("head", angle);
         }
         Anim::Chicken => {
@@ -931,7 +947,22 @@ fn vanilla_setup(
             h.holding = m.extra.main_hand.is_some();
             h.crouching = m.extra.crouching;
             h.passenger = m.extra.passenger;
+            // HumanoidModel.setupAnim runs the swim stroke for any humanoid
+            // whose swim amount is above zero — drowned included.
+            h.swim = m.extra.swim.amount(s.partial);
             humanoid(p, s, &h);
+            if throwing {
+                // DrownedModel.setupAnim: the throw pose is applied a second
+                // time after `super.setupAnim` posed the arm once.
+                let arm = if m.main_arm_left() {
+                    "left_arm"
+                } else {
+                    "right_arm"
+                };
+                let a = p.get(arm);
+                a[3] = a[3] * 0.5 - PI;
+                a[4] = 0.0;
+            }
             if m.kind.anim == Anim::Drowned {
                 drowned_swim(p, s, m.extra.swim.amount(s.partial));
             }
@@ -1649,6 +1680,315 @@ mod flight_pose_tests {
         assert_eq!(p.get("left_arm")[4], 0.0);
         assert!((p.get("right_arm")[3] + PI / 10.0).abs() < 1e-6);
         assert_eq!(p.get("right_arm")[4], 0.0);
+    }
+
+    /// A mob of the given kind, for `setup` tests.
+    fn mob(anim: Anim, species: super::super::Species) -> Mob {
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.anim = anim;
+        kind.species = species;
+        Mob::new(1, Arc::new(kind), Vec3::ZERO, 0.0)
+    }
+
+    /// HumanoidModel.setupAnim (1.21.1): a crouching model's legs sit at y
+    /// 12.2, not the rest 12.0; the rest of the crouch is as before.
+    #[test]
+    fn crouching_lifts_the_legs_to_12_2() {
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let rest = |x: f32, y: f32| [x, y, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let mut p = Poses {
+            map: [
+                ("head", rest(0.0, 0.0)),
+                ("body", rest(0.0, 0.0)),
+                ("right_arm", rest(-5.0, 2.0)),
+                ("left_arm", rest(5.0, 2.0)),
+                ("right_leg", rest(-1.9, 12.0)),
+                ("left_leg", rest(1.9, 12.0)),
+            ]
+            .into_iter()
+            .map(|(n, pose)| (key(n), pose))
+            .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let mut h = Hum::new(ArmPose::Empty, ArmPose::Empty);
+        h.crouching = true;
+        humanoid(&mut p, &state, &h);
+        for leg in ["right_leg", "left_leg"] {
+            assert!(
+                (p.get(leg)[1] - 12.2).abs() < 1e-6,
+                "{leg} {:?}",
+                p.get(leg)
+            );
+            assert_eq!(p.get(leg)[2], 4.0);
+        }
+        assert!((p.get("head")[1] - 4.2).abs() < 1e-6);
+        assert!((p.get("body")[1] - 3.2).abs() < 1e-6);
+        assert!((p.get("right_arm")[1] - 5.2).abs() < 1e-6);
+        assert!((p.get("left_arm")[1] - 5.2).abs() < 1e-6);
+        assert_eq!(p.get("body")[3], 0.5);
+    }
+
+    /// HumanoidModel.setupAnim (1.21.1): an arm raised to a spyglass does
+    /// not bob; the other arm still does.
+    #[test]
+    fn a_spyglass_arm_does_not_bob() {
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 10.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let mut p = Poses {
+            map: ["head", "right_arm", "left_arm"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        humanoid(&mut p, &state, &Hum::new(ArmPose::Spyglass, ArmPose::Empty));
+        // The spyglass arm holds its pose exactly: no bob on either angle.
+        assert!((p.get("right_arm")[3] + 1.919_862_2).abs() < 1e-6);
+        assert_eq!(p.get("right_arm")[5], 0.0);
+        // The free arm bobs: AnimationUtils.bobModelPart at age 10. The
+        // sine table vanilla's `Mth.sin` reads from quantizes each lookup
+        // to 2PI/65536, so the bob carries up to ~5e-6 of table error.
+        let bob_x = -((10.0f64 * 0.067).sin() * 0.05) as f32;
+        let bob_z = -((10.0f64 * 0.09).cos() * 0.05 + 0.05) as f32;
+        assert!((p.get("left_arm")[3] - bob_x).abs() < 1e-5);
+        assert!((p.get("left_arm")[5] - bob_z).abs() < 1e-5);
+    }
+
+    /// HumanoidModel.setupAttackAnimation (1.21.1): a baby's attack swings
+    /// the arms the full five units, with no baby age scale.
+    #[test]
+    fn a_baby_attack_swings_the_arms_unscaled() {
+        let state = State {
+            pos: 0.0,
+            speed: 1.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.5,
+            baby: true,
+            partial: 0.0,
+        };
+        let mut p = Poses {
+            map: [
+                "head",
+                "body",
+                "right_arm",
+                "left_arm",
+                "right_leg",
+                "left_leg",
+            ]
+            .into_iter()
+            .map(|n| (key(n), [0.0; 9]))
+            .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        humanoid(&mut p, &state, &Hum::new(ArmPose::Empty, ArmPose::Empty));
+        // The 1.21.1 form, in true-math values: the sine table vanilla's
+        // `Mth.sin` reads from quantizes each lookup to 2PI/65536, so the
+        // five-unit offsets carry up to ~5e-4 of table error; 1e-3 covers it
+        // and still separates the unscaled swing from a halved one by 0.48.
+        let body_y = (0.5f64.sqrt() * std::f64::consts::PI * 2.0).sin() * 0.2;
+        let (sin, cos) = (body_y.sin(), body_y.cos());
+        assert!((p.get("right_arm")[2] - (sin * 5.0) as f32).abs() < 1e-3);
+        assert!((p.get("right_arm")[0] - (-cos * 5.0) as f32).abs() < 1e-3);
+        assert!((p.get("left_arm")[2] - (-sin * 5.0) as f32).abs() < 1e-3);
+        assert!((p.get("left_arm")[0] - (cos * 5.0) as f32).abs() < 1e-3);
+    }
+
+    /// SheepModel.prepareMobModel (1.21.1): a baby sheep eating grass
+    /// lowers its head the full nine units, with no baby age factor.
+    #[test]
+    fn a_baby_sheep_lowers_its_head_the_full_nine() {
+        use super::super::Species;
+        let mut m = mob(Anim::Sheep, Species::Sheep);
+        m.extra.anim_ticks = 4;
+        m.extra.age = -100;
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: true,
+            partial: 0.0,
+        };
+        let mut p = Poses {
+            map: [
+                "head",
+                "body",
+                "right_hind_leg",
+                "left_hind_leg",
+                "right_front_leg",
+                "left_front_leg",
+            ]
+            .into_iter()
+            .map(|n| (key(n), [0.0; 9]))
+            .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        p.get("head")[1] = 6.0;
+        setup(&m, &state, &mut p, &HashMap::new());
+        assert!((p.get("head")[1] - 15.0).abs() < 1e-6);
+        assert!((p.get("head")[3] - PI / 5.0).abs() < 1e-6);
+    }
+
+    /// DrownedModel.setupAnim (1.21.1): the throw pose is applied a second
+    /// time after `super.setupAnim` posed the arm once.
+    #[test]
+    fn a_throwing_drowned_poses_the_arm_twice() {
+        use super::super::Species;
+        let mut m = mob(Anim::Drowned, Species::Drowned);
+        m.ai.aggressive = true;
+        m.extra.main_hand = Some(Arc::from("minecraft:trident"));
+        let state = State {
+            pos: 0.0,
+            speed: 1.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let mut p = Poses {
+            map: [
+                "head",
+                "body",
+                "right_arm",
+                "left_arm",
+                "right_leg",
+                "left_leg",
+            ]
+            .into_iter()
+            .map(|n| (key(n), [0.0; 9]))
+            .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        setup(&m, &state, &mut p, &HashMap::new());
+        // Walk -1.0, posed once to -0.5 - PI, then again to -0.25 - 3PI/2.
+        let expected = (-0.25 - 1.5 * std::f64::consts::PI) as f32;
+        assert!((p.get("right_arm")[3] - expected).abs() < 1e-6);
+        assert_eq!(p.get("right_arm")[4], 0.0);
+    }
+
+    /// HumanoidModel.setupAnim (1.21.1): a swimming drowned gets the
+    /// humanoid stroke too, before its own reach-and-sway.
+    #[test]
+    fn a_swimming_drowned_strokes_like_a_humanoid() {
+        use super::super::Species;
+        let mut m = mob(Anim::Drowned, Species::Drowned);
+        m.extra.swim.amount = 1.0;
+        m.extra.swim.old = 1.0;
+        let state = State {
+            pos: 7.0,
+            speed: 1.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 30.0,
+            swing: 0.0,
+            baby: false,
+            partial: 0.0,
+        };
+        let make = || Poses {
+            map: [
+                "head",
+                "body",
+                "right_arm",
+                "left_arm",
+                "right_leg",
+                "left_leg",
+            ]
+            .into_iter()
+            .map(|n| (key(n), [0.0; 9]))
+            .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let same_angle = |a: f32, b: f32| ((a - b + PI).rem_euclid(PI * 2.0) - PI).abs() < 1e-5;
+        let mut p = make();
+        setup(&m, &state, &mut p, &HashMap::new());
+        // Mid-stroke: both arms sweep out from overhead, as in the humanoid
+        // stroke; the drowned reach then pulls their pitch to -4PI/5.
+        assert_eq!(p.get("right_arm")[4], PI);
+        assert!(same_angle(p.get("left_arm")[4], PI));
+        assert!(same_angle(p.get("right_arm")[3], -PI * 4.0 / 5.0));
+    }
+
+    /// HumanoidModel.setupSwimAnimation (1.21.1): the attacking arm stays
+    /// out of the stroke only while a swing runs (`attackTime > 0`); a
+    /// swing with no hand named moves the main arm.
+    #[test]
+    fn swimming_leaves_the_attack_arm_out_only_while_the_swing_runs() {
+        let same_angle = |a: f32, b: f32| ((a - b + PI).rem_euclid(PI * 2.0) - PI).abs() < 1e-5;
+        let make = || Poses {
+            map: ["head", "right_arm", "left_arm", "right_leg", "left_leg"]
+                .into_iter()
+                .map(|n| (key(n), [0.0; 9]))
+                .collect(),
+            dummy: [0.0; 9],
+            skipped: Default::default(),
+            hidden: Default::default(),
+            version: 0,
+        };
+        let state = |swing: f32| State {
+            pos: 7.0,
+            speed: 1.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 30.0,
+            swing,
+            baby: false,
+            partial: 0.0,
+        };
+        // An unnamed swing is the main arm's: it stays out, the other strokes.
+        let mut h = Hum::new(ArmPose::Empty, ArmPose::Empty);
+        h.swim = 1.0;
+        let mut unnamed = make();
+        humanoid(&mut unnamed, &state(0.5), &h);
+        assert!(unnamed.get("right_arm")[4] < 1.0);
+        assert!(same_angle(unnamed.get("left_arm")[4], PI));
+        // On the first tick of a swing the attack time is still zero, so
+        // both arms stroke.
+        h.swing_right_arm = Some(true);
+        let mut first_tick = make();
+        humanoid(&mut first_tick, &state(0.0), &h);
+        assert_eq!(first_tick.get("right_arm")[4], PI);
+        assert!(same_angle(first_tick.get("left_arm")[4], PI));
     }
 
     /// ModelPart.createPartLookup fills the name map with putIfAbsent, so of two

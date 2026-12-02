@@ -769,7 +769,8 @@ fn serverbound_round_trips() {
         Serverbound::encode,
         Serverbound::decode,
     );
-    // CONTAINER_ID and the button, both VarInts.
+    // The container id and the button, both VarInts (1.21.1 has no
+    // ByteBufCodecs.CONTAINER_ID; 1.21.2 added it as a VarInt alias).
     let button = Serverbound::ContainerButtonClick(ContainerButtonClick {
         container: 3,
         button: 200,

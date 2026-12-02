@@ -12,7 +12,7 @@ use super::{
 };
 use horizon_core::geometry::trig::Mth;
 use horizon_core::{
-    geometry::{Aabb, Axis, Vec3},
+    geometry::{Aabb, Vec3},
     random::RandomSource,
 };
 use std::f32::consts::PI;
@@ -886,38 +886,35 @@ fn body_roll(shake: f32, offset: f32) -> f32 {
     let p = ((shake + offset) / 1.8).clamp(0.0, 1.0);
     (p * PI).msin() * (p * PI * 11.0).msin() * 0.15 * PI
 }
-/// `WolfModel.setupAnim` with the adult and baby overrides.
+/// `WolfModel.setupAnim`: 1.21.1 has one model for every age — babies animate
+/// on the adult part tree (`AgeableListModel` scales at render time), so there
+/// is no baby branch here.
 pub fn anim(m: &Mob, s: &State, p: &mut Poses) {
     let (pos, speed) = (s.pos, s.speed);
-    let baby = m.is_baby();
     if angry(m) {
         p.yrot("tail", 0.0);
     } else {
         p.yrot("tail", (pos * 0.6662).mcos() * 1.4 * speed);
     }
     if m.extra.sitting {
-        let age = if baby { 0.5 } else { 1.0 };
         let add = |p: &mut Poses, part: &str, x: f32, y: f32, z: f32| {
             let v = p.get(part);
             v[0] += x;
             v[1] += y;
             v[2] += z;
         };
-        add(p, "body", 0.0, 4.0 * age, -2.0 * age);
+        add(p, "body", 0.0, 4.0, -2.0);
         p.xrot("body", PI / 4.0);
-        add(p, "tail", 0.0, 9.0 * age, -2.0 * age);
-        add(p, "right_hind_leg", 0.0, 6.7 * age, -5.0 * age);
+        add(p, "tail", 0.0, 9.0, -2.0);
+        add(p, "right_hind_leg", 0.0, 6.7, -5.0);
         p.xrot("right_hind_leg", PI * 3.0 / 2.0);
-        add(p, "left_hind_leg", 0.0, 6.7 * age, -5.0 * age);
+        add(p, "left_hind_leg", 0.0, 6.7, -5.0);
         p.xrot("left_hind_leg", PI * 3.0 / 2.0);
         p.xrot("right_front_leg", 5.811_947);
-        add(p, "right_front_leg", 0.01 * age, 1.0 * age, 0.0);
+        add(p, "right_front_leg", 0.01, 1.0, 0.0);
         p.xrot("left_front_leg", 5.811_947);
-        add(p, "left_front_leg", -0.01 * age, 1.0 * age, 0.0);
-        if baby {
-            let x = p.get("body")[3] - PI / 2.0;
-            p.xrot("body", x);
-        } else if p.has("upper_body") {
+        add(p, "left_front_leg", -0.01, 1.0, 0.0);
+        if p.has("upper_body") {
             p.get("upper_body")[1] += 2.0;
             p.xrot("upper_body", PI * 2.0 / 5.0);
             p.yrot("upper_body", 0.0);
@@ -932,19 +929,14 @@ pub fn anim(m: &Mob, s: &State, p: &mut Poses) {
     let shake = m.anim.lerp(SHAKE, s.partial);
     let roll = m.anim.lerp(INTEREST, s.partial) * 0.15 * PI;
     p.zrot("body", body_roll(shake, -0.16));
-    if baby {
-        p.zrot("head", roll + body_roll(shake, 0.0));
-        p.zrot("tail", body_roll(shake, -0.2));
-    } else {
-        if p.has("real_head") {
-            p.zrot("real_head", roll + body_roll(shake, 0.0));
-        }
-        if p.has("upper_body") {
-            p.zrot("upper_body", body_roll(shake, -0.08));
-        }
-        if p.has("real_tail") {
-            p.zrot("real_tail", body_roll(shake, -0.2));
-        }
+    if p.has("real_head") {
+        p.zrot("real_head", roll + body_roll(shake, 0.0));
+    }
+    if p.has("upper_body") {
+        p.zrot("upper_body", body_roll(shake, -0.08));
+    }
+    if p.has("real_tail") {
+        p.zrot("real_tail", body_roll(shake, -0.2));
     }
     p.xrot("head", s.x_rot.to_radians());
     p.yrot("head", s.y_rot.to_radians());
@@ -1267,7 +1259,8 @@ impl Goal for CatRelaxOnOwner {
             p.position.y.floor() as i32,
             p.position.z.floor() as i32,
         ];
-        if !has_tag(w, at, "minecraft:cats_can_lie_on") {
+        // The bed the owner sleeps in (`BlockTags.BEDS`).
+        if !has_tag(w, at, "minecraft:beds") {
             return false;
         }
         // The bed's foot: against `BedBlock.FACING`.
@@ -1298,21 +1291,22 @@ impl Goal for CatRelaxOnOwner {
     }
     fn stop(&mut self, m: &mut Mob, cx: &mut Cx) {
         m.extra.flag = false;
-        // The `gameplay/cat_waking_up_gift_chance` of the `day` timeline: 0.7
-        // from tick 23667 of the day to tick 362 of the next, 0 in between.
+        // `CatRelaxOnOwnerGoal.stop`: the gift fires only when the owner has
+        // slept at least 100 ticks and `Level.getTimeOfDay` is in (0.77, 0.8),
+        // which is day-time ticks 23667..24000 and 0..362, with a 0.7 chance.
+        // The random draw happens only inside that window: vanilla short-circuits
+        // on the time check first, so an out-of-window stop must not consume
+        // the cat's next random draw.
         let day = cx.w.day_time.rem_euclid(24000);
-        let chance =
-            if cx.w.dimension_type.has_timeline("minecraft:day") && !(362..23667).contains(&day) {
-                0.7
-            } else {
-                0.0
-            };
-        if cx
-            .w
-            .player
-            .as_ref()
-            .is_some_and(|p| is_owner_of(m, p) && p.sleep_timer >= 100)
-            && m.random.next_float() < chance
+        let in_window =
+            cx.w.dimension_type.has_timeline("minecraft:day") && !(362..23667).contains(&day);
+        if in_window
+            && cx
+                .w
+                .player
+                .as_ref()
+                .is_some_and(|p| is_owner_of(m, p) && p.sleep_timer >= 100)
+            && m.random.next_float() < 0.7
         {
             give_morning_gift(m, cx);
         }
@@ -1345,55 +1339,48 @@ impl Goal for CatRelaxOnOwner {
     }
 }
 /// `CatRelaxOnOwnerGoal.giveMorningGift`: hop to a spot within five blocks
-/// (`randomTeleport`, avoiding `#dangerous_for_teleportation`) and drop a
-/// `gameplay/cat_morning_gift` item at its feet.
+/// (`LivingEntity.randomTeleport`, from the leash holder when leashed) and drop
+/// a `gameplay/cat_morning_gift` item at its feet. The hop has no ground scan:
+/// vanilla teleports to the raw target and stays put unless the spot is clear
+/// of blocks and liquid.
 fn give_morning_gift(m: &mut Mob, cx: &mut Cx) {
     let w = cx.w;
+    // The hop starts from the leash holder when leashed, else the cat.
+    let origin = m
+        .extra
+        .leash
+        .and_then(|h| super::leash::holder_state(w, h))
+        .map(|s| s.position)
+        .unwrap_or(m.position);
     let at = [
-        m.position.x.floor() as i32,
-        m.position.y.floor() as i32,
-        m.position.z.floor() as i32,
+        origin.x.floor() as i32,
+        origin.y.floor() as i32,
+        origin.z.floor() as i32,
     ];
     let x = at[0] + m.random.next_int_bound(11).unwrap_or(5) - 5;
     let y = at[1] + m.random.next_int_bound(5).unwrap_or(2) - 2;
     let z = at[2] + m.random.next_int_bound(11).unwrap_or(5) - 5;
-    let tagged = |p: [i32; 3], tag| has_tag(w, p, tag);
-    let mut ground = y - 1;
-    while ground > w.world.bottom_y()
-        && !tagged([x, ground, z], "minecraft:entities_can_teleport_to")
-    {
-        ground -= 1;
-    }
-    if w.world.loaded(x, z) && ground > w.world.bottom_y() {
-        let feet = f64::from(ground + 1);
-        let half = f64::from(m.width()) / 2.0;
-        let b = Aabb::new(
-            Vec3::new(f64::from(x) - half, feet, f64::from(z) - half),
-            Vec3::new(
-                f64::from(x) + half,
-                feet + f64::from(m.height()),
-                f64::from(z) + half,
-            ),
-        );
-        let dangerous = |p| tagged(p, "minecraft:dangerous_for_teleportation");
-        let in_box = |f: &dyn Fn([i32; 3]) -> bool| {
-            (b.min(Axis::X).floor() as i32..=b.max(Axis::X).floor() as i32).any(|bx| {
-                (b.min(Axis::Y).floor() as i32..=b.max(Axis::Y).floor() as i32).any(|by| {
-                    (b.min(Axis::Z).floor() as i32..=b.max(Axis::Z).floor() as i32)
-                        .any(|bz| f([bx, by, bz]))
-                })
-            })
-        };
-        let fluids = w.fluids(b, feet);
-        if !dangerous([x, ground, z])
-            && w.no_collision(b)
-            && !(fluids.in_water || fluids.in_lava)
-            && !in_box(&dangerous)
-        {
-            m.position = Vec3::new(f64::from(x), feet, f64::from(z));
-            m.previous = m.position;
-            m.velocity = Vec3::ZERO;
-        }
+    // `LivingEntity.randomTeleport(x, y, z, false)`: move only when the spot
+    // is clear of blocks, liquid and other entities, else stay put.
+    let half = f64::from(m.width()) / 2.0;
+    let b = Aabb::new(
+        Vec3::new(f64::from(x) - half, f64::from(y), f64::from(z) - half),
+        Vec3::new(
+            f64::from(x) + half,
+            f64::from(y) + f64::from(m.height()),
+            f64::from(z) + half,
+        ),
+    );
+    let clear = w.no_collision(b)
+        && !w.contains_any_liquid(b)
+        && w.others
+            .iter()
+            .all(|o| o.id == m.id || !o.bounds.intersects(b))
+        && w.player.as_ref().is_none_or(|p| !p.bounds.intersects(b));
+    if clear {
+        m.position = Vec3::new(f64::from(x), f64::from(y), f64::from(z));
+        m.previous = m.position;
+        m.velocity = Vec3::ZERO;
     }
     let yaw = m.body_yaw * (PI / 180.0);
     let here = [
@@ -1409,8 +1396,10 @@ fn give_morning_gift(m: &mut Mob, cx: &mut Cx) {
 /// `CatLieOnBlockGoal`: tame cats lie on beds and other warm blocks.
 #[derive(Clone, Debug)]
 struct CatLieOnBlock(super::goals::MoveToBlock);
+/// `CatLieOnBedGoal.isValidTarget`: empty above a bed (`BlockTags.BEDS` —
+/// there is no `cats_can_lie_on` tag in 1.21.1).
 fn can_lie_on(w: &MobWorld, p: [i32; 3]) -> bool {
-    empty_above(w, p) && has_tag(w, p, "minecraft:cats_can_lie_on")
+    empty_above(w, p) && has_tag(w, p, "minecraft:beds")
 }
 impl Goal for CatLieOnBlock {
     goal_clone!();
@@ -1445,8 +1434,11 @@ impl Goal for CatLieOnBlock {
 /// `CatSitOnBlockGoal`: unopened chests, lit furnaces and the foot of beds.
 #[derive(Clone, Debug)]
 struct CatSitOnBlock(super::goals::MoveToBlock);
+/// `CatSitOnBlockGoal.isValidTarget`: empty above a closed chest, a lit
+/// furnace, or a bed's foot (`BlockTags.BEDS` with `PART != HEAD`) — there is
+/// no `cats_can_sit_on` tag in 1.21.1.
 fn can_sit_on(w: &MobWorld, p: [i32; 3]) -> bool {
-    if !empty_above(w, p) || !has_tag(w, p, "minecraft:cats_can_sit_on") {
+    if !empty_above(w, p) {
         return false;
     }
     let f = w.facts.get(w.world.block(p[0], p[1], p[2]));
@@ -1461,7 +1453,7 @@ fn can_sit_on(w: &MobWorld, p: [i32; 3]) -> bool {
                 && w.world.chest_openers.get(&key).is_none_or(|o| o.0 < 1)
         }
         // A bed's foot only (`BedBlock.PART != HEAD`).
-        _ => w.prop(p[0], p[1], p[2], "part") != Some("head"),
+        _ => has_tag(w, p, "minecraft:beds") && w.prop(p[0], p[1], p[2], "part") != Some("head"),
     }
 }
 impl Goal for CatSitOnBlock {
@@ -1625,7 +1617,8 @@ pub fn cat_lying_on_sleeper(m: &mut Mob, sleepers: &[horizon_core::geometry::Aab
 fn rot_lerp(t: f32, from: f32, to: f32) -> f32 {
     from + t * super::living::wrap(to - from)
 }
-/// `FelineRenderState` values the feline models read.
+/// The values `CatModel` / `OcelotModel` read (`prepareMobModel` state,
+/// lie-down and relax amounts).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Feline {
     pub crouching: bool,
@@ -1648,9 +1641,10 @@ pub fn feline_server_ai_step(m: &mut Mob) {
     };
     m.extra.sprinting = speed == Some(1.33);
 }
-/// `AdultFelineModel` / `BabyFelineModel.setupAnim` for cats and ocelots.
+/// `CatModel` / `OcelotModel.setupAnim` for cats and ocelots.
 pub fn cat_anim(m: &Mob, s: &State, p: &mut Poses) {
-    // FelineRenderState: Entity.isCrouching (the pose) and isSprinting.
+    // `OcelotModel.prepareMobModel`: crouching is the pose, sprinting is
+    // `LivingEntity.isSprinting`.
     let st = Feline {
         crouching: m.extra.pose == super::sync::CROUCHING,
         sprinting: m.extra.sprinting,
@@ -1661,9 +1655,10 @@ pub fn cat_anim(m: &Mob, s: &State, p: &mut Poses) {
     };
     feline(p, s, &st);
 }
+/// `CatModel` / `OcelotModel.setupAnim` and `prepareMobModel`: 1.21.1 has one
+/// model for every age — babies animate on the adult part tree, so there is
+/// no baby branch here.
 pub fn feline(p: &mut Poses, s: &State, st: &Feline) {
-    let baby = s.baby;
-    let age = if baby { 0.5 } else { 1.0 };
     let (crouching, sprinting, sitting) = (st.crouching, st.sprinting, st.sitting);
     let add = |p: &mut Poses, part: &str, x: f32, y: f32, z: f32| {
         let v = p.get(part);
@@ -1672,16 +1667,16 @@ pub fn feline(p: &mut Poses, s: &State, st: &Feline) {
         v[2] += z;
     };
     if crouching {
-        add(p, "body", 0.0, age, 0.0);
-        add(p, "head", 0.0, 2.0 * age, 0.0);
-        add(p, "tail1", 0.0, age, 0.0);
-        add(p, "tail2", 0.0, -4.0 * age, 2.0 * age);
+        add(p, "body", 0.0, 1.0, 0.0);
+        add(p, "head", 0.0, 2.0, 0.0);
+        add(p, "tail1", 0.0, 1.0, 0.0);
+        add(p, "tail2", 0.0, -4.0, 2.0);
         p.xrot("tail1", PI / 2.0);
         p.xrot("tail2", PI / 2.0);
     } else if sprinting {
         let y1 = p.get("tail1")[1];
         p.get("tail2")[1] = y1;
-        add(p, "tail2", 0.0, 0.0, 2.0 * age);
+        add(p, "tail2", 0.0, 0.0, 2.0);
         p.xrot("tail1", PI / 2.0);
         p.xrot("tail2", PI / 2.0);
     }
@@ -1689,9 +1684,7 @@ pub fn feline(p: &mut Poses, s: &State, st: &Feline) {
     p.yrot("head", s.y_rot.to_radians());
     let (pos, sp) = (s.pos, s.speed);
     if !sitting {
-        if !baby {
-            p.xrot("body", PI / 2.0);
-        }
+        p.xrot("body", PI / 2.0);
         if sprinting {
             p.xrot("left_hind_leg", (pos * 0.6662).mcos() * sp);
             p.xrot("right_hind_leg", (pos * 0.6662 + 0.3).mcos() * sp);
@@ -1706,69 +1699,37 @@ pub fn feline(p: &mut Poses, s: &State, st: &Feline) {
             let swing = if crouching { 0.471_238_94 } else { PI / 4.0 };
             p.xrot("tail2", 1.727_876_1 + swing * pos.mcos() * sp);
         }
-    } else if baby {
-        let x = p.get("body")[3] - 0.436_332_32;
-        p.xrot("body", x);
-        add(p, "body", 0.0, 1.25, 0.0);
-        add(p, "head", 0.0, 0.0, 0.75);
-        let t = p.get("tail1")[3] + 0.545_415_4;
-        p.xrot("tail1", t);
-        add(p, "tail1", 0.0, 4.0, -0.9);
-        add(p, "left_hind_leg", 0.0, 0.0, -0.9);
-        add(p, "right_hind_leg", 0.0, 0.0, -0.9);
     } else {
         p.xrot("body", PI / 4.0);
-        add(p, "body", 0.0, -4.0 * age, 5.0 * age);
-        add(p, "head", 0.0, -3.3 * age, age);
-        add(p, "tail1", 0.0, 8.0 * age, -2.0 * age);
-        add(p, "tail2", 0.0, 2.0 * age, -0.8 * age);
+        add(p, "body", 0.0, -4.0, 5.0);
+        add(p, "head", 0.0, -3.3, 1.0);
+        add(p, "tail1", 0.0, 8.0, -2.0);
+        add(p, "tail2", 0.0, 2.0, -0.8);
         p.xrot("tail1", 1.727_876_1);
         p.xrot("tail2", 2.670_354);
         p.xrot("left_front_leg", -PI / 20.0);
-        add(p, "left_front_leg", 0.0, 2.0 * age, -2.0 * age);
+        add(p, "left_front_leg", 0.0, 2.0, -2.0);
         p.xrot("right_front_leg", -PI / 20.0);
-        add(p, "right_front_leg", 0.0, 2.0 * age, -2.0 * age);
+        add(p, "right_front_leg", 0.0, 2.0, -2.0);
         p.xrot("left_hind_leg", -PI / 2.0);
-        add(p, "left_hind_leg", 0.0, 3.0 * age, -4.0 * age);
+        add(p, "left_hind_leg", 0.0, 3.0, -4.0);
         p.xrot("right_hind_leg", -PI / 2.0);
-        add(p, "right_hind_leg", 0.0, 3.0 * age, -4.0 * age);
+        add(p, "right_hind_leg", 0.0, 3.0, -4.0);
     }
     let lie = st.lie_down;
     let lie_tail = st.lie_down_tail;
-    if lie > 0.0 && baby {
-        add(p, "body", 1.0, 0.0, 0.0);
-        let hx = p.get("head")[3];
-        p.xrot("head", rot_lerp(lie, hx, PI / 18.0));
-        let hz = p.get("head")[5];
-        p.zrot("head", rot_lerp(lie, hz, -PI * 5.0 / 12.0));
-        add(p, "head", 1.5, 0.75, -0.5);
-        p.xrot("right_front_leg", -PI / 4.0);
-        add(p, "right_front_leg", 3.5, -0.5, 0.0);
-        p.xrot("left_front_leg", -PI / 2.0);
-        add(p, "left_front_leg", 1.5, -1.0, -2.0);
-        p.xrot("right_hind_leg", PI * 2.0 / 9.0);
-        p.yrot("right_hind_leg", PI / 9.0);
-        p.zrot("right_hind_leg", -PI / 9.0);
-        add(p, "right_hind_leg", 2.5, -0.25, 0.5);
-        add(p, "left_hind_leg", 1.5, 0.0, -1.0);
-        let t = p.get("tail1");
-        let (tx, ty, tz) = (t[3], t[4], t[5]);
-        p.xrot("tail1", tx + rot_lerp(lie_tail, tx, -PI / 6.0));
-        p.yrot("tail1", ty + rot_lerp(lie_tail, ty, 0.0));
-        p.zrot("tail1", tz + rot_lerp(lie_tail, tz, -PI / 18.0));
-        add(p, "tail1", 1.0, 0.5, -0.25);
-    } else if lie > 0.0 {
+    if lie > 0.0 {
         let (hz, hy) = (p.get("head")[5], p.get("head")[4]);
         p.zrot("head", rot_lerp(lie, hz, -1.270_796_3));
         p.yrot("head", rot_lerp(lie, hy, 1.270_796_3));
         p.xrot("left_front_leg", -1.270_796_3);
         p.xrot("right_front_leg", -0.470_796_35);
         p.zrot("right_front_leg", -0.2);
-        add(p, "right_front_leg", age, 0.0, 0.0);
+        add(p, "right_front_leg", 1.0, 0.0, 0.0);
         p.xrot("left_hind_leg", -0.4);
         p.xrot("right_hind_leg", 0.5);
         p.zrot("right_hind_leg", -0.5);
-        add(p, "right_hind_leg", 0.8 * age, 2.0 * age, 0.0);
+        add(p, "right_hind_leg", 0.8, 2.0, 0.0);
         let (t1, t2) = (p.get("tail1")[3], p.get("tail2")[3]);
         p.xrot("tail1", rot_lerp(lie_tail, t1, 0.8));
         p.xrot("tail2", rot_lerp(lie_tail, t2, -0.4));
@@ -2154,6 +2115,466 @@ mod tests {
             outcomes,
             vec![true, false],
             "a survival player's bone makes it beg; a spectator's does not"
+        );
+    }
+
+    /// `WolfModel.prepareMobModel` / `setupAnim` in 1.21.1 have no baby branch:
+    /// a sitting baby wolf sits exactly like an adult.
+    #[test]
+    fn a_sitting_baby_wolf_sits_like_an_adult() {
+        use crate::mobs::Part;
+        let part = |name: &str, pose: [f32; 9], children: Vec<Part>| Part {
+            name: name.into(),
+            pose,
+            polygons: Vec::new(),
+            children,
+        };
+        let leaf = |name: &str, pose: [f32; 9]| part(name, pose, Vec::new());
+        // The 1.21.1 layer defaults (`WolfModel`).
+        let root = part(
+            "root",
+            [0.0; 9],
+            vec![
+                part("head", [0.0; 9], vec![leaf("real_head", [0.0; 9])]),
+                leaf("body", [0.0, 14.0, 2.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                leaf(
+                    "upper_body",
+                    [-1.0, 14.0, -3.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                part(
+                    "tail",
+                    [-1.0, 12.0, 8.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                    vec![leaf("real_tail", [0.0; 9])],
+                ),
+                leaf(
+                    "right_hind_leg",
+                    [-1.5, 16.0, 7.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "left_hind_leg",
+                    [1.5, 16.0, 7.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "right_front_leg",
+                    [-2.5, 16.0, -4.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "left_front_leg",
+                    [0.5, 16.0, -4.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+            ],
+        );
+        let mut m = wolf();
+        m.extra.age = -24000;
+        m.extra.sitting = true;
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: true,
+            partial: 1.0,
+        };
+        let mut p = Poses::new(&root);
+        anim(&m, &state, &mut p);
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(close(p.get("body")[1], 18.0), "body y");
+        assert!(close(p.get("body")[2], 0.0), "body z");
+        assert!(close(p.get("body")[3], PI / 4.0), "body xRot");
+        assert!(close(p.get("upper_body")[1], 16.0), "upper body y");
+        assert!(
+            close(p.get("upper_body")[3], PI * 2.0 / 5.0),
+            "upper body xRot"
+        );
+        assert!(close(p.get("tail")[1], 21.0), "tail y");
+        assert!(close(p.get("tail")[2], 6.0), "tail z");
+        assert!(close(p.get("tail")[3], PI / 5.0), "tail xRot");
+        for leg in ["right_hind_leg", "left_hind_leg"] {
+            assert!(close(p.get(leg)[1], 22.7), "{leg} y");
+            assert!(close(p.get(leg)[2], 2.0), "{leg} z");
+            assert!(close(p.get(leg)[3], PI * 3.0 / 2.0), "{leg} xRot");
+        }
+        for leg in ["right_front_leg", "left_front_leg"] {
+            assert!(close(p.get(leg)[1], 17.0), "{leg} y");
+            assert!(close(p.get(leg)[3], 5.811_947), "{leg} xRot");
+        }
+    }
+
+    /// `CatModel.prepareMobModel` in 1.21.1 has no baby branch: a sitting baby
+    /// cat sits exactly like an adult.
+    #[test]
+    fn a_sitting_baby_cat_sits_like_an_adult() {
+        use crate::mobs::Part;
+        let leaf = |name: &str, pose: [f32; 9]| Part {
+            name: name.into(),
+            pose,
+            polygons: Vec::new(),
+            children: Vec::new(),
+        };
+        // The 1.21.1 layer defaults (`OcelotModel` / `CatModel`).
+        let root = Part {
+            name: "root".into(),
+            pose: [0.0; 9],
+            polygons: Vec::new(),
+            children: vec![
+                leaf("head", [0.0, 15.0, -9.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                leaf("body", [0.0, 12.0, -10.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                leaf("tail1", [0.0, 15.0, 8.0, 0.9, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                leaf("tail2", [0.0, 20.0, 14.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                leaf(
+                    "right_front_leg",
+                    [-1.2, 14.1, -5.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "left_front_leg",
+                    [1.2, 14.1, -5.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "right_hind_leg",
+                    [-1.1, 18.0, 5.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+                leaf(
+                    "left_hind_leg",
+                    [1.1, 18.0, 5.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                ),
+            ],
+        };
+        let mut m = cat();
+        m.extra.age = -24000;
+        m.extra.sitting = true;
+        let state = State {
+            pos: 0.0,
+            speed: 0.0,
+            age: 0.0,
+            y_rot: 0.0,
+            x_rot: 0.0,
+            swing: 0.0,
+            baby: true,
+            partial: 1.0,
+        };
+        let mut p = Poses::new(&root);
+        cat_anim(&m, &state, &mut p);
+        let close = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        assert!(close(p.get("body")[3], PI / 4.0), "body xRot");
+        assert!(close(p.get("body")[1], 8.0), "body y");
+        assert!(close(p.get("body")[2], -5.0), "body z");
+        assert!(close(p.get("head")[1], 11.7), "head y");
+        assert!(close(p.get("head")[2], -8.0), "head z");
+        assert!(close(p.get("tail1")[3], 1.727_876_1), "tail1 xRot");
+        assert!(close(p.get("tail1")[1], 23.0), "tail1 y");
+        assert!(close(p.get("tail1")[2], 6.0), "tail1 z");
+        assert!(close(p.get("tail2")[3], 2.670_354), "tail2 xRot");
+        assert!(close(p.get("tail2")[1], 22.0), "tail2 y");
+        assert!(close(p.get("tail2")[2], 13.2), "tail2 z");
+        for leg in ["right_front_leg", "left_front_leg"] {
+            assert!(close(p.get(leg)[3], -PI / 20.0), "{leg} xRot");
+            assert!(close(p.get(leg)[1], 16.1), "{leg} y");
+            assert!(close(p.get(leg)[2], -7.0), "{leg} z");
+        }
+        for leg in ["right_hind_leg", "left_hind_leg"] {
+            assert!(close(p.get(leg)[3], -PI / 2.0), "{leg} xRot");
+            assert!(close(p.get(leg)[1], 21.0), "{leg} y");
+            assert!(close(p.get(leg)[2], 1.0), "{leg} z");
+        }
+    }
+
+    /// `CatRelaxOnOwnerGoal.giveMorningGift` in 1.21.1 is a plain
+    /// `randomTeleport` to a spot within five blocks: the cat hops to the raw
+    /// target when it is clear, with no ground scan.
+    #[test]
+    fn a_morning_gift_hops_to_a_clear_spot() {
+        use crate::mobs::world::with_built_test_world;
+        use horizon_core::random::{LegacyRandom, RandomSource};
+        let mut outcome = None;
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                for x in -2..=1 {
+                    for z in -2..=1 {
+                        world
+                            .chunks
+                            .insert((x, z), Arc::new(crate::chunk::Chunk::empty(x, z)));
+                    }
+                }
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                for x in -8..=8 {
+                    for z in -8..=8 {
+                        world.set(x, 63, z, stone).unwrap();
+                    }
+                }
+            },
+            |w, types| {
+                let kind = Arc::new(types.types["minecraft:cat"].clone());
+                let mut m = Mob::new(1, kind, Vec3::new(0.5, 100.0, 0.5), 0.0);
+                m.random = LegacyRandom::new(7);
+                // The target the three draws pick, in vanilla's order.
+                let mut draws = LegacyRandom::new(7);
+                let target = [
+                    draws.next_int_bound(11).unwrap() - 5,
+                    100 + draws.next_int_bound(5).unwrap() - 2,
+                    draws.next_int_bound(11).unwrap() - 5,
+                ];
+                let mut events = Vec::new();
+                let mut lr = LegacyRandom::new(0);
+                let mut cx = Cx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                give_morning_gift(&mut m, &mut cx);
+                let gift = events.iter().find_map(|e| match e {
+                    MobEvent::DropGift { table, at } => Some((*table, *at)),
+                    _ => None,
+                });
+                outcome = Some((m.position, target, gift));
+            },
+        );
+        if !ran {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        let Some((pos, target, gift)) = outcome else {
+            panic!("the built test world ran but recorded nothing");
+        };
+        assert_eq!(
+            pos,
+            Vec3::new(
+                f64::from(target[0]),
+                f64::from(target[1]),
+                f64::from(target[2])
+            ),
+            "the cat hops to the raw random target"
+        );
+        let Some((table, at)) = gift else {
+            panic!("no morning gift was dropped");
+        };
+        assert_eq!(table, "minecraft:gameplay/cat_morning_gift");
+        // The gift drops at the cat's new feet, one block ahead of its yaw.
+        assert_eq!(
+            at,
+            [
+                f64::from(target[0]),
+                f64::from(target[1]),
+                f64::from(target[2]) + 1.0
+            ],
+            "the gift drops at the cat's feet"
+        );
+    }
+
+    /// `LivingEntity.randomTeleport` stays put when the spot is not clear: a
+    /// gift whose hop lands inside stone leaves the cat where it was, and the
+    /// gift still drops.
+    #[test]
+    fn a_morning_gift_stays_put_when_the_spot_is_blocked() {
+        use crate::mobs::world::with_built_test_world;
+        use horizon_core::random::LegacyRandom;
+        let mut outcome = None;
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                for x in -2..=1 {
+                    for z in -2..=1 {
+                        world
+                            .chunks
+                            .insert((x, z), Arc::new(crate::chunk::Chunk::empty(x, z)));
+                    }
+                }
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                for x in -8..=8 {
+                    for z in -8..=8 {
+                        for y in 60..=70 {
+                            world.set(x, y, z, stone).unwrap();
+                        }
+                    }
+                }
+            },
+            |w, types| {
+                let kind = Arc::new(types.types["minecraft:cat"].clone());
+                let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
+                m.random = LegacyRandom::new(7);
+                let mut events = Vec::new();
+                let mut lr = LegacyRandom::new(0);
+                let mut cx = Cx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                give_morning_gift(&mut m, &mut cx);
+                outcome = Some((
+                    m.position,
+                    events
+                        .iter()
+                        .any(|e| matches!(e, MobEvent::DropGift { .. })),
+                ));
+            },
+        );
+        if !ran {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        let Some((pos, gifted)) = outcome else {
+            panic!("the built test world ran but recorded nothing");
+        };
+        assert_eq!(
+            pos,
+            Vec3::new(0.5, 64.0, 0.5),
+            "a blocked hop leaves the cat where it was"
+        );
+        assert!(gifted, "the gift still drops when the hop fails");
+    }
+
+    /// `CatRelaxOnOwnerGoal.stop` draws the gift chance only inside the dawn
+    /// window: an out-of-window stop must not consume the cat's next random
+    /// draw.
+    #[test]
+    fn a_morning_gift_is_not_rolled_outside_the_dawn_window() {
+        use crate::mobs::world::{test_player, with_test_world};
+        use horizon_core::random::{LegacyRandom, RandomSource};
+        let mut outcome = None;
+        let ran = with_test_world(&[], |w, _| {
+            let mut world = w.clone();
+            let mut p = test_player(Vec3::new(2.5, 64.0, 0.5));
+            p.sleeping = true;
+            p.sleep_timer = 100;
+            world.player = Some(p);
+            // Noon: `getTimeOfDay` 0.215, outside (0.77, 0.8).
+            world.day_time = 12000;
+            let mut m = cat();
+            m.random = LegacyRandom::new(3);
+            let mut events = Vec::new();
+            let mut lr = LegacyRandom::new(0);
+            let mut cx = Cx {
+                w: &world,
+                lr: &mut lr,
+                events: &mut events,
+            };
+            let mut goal = CatRelaxOnOwner::default();
+            goal.stop(&mut m, &mut cx);
+            let next = m.random.next_float();
+            let mut fresh = LegacyRandom::new(3);
+            outcome = Some((
+                next,
+                fresh.next_float(),
+                events
+                    .iter()
+                    .any(|e| matches!(e, MobEvent::DropGift { .. })),
+            ));
+        });
+        if !ran {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        let Some((next, first, gifted)) = outcome else {
+            panic!("the test world ran but recorded nothing");
+        };
+        assert_eq!(next, first, "an out-of-window stop consumed a random draw");
+        assert!(!gifted, "no gift outside the dawn window");
+    }
+
+    /// `CatLieOnBedGoal` / `CatSitOnBlockGoal` read `#beds` in 1.21.1: a bed
+    /// is a valid lie-on and sit-on spot, a stone block is neither, and a
+    /// bed's head is not a sit-on spot.
+    #[test]
+    fn cats_lie_and_sit_on_beds() {
+        use crate::mobs::world::with_built_test_world;
+        use horizon_world::block_state_properties::BlockProperties;
+        use horizon_world::chunk::BlockState;
+        let mut outcome = None;
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                for x in -2..=1 {
+                    for z in -2..=1 {
+                        world
+                            .chunks
+                            .insert((x, z), Arc::new(crate::chunk::Chunk::empty(x, z)));
+                    }
+                }
+                let bed = registry.default_state("minecraft:white_bed").unwrap();
+                world.set(0, 64, 0, bed).unwrap();
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                world.set(2, 64, 0, stone).unwrap();
+                let mut head_props = BlockProperties::new();
+                head_props.insert("part".to_owned(), "head".to_owned());
+                let head = registry
+                    .resolve(&BlockState {
+                        name: "minecraft:white_bed".to_owned(),
+                        properties: head_props,
+                    })
+                    .unwrap();
+                world.set(4, 64, 0, head).unwrap();
+            },
+            |w, _| {
+                outcome = Some((
+                    can_lie_on(w, [0, 64, 0]),
+                    can_lie_on(w, [2, 64, 0]),
+                    can_sit_on(w, [0, 64, 0]),
+                    can_sit_on(w, [2, 64, 0]),
+                    can_sit_on(w, [4, 64, 0]),
+                ));
+            },
+        );
+        if !ran {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        assert_eq!(
+            outcome,
+            Some((true, false, true, false, false)),
+            "beds are lie-on and sit-on spots, stone is neither, a bed's head is not a sit-on spot"
+        );
+    }
+
+    /// `CatRelaxOnOwnerGoal.canUse` reads `#beds` in 1.21.1: a tame cat
+    /// relaxes on its sleeping owner in a bed.
+    #[test]
+    fn a_cat_relaxes_on_its_sleeping_owner_in_a_bed() {
+        use crate::mobs::goals::Goal;
+        use crate::mobs::world::{test_player, with_built_test_world};
+        use horizon_core::random::LegacyRandom;
+        let mut outcome = None;
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                for x in -2..=1 {
+                    for z in -2..=1 {
+                        world
+                            .chunks
+                            .insert((x, z), Arc::new(crate::chunk::Chunk::empty(x, z)));
+                    }
+                }
+                let bed = registry.default_state("minecraft:white_bed").unwrap();
+                world.set(2, 64, 0, bed).unwrap();
+            },
+            |w, types| {
+                let kind = Arc::new(types.types["minecraft:cat"].clone());
+                let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
+                m.extra.tame = true;
+                let mut world = w.clone();
+                let mut p = test_player(Vec3::new(2.5, 64.0, 0.5));
+                p.sleeping = true;
+                world.player = Some(p);
+                let mut events = Vec::new();
+                let mut lr = LegacyRandom::new(0);
+                let mut cx = Cx {
+                    w: &world,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                let mut goal = CatRelaxOnOwner::default();
+                outcome = Some(goal.can_use(&mut m, &mut cx));
+            },
+        );
+        if !ran {
+            eprintln!("skipped: no extracted vanilla data");
+            return;
+        }
+        assert_eq!(
+            outcome,
+            Some(true),
+            "a tame cat relaxes on its sleeping owner in a bed"
         );
     }
 }
