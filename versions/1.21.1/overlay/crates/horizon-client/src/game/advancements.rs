@@ -37,7 +37,7 @@ pub(super) struct Toast {
     /// leaves the queue.
     slot: Option<usize>,
     /// A `RecipeToast`: the crafting station and result of each display
-    /// unlocked while it lasts (`recipeItems`); empty for an advancement.
+    /// unlocked while it lasts (`recipes`); empty for an advancement.
     recipes: Vec<(String, ItemStack)>,
     /// `RecipeToast.changed` and `lastChanged`.
     changed: bool,
@@ -86,7 +86,8 @@ impl Toast {
         self.recipes.extend(items);
         self.changed = true;
     }
-    /// `Toast.update` with `fullyVisibleForMs`: whether it wants to be shown.
+    /// `RecipeToast.render` / `AdvancementToast.render`: whether it still
+    /// wants to be shown (5000 ms, times the notification multiplier).
     fn wants_show(&mut self, fully_for: i64, multiplier: f64) -> bool {
         let time = 5000.0 * multiplier;
         if self.recipes.is_empty() {
@@ -1339,17 +1340,13 @@ impl Game<'_> {
             adv::killed(c, &me, &target, blow.as_ref(), w)
         });
     }
-    /// `KilledByArrowTrigger`: what the arrow killed and the weapon it came from.
-    pub(super) fn trigger_killed_by_arrow(
-        &mut self,
-        victims: &[EntityView],
-        weapon: Option<&ItemStack>,
-    ) {
-        let me = self.player_entity_for("minecraft:killed_by_arrow");
+    /// `KilledByCrossbowTrigger`: what the crossbow's arrow killed
+    /// (`AbstractArrow.onHitEntity`, for an arrow shot from a crossbow).
+    pub(super) fn trigger_killed_by_crossbow(&mut self, victims: &[EntityView]) {
+        let me = self.player_entity_for("minecraft:killed_by_crossbow");
         let victims = victims.to_vec();
-        let weapon = weapon.map(item_view);
-        self.trigger("minecraft:killed_by_arrow", move |c, w| {
-            adv::killed_by_arrow(c, &me, &victims, weapon.as_ref(), w)
+        self.trigger("minecraft:killed_by_crossbow", move |c, w| {
+            adv::killed_by_crossbow(c, &me, &victims, w)
         });
     }
     /// `LevitationTrigger`: how far the player rose from where it started
@@ -2187,9 +2184,9 @@ impl Game<'_> {
             self.adv.marks.nether = None;
         }
     }
-    /// `ToastManager.SLOT_COUNT`.
+    /// `ToastComponent.SLOT_COUNT`.
     pub(super) const TOAST_SLOTS: usize = 5;
-    /// `ToastManager.update` and `extractRenderState` for the `AdvancementToast`s and
+    /// `ToastComponent.render` for the `AdvancementToast`s and
     /// `RecipeToast`s: up to five stack in 32-pixel slots, the rest queue. `hidden` (F1)
     /// keeps them timing out without drawing them.
     pub(super) fn draw_toasts(&mut self, batch: &mut HudBatch, hidden: bool) {
@@ -2261,7 +2258,7 @@ impl Game<'_> {
             .chain(self.narrator_toast.as_ref().and_then(|t| t.slot))
             .fold(self.tutorial_toast_slots(), |used, slot| used | 1 << slot)
     }
-    /// `ToastManager.addToast`'s `ToastAddEvent`: whether a new toast of
+    /// `ToastComponent.addToast`'s `ToastAddEvent`: whether a new toast of
     /// `kind` (`id` within it) may be queued; false when a mod cancelled it.
     /// Always asked: a bundle injected at the hook point is not in `mods()`.
     pub(super) fn toast_allowed(&mut self, kind: &str, id: &str) -> bool {
@@ -2298,7 +2295,7 @@ impl Game<'_> {
         let atlas = &self.gui.atlas;
         batch.sprite(atlas, "gui/sprites/toast/advancement", x, y);
         let (key, color) = toast_label(frame);
-        // AdvancementToast.extractRenderState: a title of one line sits under
+        // AdvancementToast.render: a title of one line sits under
         // the frame's label; a longer one is wrapped at 125, the label fading
         // out first (to 1.5 s) and the lines fading in after it over 0.3 s.
         let lines = atlas.font.split(&title.resolve_legacy(), 125.0);

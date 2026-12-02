@@ -753,7 +753,7 @@ pub fn mob_spawn(m: &mut Mob, random: &mut impl RandomSource) {
 /// `Zombie`'s returns true, and neither Husk nor ZombieVillager overrides
 /// it). The method is gone in 1.21.2, where the door-break roll and
 /// `handleAttributes` are ungated.
-fn supports_break_door_goal(s: Species) -> bool {
+pub(crate) fn supports_break_door_goal(s: Species) -> bool {
     s != Species::Drowned
 }
 /// `Zombie.handleAttributes`, from the zombie's own random.
@@ -1707,7 +1707,7 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
             super::raider::state_mut(m).patrol_leader = true;
         }
         // PatrollingMonster.finalizeSpawn: the leader wears
-        // `Raid.getOminousBannerInstance`, the patterned stack clients draw.
+        // `Raid.getLeaderBannerInstance`, the patterned stack clients draw.
         if super::raider::state(m).is_some_and(|s| s.patrol_leader) {
             set_item(m, HEAD, super::raider::BANNER);
             super::raider::wear_banner(m);

@@ -2059,3 +2059,147 @@ appeared as its own function in 1.21.2). `LavaFluid.randomTick`'s
 not be executed locally — no prepared 1.21.1 data exists on the VM, so
 the level tests skip without resources; execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+## Rank 2, batch 10: items 56–60 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported,
+one no-change; rank 2 is 50/407. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item (`consume_effects` package 0 in
+1.21.1 / present in 1.21.2; `hurt` + `Optional<Vec3>
+getRenderPosition` in 1.21.1 vs `hurtServer` + `Vec3`
+in 1.21.2; `supportsBreakDoorGoal` present in 1.21.1
+Drowned / gone in 1.21.2, `canSpawnInLiquids` the
+reverse; `getLeaderBannerInstance` +
+`findRandomSpawnPos(int, int)` in 1.21.1 vs
+`getOminousBannerInstance` + `findRandomSpawnPos(int)`
+in 1.21.2; `KilledByCrossbowTrigger` only in 1.21.1,
+`KilledByArrowTrigger` only in 1.21.2).
+
+Third batch on the commons + overlay layout. No
+worker files collided this batch.
+
+- **Item 56 (tests.rs, no-change).** The six
+  gameplay classes differ only in API shape
+  (NoteBlock `setInstrument` accessor type and
+  `ItemInteractionResult` returns; BowItem
+  `releaseUsing` void→boolean; hanging-sign /
+  flower-pot / water-placement / bucket return
+  constants only) and the Rust already implements
+  the 1.21.1 form in each case. The two
+  consume-effect classes do not exist in 1.21.1
+  at all — their Rust implementation is 1.21.2+
+  leakage owned by items 105/332, flagged not
+  touched. Test: `note_block_tunes_on_use_and_heads_pass_on_top`
+  (CI-only, no prepared 1.21.1 resources on the
+  VM) + `use_branch_face` helper.
+- **Item 57 (shulker.rs, ported).** Comment +
+  test level, no behaviour-logic change: `hurt`
+  vs `hurtServer` identical logic;
+  `getRenderPosition` returns `Optional<Vec3>`
+  unscaled in 1.21.1 vs scaled `Vec3` in 1.21.2,
+  but the 1.21.1 renderer scales the result, so
+  the final offset is slide×scale in both
+  versions and `render_offset` was already
+  correct. `finalizeSpawn` differs only by
+  parameter type; `sanitizeScale` = min(scale, 3)
+  in both. Tests: 3 new (scaled teleport slide,
+  bullet-hit duplication teleport, look yaw in
+  the open face's plane) — CI-only (lib test
+  compile OOMs on the VM).
+- **Item 58 (undead.rs, spawn_rules.rs, doors.rs,
+  spawning.rs, finalize.rs, drowned_spawn_tests.rs,
+  ported).** Drowned throws a plain trident in
+  1.21.1 (held trident in 1.21.2); swimming gates
+  on `isInWater` (touching water) vs
+  `isUnderWater` (eyes under); `supportsBreakDoorGoal`
+  gates the door roll (drowned false, short-circuit
+  before the draw so RNG order matches vanilla);
+  spawn rules are spawner-only in 1.21.1
+  (1.21.2 early-true adds REINFORCEMENT).
+  ZombifiedPiglin and RemoveBlockGoal: no
+  behavioural difference. Tests: 5 new (wading
+  swim, plain-trident throw, reinforcement deep
+  water, door-goal gate, re-pinned drowned RNG
+  end-states) — CI-only; RNG simulation executed
+  locally against the real `LegacyRandom`.
+- **Item 59 (raid.rs, raids.rs, raid_fixture.rs,
+  item_data.rs, item_tooltip.rs, raider.rs,
+  finalize.rs, ported).** `findRandomSpawnPos`
+  is attempt-ringed in 1.21.1 (far 2/1/0, fresh
+  angle per try, village refused unless attempt 2)
+  vs cooldown-seconds-based in 1.21.2;
+  `NUM_SPAWN_ATTEMPTS` 3 vs 5; leaving patrol
+  leaders keep wave leadership in 1.21.1;
+  `getLeaderBannerInstance` has no rarity (COMMON)
+  vs 1.21.2's `getOminousBannerInstance` setting
+  UNCOMMON. `RaidOmenMobEffect`, `VillageSiege`,
+  `CelebrateVillagersSurvivedRaid`: no behaviour
+  change. Tests: 5 new raid tests executed locally
+  via a standalone harness (all 18 raid tests
+  pass); horizon-items `item_data` tests 37 passed
+  locally; `item_tooltip` test CI-only.
+- **Item 60 (advancements.rs, game/advancements.rs,
+  game/creatures.rs, ported).** `KilledByArrowTrigger`
+  does not exist in 1.21.1; its counterpart
+  `KilledByCrossbowTrigger` exists in 1.21.1,
+  removed in 1.21.2 — `adv::killed_by_arrow` →
+  `adv::killed_by_crossbow`, firing only for
+  crossbow-shot arrows. Defect found while
+  porting, fixed here: `entity()` had no arm for
+  1.21.1's `EntityPredicate` `type` field (only
+  the 26.x `minecraft:entity_type` key), so real
+  1.21.1 entity-type predicates never matched.
+  Rewards / recipe trigger / knowledge book already
+  the 1.21.1 form. Toasts: 1.21.1 uses
+  `ToastComponent`, not 1.21.2's `ToastManager`;
+  behaviour constants identical, comments fixed
+  to the 1.21.1 names, no pixel work. Tests: 3 new
+  (crossbow victim matching, crossbow trigger
+  names, `type` key matching) — executed locally,
+  passed; `advancements::` lib run 56 passed, 5
+  failed (pre-existing `lan::advancements`
+  recipe-book network tests, unrelated), 1 ignored.
+- **CI record.** The forced cargo checks
+  (`-p horizon-items -p horizon-world -p horizon-client --lib`;
+  `-p horizon-client-lib --lib --tests`; `-p horizon-client --tests`,
+  all with `RUSTFLAGS="-D warnings"`) caught three
+  defects before the CI runs. (1) Item 59's collect
+  reverted item 58's one-line `pub(crate)` on
+  `supports_break_door_goal` in `finalize.rs`: the
+  item-59 worker branched from the batch base, so its
+  copy still had plain `fn`; fix, commit 3705b51f.
+  Lesson: diff a later worker's file against the
+  coordinator's current copy before collecting it.
+  (2) Item 58's trident test never compiled under
+  `horizon-client-lib --tests` (the worker's
+  `horizon-client --tests` check was vacuous:
+  `autotests = false` means the lib test modules are
+  never compiled there) — E0433 on `super::gear`
+  and `Vec3`, E0609 on `thrown.item`; fix, test-only,
+  commit 8ead899c. (3) First CI run 46965685964 on
+  8ead899c FAILED with 39 failures: the one extra
+  was the commons spill test
+  `ominous_banner_survives_placement_save_and_drop`
+  (expected "uncommon", got "common"). The test
+  encoded the 1.21.2 form; javap on both named jars
+  proves 1.21.1's `getLeaderBannerInstance` sets no
+  rarity while 1.21.2's `getOminousBannerInstance`
+  sets `RARITY` = UNCOMMON. Fix, commit 47180774: a
+  1.21.1 overlay copy of `spill.rs` (the established
+  whole-file overlay pattern) with the expectation
+  corrected to "common"; the test was verified
+  locally first (1 passed). Re-run 46973645054 on
+  47180774 FAILED — failure-identical to the main
+  baseline run 46959612570 on main bdc29a8f (the
+  batch base; main did not move during the batch).
+  Both fail exactly one job (`crate tests 1.21.1
+  (linux)`); the named failing-test sets are
+  identical (38 = 38, zero differences either way).
+  The branch passes more tests than the baseline
+  (last test-result lines per log: 441 vs 440, 2522
+  vs 2508; the other two suites equal).
