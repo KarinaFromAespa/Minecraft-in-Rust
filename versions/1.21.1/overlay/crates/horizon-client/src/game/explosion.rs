@@ -417,10 +417,14 @@ impl Game<'_> {
         let diameter = f64::from(radius * 2.0);
         // Blast protection: `EXPLOSION_KNOCKBACK_RESISTANCE` (0.15 per level and
         // piece, so two Blast Protection IV pieces cancel it).
+        // (1.21.1 registry id: `generic.explosion_knockback_resistance`.)
         let resistance = self
             .player
             .as_mut()
-            .and_then(|p| p.attribute("minecraft:explosion_knockback_resistance").ok())
+            .and_then(|p| {
+                p.attribute("minecraft:generic.explosion_knockback_resistance")
+                    .ok()
+            })
             .unwrap_or(0.0);
         let p = self.player.as_ref()?;
         let feet = [p.position.x, p.position.y, p.position.z];

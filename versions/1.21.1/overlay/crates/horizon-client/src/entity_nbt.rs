@@ -9479,6 +9479,29 @@ mod pickup_loot_save_tests {
     use super::*;
     use crate::mobs::Species;
 
+    /// `Villager.readAdditionalSaveData` (1.21.1): a loaded villager always
+    /// picks up loot, whatever the save says — even a save that says it
+    /// does not. 1.21.2 dropped the forced set.
+    #[test]
+    fn a_loaded_villager_always_picks_up_loot() {
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let ty = Arc::make_mut(&mut kind);
+        ty.id = "minecraft:villager".into();
+        ty.species = Species::Villager;
+        let types = HashMap::from([("minecraft:villager".to_string(), kind)]);
+        for supplied in [None, Some(false), Some(true)] {
+            let mut raw = Tag::compound([
+                ("id", string("minecraft:villager")),
+                ("Pos", doubles(&[4.5, 200.0, 4.5])),
+            ]);
+            if let Some(on) = supplied {
+                put(&mut raw, "CanPickUpLoot", Tag::Byte(i8::from(on)));
+            }
+            let back = mob_from_nbt(&raw, &types, 1, None).unwrap();
+            assert!(back.can_pick_up_loot(), "supplied={supplied:?}");
+        }
+    }
+
     #[test]
     fn pickup_save_uses_live_state_instead_of_raw_and_preserves_overrides() {
         for (species, id) in [

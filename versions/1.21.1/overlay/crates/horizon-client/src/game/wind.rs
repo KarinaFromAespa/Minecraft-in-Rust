@@ -373,10 +373,14 @@ impl Game<'_> {
         if self.spectator() {
             return None;
         }
+        // (1.21.1 registry id: `generic.explosion_knockback_resistance`.)
         let resistance = self
             .player
             .as_mut()
-            .and_then(|p| p.attribute("minecraft:explosion_knockback_resistance").ok())
+            .and_then(|p| {
+                p.attribute("minecraft:generic.explosion_knockback_resistance")
+                    .ok()
+            })
             .unwrap_or(0.0);
         let creative = self.creative;
         let p = self.player.as_ref()?;

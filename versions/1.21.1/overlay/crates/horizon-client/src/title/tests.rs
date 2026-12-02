@@ -2792,3 +2792,44 @@ fn cancelling_a_realms_new_world_returns_to_the_realm() {
     ));
     let _ = fs::remove_dir_all(&f.root);
 }
+
+/// `CreateWorldScreen.getTempDataPackDir`: the temporary pack folder is a
+/// `Files.createTempDirectory("mcworld-")` folder, made when the Data Packs
+/// screen (or a dropped pack) first needs it. 1.21.2 only renames the method
+/// (`getOrCreateTempDataPackDir`); the prefix is the 1.21.1 form.
+#[test]
+fn create_world_temp_pack_dir_uses_the_mcworld_prefix() {
+    let mut f = Fixture::new();
+    f.enter_create_world_for_packs();
+    // A folder that is no pack still makes the screen allocate its temp dir.
+    f.title.drop_file(f.root.clone());
+    let dir = f.title.pack_dir().expect("a temp pack dir");
+    assert!(
+        dir.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("mcworld-")),
+        "temp pack dir {dir:?} keeps the mcworld- prefix"
+    );
+    assert!(dir.is_dir());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// `CreateWorldScreen$MoreTab.openGameRulesScreen`: 1.21.1 opens the rules
+/// screen over `getGameRules().copy()` — every rule, with no feature
+/// filtering. 1.21.2's `copy(enabledFeatures)` only differs by the
+/// `minecartMaxSpeed` rule, which 1.21.1 does not have (its `GameRules`
+/// references no `FeatureFlag`), so the feature-filtered copy is the plain
+/// copy for this version's feature set.
+#[test]
+fn create_world_game_rules_copy_is_unfiltered_for_1_21_1() {
+    use crate::gamerules::{GameRules, Value};
+    let mut rules = GameRules::default();
+    assert!(rules.set("keep_inventory", Value::Bool(true)));
+    let copied = rules.copy_with_features(&["minecraft:vanilla".to_owned()]);
+    assert_eq!(copied, rules);
+    assert!(
+        !copied
+            .available_rules()
+            .any(|r| r.name == "max_minecart_speed"),
+        "1.21.1 has no minecartMaxSpeed rule to filter"
+    );
+}

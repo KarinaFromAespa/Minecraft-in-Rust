@@ -1565,8 +1565,10 @@ impl Title {
             self.end_optimize(true);
         }
     }
-    /// The callback of `OptimizeWorldScreen`, then `removed()` (cancel and close the upgrader):
-    /// back to the refreshed world list.
+    /// The callback of `OptimizeWorldScreen`, then `removed()` (cancel the upgrader):
+    /// back to the refreshed world list. 1.21.1's `WorldUpgrader` has no `close`
+    /// (1.21.2's `removed()` also closes its data storage); the Rust upgrader
+    /// holds no such handle, so cancelling is the whole of it.
     fn end_optimize(&mut self, success: bool) {
         let Mode::Optimize { world } = &self.mode else {
             return;

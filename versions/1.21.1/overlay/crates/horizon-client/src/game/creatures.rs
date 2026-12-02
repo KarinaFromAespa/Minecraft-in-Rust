@@ -3727,34 +3727,7 @@ impl Game<'_> {
         let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) else {
             return;
         };
-        if setup.baby {
-            m.extra.age = -24000;
-        }
-        if setup.nausea {
-            m.add_effect("minecraft:nausea", 200, 0);
-        }
-        if setup.size > 0 {
-            m.extra.size = setup.size;
-        }
-        m.yaw = setup.yaw;
-        m.body_yaw = setup.yaw;
-        m.head_yaw = setup.yaw;
-        m.velocity = Vec3::new(setup.velocity[0], setup.velocity[1], setup.velocity[2]);
-        if let Some(h) = setup.health {
-            m.health = h;
-        }
-        if let Some(v) = setup.variant {
-            m.extra.variant = v;
-        }
-        if let Some(owner) = setup.owner_mob {
-            m.extra.counter2 = owner as i32;
-        }
-        if let Some(home) = setup.home {
-            m.extra.home = Some(home);
-        }
-        if let Some(life) = setup.life {
-            m.extra.egg_time = life;
-        }
+        setup.apply(m);
     }
     /// `Animal.finalizeSpawnChildFromBreeding`'s experience orb: only when the
     /// `mob_drops` game rule is on, and one `new ExperienceOrb` of the whole

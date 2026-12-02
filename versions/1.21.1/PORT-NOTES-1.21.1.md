@@ -1865,3 +1865,170 @@ horizon-client-lib --lib --tests` clean (4m05s);
 (3m40s). The `--tests` checks also clear item 47's
 residual test-module compile risk (the `set_other`
 signature fix the worker caught by review).
+
+## Rank 2, batch 9: items 51–55 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported,
+one no-change; rank 2 is 45/407. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item (Fox crouch cap 3.0f;
+`PositionMoveRotation` 0 in 1.21.1 / 1 in 1.21.2;
+`villager_picks_up` tag absent from the 1.21.1 jar;
+1.21.1 `getEnchantmentCost` reads
+`Item.getEnchantmentValue()` vs 1.21.2
+`DataComponents.ENCHANTABLE`;
+`CreateWorldCallback` 0 in 1.21.1 / 1 in 1.21.2).
+
+Second batch on the commons + overlay layout.
+Two files collided between workers and were merged
+by the coordinator with `git merge-file` against
+the batch base: `crates/horizon-items/src/items.rs`
+(item 51 `use_remainder` fallback + item 52 shield
+fill, disjoint hunks, clean merge) and
+`crates/horizon-items/src/enchant.rs` (item 52
+shield repairable + item 54 enchantment-values
+table; one adjacent hunk in the `ItemProps`
+literal resolved by hand — item 54's
+`enchantable:` line with item 52's `repairable,`
+local). Both merged files re-verified with
+`rustfmt --edition 2024 --check` (clean) and the
+forced cargo checks below.
+
+- **Item 51 (fox.rs, ported).** Crouch cap 5.0 →
+  3.0 (literal in `Fox.tick`, no constant in either
+  jar); `clearStates` clears six flags, not
+  pouncing; `DefendTrustedTargetGoal` ported
+  (1-in-10 look, trusted-UUID search stops outright
+  on a resolved-but-not-newly-hurt entry);
+  avoid predicates gained `!creative` and
+  `!isDefending()`; eating is FOOD-only (1.21.1
+  has no `CONSUMABLE` component); chorus fruit is
+  native `finishUsingItem` (int y-draw, entity
+  event 46, no level event 2017 in either version);
+  `ai_step` takes the level random; `is_day`
+  helper. `use_remainder` falls back to food
+  `using_converts_to`. Tests: chorus-fruit
+  teleport, fox eats plain food, crouch after
+  exactly 15 ticks, `clear_states` keeps only
+  pouncing, defend-goal cases, `use_remainder`
+  fallback — items suite 115 passed locally.
+- **Item 52 (commands.rs, vanilla.rs, ported).**
+  Teleport rotation is source-resolved once in
+  1.21.1 (`PositionMoveRotation` is 1.21.2-only);
+  ExperienceCommand entity argument is `"targets"`
+  in 1.21.1 vs `"target"` in 1.21.2;
+  AdvancementCommands takes a plain resource
+  location suggested from the loaded tree;
+  shield synthesis from code (no
+  `blocks_attacks`/`equippable`/`repairable`
+  components in 1.21.1): delay 0.25s, 90°
+  reduction, item damage (3.0, 1.0, 1.0),
+  offhand slot, repairable `#minecraft:planks`.
+  Tests: horizon-command 54 passed,
+  horizon-items 116 passed (1 ignored) locally;
+  `teleport_pitch_tests` are `#[ignore]`
+  (need prepared 1.21.1 resources), CI to run.
+- **Item 53 (villager.rs, ported).**
+  `wantsToPickUp` tests the hardcoded 9-item
+  `WANTED_ITEMS` set in 1.21.1 (the
+  `villager_picks_up` tag does not exist in the
+  1.21.1 jar); `thunderHit` manually creates the
+  witch (CONVERSION finalize, copies NoAI/custom
+  name/visibility, `releaseAllPois`, discard);
+  `readAdditionalSaveData` calls
+  `setCanPickUpLoot(true)`. `createAttributes`
+  FOLLOW_RANGE 48.0 is data-driven via the
+  exporter (no code change). The Nov 28 trades
+  fix was not touched. Tests: 3 new — compile
+  under `--tests`, CI to execute (local lib-test
+  execution OOM-killed twice).
+- **Item 54 (enchant.rs, ported — fixes the
+  enchanting-table part of the batch-2
+  component-reads flag).** `getEnchantmentCost` /
+  `selectEnchantment` read
+  `Item.getEnchantmentValue()` in 1.21.1 (62-entry
+  table ported) vs the `ENCHANTABLE` component in
+  1.21.2; `ItemStack.isEnchantable` = item gate AND
+  `enchantments != null && isEmpty()`; `DamageItem`
+  (1.21.1) vs `ChangeItemDamage` (1.21.2) rename;
+  `soul_speed.json` has three separate
+  `location_changed` entries in 1.21.1 vs one
+  merged `all_of` in 1.21.2. Expected values from
+  an independent Python re-implementation anchored
+  on real 1.21.1 data (value=1 diamond sword,
+  seed 1234 → costs [5,13,30], applied [smite 4]).
+  Tests: horizon-items enchant 21 passed locally;
+  horizon-client lib tests compile under `--tests`,
+  CI to execute. Anvil repair, food, and netherite
+  burning from the batch-2 flag remain open.
+- **Item 55 (title.rs, no-change).** No
+  game-affecting delta: `CreateWorldScreen`
+  refactors around `CreateWorldCallback` (absent
+  from the 1.21.1 jar) with the same observable
+  outcome; TitleScreen adds a dev-only Create Test
+  World button (`IS_RUNNING_IN_IDE`); the rest is
+  menu chrome, labels, or API renames. Changes:
+  a doc-comment correction (`end_optimize` is
+  cancel-only in 1.21.1) + 2 pinning tests
+  (`mcworld-` temp-dir prefix, game-rules copy
+  unfiltered for 1.21.1). Tests compile under
+  `--tests`, CI to execute.
+
+CI catch (coordinator's combined check, test-only):
+`cargo check -p horizon-client-lib --lib --tests`
+failed E0502 in item 51's defend-goal test
+(`events` borrowed mutably by `cx` while the
+assertion read it immutably, with a later mutable
+use). Fixed test-only by dropping `cx` before the
+assertion and building a fresh context for the
+second check; the fix was applied in the assembled
+tree and extracted back (overlay `fox.rs` only).
+Re-check clean.
+Local `cargo check -j 1 -p horizon-items -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (9m39s); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean (1m27s
+re-check); `cargo check -j 1 -p horizon-client
+--tests` clean (3m37s). `rustfmt --edition 2024
+--check` clean on the two merged files
+(`items.rs`, `enchant.rs`).
+
+First run 46920499389 on docs head 11578646 FAILED —
+41 vs the baseline's 38: the 3 extras were all new
+item-54 pinning tests in `stations.rs`
+(`enchant_offers_are_deterministic_per_seed`,
+`enchanting_ignores_the_1_21_2_enchantable_component`,
+`enchanting_needs_the_stacks_enchantments_component`).
+Root cause, a test-fixture bug (not a port bug):
+the new 1.21.1 `is_enchantable` gate reads max stack
+1 + MAX_DAMAGE from the item facts, but the tests
+use `sample_items()`, whose catalog is empty
+(`Items::for_tests` builds `items:
+HashMap::new()`), so the diamond sword read
+max_damage 0 and every offer came back [0, 0, 0].
+The old 1.21.2-form gate read the stack's own
+`enchantable` component, so it never needed the
+catalog. Fix, test-only (commit 11fcbbac): a new
+`enchantable_sword()` helper in the tests carries
+the vanilla diamond-sword facts as stack data
+(`minecraft:max_damage` 1561,
+`minecraft:max_stack_size` 1); the shared
+`sword()` helper was deliberately left patch-free
+so the anvil/grindstone tests keep their
+max-damage-0 behaviour. All three tests verified
+locally first (3 passed, 0 failed, in the lib test
+binary). Re-run 46925972316 on 11fcbbac FAILED —
+failure-identical to the main baseline run
+46920600724 on main 260d80c8 (the batch base;
+main did not move during the batch). Both fail
+exactly one job (`crate tests 1.21.1 (linux)`);
+the named failing-test sets are identical
+(38 = 38, zero differences either way). The branch
+passes more tests than the baseline (last
+test-result lines per log: horizon-client 1276 vs
+1273, horizon-client-lib 2508 vs 2499,
+horizon-items 121 vs 114, horizon-world 439 = 439).
