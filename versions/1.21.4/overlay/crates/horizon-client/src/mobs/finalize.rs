@@ -17,8 +17,7 @@
 //! zombie nautilus, horse, llama, fox, rabbit, parrot, axolotl, salmon,
 //! tropical fish pattern, panda main gene, villager type), `variant2` the
 //! second part (horse markings, llama strength, panda hidden gene, tropical
-//! fish base colour), `variant3` the tropical fish pattern colour, and
-//! `sound_variant` the index in the species' sound variant registry.
+//! fish base colour), and `variant3` the tropical fish pattern colour.
 use super::{Mob, Species, farm::Climate, gear, spawning::LocalDifficulty};
 use crate::{enchant::Enchantments, items::Items};
 use horizon_core::{geometry::Aabb, random::RandomSource};
@@ -307,13 +306,6 @@ impl VariantRegistry {
         }
         Some(selected[random.next_int_bound(selected.len() as i32).unwrap_or(0) as usize])
     }
-    /// `Registry.getRandom`: any entry.
-    pub fn random(&self, random: &mut impl RandomSource) -> usize {
-        if self.names.is_empty() {
-            return 0;
-        }
-        random.next_int_bound(self.names.len() as i32).unwrap_or(0) as usize
-    }
 }
 
 /// The registries finalizeSpawn reads.
@@ -325,11 +317,6 @@ pub struct SpawnRegistries {
     pub wolf: VariantRegistry,
     pub frog: VariantRegistry,
     pub zombie_nautilus: VariantRegistry,
-    pub pig_sound: VariantRegistry,
-    pub cow_sound: VariantRegistry,
-    pub chicken_sound: VariantRegistry,
-    pub cat_sound: VariantRegistry,
-    pub wolf_sound: VariantRegistry,
 }
 impl SpawnRegistries {
     /// Loads the variant registries from a resources directory
@@ -359,11 +346,6 @@ impl SpawnRegistries {
             wolf: r("wolf_variant"),
             frog: r("frog_variant"),
             zombie_nautilus: r("zombie_nautilus_variant"),
-            pig_sound: r("pig_sound_variant"),
-            cow_sound: r("cow_sound_variant"),
-            chicken_sound: r("chicken_sound_variant"),
-            cat_sound: r("cat_sound_variant"),
-            wolf_sound: r("wolf_sound_variant"),
         }
     }
 }
@@ -863,7 +845,6 @@ pub fn ageable(s: Species) -> bool {
             | S::Camel
             | S::CamelHusk
             | S::Sniffer
-            | S::HappyGhast
             | S::Nautilus
             | S::ZombieNautilus
             | S::ZombieHorse
@@ -965,11 +946,6 @@ fn age_boundary_reached(m: &mut Mob) {
             }
         }
         Species::SulfurCube if !baby => sulfur_size(m, 2),
-        // HappyGhast.ageBoundaryReached: adultGhastSetup or babyGhastSetup,
-        // then Animal's no-op. A hatched ghastling needs it before it is in
-        // the level (DriedGhastBlock.spawnGhastling sets the baby age before
-        // addFreshEntity), or its first tick flies the adult goals.
-        Species::HappyGhast => super::happy_ghast::ensure_setup(m),
         _ => {}
     }
 }
@@ -1472,7 +1448,7 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
 
     fn create(&mut self, kind: &str, reason: Reason, at: &Mob) -> Option<Mob> {
         let mut j = self.level.create(kind, reason)?;
-        // snapTo(x, y, z, yRot, 0).
+        // moveTo(x, y, z, yRot, 0) (1.21.4; `snapTo` is the 1.21.5 name).
         j.position = at.position;
         j.previous = at.position;
         j.yaw = at.yaw;
@@ -1832,33 +1808,40 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
             m.extra.variant = variant_index(m.species(), &name);
         }
     }
-    fn sound(&mut self, m: &mut Mob, registry: fn(&SpawnRegistries) -> &VariantRegistry) {
-        let r = registry(self.data.registries);
-        m.extra.sound_variant = Some(r.random(self.random) as u8);
-    }
-
     /// `finalizeSpawn` of the mob's class.
     pub fn finalize(&mut self, m: &mut Mob, reason: Reason, g: Option<Group>) -> Option<Group> {
         use Species as S;
         let s = m.species();
         match s {
             S::Pig | S::Cow | S::Chicken => {
-                let (v, sound): (
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                ) = match s {
-                    S::Pig => (|r| &r.pig, |r| &r.pig_sound),
-                    S::Cow => (|r| &r.cow, |r| &r.cow_sound),
-                    _ => (|r| &r.chicken, |r| &r.chicken_sound),
+                let v: fn(&SpawnRegistries) -> &VariantRegistry = match s {
+                    S::Pig => |r| &r.pig,
+                    S::Cow => |r| &r.cow,
+                    _ => |r| &r.chicken,
                 };
                 self.variant(m, v);
-                self.sound(m, sound);
                 self.ageable(m, g)
             }
             S::Cat => {
                 let g = self.ageable(m, g);
-                self.variant(m, |r| &r.cat);
-                self.sound(m, |r| &r.cat_sound);
+                if self.data.registries.cat.names.is_empty() {
+                    // 1.21.4 has no cat_variant data: Cat.finalizeSpawn
+                    // picks uniformly from the default_spawns tag, or the
+                    // full_moon_spawns tag (which adds all_black) when the
+                    // moon brightness is at least 0.9, i.e. moon phase 0.
+                    // (1.21.5 reads the same rule from the all_black
+                    // variant's spawn_conditions instead, via
+                    // MoonBrightnessCheck.)
+                    let at = block(m);
+                    let n = if self.level.moon_phase(at) == 0 {
+                        11
+                    } else {
+                        10
+                    };
+                    m.extra.variant = self.int(n) as u8;
+                } else {
+                    self.variant(m, |r| &r.cat);
+                }
                 g
             }
             S::Wolf => {
@@ -1880,11 +1863,30 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
                         }
                     }
                 };
-                self.sound(m, |r| &r.wolf_sound);
                 self.ageable(m, g)
             }
             S::Frog => {
-                self.variant(m, |r| &r.frog);
+                if self.data.registries.frog.names.is_empty() {
+                    // 1.21.4 has no frog_variant data: Frog.finalizeSpawn
+                    // reads the spawn biome's tags (warm, then cold, else
+                    // temperate).
+                    let at = block(m);
+                    m.extra.variant = if self
+                        .level
+                        .biome_tag("minecraft:spawns_warm_variant_frogs", at)
+                    {
+                        1
+                    } else if self
+                        .level
+                        .biome_tag("minecraft:spawns_cold_variant_frogs", at)
+                    {
+                        2
+                    } else {
+                        0
+                    };
+                } else {
+                    self.variant(m, |r| &r.frog);
+                }
                 let jump = self.uniform(100, 140);
                 set_memory(m, "long_jump_cooling_down", i64::from(jump), i64::MAX);
                 self.ageable(m, g)
@@ -2348,72 +2350,13 @@ pub fn species_variant_component(s: Species, variant: u8) -> Option<(&'static st
     Some((component, format!("minecraft:{}", variant_name(s, variant))))
 }
 /// Whether the mob's save keeps its variant under `variant` — the registry
-/// id `VariantUtils.writeVariant` stores — rather than under its own key (a
-/// fox's and a mooshroom's `Type`) or a packed int (a horse's and a llama's
-/// `Variant`). Only these seven classes call `writeVariant`, so reporting the
-/// component does not mean the save carries the name.
+/// id the species' own `addAdditionalSaveData` stores — rather than under its
+/// own key (a fox's and a mooshroom's `Type`) or a packed int (a horse's and
+/// a llama's `Variant`). In 1.21.4 only Wolf, Cat and Frog save a `variant`
+/// string; `VariantUtils.writeVariant` and the pig/cow/chicken/zombie-nautilus
+/// variants arrive in 1.21.5, so those saves carry no `variant` name.
 pub fn saves_variant_name(s: Species) -> bool {
-    matches!(
-        s,
-        Species::Wolf
-            | Species::Cat
-            | Species::Frog
-            | Species::Pig
-            | Species::Cow
-            | Species::Chicken
-            | Species::ZombieNautilus
-    )
-}
-/// The `*_sound_variant` registry of a species, in registry order.
-pub fn sound_variants(s: Species) -> &'static [&'static str] {
-    match s {
-        Species::Pig => &["big", "classic", "mini"],
-        Species::Cow => &["classic", "moody"],
-        Species::Chicken => &["classic", "picky"],
-        Species::Cat => &["classic", "royal"],
-        Species::Wolf => &["angry", "big", "classic", "cute", "grumpy", "puglin", "sad"],
-        _ => &[],
-    }
-}
-/// A sound of the mob's `*_sound_variant` set (`Pig.getSoundSet`,
-/// `Wolf.getSoundSet`, `Cat.getSoundSet`, ...): `kind` is the sound's key
-/// (`ambient`, `hurt`, `step`, `growl`, `purreow`...). Babies use the species'
-/// baby set (cows have none); an adult's set is `entity.<species>.*` for
-/// `classic` and `entity.<species>_<variant>.*` otherwise, except the
-/// footsteps that every variant shares (not the cow's). None for a species
-/// without sound variants.
-pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
-    use std::{collections::HashMap, sync::Mutex};
-    let species = m.species();
-    let name = match species {
-        Species::Pig => "pig",
-        Species::Cow => "cow",
-        Species::Chicken => "chicken",
-        Species::Wolf => "wolf",
-        Species::Cat => "cat",
-        _ => return None,
-    };
-    let variant = m
-        .extra
-        .sound_variant
-        .and_then(|i| sound_variants(species).get(i as usize))
-        .copied()
-        .unwrap_or("classic");
-    let id = if m.is_baby() && species != Species::Cow {
-        format!("entity.baby_{name}.{kind}")
-    } else if variant == "classic" || (kind == "step" && species != Species::Cow) {
-        format!("entity.{name}.{kind}")
-    } else {
-        format!("entity.{name}_{variant}.{kind}")
-    };
-    // A handful of ids in all: keep each one as a `&'static str`.
-    static IDS: Mutex<Option<HashMap<String, &'static str>>> = Mutex::new(None);
-    let mut ids = IDS.lock().ok()?;
-    let ids = ids.get_or_insert_with(HashMap::new);
-    Some(
-        *ids.entry(id)
-            .or_insert_with_key(|k| Box::leak(k.clone().into_boxed_str())),
-    )
+    matches!(s, Species::Wolf | Species::Cat | Species::Frog)
 }
 /// The registry name of the game's variant index.
 pub fn variant_name(s: Species, index: u8) -> &'static str {
@@ -2533,9 +2476,11 @@ mod tests {
         assert_eq!(variant_index(Species::Llama, "minecraft:temperate"), 0);
         assert_eq!(variant_name(Species::Horse, 7), "white");
         assert_eq!(variant_name(Species::TraderLlama, 4), "creamy");
-        // Only `VariantUtils.writeVariant` species save the name; a horse and
-        // a llama save a packed `Variant` int, a fox and a mooshroom `Type`.
-        for species in [Species::Wolf, Species::Cat, Species::Chicken, Species::Pig] {
+        // Only Wolf, Cat and Frog save a `variant` name in 1.21.4 (their
+        // `addAdditionalSaveData` writes it); a horse and a llama save a
+        // packed `Variant` int, a fox and a mooshroom `Type`, and the
+        // pig/cow/chicken/zombie-nautilus variants do not exist yet.
+        for species in [Species::Wolf, Species::Cat, Species::Frog] {
             assert!(saves_variant_name(species), "{species:?}");
         }
         for species in [
@@ -2544,6 +2489,10 @@ mod tests {
             Species::TraderLlama,
             Species::Fox,
             Species::Mooshroom,
+            Species::Pig,
+            Species::Cow,
+            Species::Chicken,
+            Species::ZombieNautilus,
         ] {
             assert!(!saves_variant_name(species), "{species:?}");
         }

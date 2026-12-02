@@ -116,6 +116,21 @@ fn seed(manifest_dir: &Path) {
             add(&rel, &path);
         }
     }
+    // Security (I-1): a precompiled exporters bundle is build output, not
+    // committed, and only the seed's FNV-1a staleness hash covers it — a
+    // stale or tampered bundle would otherwise ship silently inside the
+    // launcher. Say so in the build log, with where it came from.
+    let bundled = files
+        .iter()
+        .filter(|(name, _)| name.starts_with("exporters/"))
+        .count();
+    if bundled > 0 {
+        println!(
+            "cargo:warning=seed-exporters: embedding a precompiled exporters bundle from {} ({} files) into the launcher; it is build output, not committed — rebuild it from the exporter sources if it is stale",
+            bundle.display(),
+            bundled
+        );
+    }
     files.sort_by(|a, b| a.0.cmp(&b.0));
     let lock = files
         .iter()

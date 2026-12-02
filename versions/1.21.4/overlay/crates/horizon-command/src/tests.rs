@@ -211,10 +211,15 @@ fn parses_vanilla_commands() {
     assert_eq!(run("difficulty hard").unwrap().0, "difficulty");
     assert_eq!(run("say hello @p").unwrap().0, "say");
     let reg = reg();
-    let parse =
-        vanilla::dispatcher().parse("clone 0 0 0 1 1 1 5 5 5 strict filtered stone force", &reg);
+    // 1.21.4 has no `strict` in `/clone` (a 1.21.5 addition): the same
+    // command without it parses, with it it fails as an unknown argument.
+    let parse = vanilla::dispatcher().parse("clone 0 0 0 1 1 1 5 5 5 filtered stone force", &reg);
     let (ctx, _) = parse.executable().unwrap();
-    assert!(ctx.has("strict") && ctx.has("filtered") && ctx.has("force") && !ctx.has("move"));
+    assert!(!ctx.has("strict") && ctx.has("filtered") && ctx.has("force") && !ctx.has("move"));
+    assert!(
+        run("clone 0 0 0 1 1 1 5 5 5 strict filtered stone force").is_err(),
+        "`strict` is not a 1.21.4 `/clone` argument"
+    );
 }
 #[test]
 fn vanilla_error_messages() {
@@ -747,7 +752,7 @@ fn place_template_tree() {
     for line in [
         "place template minecraft:igloo/top",
         "place template minecraft:igloo/top ~ ~ ~",
-        "place template minecraft:igloo/top 1 2 3 clockwise_90 left_right 0.5 12 strict",
+        "place template minecraft:igloo/top 1 2 3 clockwise_90 left_right 0.5 12",
     ] {
         assert_eq!(
             run(line).unwrap_or_else(|e| panic!("{line}: {e:?}")).0,
@@ -756,6 +761,12 @@ fn place_template_tree() {
     }
     assert!(run("place template minecraft:x ~ ~ ~ sideways").is_err());
     assert!(run("place template minecraft:x ~ ~ ~ none none 2").is_err());
+    // 1.21.4 has no trailing `strict` (a 1.21.5 addition).
+    assert!(
+        run("place template minecraft:igloo/top 1 2 3 clockwise_90 left_right 0.5 12 strict")
+            .is_err(),
+        "`strict` is not a 1.21.4 `/place template` argument"
+    );
 }
 #[test]
 fn mod_commands_join_the_tree_for_every_player() {
@@ -1263,4 +1274,35 @@ fn h149_oblique_local_offsets_are_grouped_before_the_origin() {
         failures.is_empty(),
         "exact oblique local-coordinate bit mismatches: {failures:#?}"
     );
+}
+
+#[test]
+fn component_and_style_arguments_take_strict_json() {
+    // ParserUtils.parseJson (1.21.4): strict JSON only. SNBT spellings are
+    // the 1.21.5 ParserBasedArgument form and fail here; the NBT arguments
+    // stay SNBT (TagParser.readValue/readStruct) and still accept them.
+    let reg = reg();
+    let mut r = Reader::new("{\"text\":\"hi\"}");
+    assert!(ArgType::Component.parse(&mut r, &reg).is_ok());
+    let mut r = Reader::new("{text:\"hi\"}");
+    assert!(ArgType::Component.parse(&mut r, &reg).is_err());
+    let mut r = Reader::new("{\"bold\": true}");
+    assert!(ArgType::Style.parse(&mut r, &reg).is_ok());
+    let mut r = Reader::new("{bold: true}");
+    assert!(ArgType::Style.parse(&mut r, &reg).is_err());
+    // The same SNBT spelling fails for Component but parses for NBT.
+    let mut r = Reader::new("{x:1}");
+    assert!(ArgType::Component.parse(&mut r, &reg).is_err());
+    let mut r = Reader::new("{x:1}");
+    assert!(ArgType::NbtTag.parse(&mut r, &reg).is_ok());
+    let mut r = Reader::new("{x:1}");
+    assert!(ArgType::Nbt.parse(&mut r, &reg).is_ok());
+}
+
+#[test]
+fn slot_ranges_name_the_horse_saddle() {
+    // SlotRanges (1.21.4): "horse.saddle"; the bare "saddle" is the 1.21.5 rename.
+    let names: Vec<String> = slot_ranges().into_iter().map(|(n, _)| n).collect();
+    assert!(names.contains(&"horse.saddle".to_owned()));
+    assert!(!names.contains(&"saddle".to_owned()));
 }

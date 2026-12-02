@@ -57,8 +57,9 @@ pub(super) struct GuestPlay {
     use_delay: u32,
     /// The shield's ItemCooldowns entry: an axe disabled it for this many ticks.
     pub(super) shield_cooldown: u32,
-    /// `ServerGamePacketListenerImpl.dropSpamThrottler` (`TickThrottler(20, 1480)`): 20 for each
-    /// item a creative player drops from the creative screen, one less each tick.
+    /// `ServerGamePacketListenerImpl.dropSpamTickCount`: 20 for each item a creative player
+    /// drops from the creative screen, one less each tick; at 200 the drop is ignored.
+    /// (1.21.1 has no `TickThrottler`: the counter is a plain int.)
     creative_drops: u32,
     /// `ServerGamePacketListenerImpl.chatSpamThrottler`: 20 for each chat message, one less each tick.
     pub(super) chat_spam: u32,
@@ -2665,11 +2666,11 @@ impl Game<'_> {
                     play::InteractAction::InteractAt { location, hand } => (hand, Some(location)),
                 };
                 // handleInteract: a target inside the world border, within the entity
-                // interaction range plus 3 of its box, or nothing happens.
+                // interaction range plus 1 of its box, or nothing happens.
                 if let Some(target) = self.guest_target_box(host, gi, p.id)
                     && (!self.inside_border(&target)
                         || self.as_guest(host, conn, |g| {
-                            g.within_entity_interaction_range(&target, 3.0)
+                            g.within_entity_interaction_range(&target, 1.0)
                         }) != Some(true))
                 {
                     return;
@@ -2728,11 +2729,9 @@ impl Game<'_> {
                     return;
                 }
                 let play = host.play.entry(conn).or_default();
-                if play.creative_drops >= 1480 {
-                    eprintln!(
-                        "Player {} was dropping items too fast in creative mode, ignoring.",
-                        host.hub.guests[gi].name
-                    );
+                // handleSetCreativeModeSlot: a count of 200 or more drops nothing, and
+                // says nothing (the 1.21.2 warn log is gone in 1.21.1).
+                if play.creative_drops >= 200 {
                     return;
                 }
                 play.creative_drops += 20;
@@ -2761,9 +2760,8 @@ impl Game<'_> {
                 let g = &mut host.hub.guests[gi];
                 let old = g.menu_slot(slot);
                 g.set_menu_slot(slot, item.clone());
-                // InventoryMenu.setRemoteSlot: the client already has it, so broadcastChanges
-                // sends nothing back that could undo a click made since.
-                g.menu_sent[slot] = item.clone();
+                // 1.21.1 has no setRemoteSlot here: the slot is set and broadcastChanges
+                // sends it back, the same stack the client already holds.
                 // InventoryMenu's ArmorSlot and off-hand slot: setByPlayer.
                 let equipment = match slot {
                     5..=8 => Some(["head", "chest", "legs", "feet"][slot - 5]),

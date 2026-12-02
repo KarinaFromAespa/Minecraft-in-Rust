@@ -198,11 +198,10 @@ pub fn update(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
         m.health = 0.0;
     }
     // hurtServer set the invulnerability clock since the last tick: entity
-    // event 66.
+    // event 66. 1.21.4 posts no game event here (1.21.5 added
+    // `gameEvent(ENTITY_ACTION)` right after the broadcast).
     if m.extra.ints[INVULNERABLE] == INVULNERABILITY_TICKS {
         broadcast(m, 66, events);
-        // hurtServer: `gameEvent(ENTITY_ACTION)` right after the entity event.
-        entity_action(m, events);
     }
     animate(m);
     if m.extra.counter & HURT != 0 {
@@ -269,7 +268,6 @@ pub fn stop_in_place(m: &mut Mob) {
     m.ai.zza = 0.0;
     m.ai.speed = 0.0;
     m.velocity = horizon_core::geometry::Vec3::ZERO;
-    m.extra.leash_spin = 0.0;
 }
 /// `Entity.gameEvent(GameEvent.ENTITY_ACTION)` at the creaking.
 fn entity_action(m: &Mob, events: &mut Vec<MobEvent>) {

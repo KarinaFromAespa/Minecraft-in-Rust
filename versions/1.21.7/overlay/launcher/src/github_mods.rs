@@ -14,6 +14,8 @@ use crate::browser::java;
 use crate::native_mods::{self, Bundle, INSTALLED};
 use horizon_mods::index::native as format;
 use serde::{Deserialize, Serialize};
+use sha1::Digest as Sha1Digest;
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
@@ -407,6 +409,127 @@ fn checked(bytes: &[u8], dir: &Path) -> Result<Packed, String> {
     })
 }
 
+/// Checks the archive GitHub served for `found` against the commit's tree from
+/// GitHub's API: every file the archive unpacked must be the blob the commit
+/// holds at that path, and every blob the commit holds must be there. A
+/// tarball that is not the commit's tree is refused before anything is packed
+/// or built. (The commit SHA in the codeload URL pins which tree it must be;
+/// the API's tree is the independent check of what arrived.)
+fn verify_archive(top: &Path, found: &Resolved, api: Api) -> Result<(), String> {
+    let tree = api(&format!(
+        "repos/{}/{}/git/trees/{}?recursive=1",
+        found.owner, found.repo, found.commit
+    ))?
+    .ok_or_else(|| format!("GitHub has no commit {}", found.commit))?;
+    if tree["truncated"].as_bool().unwrap_or(false) {
+        return Err(format!(
+            "GitHub's tree for {} is too big to check, so the archive is not installed.",
+            found.commit
+        ));
+    }
+    verify_tree(top, &tree)
+}
+
+/// The tree's blobs, checked against the files under `top` (the archive's
+/// root): each file's git blob hash must match, and no file may be missing or
+/// extra. Symlinks and submodules are not files the archive carries, so they
+/// are skipped on the tree's side; a link on disk is refused.
+fn verify_tree(top: &Path, tree: &serde_json::Value) -> Result<(), String> {
+    let mut expected: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let entries = tree["tree"]
+        .as_array()
+        .ok_or_else(|| "GitHub did not answer a tree for the commit.".to_string())?;
+    for entry in entries {
+        if entry["type"].as_str() != Some("blob") {
+            continue;
+        }
+        if entry["mode"].as_str() == Some("120000") {
+            continue;
+        }
+        let path = entry["path"]
+            .as_str()
+            .ok_or_else(|| "GitHub's tree has an entry with no path.".to_string())?;
+        let sha = entry["sha"]
+            .as_str()
+            .ok_or_else(|| format!("GitHub's tree has no blob hash for {path}."))?;
+        expected.insert(path.to_owned(), sha.to_owned());
+    }
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    verify_dir(top, top, &expected, &mut seen)?;
+    for path in expected.keys() {
+        if !seen.contains(path) {
+            return Err(format!(
+                "The archive is missing {path}, which the commit holds."
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn verify_dir(
+    top: &Path,
+    dir: &Path,
+    expected: &std::collections::HashMap<String, String>,
+    seen: &mut std::collections::HashSet<String>,
+) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let rel = path
+            .strip_prefix(top)
+            .map_err(|e| e.to_string())?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if entry.file_type().map_err(|e| e.to_string())?.is_dir() {
+            verify_dir(top, &path, expected, seen)?;
+            continue;
+        }
+        if entry.file_type().map_err(|e| e.to_string())?.is_symlink() {
+            return Err(format!(
+                "The archive holds {rel}, a link, which the commit does not."
+            ));
+        }
+        match expected.get(&rel) {
+            Some(sha) if *sha == blob_sha1(&path)? => {
+                seen.insert(rel);
+            }
+            Some(sha) => {
+                return Err(format!(
+                    "The archive's {rel} is not the commit's blob (sha1 {sha})."
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "The archive holds {rel}, which the commit does not."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A file's git blob hash: SHA-1 of `blob <len>\0` and the file's bytes.
+fn blob_sha1(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let len = file
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .len();
+    let mut hash = Sha1::new();
+    hash.update(format!("blob {len}\0").as_bytes());
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// Every mod folder under `root`: a `horizon-mixin.toml`, or an unpacked `.hnmod`
 /// (`horizon-native.json`), the rules of `native-build <folder>`. A mod's folder is not searched
 /// further.
@@ -528,9 +651,11 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Downloads what `found` names and checks it: the release's `.hnmod` (its SHA-256 compared with
-/// GitHub's when it reports one), else the mods of the commit's archive, each packed. A repository
-/// of several mods gives several `Packed`. Nothing is installed.
-pub fn fetch(found: &Resolved) -> Result<Vec<Packed>, String> {
+/// GitHub's when it reports one), else the mods of the commit's archive, each packed — the archive
+/// itself first checked against the commit's tree from GitHub's API, so a tarball that is not the
+/// commit's tree is refused before anything is packed or built. A repository of several mods gives
+/// several `Packed`. Nothing is installed.
+pub fn fetch(found: &Resolved, api: Api) -> Result<Vec<Packed>, String> {
     let dir = scratch(&found.commit);
     if let Some(asset) = &found.asset {
         let bytes = download(&asset.url)?;
@@ -549,6 +674,7 @@ pub fn fetch(found: &Resolved) -> Result<Vec<Packed>, String> {
         found.owner, found.repo, found.commit
     );
     let top = native_mods::unpack_archive(&url, &dir.join("source"), MAX_ARCHIVE)?;
+    verify_archive(&top, found, api)?;
     let mods = find_mods(&top)?;
     if mods.is_empty() {
         return Err(match &found.content_only {

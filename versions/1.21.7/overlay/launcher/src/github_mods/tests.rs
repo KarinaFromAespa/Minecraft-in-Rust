@@ -407,3 +407,49 @@ fn installing_records_the_origin_and_updates_follow_releases_or_the_head() {
     let _ = fs::remove_dir_all(home);
     let _ = fs::remove_dir_all(source);
 }
+
+/// The archive is checked against the commit's tree: a changed, missing or
+/// extra file refuses it. The blob hashes are git's own (sha1 of
+/// `blob <len>\\0` and the bytes), not this code's.
+#[test]
+fn an_archive_that_is_not_the_commits_tree_is_refused() {
+    let top = std::env::temp_dir().join(format!("horizon-tree-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&top);
+    fs::create_dir_all(top.join("src")).unwrap();
+    fs::write(top.join("src/mod.rs"), b"fn main() {}").unwrap();
+    fs::write(top.join("horizon-mixin.toml"), b"[mod]").unwrap();
+    let tree = json!({
+        "tree": [
+            {"path": "src/mod.rs", "mode": "100644", "type": "blob",
+             "sha": "e71fdf55421d043f171eba8c32329338498cad17"},
+            {"path": "horizon-mixin.toml", "mode": "100644", "type": "blob",
+             "sha": "53ef3228982745e06ff2c5e136f9111aa071dc74"},
+        ]
+    });
+    assert!(verify_tree(&top, &tree).is_ok());
+    // A changed file is refused.
+    fs::write(top.join("src/mod.rs"), b"fn main() { evil() }").unwrap();
+    assert!(verify_tree(&top, &tree).is_err());
+    fs::write(top.join("src/mod.rs"), b"fn main() {}").unwrap();
+    // A missing file is refused, and so is an extra one.
+    fs::remove_file(top.join("horizon-mixin.toml")).unwrap();
+    assert!(verify_tree(&top, &tree).is_err());
+    fs::write(top.join("horizon-mixin.toml"), b"[mod]").unwrap();
+    fs::write(top.join("extra.rs"), b"").unwrap();
+    assert!(verify_tree(&top, &tree).is_err());
+    fs::remove_file(top.join("extra.rs")).unwrap();
+    assert!(verify_tree(&top, &tree).is_ok());
+    // A symlink in the tree is skipped: the archive never carries one.
+    let tree = json!({
+        "tree": [
+            {"path": "src/mod.rs", "mode": "100644", "type": "blob",
+             "sha": "e71fdf55421d043f171eba8c32329338498cad17"},
+            {"path": "horizon-mixin.toml", "mode": "100644", "type": "blob",
+             "sha": "53ef3228982745e06ff2c5e136f9111aa071dc74"},
+            {"path": "link", "mode": "120000", "type": "blob",
+             "sha": "95d09f2b10159347eece71399a7e2e907ea3df4f"},
+        ]
+    });
+    assert!(verify_tree(&top, &tree).is_ok());
+    let _ = fs::remove_dir_all(&top);
+}

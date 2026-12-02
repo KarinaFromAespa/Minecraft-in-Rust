@@ -398,6 +398,15 @@ impl Game<'_> {
             creative: self.creative || self.spectator(),
             sneaking: self.keys.held(Action::Sneak),
             swimming: p.swimming,
+            // `LivingEntity.getItemBlockingWith`: using a `BlocksAttacks`
+            // item (a shield in 1.21.4) for at least its block delay
+            // (5 ticks; `BlocksAttacks::shield_1214`).
+            blocking: self.using.is_some_and(|(slot, ticks)| {
+                self.stack_in(slot).is_some_and(|stack| {
+                    self.blocks_attacks(stack)
+                        .is_some_and(|c| (ticks as i32) >= (c.delay_seconds * 20.0).round() as i32)
+                })
+            }),
             look: view_vector(self.yaw, self.pitch),
             main_hand: self.held().map(|s| s.item.clone()),
             off_hand: self.offhand.as_ref().map(|s| s.item.clone()),
@@ -2399,13 +2408,15 @@ impl Game<'_> {
                 MobEvent::SquidCycle { mob, at } => self.lan_entity_event(mob as i32, 19, at),
                 MobEvent::RabbitHop { mob, at } => self.lan_entity_event(mob as i32, 1, at),
                 MobEvent::Drown { mob, at } => {
-                    self.lan_entity_event(mob as i32, super::combat::DROWN_EVENT, at);
+                    // 1.21.4 has no drown broadcast: baseTick spawns the
+                    // bubbles directly, so `drown_particles` sends them as
+                    // level particles (no entity event 67).
                     let v = self
                         .mobs
                         .iter()
                         .find(|m| m.id == mob)
                         .map_or([0.0; 3], |m| [m.velocity.x, m.velocity.y, m.velocity.z]);
-                    self.drown_particles(at, v);
+                    self.drown_particles(None, at, v);
                 }
                 MobEvent::PowderSnowParticle { at, velocity } => {
                     self.snowflake_particle(at, velocity);
@@ -2426,7 +2437,13 @@ impl Game<'_> {
                     {
                         self.roar_pushes_armor_stands(area, at);
                     }
-                    self.lan_entity_event(mob as i32, event, at)
+                    // 1.21.4 has no roar broadcast: event 69 stays local
+                    // (the armor-stand push above). A remote client fires
+                    // the roar from its own tick; only a 1.21.6+ server
+                    // sends the real event.
+                    if event != 69 {
+                        self.lan_entity_event(mob as i32, event, at)
+                    }
                 }
                 MobEvent::LevelParticles {
                     kind,
@@ -2923,8 +2940,8 @@ impl Game<'_> {
                 MobEvent::Hiss { mob } => {
                     if let Some(m) = self.mobs.iter().find(|m| m.id == mob) {
                         let at = m.center();
-                        let sound = horizon_client::mobs::finalize::variant_sound(m, "hiss")
-                            .unwrap_or("entity.cat.hiss");
+                        // 1.21.4 has no cat sound variants: the plain hiss.
+                        let sound = "entity.cat.hiss";
                         self.audio
                             .play(&format!("minecraft:{sound}"), Some(at), 1.0, 1.0);
                     }
@@ -3537,12 +3554,7 @@ impl Game<'_> {
                 MobEvent::StartFollowing { .. }
                 | MobEvent::SchoolSize { .. }
                 | MobEvent::PufferfishSting { .. } => {}
-                MobEvent::LeashBreak { mob, drop, sound } => self.break_leash(mob, drop, sound),
-                MobEvent::NotifyLeashHolder { holder } => {
-                    if let Some(m) = self.mobs.iter_mut().find(|m| m.id == holder) {
-                        horizon_client::mobs::happy_ghast::notify_leash_holder(m);
-                    }
-                }
+                MobEvent::LeashBreak { mob, drop } => self.break_leash(mob, drop),
                 MobEvent::Vibration {
                     from,
                     to,
@@ -3887,9 +3899,18 @@ impl Game<'_> {
             }
             return;
         }
-        // (Mooshroom draws its own coin in getOffspringVariant.)
-        let coin = p.species() != Species::Mooshroom
-            && self.world.random.next_int_bound(2).unwrap_or(0) == 0;
+        // Fox, Cat and Wolf.getBreedOffspring: either parent's variant, from
+        // the mother's random. (Pig, Cow and Chicken have no variants in
+        // 1.21.4, so no draw for them.)
+        let coin = matches!(
+            p.species(),
+            Species::Fox | Species::Cat | Species::Wolf
+        ) && self
+            .mobs
+            .iter_mut()
+            .find(|m| m.id == parent)
+            .map(|m| m.random.next_boolean())
+            .unwrap_or(false);
         // Axolotl.getBreedOffspring: useRareVariant (one in 1200) makes it blue,
         // else either parent's variant. The draws come from the mother's random.
         let axolotl = if p.species() == Species::Axolotl {
@@ -3940,9 +3961,6 @@ impl Game<'_> {
             child.extra.age = -24000;
             // No Mob.finalizeSpawn either: no follow range bonus, right-handed.
             spawning::bred_offspring(child);
-            // getBreedOffspring creates the baby without finalizeSpawn: it keeps
-            // the default (`classic`) sound variant.
-            child.extra.sound_variant = None;
             // Fox.getBreedOffspring runs no finalizeSpawn: nothing in the
             // baby fox's mouth.
             if p.species() == Species::Fox {
@@ -4078,14 +4096,11 @@ impl Game<'_> {
                 child.extra.owner = p.extra.owner;
                 child.persistent = true;
             }
-            // Offspring inherit a parent's variant (pigs/cows/chickens) or mixed wool.
+            // Offspring inherit the mother's variant, or mixed wool.
             child.extra.variant = p.extra.variant;
-            // Fox, Pig, Cow and Chicken.getBreedOffspring: either parent's variant.
-            if matches!(
-                p.species(),
-                Species::Fox | Species::Pig | Species::Cow | Species::Chicken
-            ) && !coin
-            {
+            // Fox.getBreedOffspring: either parent's variant. (Pig, Cow and
+            // Chicken have no variants in 1.21.4.)
+            if p.species() == Species::Fox && !coin {
                 child.extra.variant = q.as_ref().map_or(p.extra.variant, |q| q.extra.variant);
             }
             if let Some(variant) = mooshroom {
@@ -4383,12 +4398,7 @@ impl Game<'_> {
             });
         }
         if raised {
-            let source = HurtSource {
-                damage_type,
-                causing,
-                direct: 0,
-            };
-            self.after_block(outcome, (attacker, projectile), source);
+            self.after_block(outcome, (attacker, projectile));
         }
         // `LivingEntity.dealDefaultKnockback`: after the item's block push, so
         // a half-blocked hit pushes the defender back the way vanilla does.
@@ -5092,7 +5102,9 @@ impl Game<'_> {
                 let Ok(cracked) = registry.resolve(&pot) else {
                     return;
                 };
-                self.with_level(|b, level, ticks| b.set_block(level, ticks, at, cracked, 260));
+                // DecoratedPotBlock.onProjectileHit cracks it with flags 4
+                // (1.21.5 raised it to 260).
+                self.with_level(|b, level, ticks| b.set_block(level, ticks, at, cracked, 4));
             }
             _ => return,
         }
@@ -5217,7 +5229,6 @@ impl Game<'_> {
             fluids: &self.motion.fluids,
             raining: rain,
             mob_griefing: self.ui.rules.bool("mob_griefing"),
-            tnt_explodes: self.ui.rules.bool("tnt_explodes"),
             owners: self,
         }
     }
@@ -6057,13 +6068,14 @@ impl Game<'_> {
             }
             // AbstractThrownPotion.onHit, then onHitAsPotion from the stack it
             // flies as: the splash happens where the hit was, a lingering
-            // potion's cloud sits at the mob it hit (ThrownLingeringPotion),
-            // and the potion that lands names the hurt it deals.
+            // potion's cloud sits at the mob it hit (`ThrownPotion`
+            // `isLingering()`, derived from the item), and the potion that
+            // lands names the hurt it deals.
             (kind @ (ProjectileKind::Potion(..) | ProjectileKind::ExperienceBottle), hit) => {
                 // A bottle flies as the bottle item (`getDefaultItem`).
                 let bottle;
                 let stack = match kind {
-                    ProjectileKind::Potion(stack, _) => stack,
+                    ProjectileKind::Potion(stack) => stack,
                     _ => {
                         bottle = Box::new(ItemStack::new("minecraft:experience_bottle", 1));
                         &bottle
@@ -6096,15 +6108,17 @@ impl Game<'_> {
                     self.native_potion_splash_v2(&item, [at.x, at.y, at.z], &mut cancel);
                 }
                 if !cancel {
+                    // `ThrowableProjectile.tick` sets the potion's position
+                    // to the hit location before `onHit`, so `from` is the
+                    // hit point itself (not the previous position).
                     self.splash(
                         stack,
                         at,
+                        at,
                         mob,
                         block,
-                        p.age,
                         &owner,
                         self.entity_silent(p.id),
-                        p.velocity,
                     );
                     if stack.item.as_ref() != "minecraft:experience_bottle" {
                         self.native_potion_splash(&item, [at.x, at.y, at.z]);
@@ -6416,7 +6430,7 @@ impl Game<'_> {
             let species = bucket.trim_end_matches("_bucket").to_owned();
             let id = self.mobs[index].id as i32;
             // Leashable.dropLeash, then discard.
-            self.break_leash(id as u32, true, false);
+            self.break_leash(id as u32, true);
             self.mobs[index].removed = true;
             if self.creative {
                 if let Some(rest) = self.give(filled) {
@@ -6510,12 +6524,6 @@ impl Game<'_> {
             self.swing_arm();
             return Ok(true);
         }
-        if let Some(sheared) = self.shear_saddle(index, &item) {
-            if sheared {
-                self.swing_arm();
-            }
-            return Ok(sheared);
-        }
         // AbstractHorse.mobInteract: feed, equip or ride.
         if self.interact_mount(index, &item) {
             self.swing_arm();
@@ -6571,8 +6579,7 @@ impl Game<'_> {
             .as_ref()
             .map(|p| [p.position.x, p.position.y, p.position.z]);
         let acting = self.acting_player_uuid();
-        let sneaking =
-            self.keys.held(Action::Sneak) || self.keys.raw(&winit::keyboard::KeyCode::ShiftRight);
+        let creative = self.creative;
         let held_damage = held.as_ref().map_or(0, |h| h.damage as i32);
         let held_extra = held.as_ref().and_then(|h| h.extra.clone());
         let m = &mut self.mobs[index];
@@ -6718,13 +6725,21 @@ impl Game<'_> {
                 wool = true;
                 self.damage_held_tool();
             }
-            // Entity.interact: shears take a tamed wolf's armor off for its owner.
+            // Wolf.mobInteract: shears take a tamed wolf's armor off for its
+            // owner (1.21.4's inline branch; 1.21.6 moved it to the generic
+            // shear-equipment path, which also gated it on not sneaking).
+            // Curse of Binding holds it on outside creative.
             Species::Wolf
                 if item == "minecraft:shears"
                     && m.extra.tame
                     && m.extra.owner == Some(acting)
                     && m.extra.body.is_some()
-                    && !sneaking =>
+                    && (creative
+                        || !m.extra.body_extra.as_ref().is_some_and(|e| {
+                            e.enchantments
+                                .iter()
+                                .any(|(id, _)| &**id == "minecraft:binding_curse")
+                        })) =>
             {
                 let mut stack = ItemStack::new("minecraft:wolf_armor", 1);
                 stack.damage = m.extra.body_damage.max(0) as u32;
@@ -7074,11 +7089,9 @@ impl Game<'_> {
                 }
                 ocelot_trust = Some(trusts);
             }
-            // HappyGhast.canFallInLove: never, so only a ghastling takes food.
             _ if is_food
                 && m.kind.flags.animal
-                && species != Species::Parrot
-                && (species != Species::HappyGhast || m.is_baby()) =>
+                && species != Species::Parrot =>
             {
                 // Animal.mobInteract: breed adults, speed up babies, then
                 // playEatingSound (silent unless the species overrides it).
@@ -7210,9 +7223,9 @@ impl Game<'_> {
             }
         }
         if let Some(stack) = armor_drop {
-            // Mob.shearItem: PLAYER_SHEARED_EQUIPMENT with the armor and the wolf.
-            let target = self.mob_entity(&self.mobs[index]);
-            self.trigger_item_entity("minecraft:player_sheared_equipment", &stack, &target);
+            // Wolf.mobInteract: the armor drops at the wolf's feet (1.21.6's
+            // shear-equipment path also fires PLAYER_SHEARED_EQUIPMENT;
+            // the trigger does not exist in 1.21.4).
             self.spawn_item(stack, [center[0], center[1] + 0.5, center[2]], [0.0; 3], 10);
         }
         if let Some(equip) = equip_event {
@@ -7476,7 +7489,7 @@ impl Game<'_> {
             (parent.species(), parent.extra.variant, parent.extra.color);
         let target = self.mob_entity(&self.mobs[index]);
         // SpawnEggItem.spawnOffspringFromSpawnEgg: `type.create(level, SPAWN_ITEM_USE)`
-        // creates the baby without finalizeSpawn, and `snapTo(pos, 0, 0)` faces
+        // creates the baby without finalizeSpawn, and `moveTo(pos, 0, 0)` faces
         // it south without a level-random draw.
         let Some(id) =
             self.spawn_mob_internal(&kind, at, false, false, false, false, SpawnYaw::Fixed(0.0))
@@ -7485,6 +7498,12 @@ impl Game<'_> {
         };
         if let Some(child) = self.mobs.iter_mut().find(|m| m.id == id) {
             horizon_client::mobs::finalize::spawn_egg_offspring(child, species, variant, color);
+            // 1.21.4 puts only the egg's custom name on the offspring (after
+            // the add; 1.21.5's applyComponentsFromItemStack puts all of them
+            // on, before it).
+            if let Some(name) = stack.custom_name() {
+                child.custom_name = Some(name);
+            }
         }
         // `Mob.checkAndHandleImportantInteractions` then calls
         // `onOffspringSpawnedFromEgg`: `Fox`'s makes the baby trust the player
@@ -7544,12 +7563,9 @@ impl Game<'_> {
             self.use_failed = true;
             return Ok(true);
         }
-        // SpawnEggItem.useOn on a spawner sets its mob (and an op's egg data).
-        let (spawner_id, data) = horizon_client::block_entity_item::spawn_egg_on_spawner(
-            stack,
-            self.acting_player_is_op(),
-        );
-        if let Some(done) = self.use_spawn_egg_on_spawner(hit.pos, &spawner_id, data.as_ref()) {
+        // SpawnEggItem.useOn on a spawner sets its mob (only the type).
+        let spawner_id = horizon_client::block_entity_item::spawn_egg_on_spawner(stack);
+        if let Some(done) = self.use_spawn_egg_on_spawner(hit.pos, &spawner_id) {
             if done {
                 self.swing_arm();
                 self.award_stat("used", &stack.item, 1);
@@ -8596,23 +8612,11 @@ pub(super) fn from_loot(stack: &horizon_world::loot::LootStack) -> ItemStack {
     item
 }
 impl Game<'_> {
-    /// The rest of `NetherPortalBlock.randomTick` after a won roll: with a
-    /// player close enough for spawning, a zombified piglin spawns on the block
-    /// under the portal column when it is a valid spawn.
+    /// The rest of `NetherPortalBlock.randomTick` after a won roll: a
+    /// zombified piglin spawns on the block under the portal column when
+    /// it is a valid spawn. 1.21.4 has no player nearby: the
+    /// `anyPlayerCloseEnoughForSpawning` gate is 1.21.5's.
     pub(super) fn portal_spawn(&mut self, pos: [i32; 3]) {
-        // ChunkMap.anyPlayerCloseEnoughForSpawning: a non-spectator within 128
-        // blocks of the chunk centre.
-        let centre = [
-            f64::from((pos[0] >> 4) * 16 + 8),
-            f64::from((pos[2] >> 4) * 16 + 8),
-        ];
-        let close = self.level_players().iter().any(|p| {
-            let (dx, dz) = (p.position.x - centre[0], p.position.z - centre[1]);
-            !p.spectator && dx * dx + dz * dz < 16384.0
-        });
-        if !close {
-            return;
-        }
         let mut y = pos[1];
         while &*self
             .res
@@ -9643,8 +9647,8 @@ mod chorus_projectile_drop_tests {
 
     fn source(game: &mut Game<'_>, x: i32, z: i32, block: &str) {
         assert!(game.world.chunks.contains_key(&(0, 0)));
-        assert!(game.run_command(&format!("setblock {x} 199 {z} end_stone strict")));
-        assert!(game.run_command(&format!("setblock {x} 200 {z} {block} strict")));
+        assert!(game.run_command(&format!("setblock {x} 199 {z} end_stone")));
+        assert!(game.run_command(&format!("setblock {x} 200 {z} {block}")));
         assert!(game.run_command(&format!("execute if block {x} 199 {z} end_stone")));
     }
     fn launch(game: &mut Game<'_>, kind: &str, n: i32, x: i32, z: i32, owner: bool) -> u32 {

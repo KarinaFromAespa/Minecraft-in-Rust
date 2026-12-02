@@ -276,7 +276,7 @@ impl ApplicationHandler for Game<'_> {
         let exclusive = self.settings.file.bool("exclusiveFullscreen");
         self.fullscreen = horizon_client::window::FullscreenState::new(fullscreen, exclusive);
         let attributes = horizon_client::window::with_horizon_icon(
-            Window::default_attributes().with_title("Horizon"),
+            Window::default_attributes().with_title("Free Horizon"),
         );
         // Wayland names the window by its app id, which the horizon.desktop entry matches.
         #[cfg(target_os = "linux")]

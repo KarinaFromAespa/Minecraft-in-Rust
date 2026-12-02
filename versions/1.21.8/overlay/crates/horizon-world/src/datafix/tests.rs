@@ -72,18 +72,23 @@ fn level_data_of_1_20_keeps_its_1_21_8_fields() {
 
 #[test]
 fn block_states_take_their_new_field_names() {
+    // The palette `Name`/`Properties` -> `id`/`properties` rename is a
+    // 26.x datafix (key 5006, past 1.21.8's 4440): a 1.20 chunk updated to
+    // 1.21.8 keeps the fields 1.21.8's chunk loader reads, and its version
+    // is bumped to current.
     let mut chunk = snbt(
-        "{DataVersion: 4903, Status: \"minecraft:full\", sections: [{Y: 0b, block_states: \
+        "{DataVersion: 3465, Status: \"minecraft:full\", sections: [{Y: 0b, block_states: \
          {palette: [{Name: \"minecraft:chain\", Properties: {axis: \"y\"}}]}}]}",
     );
     update_chunk(&mut chunk, "minecraft:the_nether", Some("minecraft:noise"));
     let section = &dynamic::stream(chunk.get("sections"))[0];
     let state = &dynamic::stream(section.get("block_states").and_then(|b| b.get("palette")))[0];
     assert_eq!(
-        dynamic::as_str(state.get("id")).as_deref(),
+        dynamic::as_str(state.get("Name")).as_deref(),
         Some("minecraft:chain")
     );
-    assert!(state.get("properties").is_some());
+    assert!(state.get("Properties").is_some());
+    assert!(state.get("id").is_none());
     assert_eq!(chunk.get("DataVersion"), Some(&Tag::Int(CURRENT)));
 }
 

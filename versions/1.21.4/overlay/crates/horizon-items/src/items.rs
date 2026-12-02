@@ -156,8 +156,6 @@ pub struct ItemInfo {
     /// The `tool` component's `damage_per_block`, when the item has the
     /// component (a mace or trident has one without rules).
     pub tool_damage_per_block: Option<u32>,
-    /// `tool.can_destroy_blocks_in_creative` (defaults to true).
-    pub can_destroy_blocks_in_creative: bool,
     pub food: Option<(u32, f32)>,
     pub can_always_eat: bool,
     /// `consumable`: its timing, sound, particles and `on_consume_effects`.
@@ -265,6 +263,30 @@ pub struct BlocksAttacks {
     pub disabled_sound: Option<String>,
 }
 impl BlocksAttacks {
+    /// The shield's `blocks_attacks` in 1.21.4: there is no such
+    /// component (added in 1.21.5), so the values are the hardcoded
+    /// ones from `LivingEntity` / `Player` — a 5-tick (0.25s) delay
+    /// (`getItemBlockingWith`), a full block within 90 degrees
+    /// (`isDamageSourceBlocked`), bypassed by
+    /// `#minecraft:bypasses_shield`, and 1 + floor(blocked) damage
+    /// once blocked reaches 3 (`Player.hurtCurrentlyUsedShield`).
+    /// They are exactly the 1.21.5 shield component's values.
+    pub fn shield_1214() -> Self {
+        Self {
+            delay_seconds: 0.25,
+            disable_scale: 1.0,
+            reductions: vec![BlockReduction {
+                horizontal_angle: 90.0,
+                types: None,
+                base: 0.0,
+                factor: 1.0,
+            }],
+            item_damage: (3.0, 1.0, 1.0),
+            bypassed_by: Some("#minecraft:bypasses_shield".to_owned()),
+            block_sound: Some("minecraft:item.shield.block".to_owned()),
+            disabled_sound: Some("minecraft:item.shield.break".to_owned()),
+        }
+    }
     /// The `blocks_attacks` `stack` has: its own component when it carries
     /// one (only a test or a newer save can set it — 1.21.4 has no such
     /// component), else its item's (`item`, a shield's).
@@ -689,6 +711,28 @@ pub fn villager_food(item: &str) -> Option<i32> {
     food.as_ref().and_then(|f| f.get(item).copied())
 }
 
+/// Melee-hit durability for a 1.21.4 item with no `minecraft:weapon`
+/// component (the component arrives in 1.21.5): swords, the mace and the
+/// trident lose 1 durability per hit through their own `postHurtEnemy`
+/// overrides (`hurtAndBreak(1, attacker, MAINHAND)`), while axes have no
+/// such override and take none on a hit.
+fn weapon_damage_1214(name: &str) -> Option<u32> {
+    if name.ends_with("_sword") || name == "minecraft:mace" || name == "minecraft:trident" {
+        Some(1)
+    } else if name.ends_with("_axe")
+        || name.ends_with("_pickaxe")
+        || name.ends_with("_shovel")
+        || name.ends_with("_hoe")
+    {
+        // `DiggerItem.postHurtEnemy` (inherited by AxeItem, PickaxeItem,
+        // ShovelItem and HoeItem, none of which overrides it): tools lose 2
+        // per melee hit.
+        Some(2)
+    } else {
+        None
+    }
+}
+
 impl Items {
     pub fn resists_fire(&self, stack: &ItemStack, source: &str) -> bool {
         if let Some(data) = stack.data()
@@ -884,10 +928,6 @@ impl Items {
                     tool_damage_per_block: c
                         .get("minecraft:tool")
                         .map(|t| t["damage_per_block"].as_u64().unwrap_or(1) as u32),
-                    can_destroy_blocks_in_creative:
-                        c["minecraft:tool"]["can_destroy_blocks_in_creative"]
-                            .as_bool()
-                            .unwrap_or(true),
                     food,
                     can_always_eat,
                     // Consumable.CODEC's defaults.
@@ -974,15 +1014,19 @@ impl Items {
                     interact_vibrations: c["minecraft:use_effects"]["interact_vibrations"]
                         .as_bool()
                         .unwrap_or(true),
-                    blocks_attacks: BlocksAttacks::parse(&c["minecraft:blocks_attacks"]),
+                    blocks_attacks: BlocksAttacks::parse(&c["minecraft:blocks_attacks"])
+                        .or_else(|| (name == "minecraft:shield").then(BlocksAttacks::shield_1214)),
                     disable_blocking_seconds: c["minecraft:weapon"]["disable_blocking_for_seconds"]
                         .as_f64()
                         .unwrap_or(0.0) as f32,
-                    weapon_damage: c["minecraft:weapon"].is_object().then(|| {
-                        c["minecraft:weapon"]["item_damage_per_attack"]
-                            .as_u64()
-                            .unwrap_or(1) as u32
-                    }),
+                    weapon_damage: c["minecraft:weapon"]
+                        .is_object()
+                        .then(|| {
+                            c["minecraft:weapon"]["item_damage_per_attack"]
+                                .as_u64()
+                                .unwrap_or(1) as u32
+                        })
+                        .or_else(|| weapon_damage_1214(name)),
                     equip_asset: c["minecraft:equippable"]["asset_id"]
                         .as_str()
                         .map(str::to_owned),
@@ -1135,32 +1179,6 @@ impl Items {
             Some(tag) => self.block_in_tag(tag, block),
             None => spec == block,
         }
-    }
-    /// `Item.canDestroyBlock`: a tool may forbid block destruction with instabuild.
-    pub fn can_destroy_block(&self, held: Option<&ItemStack>, creative: bool) -> bool {
-        if !creative {
-            return true;
-        }
-        let Some(held) = held.filter(|s| s.count > 0 && &*s.item != "minecraft:air") else {
-            return true;
-        };
-        if held
-            .data()
-            .is_some_and(|d| d.other("!minecraft:tool").is_some())
-        {
-            return true;
-        }
-        if let Some(tool) = held.data().and_then(|d| d.other("minecraft:tool")) {
-            return tool
-                .get("can_destroy_blocks_in_creative")
-                .and_then(|v| match v {
-                    horizon_world::nbt::Tag::Byte(v) => Some(*v),
-                    _ => None,
-                })
-                .is_none_or(|v| v != 0);
-        }
-        self.get(&held.item)
-            .is_none_or(|info| info.can_destroy_blocks_in_creative)
     }
     /// `Tool.getMiningSpeed` for the held item (1.0 without a tool component).
     pub fn mining_speed(&self, held: Option<&ItemStack>, block: &str) -> f32 {
@@ -3190,6 +3208,52 @@ mod tests {
         let b = BlocksAttacks::of_stack(&bare, None).expect("defaults");
         assert_eq!(b.reductions[0].horizontal_angle, 90.0);
         assert_eq!(b.disable_scale, 1.0);
+    }
+
+    #[test]
+    fn shield_1214_is_the_hardcoded_block() {
+        let b = BlocksAttacks::shield_1214();
+        assert_eq!(b.delay_seconds, 0.25);
+        assert_eq!(b.disable_scale, 1.0);
+        assert_eq!(b.reductions.len(), 1);
+        assert_eq!(b.reductions[0].horizontal_angle, 90.0);
+        assert!(b.reductions[0].types.is_none());
+        assert_eq!((b.reductions[0].base, b.reductions[0].factor), (0.0, 1.0));
+        assert_eq!(b.item_damage, (3.0, 1.0, 1.0));
+        assert_eq!(b.bypassed_by.as_deref(), Some("#minecraft:bypasses_shield"));
+        assert_eq!(
+            b.block_sound.as_deref(),
+            Some("minecraft:item.shield.block")
+        );
+        assert_eq!(
+            b.disabled_sound.as_deref(),
+            Some("minecraft:item.shield.break")
+        );
+    }
+
+    #[test]
+    fn weapon_damage_1214_covers_the_post_hurt_enemy_set() {
+        // Swords, the mace and the trident lose 1 per melee hit in 1.21.4.
+        assert_eq!(
+            super::weapon_damage_1214("minecraft:diamond_sword"),
+            Some(1)
+        );
+        assert_eq!(super::weapon_damage_1214("minecraft:wooden_sword"), Some(1));
+        assert_eq!(super::weapon_damage_1214("minecraft:mace"), Some(1));
+        assert_eq!(super::weapon_damage_1214("minecraft:trident"), Some(1));
+        // `DiggerItem.postHurtEnemy` is inherited by the axe, pickaxe, shovel
+        // and hoe: tools lose 2 per melee hit.
+        assert_eq!(super::weapon_damage_1214("minecraft:diamond_axe"), Some(2));
+        assert_eq!(
+            super::weapon_damage_1214("minecraft:diamond_pickaxe"),
+            Some(2)
+        );
+        assert_eq!(
+            super::weapon_damage_1214("minecraft:diamond_shovel"),
+            Some(2)
+        );
+        assert_eq!(super::weapon_damage_1214("minecraft:diamond_hoe"), Some(2));
+        assert_eq!(super::weapon_damage_1214("minecraft:stick"), None);
     }
 
     #[test]

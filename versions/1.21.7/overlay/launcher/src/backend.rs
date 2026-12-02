@@ -539,10 +539,21 @@ pub(crate) fn get(url: &str) -> Result<ureq::Response, String> {
     })
 }
 
+/// A name safe to join as a single path component: no separator, no `..`.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('\\')
+        && std::path::Path::new(name)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
 /// A Horizon game tag: `v` then a digit (`v2026.10.13`). Launcher tags never match.
+/// The whole tag must also be a plain file name: it is joined into the versions
+/// folder, so a tag like `v1/../../x` would otherwise escape that folder.
 pub fn is_game_tag(tag: &str) -> bool {
     tag.strip_prefix('v')
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()) && plain_name(tag))
 }
 
 /// The launcher version in a `launcher@X.Y.Z` (or `launcher-vX.Y.Z`) tag, or None for any other tag.
@@ -1178,16 +1189,53 @@ fn write_checked(
     horizon_release_sign::check(name, sha256, &hash.hex())
 }
 
+/// An archive entry path that stays inside its folder: relative, no `..`.
+/// (A leading `./` is fine; the tar/zip crates accept it too.)
+fn enclosed(path: &Path) -> bool {
+    !path.to_string_lossy().contains('\\')
+        && path.components().all(|c| {
+            matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        })
+}
+
 fn unpack(archive: &Path, url: &str, to: &Path) -> Result<(), String> {
-    let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+    // Security (L-14): the tar/zip crates refuse entries that escape `to`,
+    // but check every entry path ourselves first, before anything is written:
+    // a hostile archive must not write outside the version folder.
     if url.ends_with(".tar.gz") {
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+        for entry in tar::Archive::new(flate2::read::GzDecoder::new(file))
+            .entries()
+            .map_err(|e| e.to_string())?
+        {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path().map_err(|e| e.to_string())?;
+            if !enclosed(&path) {
+                return Err(format!(
+                    "The archive holds {path:?}, which leaves its folder"
+                ));
+            }
+        }
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
         tar::Archive::new(flate2::read::GzDecoder::new(file))
             .unpack(to)
             .map_err(|e| e.to_string())
     } else {
-        zip::ZipArchive::new(file)
-            .and_then(|mut z| z.extract(to))
-            .map_err(|e| e.to_string())
+        let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+        let mut z = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+        for i in 0..z.len() {
+            let entry = z.by_index(i).map_err(|e| e.to_string())?;
+            if entry.enclosed_name().is_none() {
+                return Err(format!(
+                    "The archive holds {:?}, which leaves its folder",
+                    entry.name()
+                ));
+            }
+        }
+        z.extract(to).map_err(|e| e.to_string())
     }
 }
 
@@ -1275,6 +1323,12 @@ pub(crate) fn install_as(
     requested_architecture: Option<GameArchitecture>,
     progress: impl Fn(f32),
 ) -> Result<(), String> {
+    // Security (L-15): the tag becomes a folder name twice over (the partial
+    // folder and the installed version), so refuse one that is not a plain
+    // file name rather than letting it escape the versions folder.
+    if !plain_name(tag) {
+        return Err(format!("{tag} is not a plain file name"));
+    }
     let (url, size) = release
         .asset
         .clone()
@@ -1383,10 +1437,19 @@ fn read_json(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
-fn game_version_at(dir: &Path) -> String {
+/// The Minecraft version a folder's research-lock.json pins: None when the
+/// folder carries no lock, so a base's version cannot be told.
+pub fn pinned_game_version(tag: &str) -> Option<String> {
+    pinned_game_version_at(&version_dir(tag))
+}
+
+fn pinned_game_version_at(dir: &Path) -> Option<String> {
     read_json(&dir.join("research-lock.json"))
         .and_then(|v| v["minecraft"]["version"].as_str().map(String::from))
-        .unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
+}
+
+fn game_version_at(dir: &Path) -> String {
+    pinned_game_version_at(dir).unwrap_or_else(|| horizon_platform::version::VANILLA_VERSION.into())
 }
 
 pub fn resources(tag: &str) -> PathBuf {
@@ -1720,8 +1783,14 @@ pub(crate) fn copy_dir_except(from: &Path, to: &Path, skip: Option<&Path>) -> st
         if Some(entry.path().as_path()) == skip {
             continue;
         }
+        // Security (M-10): never follow a link out of another launcher's
+        // game folder into this instance.
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
         let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        if file_type.is_dir() {
             copy_dir_except(&entry.path(), &target, skip)?;
         } else {
             prepare::clone_or_copy(&entry.path(), &target)?;
@@ -1796,6 +1865,35 @@ pub(crate) fn reuse_prepared_for(tag: &str) {
     if let Err(e) = spawned {
         eprintln!("{tag}: the data file was not written: {e}");
     }
+}
+
+/// Whether a build imported on `base`'s game files can play: the base is
+/// prepared, or another installed version of the same Minecraft has prepared
+/// files the import reuses (`reuse_prepared_for` copies them in after the
+/// import). A seeded base with neither imports a build that can never start,
+/// and the only sign is the "Not prepared" line in Manage versions.
+pub fn import_base_prepared(base: &str) -> bool {
+    import_base_prepared_in(&versions_dir(), base)
+}
+
+fn import_base_prepared_in(versions: &Path, base: &str) -> bool {
+    let target = versions.join(base);
+    if prepared_at(&resources_at(&target)) {
+        return true;
+    }
+    // A manifest already there is never replaced (`reuse_prepared` leaves
+    // it), so a broken one stays broken: no sibling can rescue it.
+    if resources_at(&target).join(RESOURCES_MANIFEST).exists() {
+        return false;
+    }
+    let version = game_version_at(&target);
+    installed_in(versions).iter().any(|t| {
+        t != base
+            && game_version_at(&versions.join(t)) == version
+            && prepared_at(&resources_at(&versions.join(t)))
+            && read_json(&resources_at(&versions.join(t)).join(RESOURCES_MANIFEST))
+                .is_some_and(|m| resources_compatible(&versions.join(t), &target, &m))
+    })
 }
 
 /// Writes a prepared version's `horizon-data.bin` so its first start already reads one file, not
@@ -2093,7 +2191,7 @@ pub enum Preparer {
 }
 
 /// The version's horizon-prepare binary, when it ships one.
-fn preparer_binary(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn preparer_binary(dir: &Path) -> Option<PathBuf> {
     let binary = dir.join(if cfg!(windows) {
         "horizon-prepare.exe"
     } else {
@@ -2512,7 +2610,6 @@ pub fn preparer(
         .join("versions")
         .join(&version)
         .join(format!("{version}.json"));
-    let binary = preparer_binary(&dir);
     // The Java the version pins, found as horizon-prepare finds it, so a missing one is
     // reported (or downloaded) before the server jar is downloaded. Versions from before
     // java_major ran Java 25.
@@ -2576,8 +2673,15 @@ pub fn preparer(
     }
     // A version folder whose preparer sources are the launcher's own runs in-process: the
     // launcher's linked preparer IS that version's preparer, binary or not. (The local
-    // version ships the sources and no binary of its own.)
-    if prepare::sources_sha256(&dir.join(PREPARER_CRATE)).as_deref()
+    // version ships the sources and no binary of its own.) An imported build's preparer
+    // is its base's: the base's folder is kept current by seed refresh, the import's
+    // copy can go stale. The preparer still operates on the import folder as root.
+    let base = imported_base(tag);
+    let preparer_dir = base
+        .as_ref()
+        .map(|b| version_dir(b))
+        .unwrap_or_else(|| dir.clone());
+    if prepare::sources_sha256(&preparer_dir.join(PREPARER_CRATE)).as_deref()
         == Some(prepare::SOURCES_SHA256)
     {
         let options = prepare::Options {
@@ -2591,7 +2695,7 @@ pub fn preparer(
         };
         return Ok((Preparer::InProcess(options), minecraft));
     }
-    if let Some(binary) = binary {
+    if let Some(binary) = preparer_binary(&preparer_dir) {
         let mut cmd = Command::new(binary);
         with_java(&mut cmd, &java_home);
         cmd.current_dir(&dir).arg("--root").arg(&dir);
@@ -2601,18 +2705,44 @@ pub fn preparer(
         cmd.arg("--minecraft-dir").arg(&minecraft);
         return Ok((Preparer::Process(cmd), minecraft));
     }
-    let python = python().ok_or(
-        "This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.",
-    )?;
-    let mut cmd = Command::new(python);
-    with_java(&mut cmd, &java_home);
-    cmd.current_dir(&dir)
-        .args(["-u", "tools/prepare_native_client.py"]);
-    if !reused {
-        cmd.args(["--prepare", "--server-jar"]).arg(&jar);
+    // The Python script of versions made before the preparer: it runs in the version's
+    // own folder, so an imported build never runs its base's script (it would prepare
+    // the base, not the import). A folder without the script never reaches Python:
+    // the error below names the missing preparer instead of the missing file.
+    if dir.join("tools/prepare_native_client.py").is_file() {
+        let python = python().ok_or_else(|| {
+            if crate::seed::is_seeded_version(tag) {
+                crate::i18n::tr("This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.").to_string()
+            } else {
+                crate::i18n::tr("This version prepares with Python: Python 3.10 or newer is needed. Install it, or pick a newer version.").to_string()
+            }
+        })?;
+        let mut cmd = Command::new(python);
+        with_java(&mut cmd, &java_home);
+        cmd.current_dir(&dir)
+            .args(["-u", "tools/prepare_native_client.py"]);
+        if !reused {
+            cmd.args(["--prepare", "--server-jar"]).arg(&jar);
+        }
+        cmd.arg("--minecraft-dir").arg(&minecraft);
+        return Ok((Preparer::Process(cmd), minecraft));
     }
-    cmd.arg("--minecraft-dir").arg(&minecraft);
-    Ok((Preparer::Process(cmd), minecraft))
+    if let Some(base) = base {
+        return Err(crate::i18n::trf(
+            "This imported build plays with the game files of {base}, and that version has no preparer. Add {base} again from the Versions page, then import the build again.",
+            &[("base", &base)],
+        ));
+    }
+    if crate::seed::is_seeded_version(tag) {
+        return Err(crate::i18n::tr("This version's preparer did not build: add the version again once Rust is installed, or the launcher's toolchain, so its preparer can build.").to_string());
+    }
+    Err(crate::i18n::tr("This version's folder has no preparer to run: neither its preparer sources nor tools/prepare_native_client.py is there.").to_string())
+}
+
+/// The base an imported build plays with, from its `imported.json`: None for
+/// any other version.
+fn imported_base(tag: &str) -> Option<String> {
+    crate::build_import::about(tag).map(|a| a.base)
 }
 
 /// Copies the pinned version's sounds from the player's own launcher install into the version's
@@ -2663,6 +2793,18 @@ pub fn sounds(tag: &str, minecraft: &Path, log: &dyn Fn(String)) {
     }
 }
 
+/// Fills the menu icons a version's own preparer does not know about: the missing
+/// `gui/sprites` files, from the 26.3 client jar, exactly as the launcher's own
+/// preparer does inside its own prepare. The fill is the same for every version and
+/// idempotent (a version whose preparer already filled them is a fast no-op scan),
+/// so it runs after every prepare, whichever preparer ran. Offline it is a soft
+/// no-op — the menus stay as the version ships them — never a failed preparation.
+pub fn fill_menu_sprites(tag: &str, log: &dyn Fn(String)) -> Result<usize, String> {
+    let dir = version_dir(tag);
+    let root = resources(tag);
+    prepare::fallback_menu_sprites(&dir, &root, &|line| log(line.to_string()))
+}
+
 /// Runs `Preparer::InProcess` on this thread, each progress line to `log`. A panic is an
 /// error like any other, so the window never waits on a preparation that died.
 pub fn prepare_in_process(options: &prepare::Options, log: &dyn Fn(String)) -> Result<(), String> {
@@ -2671,6 +2813,67 @@ pub fn prepare_in_process(options: &prepare::Options, log: &dyn Fn(String)) -> R
     }))
     .unwrap_or_else(|_| Err("The preparation stopped unexpectedly".into()))
     .map(|_| ())
+}
+
+/// Prepares `tag` on this thread, the blocking form of the window's Prepare
+/// flow (`main.rs::prepare`): the same preparer, the same sounds and menu
+/// sprites, the same cache reset. An import calls it when the build's base has
+/// no game files to play on, so the player never prepares one first. The
+/// process branch runs the preparer to completion and reads its output, so a
+/// failed preparation names what it did last instead of only its exit code.
+pub fn prepare_version(tag: &str, log: &dyn Fn(String)) -> Result<(), String> {
+    let minecraft = Settings::load()
+        .minecraft_dir
+        .unwrap_or_else(|| prepare::artifacts::minecraft_dir(None));
+    let prep = preparer(tag, &minecraft, MinecraftFrom::Install, log)
+        .inspect(|(_, minecraft)| sounds(tag, minecraft, log))
+        .map(|(p, _)| {
+            set_prepare_step(PrepareStep::Prepare);
+            p
+        })?;
+    match prep {
+        Preparer::InProcess(options) => prepare_in_process(&options, log),
+        Preparer::Process(cmd) => run_preparer_process(cmd),
+    }?;
+    // A failed fill is a log line, never a failed preparation: the window's
+    // Prepare flow treats it the same way.
+    let _ = fill_menu_sprites(tag, log);
+    forget_prepared();
+    Ok(())
+}
+
+/// Runs a preparer process to completion, its stdin closed: the tail of what
+/// it said last, so a failure names the step that stopped it.
+fn run_preparer_process(cmd: Command) -> Result<(), String> {
+    let (mut cmd, guard) = prepare_command(cmd)?;
+    cmd.stdin(Stdio::null());
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    drop(guard);
+    if output.status.success() {
+        return Ok(());
+    }
+    let tail = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .rev()
+            .take(10)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let last = tail(&output.stderr);
+    let last = if last.trim().is_empty() {
+        tail(&output.stdout)
+    } else {
+        last
+    };
+    Err(if last.trim().is_empty() {
+        format!("The preparation stopped ({})", output.status)
+    } else {
+        format!("The preparation stopped:\n{last}")
+    })
 }
 
 /// Where the game keeps saves and options.txt: `HORIZON_HOME`, else `horizon` in the platform's
@@ -3215,6 +3418,12 @@ pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, St
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
     }
+    // Security (M-13): an imported build is re-checked against the checksum
+    // recorded when it was imported; a swapped binary does not start.
+    crate::build_import::verify(tag)?;
+    if let Some(warning) = crate::build_import::warn_unsigned_once(tag) {
+        eprintln!("{warning}");
+    }
     play_step("reading the sign-in");
     let hint = |refused: String| format!("{refused} {}", crate::i18n::tr(SIGN_IN_HINT));
     let session = match who {
@@ -3262,6 +3471,12 @@ pub fn join_friend(cmd: &mut Command, code: &str) -> Result<(), String> {
 pub fn server(tag: &str, folder: &Path, accept_eula: bool) -> Result<Command, String> {
     if let Some(error) = game_architecture_launch_error(tag) {
         return Err(error);
+    }
+    // Security (M-13): an imported build is re-checked against the checksum
+    // recorded when it was imported; a swapped binary does not start.
+    crate::build_import::verify(tag)?;
+    if let Some(warning) = crate::build_import::warn_unsigned_once(tag) {
+        eprintln!("{warning}");
     }
     need_prepared(tag)?;
     if accept_eula {
@@ -4292,6 +4507,16 @@ pub enum Msg {
     Native(Result<String, String>),
     /// An imported game build is installed (`build_import::import`): its version, or why not.
     Imported(Result<String, String>),
+    /// An import moved to another stage (`build_import::ImportStage`): the
+    /// import thread reports seeding, preparing, and importing as each starts,
+    /// so the button can name what is happening.
+    ImportStage(crate::build_import::ImportStage),
+    /// Which programme versions are complete (`port_versions::completed_versions`):
+    /// the completed ones, newest first, and the ones whose pin could not be read.
+    PortVersions(crate::port_versions::Completion),
+    /// A programme version was added (`seed::ensure_version_seed`): the version, or the
+    /// version and why not.
+    PortVersionAdded(Result<String, (String, String)>),
     /// A Java instance's game is ready to start (`java_game`, wrapped): the instance's id and
     /// game folder, and the command or why not.
     /// A Java instance's game ready to start, and its variables for the post-exit command.
@@ -4652,8 +4877,20 @@ impl Settings {
         let dir = data_dir();
         let path = dir.join("settings.json");
         let tmp = dir.join(format!("settings.{}.tmp", std::process::id()));
+        // Security (L-19): the proxy's password never sits in settings.json.
+        // What is written names the user but no password; the password lives
+        // in the secret store, and is moved there first when it is still here.
+        let mut value =
+            serde_json::to_value(self).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(proxy) = value
+            .get("proxy")
+            .and_then(|p| p.as_str())
+            .map(str::to_owned)
+        {
+            value["proxy"] = serde_json::Value::String(crate::proxy::strip_for_save(&proxy));
+        }
         let json =
-            serde_json::to_vec_pretty(self).map_err(|e| format!("{}: {e}", path.display()))?;
+            serde_json::to_vec_pretty(&value).map_err(|e| format!("{}: {e}", path.display()))?;
         let written = fs::create_dir_all(&dir)
             .and_then(|()| fs::write(&tmp, json))
             .and_then(|()| fs::rename(&tmp, &path));
@@ -6491,6 +6728,88 @@ pub fn {f}("
         fs::write(dir.join(RESOURCES_MANIFEST), "").unwrap();
         assert!(!prepared_at(&dir), "an empty manifest is not prepared");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// An import's base must be ready to play on: itself prepared, or a
+    /// prepared sibling of the same Minecraft lending its files. A seeded
+    /// base with neither imports a build that can never start.
+    #[test]
+    fn an_imports_base_must_be_prepared_or_have_a_prepared_sibling() {
+        let versions = std::env::temp_dir().join(format!(
+            "horizon-launcher-import-base-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&versions);
+        // A version folder for Minecraft `version`: the lock pins the jars,
+        // the preparer crate declares its output version, and the prepared
+        // resources hold a manifest — with an empty table when `broken`.
+        let folder = |tag: &str, version: &str, resources: bool, broken: bool| {
+            let dir = versions.join(tag);
+            fs::create_dir_all(dir.join("crates/horizon-prepare/src")).unwrap();
+            fs::write(dir.join(COMPLETE), "").unwrap();
+            fs::write(
+                dir.join("research-lock.json"),
+                format!(
+                    "{{\"minecraft\":{{\"version\":\"{version}\",\"client_sha1\":\"c\",\"server_sha1\":\"s\"}}}}"
+                ),
+            )
+            .unwrap();
+            fs::write(
+                dir.join("crates/horizon-prepare/src/lib.rs"),
+                "pub const OUTPUT_VERSION: u32 = 7;\n",
+            )
+            .unwrap();
+            if resources {
+                let at = dir.join(".local/horizon-client").join(version);
+                fs::create_dir_all(&at).unwrap();
+                fs::write(at.join(RESOURCES_MANIFEST), "{}").unwrap();
+                if broken {
+                    fs::write(at.join("gameplay-facts.json"), "").unwrap();
+                }
+            }
+            dir
+        };
+        folder("26.2", "26.2", false, false);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a seeded base with no prepared files is no base to import on"
+        );
+
+        // Another version's prepared files do not help.
+        folder("1.21.7", "1.21.7", true, false);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a prepared 1.21.7 does not prepare 26.2"
+        );
+
+        // A prepared sibling of the same Minecraft does: the import reuses them.
+        folder("26.2-release", "26.2", true, false);
+        assert!(
+            import_base_prepared_in(&versions, "26.2"),
+            "a prepared sibling of the same Minecraft lends its files"
+        );
+
+        // A sibling whose own preparation is broken lends nothing.
+        let _ = fs::remove_dir_all(versions.join("26.2-release"));
+        folder("26.2-broken", "26.2", true, true);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a broken sibling lends nothing"
+        );
+
+        // A prepared base needs no sibling at all.
+        assert!(import_base_prepared_in(&versions, "1.21.7"));
+
+        // A manifest already on the base is never replaced, so a broken one
+        // stays broken even with a prepared sibling.
+        let _ = fs::remove_dir_all(versions.join("26.2-broken"));
+        folder("26.2-release", "26.2", true, false);
+        folder("26.2", "26.2", true, true);
+        assert!(
+            !import_base_prepared_in(&versions, "26.2"),
+            "a broken manifest on the base is not rescued by a sibling"
+        );
+        fs::remove_dir_all(versions).unwrap();
     }
 
     #[test]

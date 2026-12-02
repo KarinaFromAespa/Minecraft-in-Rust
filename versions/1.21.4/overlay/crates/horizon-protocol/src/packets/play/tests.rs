@@ -629,7 +629,6 @@ fn clientbound_round_trips() {
                 "minecraft:story/root".into(),
                 vec![("crafting_table".into(), Some(1_792_216_800_000))],
             )],
-            show: true,
         }),
     ];
     for p in packets {
@@ -714,7 +713,7 @@ fn serverbound_round_trips() {
             button: 0,
             input: 0,
             changed: vec![(36, None)],
-            carried: Some(Hashed::of(&Stack::new(1, 64))),
+            carried: Some(Stack::new(1, 64)),
         }),
         Serverbound::MovePlayerPosRot(MovePlayerPosRot {
             x: 1.0,
@@ -1205,20 +1204,6 @@ fn boss_event_round_trips() {
     );
 }
 
-/// A registry entry is its id + 1, the dialog itself a 0 then its NBT.
-/// (The dialog packets themselves are gone in 1.21.5; only the holder
-/// codec remains, for the game-side dialog types.)
-#[test]
-fn dialog_holder_encodes_registry_as_id_plus_one() {
-    let mut w = Writer::new();
-    DialogHolder::write(&DialogHolder::Registry(3), &mut w);
-    assert_eq!(w.data, [4]);
-    let mut w = Writer::new();
-    let notice = Tag::compound([("type", Tag::String("minecraft:notice".into()))]);
-    DialogHolder::write(&DialogHolder::Direct(notice), &mut w);
-    assert_eq!(w.data[0], 0);
-}
-
 #[test]
 fn set_command_minecart_writes_entity_command_then_track_output() {
     let packet = SetCommandMinecart {
@@ -1253,7 +1238,6 @@ fn set_structure_block_round_trips_and_clamps_like_vanilla() {
         rotation: 3,
         data: "meta".into(),
         ignore_entities: true,
-        strict: false,
         show_air: true,
         show_bounding_box: true,
         integrity: 0.5,
@@ -1264,7 +1248,8 @@ fn set_structure_block_round_trips_and_clamps_like_vanilla() {
         Serverbound::encode,
         Serverbound::decode,
     );
-    // The flag byte: ignoreEntities 1, showAir 2, showBoundingBox 4, strict 8.
+    // The flag byte: ignoreEntities 1, showAir 2, showBoundingBox 4.
+    // 1.21.4 has no strict flag (a 1.21.5 addition, bit 8).
     let mut w = Writer::new();
     SetStructureBlock::write(&packet, &mut w);
     assert_eq!(*w.data.last().unwrap(), 1 | 2 | 4);

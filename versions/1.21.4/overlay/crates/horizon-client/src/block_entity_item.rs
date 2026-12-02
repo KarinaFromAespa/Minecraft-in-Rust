@@ -71,25 +71,22 @@ pub fn spawn_egg_op_warning(stack: &crate::items::ItemStack) -> bool {
 }
 
 /// `SpawnEggItem.useOn` on a spawner: the type it sets (`getType`: the egg's
-/// entity data id, else the egg's own type) and, for an op
-/// (`PlayerList.isOp`), that entity data for `Spawner.setEntityData`; anyone
-/// else sets only the type (`setEntityId`).
-pub fn spawn_egg_on_spawner(
-    stack: &crate::items::ItemStack,
-    op: bool,
-) -> (String, Option<Compound>) {
+/// entity data id, else the egg's own type). 1.21.4 calls only
+/// `Spawner.setEntityId` — there is no `setEntityData` on 1.21.4's `Spawner`
+/// (nor on 1.21.5's), so the egg's entity data is dropped for everyone, op
+/// or not; the op-data arm is a 26.x form, not a 1.21.4 one.
+pub fn spawn_egg_on_spawner(stack: &crate::items::ItemStack) -> String {
     let data = match stack.data().and_then(|d| d.other("minecraft:entity_data")) {
         Some(Tag::Compound(c)) => Some(c),
         _ => None,
     };
-    let id = match data.and_then(|c| c.get(&JavaString::from("id"))) {
+    match data.and_then(|c| c.get(&JavaString::from("id"))) {
         Some(Tag::String(id)) => id.to_string_lossy(),
         _ => {
             let kind = stack.item.trim_end_matches("_spawn_egg");
             format!("minecraft:{}", kind.trim_start_matches("minecraft:"))
         }
-    };
-    (id, data.filter(|_| op).cloned())
+    }
 }
 
 /// `EntityType.updateCustomEntityTag`: the `minecraft:entity_data` a spawn egg
@@ -110,23 +107,29 @@ pub fn spawn_egg_entity_data<'a>(
     Some(data)
 }
 
-/// `EntityType.appendDefaultStackConfig` for a hanging entity or armor stand an
-/// item places: `Entity.applyImplicitComponents` stores the item's
-/// `minecraft:custom_data` as the entity's `data`, then `updateCustomEntityTag`
-/// (`TypedEntityData.loadInto`) merges the item's `minecraft:entity_data` over
-/// the entity's saved tag `own` when its type is `kind`.
+/// `EntityType.updateCustomEntityTag` for a hanging entity or armor stand an
+/// item places, as 1.21.4's `HangingEntityItem.useOn` and
+/// `ArmorStandItem.useOn` apply it (`CustomData.loadInto`): the item's
+/// `minecraft:custom_data` merged over the entity's saved tag `own` — but
+/// only when it names this entity's type, since `parseEntityType` is null
+/// without an `id` and the tag is dropped on a mismatch. There is no typed
+/// `minecraft:entity_data` component in 1.21.4 (that, and the entity's `data`
+/// field, are 1.21.5), and the op gate (`onlyOpCanSetNbt`) never fires for
+/// the kinds placed through here.
 pub fn stack_configured_entity(stack: &crate::items::ItemStack, kind: &str, own: &Tag) -> Tag {
-    let mut tag = own.clone();
-    if let (Tag::Compound(map), Some(custom)) = (
-        &mut tag,
-        stack.data().and_then(|d| d.other("minecraft:custom_data")),
-    ) {
-        map.insert("data".into(), custom.clone());
+    let Some(Tag::Compound(custom)) = stack.data().and_then(|d| d.other("minecraft:custom_data"))
+    else {
+        return own.clone();
+    };
+    if custom.is_empty() {
+        return own.clone();
     }
-    match spawn_egg_entity_data(stack, kind, false) {
-        Some(data) => crate::data_cmd::merged(&tag, data),
-        None => tag,
+    // `parseEntityType`: the tag must carry this entity's type id.
+    if crate::save::text(custom.get(&JavaString::from("id"))).as_deref() != Some(kind) {
+        return own.clone();
     }
+    // `CustomData.loadInto`: save, merge the custom tag over it, load.
+    crate::data_cmd::merged(own, &Tag::Compound(custom.clone()))
 }
 
 /// `Spawner.getSpawnEntityDisplayName` (`SpawnData.entity.id` of the item's
@@ -316,10 +319,9 @@ fn custom_only(saved: &Tag) -> Compound {
 /// Unlike Ctrl + Pick Block, this does not carry the remaining block entity NBT.
 pub fn collected_components(saved: &Tag) -> Compound {
     let id = block_entity_nbt::id(saved).unwrap_or_default();
-    let mut collected = match saved.get("components") {
-        Some(Tag::Compound(c)) => c.clone(),
-        _ => Compound::new(),
-    };
+    // The saved tag carries the components merged (`minecraft:*` keys),
+    // never under a `components` key — see `block_entity_components`.
+    let mut collected = crate::save::block_entity_components(saved);
     for part in parts(&id) {
         if let Some((component, value)) = collect(*part, saved) {
             match value {
@@ -583,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spawn_egg_sets_its_data_type_and_an_ops_data() {
+    fn a_spawn_egg_sets_only_its_type_on_a_spawner() {
         let egg = |entity_data: Option<&str>| {
             let mut stack = crate::items::ItemStack::new("minecraft:zombie_spawn_egg", 1);
             if let Some(text) = entity_data {
@@ -593,26 +595,16 @@ mod tests {
             }
             stack
         };
-        // A plain egg: its own type, no data, op or not.
-        assert_eq!(
-            spawn_egg_on_spawner(&egg(None), true),
-            ("minecraft:zombie".into(), None)
-        );
-        // Entity data: its type for anyone (getType), its data only for an op.
+        // A plain egg: its own type.
+        assert_eq!(spawn_egg_on_spawner(&egg(None)), "minecraft:zombie");
+        // Entity data names the type (`getType`); the data itself is dropped
+        // — 1.21.4's `useOn` calls only `setEntityId`, for an op too.
         let custom = egg(Some("{id:\"minecraft:skeleton\",CustomName:\"Guard\"}"));
-        let (id, data) = spawn_egg_on_spawner(&custom, false);
-        assert_eq!((id.as_str(), data), ("minecraft:skeleton", None));
-        let (id, data) = spawn_egg_on_spawner(&custom, true);
-        assert_eq!(id, "minecraft:skeleton");
-        let data = data.expect("an op's egg carries its data");
-        assert_eq!(
-            data.get(&JavaString::from("CustomName")),
-            Some(&Tag::String("Guard".into()))
-        );
+        assert_eq!(spawn_egg_on_spawner(&custom), "minecraft:skeleton");
     }
 
     #[test]
-    fn a_placed_entity_takes_the_items_custom_data_and_matching_entity_data() {
+    fn a_placed_entity_takes_custom_data_only_when_it_names_its_type() {
         let item = |components: &str| {
             let components = snbt(components);
             let (damage, extra) = crate::item_data::decode_components(Some(&components));
@@ -623,20 +615,29 @@ mod tests {
             }
         };
         let own = snbt("{CustomName:\"Named\",ShowArms:0b}");
-        let stack = item(
-            "{\"minecraft:custom_data\":{k:1b},\"minecraft:entity_data\":{id:\"minecraft:armor_stand\",ShowArms:1b}}",
-        );
+        // `updateCustomEntityTag`: the custom data merges over the entity's
+        // tag when its `id` names the placed type — and 1.21.4 has no `data`
+        // field for it to hide in, nor a typed `entity_data` component.
+        let stack = item("{\"minecraft:custom_data\":{id:\"minecraft:armor_stand\",ShowArms:1b}}");
         let tag = stack_configured_entity(&stack, "minecraft:armor_stand", &own);
         assert_eq!(tag.get("ShowArms"), Some(&Tag::Byte(1)));
         assert_eq!(tag.get("CustomName"), Some(&Tag::String("Named".into())));
-        assert_eq!(
-            tag.get("data").and_then(|d| d.get("k")),
-            Some(&Tag::Byte(1))
-        );
-        // Data of another type is not loaded; the custom data still is.
-        let tag = stack_configured_entity(&stack, "minecraft:item_frame", &own);
+        assert!(tag.get("data").is_none());
+        // A typed `entity_data` component is 1.21.5-only: never merged here.
+        let stack = item("{\"minecraft:entity_data\":{id:\"minecraft:armor_stand\",ShowArms:1b}}");
+        let tag = stack_configured_entity(&stack, "minecraft:armor_stand", &own);
         assert_eq!(tag.get("ShowArms"), Some(&Tag::Byte(0)));
-        assert!(tag.get("data").is_some());
+        // Data without an `id`, or naming another type, is not loaded at all.
+        let stack = item("{\"minecraft:custom_data\":{ShowArms:1b}}");
+        assert_eq!(
+            stack_configured_entity(&stack, "minecraft:armor_stand", &own),
+            own
+        );
+        let stack = item("{\"minecraft:custom_data\":{id:\"minecraft:item_frame\",ShowArms:1b}}");
+        assert_eq!(
+            stack_configured_entity(&stack, "minecraft:armor_stand", &own),
+            own
+        );
     }
 
     #[test]

@@ -113,3 +113,4 @@ syn = "2"
 
 [profile.release]
 strip = true
+overflow-checks = true

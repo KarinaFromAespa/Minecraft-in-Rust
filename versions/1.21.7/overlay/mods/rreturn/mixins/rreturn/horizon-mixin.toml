@@ -1,0 +1,653 @@
+# RReturn 0.2.0 on Horizon 1.21.7: the native-mod bundle (docs/native-mods.md).
+#
+# Retargeted from the original 26.3 manifest (mods/rreturn/horizon-mod.toml,
+# the [native] table there) per phase 4's actual wiring, which is the
+# authority where it differs from the probe: guest-die is injected at
+# lan_actions.rs guest_die (not inside native_living_death), client chunk
+# unload at world_update.rs update_world, turn_player at perspective.rs,
+# guest_command at lan_actions.rs run_guest_command_told, frame_visuals at
+# native_visuals.rs, key at native_key. Hotbar/inventory/drop/swapOffhand are
+# an accepted gap (no mapping-named cancellable dispatch in 1.21.7); no
+# injections are invented for them.
+#
+# Pins: horizon_revision is the Horizon tree this bundle targets — the
+# post-merge commit dfc39d35 (merged Dec 2; the game-side prerequisites
+# landed there). All targets were verified against the branch base
+# 7c1582b7, whose tree is identical for every anchor line (the branch's
+# own changes only widen visibility / add accessors). The mixins revision lives in
+# horizon-native.json (the launcher's MIXINS_REV); it is untested.
+#
+# The 47 `pub mod` lines of the staged rreturn.rs are declared here as
+# [[module]] entries (28 runtime submodules + 19 hook helpers + the new
+# settings-click helper), with the core module's source stripped of them, so
+# the bundle recreates the staged module tree exactly. The core module is
+# listed first: the children target a file it creates.
+# Helpers that differ from their staged file say so in their own header
+# comment (hook_key, hook_client_chunk_unload, hook_movement_input,
+# hook_render_gui_post, hook_server_started, hook_turn_player); the rest are
+# byte copies of the staged files. hook_setting_changed is dead by design
+# (no native_setting_changed in 1.21.7); it is declared but has no injection.
+[mod]
+id = "rreturn"
+version = "0.2.0"
+
+[compatibility]
+horizon_revision = "dfc39d3599866c8c1b85e1a9dce6a38352de661d"
+
+[api]
+path = "api"
+
+# The core: crates/horizon-client/src/game/autosave.rs gains `mod rreturn`
+# (source src/runtime.rs: the staged rreturn.rs minus its 47 `pub mod` lines,
+# which the [[module]] entries below re-declare).
+[[module]]
+id = "runtime"
+file = "crates/horizon-client/src/game/autosave.rs"
+name = "rreturn"
+source = "src/runtime.rs"
+
+# The 28 runtime submodules, in the staged rreturn.rs's declaration order.
+[[module]]
+id = "types"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "types"
+source = "src/runtime/types.rs"
+
+[[module]]
+id = "policy"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "policy"
+source = "src/runtime/policy.rs"
+
+[[module]]
+id = "snapshots"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "snapshots"
+source = "src/runtime/snapshots.rs"
+
+[[module]]
+id = "benchmark"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "benchmark"
+source = "src/runtime/benchmark.rs"
+
+[[module]]
+id = "adaptive"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "adaptive"
+source = "src/runtime/adaptive.rs"
+
+[[module]]
+id = "capture"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "capture"
+source = "src/runtime/capture.rs"
+
+[[module]]
+id = "storage"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "storage"
+source = "src/runtime/storage.rs"
+
+[[module]]
+id = "persistence"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "persistence"
+source = "src/runtime/persistence.rs"
+
+[[module]]
+id = "load_disk"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "load_disk"
+source = "src/runtime/load_disk.rs"
+
+[[module]]
+id = "hydration_chunks"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hydration_chunks"
+source = "src/runtime/hydration_chunks.rs"
+
+[[module]]
+id = "hydration_entities"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hydration_entities"
+source = "src/runtime/hydration_entities.rs"
+
+[[module]]
+id = "hydration"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hydration"
+source = "src/runtime/hydration.rs"
+
+[[module]]
+id = "restore_level"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "restore_level"
+source = "src/runtime/restore_level.rs"
+
+[[module]]
+id = "restore_players"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "restore_players"
+source = "src/runtime/restore_players.rs"
+
+[[module]]
+id = "restore_client"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "restore_client"
+source = "src/runtime/restore_client.rs"
+
+[[module]]
+id = "restore"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "restore"
+source = "src/runtime/restore.rs"
+
+[[module]]
+id = "telemetry"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "telemetry"
+source = "src/runtime/telemetry.rs"
+
+[[module]]
+id = "commands"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "commands"
+source = "src/runtime/commands.rs"
+
+[[module]]
+id = "ui"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "ui"
+source = "src/runtime/ui.rs"
+
+[[module]]
+id = "tracker"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "tracker"
+source = "src/runtime/tracker.rs"
+
+[[module]]
+id = "rrtl"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "rrtl"
+source = "src/runtime/rrtl.rs"
+
+[[module]]
+id = "scrub_audio"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub_audio"
+source = "src/runtime/scrub_audio.rs"
+
+[[module]]
+id = "scrub_timeline"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub_timeline"
+source = "src/runtime/scrub_timeline.rs"
+
+[[module]]
+id = "scrub_server"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub_server"
+source = "src/runtime/scrub_server.rs"
+
+[[module]]
+id = "scrub_interpolate"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub_interpolate"
+source = "src/runtime/scrub_interpolate.rs"
+
+[[module]]
+id = "scrub"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub"
+source = "src/runtime/scrub.rs"
+
+[[module]]
+id = "scrub_perf"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "scrub_perf"
+source = "src/runtime/scrub_perf.rs"
+
+[[module]]
+id = "hooks"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hooks"
+source = "src/runtime/hooks.rs"
+
+# The 19 hook helpers, in the staged rreturn.rs's declaration order, plus the
+# bundle-only settings-click helper. Each is both a module of rreturn and the
+# helper of one [[injection]] below (hook_setting_changed has no injection:
+# dead by design).
+[[module]]
+id = "hook_chunk_unloaded"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_chunk_unloaded"
+source = "src/hooks/hook_chunk_unloaded.rs"
+
+[[module]]
+id = "hook_client_chunk_unload"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_client_chunk_unload"
+source = "src/hooks/hook_client_chunk_unload.rs"
+
+[[module]]
+id = "hook_command"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_command"
+source = "src/hooks/hook_command.rs"
+
+[[module]]
+id = "hook_frame_visuals"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_frame_visuals"
+source = "src/hooks/hook_frame_visuals.rs"
+
+[[module]]
+id = "hook_guest_command"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_guest_command"
+source = "src/hooks/hook_guest_command.rs"
+
+[[module]]
+id = "hook_guest_die"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_guest_die"
+source = "src/hooks/hook_guest_die.rs"
+
+[[module]]
+id = "hook_key"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_key"
+source = "src/hooks/hook_key.rs"
+
+[[module]]
+id = "hook_key_mapping_pre"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_key_mapping_pre"
+source = "src/hooks/hook_key_mapping_pre.rs"
+
+[[module]]
+id = "hook_lifecycle"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_lifecycle"
+source = "src/hooks/hook_lifecycle.rs"
+
+[[module]]
+id = "hook_mouse_button"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_mouse_button"
+source = "src/hooks/hook_mouse_button.rs"
+
+[[module]]
+id = "hook_mouse_scrolling"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_mouse_scrolling"
+source = "src/hooks/hook_mouse_scrolling.rs"
+
+[[module]]
+id = "hook_movement_input"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_movement_input"
+source = "src/hooks/hook_movement_input.rs"
+
+[[module]]
+id = "hook_render_frame_pre"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_render_frame_pre"
+source = "src/hooks/hook_render_frame_pre.rs"
+
+[[module]]
+id = "hook_render_gui_post"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_render_gui_post"
+source = "src/hooks/hook_render_gui_post.rs"
+
+[[module]]
+id = "hook_server_started"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_server_started"
+source = "src/hooks/hook_server_started.rs"
+
+[[module]]
+id = "hook_server_tick"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_server_tick"
+source = "src/hooks/hook_server_tick.rs"
+
+[[module]]
+id = "hook_setting_changed"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_setting_changed"
+source = "src/hooks/hook_setting_changed.rs"
+
+[[module]]
+id = "hook_tick"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_tick"
+source = "src/hooks/hook_tick.rs"
+
+[[module]]
+id = "hook_turn_player"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_turn_player"
+source = "src/hooks/hook_turn_player.rs"
+
+[[module]]
+id = "hook_settings_click"
+file = "crates/horizon-client/src/game/autosave/rreturn.rs"
+name = "hook_settings_click"
+source = "src/hooks/hook_settings_click.rs"
+
+# The 6 exts: the original [[native.module]] ids and names, retargeted to the
+# 1.21.7 files (the 26.3 tree nests them under game/world, game/mobs,
+# game/network/remote, game/interface, game/items; 1.21.7 keeps them flat
+# under game/).
+[[module]]
+id = "dragon_ext"
+file = "crates/horizon-client/src/game/dragon.rs"
+name = "rreturn_dragon"
+source = "src/ext/dragon_ext.rs"
+
+[[module]]
+id = "remote_ext"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "rreturn_remote"
+source = "src/ext/remote_ext.rs"
+
+[[module]]
+id = "stats_ext"
+file = "crates/horizon-client/src/game/stats.rs"
+name = "rreturn_stats"
+source = "src/ext/stats_ext.rs"
+
+[[module]]
+id = "end_ext"
+file = "crates/horizon-client/src/game/end.rs"
+name = "rreturn_end"
+source = "src/ext/end_ext.rs"
+
+[[module]]
+id = "fishing_ext"
+file = "crates/horizon-client/src/game/fishing.rs"
+name = "rreturn_fishing"
+source = "src/ext/fishing_ext.rs"
+
+[[module]]
+id = "potions_ext"
+file = "crates/horizon-client/src/game/potions.rs"
+name = "rreturn_potions"
+source = "src/ext/potions_ext.rs"
+
+# Injections. A catalog hook (hook + hook_version, resolved from
+# native-hooks.json) where the catalog has the point; a raw target otherwise.
+# All hook_versions are 1 (every catalog hook used here is version 1).
+# Kind is HEAD except where noted. Bindings are Rust expressions in the
+# target's scope (the fixture's form: "&mut *self" for the game); "&mut *x"
+# reborrows a &mut parameter so the target keeps using it afterwards.
+#
+# Notes per injection (phase 4 is the authority; the original 26.3 targets
+# are in mods/rreturn/horizon-mod.toml's [[native.mixin]]):
+# - native-key: native_key has no KeyAction; the bundle helper builds it
+#   from `pressed` (see src/hooks/hook_key.rs).
+# - server-started: there is no native_server_started in 1.21.7; this rides
+#   native_world_lifecycle with priority 1 (runs before native-lifecycle at
+#   the same site: priority descending) and gates on WorldOpenReady in the
+#   helper. handle_lifecycle is a no-op on open, so the order is also
+#   behaviorally irrelevant.
+# - guest-die: HEAD + cancellable on the private guest_die; a Break returns
+#   early from it (docs/native-mods.md: the HEAD warning: "a Break skips the
+#   later injections and the function's body").
+# - guest-command: BEFORE_CALL on run_guest_command_told, selector
+#   self.perform_native_command, cancellable. UNVERIFIED: the docs say only
+#   that an interior Break "skips less than the body"
+#   (docs/native-mods.md, "The build's warnings") -- if it skips just the
+#   selected call, the else-if chain falls through to run_command_quietly /
+#   run_command and the guest gets a spurious "unknown command" after the
+#   mod already ran the command. Phase 4's semantics (intercepted => ok,
+#   vanilla never runs) need the Break to skip the rest of the chain; confirm
+#   against horizon-mixins' README before shipping. Candidate alternative:
+#   kind MODIFY_EXPRESSION_VALUE on the same call with a $value binding (the
+#   helper would return true when it intercepts, else the call's value) --
+#   but that kind is only documented for trait_method injections, so it is
+#   NOT used here.
+# - frame-visuals: HEAD on native_frame_visuals runs before the block-rim
+#   loop instead of after it (phase 4); both push into the same lines vec,
+#   so the mod's hitbox lines sit under the rims instead of over them.
+#   Cosmetic only (an F3 loop view).
+# - movement-input: RETURN, not a cancellable HEAD: the bundle helper zeroes
+#   the four out-parameters itself, after the trait dispatch (as phase 4
+#   does); a HEAD Break would skip the dispatch instead.
+# - key-mapping-pre: the call site passes `true` for pressed (only attack /
+#   use / pickItem reach here); the binding carries that literal.
+# - client-chunk-unload: AFTER_CALL on update_world, selector
+#   self.native_chunks_changed (the only in-tree selector form is the trait
+#   example's "self.give_points"); the helper loops and gates itself.
+# - settings-click-reload (new, no 26.3 original): RETURN on
+#   native_settings_click, replacing the dropped native-setting-changed
+#   mixin; the trait dispatch writes the value first, then the helper reloads
+#   the runtime state. See src/hooks/hook_settings_click.rs.
+[[injection]]
+id = "native-key"
+hook = "key"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_key.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "key", ty = "&str", value = "key" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+]
+
+[[injection]]
+id = "native-command"
+hook = "command"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_command.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "command", ty = "&str", value = "command" },
+  { name = "ran", ty = "&mut bool", value = "&mut *ran" },
+]
+
+[[injection]]
+id = "native-tick"
+target = "horizon_client::game::native_hooks::Game<'_>::native_client_tick_post"
+kind = "HEAD"
+helper = "src/hooks/hook_tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "native-server-tick"
+hook = "server_tick"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_server_tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "phase", ty = "crate::mod_api::ServerTickPhase", value = "phase" },
+]
+
+[[injection]]
+id = "native-lifecycle"
+hook = "world_lifecycle"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_lifecycle.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "phase", ty = "crate::mod_api::WorldPhase", value = "phase" },
+]
+
+[[injection]]
+id = "server-started"
+hook = "world_lifecycle"
+hook_version = 1
+kind = "HEAD"
+priority = 1
+helper = "src/hooks/hook_server_started.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "phase", ty = "crate::mod_api::WorldPhase", value = "phase" },
+]
+
+[[injection]]
+id = "guest-die"
+target = "horizon_client::game::lan_actions::Game<'_>::guest_die"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_guest_die.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "host", ty = "&mut crate::game::lan::LanHost", value = "&mut *host" },
+  { name = "gi", ty = "usize", value = "gi" },
+  { name = "conn", ty = "u32", value = "conn" },
+]
+
+[[injection]]
+id = "guest-command"
+target = "horizon_client::game::lan_actions::Game<'_>::run_guest_command_told"
+kind = "BEFORE_CALL"
+selector = "self.perform_native_command"
+cancellable = true
+helper = "src/hooks/hook_guest_command.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "conn", ty = "u32", value = "c.conn" },
+  { name = "command", ty = "&str", value = "&c.command" },
+]
+
+[[injection]]
+id = "frame-visuals"
+target = "horizon_client::game::native_visuals::Game<'_>::native_frame_visuals"
+kind = "HEAD"
+helper = "src/hooks/hook_frame_visuals.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "lines", ty = "&mut Vec<horizon_client::gizmos::Line>", value = "&mut *lines" },
+]
+
+[[injection]]
+id = "native-mouse-scrolling"
+hook = "mouse_scrolling"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_mouse_scrolling.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "scroll", ty = "[f64; 2]", value = "scroll" },
+  { name = "accumulated", ty = "[i32; 2]", value = "accumulated" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "native-mouse-button"
+hook = "mouse_button_pre"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_mouse_button.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "button", ty = "i32", value = "button" },
+  { name = "pressed", ty = "bool", value = "pressed" },
+  { name = "modifiers", ty = "u32", value = "modifiers" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "turn-player"
+target = "horizon_client::game::perspective::Game<'_>::turn_player"
+kind = "HEAD"
+cancellable = true
+helper = "src/hooks/hook_turn_player.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "xo", ty = "f64", value = "xo" },
+  { name = "yo", ty = "f64", value = "yo" },
+]
+
+[[injection]]
+id = "render-frame-pre"
+hook = "frame"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_render_frame_pre.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
+
+[[injection]]
+id = "render-gui-post"
+hook = "gui_layer_post"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_render_gui_post.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "layer", ty = "&str", value = "layer" },
+  { name = "draw", ty = "&mut horizon_client::hud::HudBatch", value = "&mut *batch" },
+]
+
+[[injection]]
+id = "movement-input"
+hook = "movement_input"
+hook_version = 1
+kind = "RETURN"
+helper = "src/hooks/hook_movement_input.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "forward", ty = "&mut f32", value = "&mut *forward" },
+  { name = "strafe", ty = "&mut f32", value = "&mut *strafe" },
+  { name = "jump", ty = "&mut bool", value = "&mut *jump" },
+  { name = "sneak", ty = "&mut bool", value = "&mut *sneak" },
+]
+
+[[injection]]
+id = "key-mapping-pre"
+hook = "interaction_key"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_key_mapping_pre.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "mapping", ty = "&str", value = "key_mapping" },
+  { name = "pressed", ty = "bool", value = "true" },
+  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
+]
+
+[[injection]]
+id = "server-chunk-unload"
+hook = "chunk_unload"
+hook_version = 1
+kind = "HEAD"
+helper = "src/hooks/hook_chunk_unloaded.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "dimension", ty = "&str", value = "dimension" },
+  { name = "chunk", ty = "[i32; 2]", value = "chunk" },
+]
+
+[[injection]]
+id = "client-chunk-unload"
+target = "horizon_client::game::world_update::Game<'_>::update_world"
+kind = "AFTER_CALL"
+selector = "self.native_chunks_changed"
+helper = "src/hooks/hook_client_chunk_unload.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "unloaded", ty = "&[std::sync::Arc<horizon_client::chunk::Chunk>]", value = "&unloaded" },
+]
+
+[[injection]]
+id = "settings-click-reload"
+hook = "settings_click"
+hook_version = 1
+kind = "RETURN"
+helper = "src/hooks/hook_settings_click.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "mod_id", ty = "&str", value = "mod_id" },
+]

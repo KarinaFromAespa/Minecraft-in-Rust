@@ -93,6 +93,7 @@ use horizon_launcher::i18n::{self, tr, trf};
 use horizon_launcher::instances;
 use horizon_launcher::native_mods;
 use horizon_launcher::native_status;
+use horizon_launcher::port_versions;
 use horizon_launcher::telemetry;
 use scrollbar::Scrollbar;
 use std::borrow::Cow;
@@ -259,9 +260,15 @@ struct Launcher {
     disk: Vec<(String, u64)>,
     disk_for: Vec<String>,
     install_error: Option<(String, String)>,
+    /// Which programme versions are complete (`port_versions`), the version being
+    /// added from the repo, and why the last add failed.
+    port_versions: Load<port_versions::Completion>,
+    adding_version: Option<String>,
+    add_version_error: Option<(String, String)>,
     /// Import a game build (`build_import`, on the Versions page): whether one is being copied in,
-    /// and why the last one failed.
+    /// which stage it is in (seeding, preparing, importing), and why the last one failed.
     importing_build: bool,
+    importing_stage: Option<build_import::ImportStage>,
     import_error: Option<String>,
     /// Native mods (`native_mods`, on the Mods page): the build's step while it runs, why it
     /// failed, and the warning before a build while it is open, with the mods it names.
@@ -291,6 +298,9 @@ struct Launcher {
     /// The top bar's Build log panel (`native_log_page.rs`).
     native_log: native_log_page::NativeLog,
     confirm_remove: Option<String>,
+    /// The imported build being renamed on the Versions page, if any: its row shows the
+    /// name field instead of its title, and its actions are Save and Cancel.
+    renaming_import: Option<String>,
     /// The releases whose patch notes the Versions page shows open.
     notes_open: std::collections::HashSet<String>,
     picker_open: bool,
@@ -396,6 +406,10 @@ struct Launcher {
     friend_code: line_edit::LineEdit,
     friend_focused: bool,
     friend_focus: FocusHandle,
+    /// The name typed for the imported build being renamed, and its focus.
+    rename_text: line_edit::LineEdit,
+    rename_focused: bool,
+    rename_focus: FocusHandle,
     /// The window's width at the last frame: Home's head lays out by it, as the mockup's `xl`.
     window_width: f32,
     /// The window's longer side in points, and the screen's pixels per point: the size pictures
@@ -434,6 +448,10 @@ struct Launcher {
     perf: perf::Perf,
     install_started: Option<Instant>,
     prepare_started: Option<Instant>,
+    /// The version the preparation under way is for, and whether its menu-icons fill —
+    /// the prepare's last step — is still to run when the preparer's Exit arrives.
+    prepare_tag: Option<String>,
+    prepare_fill_pending: bool,
     /// The download under way as first seen (when, files done), for the time left.
     download_seen: Option<(Instant, usize)>,
     /// The tab open under Home's hero (`home_tabs.rs`).
@@ -602,7 +620,11 @@ impl Launcher {
             disk: Vec::new(),
             disk_for: Vec::new(),
             install_error: None,
+            port_versions: Load::Loading,
+            adding_version: None,
+            add_version_error: None,
             importing_build: false,
+            importing_stage: None,
             import_error: None,
             native_step: None,
             native_started: None,
@@ -616,6 +638,7 @@ impl Launcher {
             native_mismatch: None,
             native_log: Default::default(),
             confirm_remove: None,
+            renaming_import: None,
             notes_open: Default::default(),
             picker_open: false,
             accent_strip: false,
@@ -685,10 +708,13 @@ impl Launcher {
             play_when_prepared: None,
             friend_code: line_edit::LineEdit::new(String::new(), 256, 32),
             friend_focused: false,
+            rename_text: line_edit::LineEdit::new(String::new(), 120, 40),
+            rename_focused: false,
             window_width: 0.,
             window_long_side: 0.,
             scale_factor: 1.,
             friend_focus: cx.focus_handle(),
+            rename_focus: cx.focus_handle(),
             joining: None,
             quick_play: None,
             client_run: None,
@@ -704,6 +730,8 @@ impl Launcher {
             perf: perf::Perf::new("session"),
             install_started: None,
             prepare_started: None,
+            prepare_tag: None,
+            prepare_fill_pending: false,
             download_seen: None,
             home_tab: home_tabs::HomeTab::from_env(),
             home_menu: Default::default(),
@@ -776,6 +804,7 @@ impl Launcher {
         this.load_profile_heads();
         this.load_auth_statuses(true);
         this.fetch_startup_releases();
+        this.fetch_port_versions();
         this.mods_auto_update();
         this.fetch_links();
         this.watch_shop(cx);
@@ -1093,6 +1122,35 @@ impl Launcher {
         });
     }
 
+    /// Which programme versions are complete, from the repo's pins (cached reads, so a
+    /// pin read recently is read from disk).
+    fn fetch_port_versions(&mut self) {
+        self.port_versions = Load::Loading;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let completion =
+                port_versions::completed_versions(&|url| horizon_launcher::github::json(url));
+            let _ = tx.send(Msg::PortVersions(completion));
+        });
+    }
+
+    /// Adds `version` from the programme's repo: its own seed files, then its own
+    /// preparer build. The version appears among the installed ones when it is added.
+    fn add_port_version(&mut self, version: String) {
+        if self.adding_version.is_some() {
+            return;
+        }
+        self.add_version_error = None;
+        self.adding_version = Some(version.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let result = horizon_launcher::seed::ensure_version_seed(&version, &|_| {})
+                .map(|_| version.clone())
+                .map_err(|e| (version.clone(), e));
+            let _ = tx.send(Msg::PortVersionAdded(result));
+        });
+    }
+
     fn fetch_startup_releases(&mut self) {
         self.checked = Some(Instant::now());
         let tx = self.tx.clone();
@@ -1144,6 +1202,18 @@ impl Launcher {
                         self.perf.record_since("launcher.release_list_ms", checked);
                     }
                     self.releases = r.map_or_else(Load::Failed, Load::Ready)
+                }
+                Msg::PortVersions(completion) => {
+                    self.port_versions = Load::Ready(completion);
+                }
+                Msg::PortVersionAdded(Ok(_)) => {
+                    self.adding_version = None;
+                    self.add_version_error = None;
+                    self.installed = backend::installed();
+                }
+                Msg::PortVersionAdded(Err((version, error))) => {
+                    self.adding_version = None;
+                    self.add_version_error = Some((version, error));
                 }
                 Msg::Links(links) => {
                     // The official server may have moved: its list entry and its count follow.
@@ -1227,6 +1297,21 @@ impl Launcher {
                 Msg::Session(session) => {
                     self.load_auth_statuses(false);
                     if let Some(tag) = self.starting_client.take() {
+                        // Security (M-13): an imported build is re-checked
+                        // against the checksum recorded when it was imported;
+                        // a swapped binary does not start.
+                        if let Err(e) = build_import::verify(&tag) {
+                            self.client_error = Some(e);
+                            self.starting_pack = None;
+                            self.joining = None;
+                            self.quick_play = None;
+                            continue;
+                        }
+                        // Security (M-13): the unsigned warning, at first
+                        // launch rather than only on the Versions page.
+                        if let Some(warning) = build_import::warn_unsigned_once(&tag) {
+                            self.client_error = Some(warning);
+                        }
                         let mut cmd = backend::client_command(&tag);
                         let account::GameSession { file, offline, env } = match session {
                             Ok(pass) => pass,
@@ -1388,12 +1473,49 @@ impl Launcher {
                     }
                 }
                 Msg::DiskUse(disk) => self.disk = disk,
+                // The import moved to another stage: the button names it, and
+                // the corner note follows it under the same rule as the
+                // outcome — a drop's stages, and a picker import started off
+                // the Versions page, show where the import started.
+                Msg::ImportStage(stage) => {
+                    self.importing_stage = Some(stage.clone());
+                    if self.importing.build_from_drop() || self.page != Page::Versions {
+                        self.importing
+                            .set_note(Some(Ok(format!("{}…", stage.label()))));
+                    }
+                }
                 Msg::Imported(result) => {
                     self.importing_build = false;
+                    self.importing_stage = None;
                     self.installed = backend::installed();
+                    // The Versions page shows an import's error itself; anywhere
+                    // else the outcome only appears in the drop's note, so a
+                    // drop's outcome — and a picker import started off that
+                    // page — replaces the note there.
+                    if self.importing.take_build_from_drop() || self.page != Page::Versions {
+                        self.importing.set_note(Some(result.clone().map(|tag| {
+                            trf("Imported {tag}.", &[("tag", &tag)])
+                        })));
+                    }
+                    // The import may have prepared a base meanwhile: the
+                    // window forgets what it knew was prepared, so the
+                    // picker and the Versions page read it again.
+                    backend::forget_prepared();
                     match result {
                         // `build_import::import` saved the selection; this keeps the window's copy.
-                        Ok(tag) => self.settings.selected = Some(tag),
+                        // The selection alone does not select the import: the picker shows the
+                        // selected instance's own version first, so the import's version is
+                        // pinned onto it — otherwise the dropdown still shows the old version.
+                        Ok(tag) => {
+                            self.settings.selected = Some(tag.clone());
+                            self.save_settings();
+                            if !self
+                                .selected_instance()
+                                .is_some_and(|i| i.java.is_some())
+                            {
+                                self.pin_version(Some(tag));
+                            }
+                        }
                         Err(e) => self.import_error = Some(e),
                     }
                 }
@@ -1488,28 +1610,57 @@ impl Launcher {
                     let error = result.err();
                     match job {
                         Job::Prepare => {
-                            self.preparing = false;
-                            // Play pressed before the version was prepared plays now.
-                            if let Some(tag) = self.play_when_prepared.take() {
-                                if error.is_none() && backend::check_prepared(&tag) {
-                                    self.starting_pack = None;
-                                    self.start_client(tag);
+                            // The preparer finished; the menu-icons fill still runs, on a
+                            // thread, before anything plays: the game reads the sprites,
+                            // and only this tree's preparer fills them itself. The fill's
+                            // own Exit completes the prepare. `preparing` stays true
+                            // meanwhile, so no second prepare or play starts under it.
+                            let mut defer = false;
+                            if !self.prepare_fill_pending && error.is_none() {
+                                if let Some(tag) = self.prepare_tag.take() {
+                                    self.prepare_fill_pending = true;
+                                    let tx = self.tx.clone();
+                                    std::thread::spawn(move || {
+                                        if let Err(e) = backend::fill_menu_sprites(&tag, &|line| {
+                                            let _ = tx.send(Msg::Line(Job::Prepare, line));
+                                        }) {
+                                            let _ = tx.send(Msg::Line(
+                                                Job::Prepare,
+                                                format!("Menu icons could not be filled: {e}"),
+                                            ));
+                                        }
+                                        let _ = tx.send(Msg::Exit(Job::Prepare, Ok(())));
+                                    });
+                                    defer = true;
                                 }
+                            } else {
+                                self.prepare_fill_pending = false;
                             }
-                            if let (None, Some(started)) = (&error, self.prepare_started.take()) {
-                                self.perf.record_since("launcher.prepare_ms", started);
+                            if !defer {
+                                self.preparing = false;
+                                // Play pressed before the version was prepared plays now.
+                                if let Some(tag) = self.play_when_prepared.take() {
+                                    if error.is_none() && backend::check_prepared(&tag) {
+                                        self.starting_pack = None;
+                                        self.start_client(tag);
+                                    }
+                                }
+                                if let (None, Some(started)) = (&error, self.prepare_started.take())
+                                {
+                                    self.perf.record_since("launcher.prepare_ms", started);
+                                }
+                                // A preparer process's exit status says little, so its last line
+                                // follows; the launcher's own errors are full sentences already.
+                                self.prepare_error = error.map(|e| {
+                                    let tail = self
+                                        .prepare_log
+                                        .iter()
+                                        .rev()
+                                        .find(|l| !l.trim().is_empty())
+                                        .filter(|_| e.starts_with("Exited with"));
+                                    tail.map_or(e.clone(), |t| format!("{e}: {t}"))
+                                });
                             }
-                            // A preparer process's exit status says little, so its last line
-                            // follows; the launcher's own errors are full sentences already.
-                            self.prepare_error = error.map(|e| {
-                                let tail = self
-                                    .prepare_log
-                                    .iter()
-                                    .rev()
-                                    .find(|l| !l.trim().is_empty())
-                                    .filter(|_| e.starts_with("Exited with"));
-                                tail.map_or(e.clone(), |t| format!("{e}: {t}"))
-                            });
                         }
                         Job::Client => {
                             self.client = None;
@@ -1733,9 +1884,27 @@ impl Launcher {
         .detach();
     }
     /// Whether a build may be imported now. A removal still running could take
-    /// the folder of the same program imported again.
+    /// the folder of the same program imported again; a prepare or an add
+    /// running could write the same version folder the import seeds or
+    /// prepares.
     fn can_import_build(&self) -> bool {
-        !self.importing_build && self.removing.is_empty()
+        !self.importing_build
+            && self.removing.is_empty()
+            && !self.preparing
+            && self.adding_version.is_none()
+    }
+    /// What the import is doing, bare: the stage the import reported, or
+    /// "Importing" before it reports one. The button adds its own "…"
+    /// (`"{label}…"`), as the other busy labels do.
+    fn importing_stage_bare_label(&self) -> String {
+        self.importing_stage
+            .as_ref()
+            .map_or_else(|| tr("Importing").to_string(), |s| s.label())
+    }
+    /// What the import is doing, with the "…" the Versions page and the corner
+    /// note show.
+    fn importing_stage_label(&self) -> String {
+        format!("{}…", self.importing_stage_bare_label())
     }
     /// Starts importing the build at `path` on a thread, as the picker does.
     /// Separate from [`Self::import_build`] so a file dropped on the window can
@@ -1746,10 +1915,15 @@ impl Launcher {
             return;
         }
         self.importing_build = true;
+        self.importing_stage = Some(build_import::ImportStage::Importing);
         self.import_error = None;
         let tx = self.tx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Imported(build_import::import(&path, None)));
+            let stage_tx = tx.clone();
+            let on_stage = |stage: build_import::ImportStage| {
+                let _ = stage_tx.send(Msg::ImportStage(stage));
+            };
+            let _ = tx.send(Msg::Imported(build_import::import(&path, None, &on_stage)));
         });
         cx.notify();
     }
@@ -1771,6 +1945,7 @@ impl Launcher {
         self.prepare_log
             .push_back("Checking Java and your Minecraft install".into());
         let tx = self.tx.clone();
+        self.prepare_tag = Some(tag.clone());
         // The checks may download the server jar, so they run on the thread too.
         std::thread::spawn(move || {
             let log = |line| {
@@ -4756,6 +4931,27 @@ impl Launcher {
         let t = self.theme;
         let confirming = self.confirm_remove.as_deref() == Some(tag);
         let (t1, t2) = (tag.to_string(), tag.to_string());
+        // The build being renamed offers Save and Cancel instead of Use, Rename and Remove.
+        if self.renaming_import.as_deref() == Some(tag) {
+            return div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    button(format!("rename-cancel-{tag}"), "Cancel", Kind::Ghost, &t).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.cancel_import_rename(cx);
+                        }),
+                    ),
+                )
+                .child(
+                    button(format!("rename-save-{tag}"), "Save", Kind::Secondary, &t).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.save_import_rename(cx);
+                        }),
+                    ),
+                );
+        }
         div()
             .flex()
             .items_center()
@@ -4769,6 +4965,16 @@ impl Launcher {
                             cx.notify();
                         },
                     )),
+                )
+            })
+            .when(build_import::is_imported(tag) && !confirming, |d| {
+                let tag = tag.to_string();
+                d.child(
+                    button(format!("rename-{tag}"), "Rename", Kind::Ghost, &t).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.start_import_rename(&tag, window, cx);
+                        }),
+                    ),
                 )
             })
             .child(
@@ -4796,6 +5002,104 @@ impl Launcher {
                     cx.notify();
                 })),
             )
+    }
+
+    /// Opens the rename field for imported build `tag`, filled with the name it lists under now.
+    fn start_import_rename(&mut self, tag: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = build_import::label(tag).unwrap_or_else(|| tag.to_string());
+        self.rename_text = line_edit::LineEdit::new(current, 120, 40);
+        self.renaming_import = Some(tag.to_string());
+        window.focus(&self.rename_focus, cx);
+        cx.notify();
+    }
+
+    /// Saves the name typed for the build being renamed: an empty name clears it, so the
+    /// build reads `Imported · {date}` again. A failed write leaves the field open under
+    /// the error the card shows.
+    fn save_import_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(tag) = self.renaming_import.clone() else {
+            return;
+        };
+        let name = self.rename_text.text().trim().to_string();
+        match build_import::rename(&tag, &name) {
+            Ok(()) => {
+                self.renaming_import = None;
+                if self.install_error.as_ref().is_some_and(|(t, _)| *t == tag) {
+                    self.install_error = None;
+                }
+                cx.notify();
+            }
+            Err(e) => {
+                self.install_error = Some((tag, e));
+                cx.notify();
+            }
+        }
+    }
+
+    /// Closes the rename field without saving.
+    fn cancel_import_rename(&mut self, cx: &mut Context<Self>) {
+        self.renaming_import = None;
+        cx.notify();
+    }
+
+    /// The name field for the imported build being renamed: the draft, Enter to save,
+    /// Escape to leave it as it was. One field for both looks, styled as each look's
+    /// fields are.
+    fn rename_editor(&self, cx: &mut Context<Self>) -> AnyElement {
+        let t = self.theme;
+        let focused = self.rename_focused;
+        let field = div()
+            .id("rename-import")
+            .track_focus(&self.rename_focus)
+            .flex()
+            .items_center()
+            .h(px(36.))
+            .flex_1()
+            .min_w_0()
+            .px(px(12.))
+            .overflow_hidden()
+            .cursor_text()
+            .child(line_edit::content(
+                &self.rename_text,
+                &t,
+                focused,
+                false,
+                false,
+                tr("Name this build"),
+            ))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.rename_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                match line_edit::handle(&mut this.rename_text, ev, cx) {
+                    line_edit::Key::Pass => return,
+                    line_edit::Key::Enter => this.save_import_rename(cx),
+                    line_edit::Key::Escape => this.cancel_import_rename(cx),
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.rename_text);
+        let styled = if t.glass {
+            field
+                .rounded(px(horizon_theme::glass::radius::LARGE))
+                .bg(glass_ui::white(if focused { 0.09 } else { 0.06 }))
+                .font_family(horizon_theme::glass::FONT)
+                .text_size(px(15.))
+                .text_color(glass_ui::white(horizon_theme::glass::ink::FULL))
+        } else {
+            field
+                .rounded(px(theme::night::RADIUS_CONTROL))
+                .border_1()
+                .border_color(if focused { t.accent } else { t.outline })
+                .bg(t.panel)
+                .font_family(theme::MONO)
+                .text_size(px(14.))
+                .text_color(t.ink)
+        };
+        styled.into_any_element()
     }
 
     /// One installed build made here on the Versions page, a native build or an imported one:
@@ -4859,7 +5163,11 @@ impl Launcher {
                             .flex_1()
                             .min_w_0()
                             .gap(px(4.))
-                            .child(version_tag(tag).text_color(t.ink))
+                            .child(if self.renaming_import.as_deref() == Some(tag) {
+                                self.rename_editor(cx)
+                            } else {
+                                version_tag(tag).text_color(t.ink).into_any_element()
+                            })
                             .child(caps(meta.join("  ·  ")).text_color(t.muted)),
                     )
                     .children(selected.then(|| caps(tr("In use")).text_color(t.accent)))
@@ -4946,7 +5254,7 @@ impl Launcher {
                 .child(
                     text(theme::MICRO)
                         .text_color(t.muted)
-                        .child(tr("Importing…")),
+                        .child(self.importing_stage_label()),
                 )
                 .into_any_element()
         } else {
@@ -5023,7 +5331,8 @@ impl Launcher {
                 )),
                 &on_disk,
                 cx,
-            ));
+            ))
+            .child(self.port_versions_section(cx));
         let releases = match &self.releases {
             Load::Loading => return page.child(centered(tr("Loading releases…"), &t)),
             Load::Failed(e) => {
@@ -5296,6 +5605,7 @@ impl Render for Launcher {
         }
         self.servers.note_focus(window, cx);
         self.friend_focused = self.friend_focus.is_focused(window);
+        self.rename_focused = self.rename_focus.is_focused(window);
         self.mods.note_focus(window);
         self.github.note_focus(window);
         self.args_focused = self.args_focus.is_focused(window);

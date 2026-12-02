@@ -259,7 +259,7 @@ fn set_evil(m: &mut Mob) {
 
 fn start_jumping(m: &mut Mob) {
     m.ai.jumping = true;
-    m.extra.ints[JUMP_DURATION] = 15;
+    m.extra.ints[JUMP_DURATION] = 10;
     m.extra.ints[JUMP_TICKS] = 0;
     let pitch = ((m.random.next_float() - m.random.next_float()) * 0.2 + 1.0) * 0.8;
     if !m.silent {
@@ -371,7 +371,7 @@ pub fn jump_control(m: &mut Mob) {
     }
 }
 
-/// Rabbit.aiStep runs after the living physics; the fifteenth tick still renders the hop.
+/// Rabbit.aiStep runs after the living physics; the tenth tick still renders the hop.
 pub fn post_tick(m: &mut Mob) {
     for (ticks, duration) in [
         (JUMP_TICKS, JUMP_DURATION),
@@ -440,7 +440,7 @@ fn apply_jump(m: &mut Mob, power: f32) {
 
 /// Rabbit.handleEntityEvent(1): reset the counter without starting the clock early.
 pub fn hop_event(m: &mut Mob) {
-    m.extra.ints[CLIENT_JUMP_DURATION] = 15;
+    m.extra.ints[CLIENT_JUMP_DURATION] = 10;
     m.extra.ints[CLIENT_JUMP_TICKS] = 0;
 }
 
@@ -584,7 +584,8 @@ mod tests {
         assert!(!m.ai.jumping);
         server_ai_step(&mut m, None);
         assert!(m.ai.jumping);
-        assert_eq!(m.extra.ints[JUMP_DURATION], 15);
+        // Vanilla `Rabbit.startJumping` sets jumpDuration = 10 (this version's named jar).
+        assert_eq!(m.extra.ints[JUMP_DURATION], 10);
         assert_eq!(m.anim.states[0].started, None);
         apply_jump(&mut m, 0.2);
         post_tick(&mut m);
@@ -604,10 +605,10 @@ mod tests {
             &animations,
         );
         assert!(poses.get("left_hind_foot")[3] > 0.0);
-        for _ in 1..15 {
+        for _ in 1..10 {
             post_tick(&mut m);
         }
-        assert_eq!(m.extra.ints[JUMP_TICKS], 15);
+        assert_eq!(m.extra.ints[JUMP_TICKS], 10);
         assert!(m.ai.jumping);
         post_tick(&mut m);
         base_tick(&mut m);
@@ -639,7 +640,7 @@ mod tests {
         hop_event(&mut m);
         assert_eq!(m.anim.states[0].started, Some(4.0));
         assert_eq!(m.extra.ints[CLIENT_JUMP_TICKS], 0);
-        assert_eq!(m.extra.ints[CLIENT_JUMP_DURATION], 15);
+        assert_eq!(m.extra.ints[CLIENT_JUMP_DURATION], 10);
         post_tick(&mut m);
         m.age = 12;
         base_tick(&mut m);
@@ -655,7 +656,7 @@ mod tests {
         m.ai.jump = true;
         jump_control(&mut m);
         assert!(m.ai.jumping);
-        assert_eq!(m.extra.ints[JUMP_DURATION], 15);
+        assert_eq!(m.extra.ints[JUMP_DURATION], 10);
         post_tick(&mut m);
         base_tick(&mut m);
         assert_eq!(m.extra.ints[JUMP_TICKS], 1);
@@ -715,7 +716,7 @@ mod tests {
         apply_jump(&mut m, 0.2);
         near(m.velocity.z, 0.1 / 1.25_f64.sqrt());
         near(m.velocity.y, 0.2 + 0.05 / 1.25_f64.sqrt());
-        assert_eq!(m.extra.ints[CLIENT_JUMP_DURATION], 15);
+        assert_eq!(m.extra.ints[CLIENT_JUMP_DURATION], 10);
     }
 
     #[test]

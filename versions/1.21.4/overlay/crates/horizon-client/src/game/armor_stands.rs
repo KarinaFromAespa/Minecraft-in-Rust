@@ -199,7 +199,7 @@ impl ArmorStandAssets {
             .trim_overrides
             .get(asset)
             .map_or(&[][..], Vec::as_slice);
-        TrimTexture::resolve(&self.trims, overrides, material, pattern, kind)
+        TrimTexture::resolve(&self.trims, overrides, material, pattern, kind, asset)
     }
 }
 impl Game<'_> {
@@ -479,9 +479,9 @@ impl Game<'_> {
         let drop = self.drop_offset_from(0.5, 1.975, (pos[0], pos[1], pos[2]), true);
         stand.position.y = f64::from(pos[1]) + drop;
         stand.previous = stand.position;
-        // `EntityType.createDefaultStackConfig`: the item's `custom_data`, then its
-        // `entity_data` merged over the stand; `ArmorStandItem.useOn` then snaps it
-        // to the placement yaw with pitch 0.
+        // `EntityType.updateCustomEntityTag`: the item's `custom_data` merged
+        // over the stand (when it names `minecraft:armor_stand`);
+        // `ArmorStandItem.useOn` then snaps it to the placement yaw with pitch 0.
         let own = horizon_client::entity_nbt::armor_stand_to_nbt(&stand, [0; 4], None);
         let mut raw = horizon_client::block_entity_item::stack_configured_entity(
             stack,
@@ -894,7 +894,7 @@ impl Game<'_> {
         // ServerLevel.tick: only entities in entity-ticking chunks tick.
         let ticking = self.entity_ticking_area();
         // EntityGetter.getEntityCollisions: the boxes that stop a stand's move
-        // (a living shulker, a boat, a happy ghast held still), gathered when
+        // (a living shulker, a boat), gathered when
         // the first stand travels. A server's stand rides nothing (`vehicle`
         // is set on a server's client only), but mobs can ride it (`/ride`):
         // `isPassengerOfSameVehicle` leaves those riders out.
@@ -1949,14 +1949,10 @@ impl Game<'_> {
         {
             let pose = head * glam::Mat4::from_scale(glam::Vec3::splat(1.1875));
             let special = horizon_assets::item_model::SpecialModel {
-                kind: if kind == "player" {
-                    horizon_assets::item_model::SpecialKind::PlayerHead
-                } else {
-                    horizon_assets::item_model::SpecialKind::Head {
-                        kind: kind.to_owned(),
-                        texture: None,
-                        animation: 0.0,
-                    }
+                kind: horizon_assets::item_model::SpecialKind::Head {
+                    kind: kind.to_owned(),
+                    texture: None,
+                    animation: 0.0,
                 },
             };
             let mut sink = horizon_client::item_render::WorldSink {
@@ -2515,17 +2511,11 @@ mod stand_lodestone_inventory_tick_tests {
                 }
             }
             let saved = horizon_client::entity_nbt::armor_stand_to_nbt(a, [42321, 0, 0, n], None);
-            assert!(
-                saved.get("equipment").is_some(),
-                "actual no-raw model writer"
-            );
+            let Some(horizon_world::nbt::Tag::List(hands)) = saved.get("HandItems") else {
+                panic!("actual no-raw model writer");
+            };
             for slot in 0..2 {
-                let key = horizon_client::entities::ArmorStand::SLOTS[slot];
-                let saved_target = saved
-                    .get("equipment")
-                    .unwrap()
-                    .get(key)
-                    .unwrap()
+                let saved_target = hands[slot]
                     .get("components")
                     .unwrap()
                     .get("minecraft:lodestone_tracker")

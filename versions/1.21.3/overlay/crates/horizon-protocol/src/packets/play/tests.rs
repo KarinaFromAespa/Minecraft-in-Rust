@@ -628,7 +628,6 @@ fn clientbound_round_trips() {
                 "minecraft:story/root".into(),
                 vec![("crafting_table".into(), Some(1_792_216_800_000))],
             )],
-            show: true,
         }),
     ];
     for p in packets {

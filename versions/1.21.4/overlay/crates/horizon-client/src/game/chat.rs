@@ -866,7 +866,6 @@ impl Game<'_> {
             "block_break_speed",
             "block_interaction_range",
             "burning_time",
-            "camera_distance",
             "explosion_knockback_resistance",
             "entity_interaction_range",
             "fall_damage_multiplier",
@@ -949,7 +948,7 @@ impl Game<'_> {
         // Timelines of the overworld clock and their time markers.
         self.ui.timelines = ids.timelines.iter().cloned().collect();
         self.ui.markers = ids.markers.iter().cloned().collect();
-        // Vanilla's built-in registries (mob effects, components, dialogs...).
+        // Vanilla's built-in registries (mob effects, components...).
         for dir in [&self.options.resources, &self.ui.vanilla_root] {
             if let Some(export) = command_export(dir, self.options.dedicated.is_none()) {
                 self.ui.registries.fill_from_exported(&export);
@@ -1530,20 +1529,11 @@ impl Game<'_> {
                 }
             }
             Some(ClickEvent::RunCommand(command)) => self.click_command(&command),
-            // Screen.defaultHandleGameClickEvent: the dialog opens over the
-            // screen, and closes back to it.
-            Some(ClickEvent::ShowDialog(dialog)) => self.show_dialog_ref(&dialog),
-            // Screen.defaultHandleGameClickEvent: custom actions retain chat.
-            Some(ClickEvent::Custom { id, payload }) => {
-                if let Some(remote) = &self.remote {
-                    remote.session.send_custom_click(&id, payload);
-                }
-            }
-            // Screen.defaultHandleClickEvent: a page link means nothing in chat.
+            // Screen.handleComponentClicked's default arm: a page link means nothing in chat.
             Some(ClickEvent::ChangePage(_)) | None => {}
         }
     }
-    /// `Screen.clickUrlAction`: nothing with Web Links off, else the link
+    /// `Screen.handleComponentClicked`'s OpenUrl arm: nothing with Web Links off, else the link
     /// opens, after the confirmation unless Prompt on Links is off.
     pub(super) fn click_url(&mut self, url: String) {
         if !self.settings.chat_links {
@@ -1627,17 +1617,17 @@ impl Game<'_> {
             self.answer_link_prompt(button == LINK_YES);
         }
     }
-    /// `Screen.clickCommandAction`: run a clicked command as the player
-    /// without adding it to the chat history. A client mod's command goes
-    /// first, as `ClientPacketListener.sendUnattendedCommand` lets client
-    /// commands take it.
+    /// `Screen.handleComponentClicked`'s RunCommand arm: run a clicked command as the player
+    /// without adding it to the chat history, unsigned — and refused, with an error, when it
+    /// has a signed argument (`ClientPacketListener.sendUnsignedCommand`). A client mod's
+    /// command goes first.
     pub(super) fn click_command(&mut self, command: &str) {
         let command = command.strip_prefix('/').unwrap_or(command);
         if self.client_mod_command(command) {
             return;
         }
         if self.remote.is_some() {
-            self.send_unattended_command(command);
+            self.send_unsigned_command(command);
         } else {
             self.run_command(command);
         }
@@ -1694,7 +1684,8 @@ impl Game<'_> {
         self.ui.chat.draw(batch, &self.gui.atlas, now, focused);
     }
     /// `HoverEvent.EntityTooltipInfo.getTooltipLines`: the name when the
-    /// event has one, the entity type and the UUID.
+    /// event has one, the entity type and the UUID. 1.21.4's contents name
+    /// them `type` and `id`; 1.21.5 renamed them `id` and `uuid`.
     fn entity_tooltip_lines(entity: &serde_json::Value) -> Vec<(Text, u32)> {
         let mut lines = Vec::new();
         if let Some(name) = entity.get("name") {
@@ -1702,7 +1693,7 @@ impl Game<'_> {
             lines.push((name, u32::MAX));
         }
         let id = entity
-            .get("id")
+            .get("type")
             .and_then(serde_json::Value::as_str)
             .unwrap_or_default();
         let kind = Text::translate(&format!("entity.{}", id.replace(':', ".")), &[]);
@@ -1710,7 +1701,7 @@ impl Game<'_> {
             Text::translate("gui.entity_tooltip.type", &[kind]),
             u32::MAX,
         ));
-        if let Some(uuid) = entity.get("uuid").and_then(Self::entity_uuid) {
+        if let Some(uuid) = entity.get("id").and_then(Self::entity_uuid) {
             lines.push((Text::literal(uuid), u32::MAX));
         }
         lines
@@ -1859,7 +1850,7 @@ impl Game<'_> {
             max_snow_accumulation_height: r.int("max_snow_accumulation_height"),
             spawn_mobs: r.bool("spawn_mobs"),
             spawn_monsters: r.bool("spawn_monsters"),
-            fire_spread_radius_around_player: r.int("fire_spread_radius_around_player"),
+            do_fire_tick: r.bool("doFireTick"),
             spread_vines: r.bool("spread_vines"),
         }
     }
@@ -1872,7 +1863,6 @@ impl Game<'_> {
         self.world.health_rules.fall_damage = self.ui.rules.bool("fall_damage");
         self.world.health_rules.fire_damage = self.ui.rules.bool("fire_damage");
         self.world.health_rules.freeze_damage = self.ui.rules.bool("freeze_damage");
-        horizon_client::mobs::sulfur_cube::set_tnt_explodes(self.ui.rules.bool("tnt_explodes"));
         use horizon_world::food::Difficulty;
         self.world.health_rules.difficulty = match self.ui.difficulty {
             0 => Difficulty::Peaceful,
@@ -2697,5 +2687,26 @@ mod damage_type_registry_tests {
                 .contains(&"minecraft:is_fire".to_owned()),
             "vanilla's damage type tags stay"
         );
+    }
+
+    /// `HoverEvent.EntityTooltipInfo.getTooltipLines` reads 1.21.4's
+    /// `type` and `id` fields: the name first, the type line naming the
+    /// pig, the UUID line showing the UUID.
+    #[test]
+    fn entity_tooltip_lines_read_1_21_4_fields() {
+        let entity = serde_json::json!({"type": "minecraft:pig",
+            "id": "00000000-0000-0000-0000-000000000001", "name": {"text": "Porky"}});
+        let lines = Game::entity_tooltip_lines(&entity);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0].0.plain(), "Porky");
+        assert_eq!(
+            lines[1].0.translation_key(),
+            Some("gui.entity_tooltip.type")
+        );
+        assert_eq!(
+            lines[1].0.component()["with"][0]["translate"],
+            serde_json::json!("entity.minecraft.pig")
+        );
+        assert_eq!(lines[2].0.plain(), "00000000-0000-0000-0000-000000000001");
     }
 }

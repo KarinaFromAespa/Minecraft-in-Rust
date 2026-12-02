@@ -44,36 +44,26 @@ impl Default for SignText {
         }
     }
 }
-/// The click events `SignBlockEntity.executeClickCommandsIfPresent` acts on.
+/// The click event `SignBlockEntity.executeClickCommandsIfPresent` acts on:
+/// `ClickEvent.RunCommand` only — 1.21.5 has no dialogs and no custom click
+/// actions (both arrived in 1.21.6).
 #[derive(Debug, PartialEq)]
-pub enum ClickAction<'a> {
+pub enum ClickAction {
     /// `ClickEvent.RunCommand`.
     RunCommand(String),
-    /// `ClickEvent.ShowDialog`: a registry id or the dialog itself.
-    ShowDialog(&'a Tag),
-    /// `ClickEvent.Custom`.
-    Custom {
-        id: String,
-        payload: Option<&'a Tag>,
-    },
 }
-/// A saved `click_event` as its action: the three a sign acts on, read the
-/// way `ClickEvent.CODEC` does; any other action or a malformed one is None.
-pub fn click_action(event: &Tag) -> Option<ClickAction<'_>> {
+/// A saved `clickEvent` as its action: the `run_command` one, read the
+/// way `ClickEvent.CODEC` does in 1.21.4 -- the command is the `value`
+/// field, not the 1.21.5 per-action `command` field (accepted too, as the
+/// component parser accepts both). Any other action or a malformed one
+/// is None.
+pub fn click_action(event: &Tag) -> Option<ClickAction> {
     let Some(Tag::String(action)) = event.get("action") else {
         return None;
     };
     match action.to_string_lossy().as_str() {
-        "run_command" => match event.get("command") {
+        "run_command" => match event.get("value").or_else(|| event.get("command")) {
             Some(Tag::String(command)) => Some(ClickAction::RunCommand(command.to_string_lossy())),
-            _ => None,
-        },
-        "show_dialog" => event.get("dialog").map(ClickAction::ShowDialog),
-        "custom" => match event.get("id") {
-            Some(Tag::String(id)) => Some(ClickAction::Custom {
-                id: id.to_string_lossy(),
-                payload: event.get("payload"),
-            }),
             _ => None,
         },
         _ => None,
@@ -119,7 +109,7 @@ impl SignText {
             Some(saved) => root_style(&saved.component),
             None => self.click[i]
                 .iter()
-                .map(|event| ("click_event", event.clone()))
+                .map(|event| ("clickEvent", event.clone()))
                 .collect(),
         };
         if style.is_empty() {
@@ -223,7 +213,7 @@ impl SignData {
             matches!(tag.get("allow_op_features"), Some(Tag::Byte(b)) if *b != 0);
     }
 }
-/// The `click_event` in the style of a stored line: the one of a component
+/// The `clickEvent` in the style of a stored line: the one of a component
 /// object, or of the first component of a list (`createFromList` copies it
 /// and appends the rest as siblings).
 fn click_event(tag: &Tag) -> Option<Tag> {
@@ -231,7 +221,7 @@ fn click_event(tag: &Tag) -> Option<Tag> {
         Tag::List(list) => list.first()?,
         other => other,
     };
-    match root.get("click_event") {
+    match root.get("clickEvent") {
         Some(event @ Tag::Compound(_)) => Some(event.clone()),
         _ => None,
     }
@@ -256,8 +246,8 @@ const STYLE_KEYS: [&str; 11] = [
     "obfuscated",
     "shadow_color",
     "font",
-    "click_event",
-    "hover_event",
+    "clickEvent",
+    "hoverEvent",
     "insertion",
 ];
 fn root_style(component: &Tag) -> Vec<(&'static str, Tag)> {
@@ -419,6 +409,33 @@ mod tests {
             .into_iter()
             .map(|s| (s.text, s.style.color))
             .collect()
+    }
+    /// A 1.21.4 sign's `run_command` click event carries the command in
+    /// `value` (`ClickEvent.CODEC`: `action` + `value`); the 1.21.5
+    /// per-action `command` field is accepted too.
+    #[test]
+    fn a_run_command_click_reads_its_command_from_value() {
+        let value = Tag::compound([
+            ("action", Tag::String("run_command".into())),
+            ("value", Tag::String("/say hi".into())),
+        ]);
+        assert_eq!(
+            click_action(&value),
+            Some(ClickAction::RunCommand("/say hi".into()))
+        );
+        let command = Tag::compound([
+            ("action", Tag::String("run_command".into())),
+            ("command", Tag::String("/say hi".into())),
+        ]);
+        assert_eq!(
+            click_action(&command),
+            Some(ClickAction::RunCommand("/say hi".into()))
+        );
+        let other = Tag::compound([
+            ("action", Tag::String("open_url".into())),
+            ("value", Tag::String("https://example.com".into())),
+        ]);
+        assert_eq!(click_action(&other), None);
     }
     #[test]
     fn a_lines_color_is_read_and_written_back() {

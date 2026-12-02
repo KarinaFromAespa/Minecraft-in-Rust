@@ -14,40 +14,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// RegistryDataLoader.SYNCHRONIZED_REGISTRIES, in vanilla's order.
+/// RegistryDataLoader.SYNCHRONIZED_REGISTRIES, in vanilla's order: the 1.21.4
+/// twelve, plus three the Rust's own client needs from the sync because it
+/// resolves them only from the synchronized registries (`Dynamic::name` has
+/// no builtin fallback) — `frog_variant` and `cat_variant` (the LAN client's
+/// `apply_registry_data` resolves cat/frog variants from them) and
+/// `world_clock` (the LAN clock path). Vanilla 1.21.4 syncs none of the three.
 pub const SYNCHRONIZED: &[&str] = &[
     "minecraft:worldgen/biome",
     "minecraft:chat_type",
     "minecraft:trim_pattern",
     "minecraft:trim_material",
     "minecraft:wolf_variant",
-    "minecraft:wolf_sound_variant",
-    "minecraft:pig_variant",
-    "minecraft:pig_sound_variant",
     "minecraft:frog_variant",
     "minecraft:cat_variant",
-    "minecraft:cat_sound_variant",
-    "minecraft:cow_sound_variant",
-    "minecraft:cow_variant",
-    "minecraft:chicken_sound_variant",
-    "minecraft:chicken_variant",
-    "minecraft:zombie_nautilus_variant",
     "minecraft:painting_variant",
-    "minecraft:sulfur_cube_archetype",
     "minecraft:dimension_type",
     "minecraft:damage_type",
     "minecraft:banner_pattern",
     "minecraft:enchantment",
     "minecraft:jukebox_song",
     "minecraft:instrument",
-    "minecraft:test_environment",
-    "minecraft:test_instance",
-    "minecraft:dialog",
     "minecraft:world_clock",
-    "minecraft:timeline",
-    "minecraft:decorated_pot_pattern",
-    "minecraft:block_transformer",
-    "minecraft:worldgen/block_state_provider",
 ];
 pub const BIOME_REGISTRY: &str = "minecraft:worldgen/biome";
 /// The table a client plays a server with: `known` and the biomes of the
@@ -78,11 +66,6 @@ pub fn client_biomes(
 }
 /// KnownPack.vanilla("core") for this version.
 pub const CORE_PACK: (&str, &str, &str) = ("minecraft", "core", horizon_protocol::GAME_VERSION);
-
-/// Synchronized registries a world's data packs add entries to (or replace
-/// them in). The others stay the game's own: Horizon's gameplay reads them
-/// from the prepared resources only.
-const PACK_REGISTRIES: &[&str] = &["minecraft:dialog"];
 
 /// A data-driven registry: entry names in network order and their NBT.
 #[derive(Clone)]
@@ -151,37 +134,6 @@ fn walk(dir: &Path, out: &mut BTreeMap<String, Value>) {
     }
 }
 
-/// A synchronized registry's entries from the world's data packs (`<dir>/`
-/// files, the top pack's for each id) over the game's own. Each entry is
-/// ((namespace, path), JSON, from a pack); `file_order` sorts them.
-fn pack_entries(
-    dir: &str,
-    overlay: &horizon_world::loot::PackOverlay,
-    entries: &mut Vec<((String, String), Value, bool)>,
-) {
-    for (id, files) in overlay.kind(dir) {
-        let Some((ns, path)) = id.split_once(':') else {
-            continue;
-        };
-        let top = horizon_world::loot::PackOverlay::top(files);
-        let value = match serde_json::from_slice::<Value>(top) {
-            Ok(value) => value,
-            Err(e) => {
-                log::warn!("Horizon: data pack {dir} {id} is not read: {e}");
-                continue;
-            }
-        };
-        let key = (ns.to_owned(), path.to_owned());
-        match entries.iter_mut().find(|(k, ..)| *k == key) {
-            Some(entry) => {
-                entry.1 = value;
-                entry.2 = true;
-            }
-            None => entries.push((key, value, true)),
-        }
-    }
-}
-
 /// ResourceManagerRegistryLoadTask.load: the entries register sorted by the
 /// file `Identifier` FileToIdConverter.listMatchingResources keys them by
 /// (`<dir>/<path>.json`), path first, then namespace (Identifier.compareTo).
@@ -212,7 +164,8 @@ pub fn json_to_nbt(v: &Value) -> Tag {
 /// A component's JSON as NbtOps writes it. A list whose elements differ in type
 /// (translation arguments mixing numbers and components) stays one list: the NBT
 /// writer wraps each element that isn't a compound under the empty key, as
-/// `ListTag.wrapIfNeeded` does, so wrapping it here too would leave the client a
+/// `NbtOps$HeterogenousListCollector.wrapElement` does (1.21.5 moved the wrap
+/// into `ListTag.wrapIfNeeded`), so wrapping it here too would leave the client a
 /// `{"": 1}` argument it cannot read.
 pub fn component_nbt(v: &Value) -> Tag {
     match v {
@@ -386,8 +339,6 @@ impl SyncData {
                     ));
                 }
                 damage_entries = Some(decoded);
-            } else if PACK_REGISTRIES.contains(key) {
-                pack_entries(path, overlay, &mut entries);
             }
             if *key == BIOME_REGISTRY
                 && let Some(table) = biomes.filter(|b| b.has_packs())
@@ -428,10 +379,8 @@ impl SyncData {
             );
             registries.push(((*key).to_owned(), e));
         }
-        // The world's packs' dialogs joined the registry above
-        // (`pack_entries`); their tags join the root's here, the dialogs'
-        // (the Quick Actions key and `show_dialog`) and every other
-        // registry's a pack has tag files for (a block made climbable).
+        // The world's packs' tags join the root's here: every registry's
+        // a pack has tag files for (a block made climbable).
         drop(registries_step);
         let tags_step = startup::step("sync.tags");
         let mut tags = Self::load_tags(&root, &builtin, &dynamic);
@@ -526,9 +475,9 @@ impl SyncData {
     }
 
     /// ClientboundRegistryDataPacket per registry. With `known_pack` the
-    /// client rebuilds the entries from its own data, so none is sent, the
-    /// dialogs among them (`RegistrySynchronization.packRegistry`): only an
-    /// entry a world's pack added or replaced (`from_pack`) carries its data.
+    /// client rebuilds the entries from its own data, so none is sent
+    /// (`RegistrySynchronization.packRegistry`): only an entry a world's
+    /// pack added or replaced (`from_pack`) carries its data.
     /// The registries for a client, with the data of a dimension type the
     /// world's data packs changed (`levels`) even when it knows the vanilla
     /// pack.
@@ -588,8 +537,7 @@ impl SyncData {
     /// The tags the server sends (`TagNetworkSerialization.serializeTagsToNetwork`
     /// reads the registries' tags as `TagLoader` loaded them from the whole
     /// pack stack): every synchronized registry the world's packs have tag
-    /// files for is merged again over the resource root's, and
-    /// `minecraft:dialog` always (its tags name the packs' dialogs too).
+    /// files for is merged again over the resource root's.
     /// Without packs, the root's tags stand.
     fn merge_pack_tags(
         tags: &mut UpdateTags,
@@ -613,7 +561,7 @@ impl SyncData {
                 Some((ns, path)) => format!("{ns}/{path}"),
                 None => key.clone(),
             };
-            if key != "minecraft:dialog" && overlay.tag_kind(&kind).next().is_none() {
+            if overlay.tag_kind(&kind).next().is_none() {
                 continue;
             }
             Self::merge_registry_tags(tags, root, overlay, builtin, dynamic, key, &kind);
@@ -915,86 +863,6 @@ mod tests {
         assert!(fresh.id("minecraft:damage_type", "demo:heat").is_none());
     }
 
-    #[test]
-    fn world_packs_supply_dialog_entries_and_tags() {
-        use horizon_world::loot::PackOverlay;
-        let vanilla = |p: &str| {
-            (
-                ("minecraft".to_owned(), p.to_owned()),
-                serde_json::json!({ "type": "minecraft:dialog_list" }),
-                false,
-            )
-        };
-        let mut found = vec![vanilla("quick_actions"), vanilla("server_links")];
-        let files = vec![
-            (
-                "dialog/test:menu".to_owned(),
-                vec![br#"{"type":"minecraft:multi_action","title":"Menu"}"#.to_vec()],
-            ),
-            (
-                "dialog/minecraft:quick_actions".to_owned(),
-                vec![br#"{"type":"minecraft:dialog_list","title":"Quick"}"#.to_vec()],
-            ),
-            (
-                "tags/minecraft:dialog/quick_actions".to_owned(),
-                vec![br##"{"values":["test:menu","#minecraft:more"]}"##.to_vec()],
-            ),
-            (
-                "tags/minecraft:dialog/more".to_owned(),
-                vec![br#"{"values":["minecraft:server_links"]}"#.to_vec()],
-            ),
-        ];
-        let overlay = PackOverlay { files: &files };
-        pack_entries("dialog", &overlay, &mut found);
-        file_order(&mut found);
-        let names: Vec<String> = found
-            .iter()
-            .map(|((ns, p), _, _)| format!("{ns}:{p}"))
-            .collect();
-        // Identifier order: by path, then namespace.
-        assert_eq!(
-            names,
-            [
-                "test:menu",
-                "minecraft:quick_actions",
-                "minecraft:server_links"
-            ]
-        );
-        assert_eq!(found[1].1["title"], "Quick", "a pack overrides an entry");
-        let dynamic = Dynamic {
-            registries: HashMap::from([(
-                "minecraft:dialog".to_owned(),
-                names.iter().map(|n| (n.clone(), None)).collect(),
-            )]),
-            ..Default::default()
-        };
-        let mut tags = UpdateTags {
-            registries: Vec::new(),
-        };
-        SyncData::merge_pack_tags(
-            &mut tags,
-            Path::new("a-resource-root-without-tags"),
-            &overlay,
-            &Builtin::default(),
-            &dynamic,
-        );
-        let dialog = tags
-            .registries
-            .iter()
-            .find(|r| r.registry == "minecraft:dialog")
-            .expect("the dialog tags are sent");
-        let quick = dialog
-            .tags
-            .iter()
-            .find(|t| t.name == "minecraft:quick_actions")
-            .unwrap();
-        assert_eq!(
-            quick.ids,
-            [0, 2],
-            "the pack's dialog, then the nested tag's"
-        );
-    }
-
     /// #7843: the server sends its tags as `TagLoader` merged them from the
     /// whole pack stack. A world pack that adds dirt to `climbable` and
     /// replaces `mineable/pickaxe` reaches the block tags sent, over the
@@ -1088,15 +956,15 @@ mod tests {
     }
 
     /// RegistrySynchronization.packRegistry: a client that knows the core
-    /// pack gets the vanilla dialogs without data; a pack's dialog has it.
+    /// pack gets the vanilla entries without data; a pack's entry has it.
     #[test]
-    fn known_pack_dialogs_are_sent_without_data() {
+    fn known_pack_entries_are_sent_without_data() {
         let mut sync = SyncData::empty();
         sync.registries.push((
-            "minecraft:dialog".to_owned(),
+            "minecraft:chat_type".to_owned(),
             Entries {
-                names: vec!["minecraft:quick_actions".into(), "test:menu".into()],
-                data: vec![json_to_nbt(&serde_json::json!({ "type": "minecraft:dialog_list" })); 2],
+                names: vec!["minecraft:chat".into(), "test:shout".into()],
+                data: vec![json_to_nbt(&serde_json::json!({ "type": "minecraft:chat" })); 2],
                 from_pack: vec![false, true],
             },
         ));
@@ -1112,13 +980,13 @@ mod tests {
     }
 
     #[test]
-    fn cached_dialog_nbt_keeps_the_existing_wire_payload() {
-        let data = json_to_nbt(&serde_json::json!({"type":"minecraft:dialog_list"}));
+    fn cached_registry_nbt_keeps_the_existing_wire_payload() {
+        let data = json_to_nbt(&serde_json::json!({"type":"minecraft:chat"}));
         let mut sync = SyncData::empty();
         sync.registries.push((
-            "minecraft:dialog".into(),
+            "minecraft:chat_type".into(),
             Entries {
-                names: vec!["minecraft:quick_actions".into()],
+                names: vec!["minecraft:chat".into()],
                 data: vec![data],
                 from_pack: vec![false],
             },
@@ -1127,9 +995,9 @@ mod tests {
         let data = packets[0].entries[0].data.as_ref().unwrap();
         let encoded =
             horizon_world::nbt::write_network(data, horizon_world::nbt::Limits::default()).unwrap();
-        // Compound, string key/type, 21-byte value, compound end.
-        let mut expected = vec![10, 8, 0, 4, b't', b'y', b'p', b'e', 0, 21];
-        expected.extend_from_slice(b"minecraft:dialog_list");
+        // Compound, string key/type, 14-byte value, compound end.
+        let mut expected = vec![10, 8, 0, 4, b't', b'y', b'p', b'e', 0, 14];
+        expected.extend_from_slice(b"minecraft:chat");
         expected.push(0);
         assert_eq!(encoded, expected);
     }
@@ -1183,7 +1051,8 @@ mod component_tests {
     use horizon_world::nbt::{Limits, read_network, write_network};
 
     /// `/give`'s reply: a count, then components. On the wire each element is wrapped
-    /// once, and read back (ListTag.addAndUnwrap) it is the number again.
+    /// once, and read back (the collector unwraps the `{"": ...}` wrapper, as
+    /// 1.21.5's `ListTag.addAndUnwrap` does) it is the number again.
     #[test]
     fn mixed_translation_arguments_are_wrapped_once() {
         let json = serde_json::json!({
@@ -1195,7 +1064,7 @@ mod component_tests {
             panic!("no arguments: {tag:?}");
         };
         assert_eq!(args[0], Tag::Int(1));
-        // Read back as ListTag.addAndUnwrap does: a wrapper wrapped twice stays a compound.
+        // Read back as the heterogeneous collector does: a wrapper wrapped twice stays a compound.
         let bytes = write_network(&tag, Limits::default()).unwrap();
         assert_eq!(read_network(&bytes, Limits::default()).unwrap().0, tag);
     }

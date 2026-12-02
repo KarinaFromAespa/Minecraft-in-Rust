@@ -1181,8 +1181,7 @@ impl Goal for CatTempt {
         // Cat.tick: a wild cat being tempted begs every 100 ticks.
         if m.age.is_multiple_of(100) {
             cx.events.push(MobEvent::Sound(
-                super::finalize::variant_sound(m, "beg_for_food")
-                    .unwrap_or("entity.cat.beg_for_food"),
+                "entity.cat.beg_for_food",
                 m.center(),
                 1.0,
                 1.0,
@@ -1558,7 +1557,7 @@ pub fn cat_ai_step(m: &mut Mob, events: &mut Vec<MobEvent>) {
     cat_amounts(m);
     if (m.extra.flag || m.extra.relax_one) && m.age.is_multiple_of(5) {
         let volume = 0.6 + 0.4 * (m.random.next_float() - m.random.next_float());
-        let sound = super::finalize::variant_sound(m, "purr").unwrap_or("entity.cat.purr");
+        let sound = "entity.cat.purr";
         events.push(MobEvent::Sound(sound, m.center(), volume, 1.0));
     }
 }
@@ -2185,7 +2184,7 @@ mod universal_anger_tests {
                 w.universal_anger = universal_anger;
                 let kind = Arc::new(types.types["minecraft:wolf"].clone());
                 let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
-                // `anger_end_time` still running, `angry_at` gone: angry, with
+                // `AngerTime` still running, `AngryAt` gone: angry, with
                 // nobody left that it was angered by.
                 m.extra.anger = 600;
                 m.extra.angry_at = None;

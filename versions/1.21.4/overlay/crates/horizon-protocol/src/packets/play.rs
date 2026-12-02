@@ -8,7 +8,7 @@ use crate::{
     },
     chunk::{ChunkData, LightData},
     entity_data::{EntityData, Particle, Value},
-    item::{Component, DelimitedSlot, Hashed, HashedSlot, Slot, Stack},
+    item::{Component, DelimitedSlot, Slot, Stack},
     packet, packet_enum,
     packets::{
         Empty,
@@ -258,31 +258,6 @@ impl Codec<i32> for HolderId {
         w.varint(v + 1)
     }
 }
-/// `Holder<Dialog>` as Dialog.STREAM_CODEC sends it: an entry of the
-/// `minecraft:dialog` registry the server sent in configuration, or the
-/// dialog itself.
-#[derive(Clone, Debug, PartialEq)]
-pub enum DialogHolder {
-    Registry(i32),
-    Direct(Tag),
-}
-impl Codec<DialogHolder> for DialogHolder {
-    fn read(r: &mut Reader) -> Result<Self> {
-        Ok(match r.varint()? {
-            0 => Self::Direct(r.nbt()?),
-            id => Self::Registry(id - 1),
-        })
-    }
-    fn write(v: &Self, w: &mut Writer) {
-        match v {
-            Self::Registry(id) => w.varint(id + 1),
-            Self::Direct(tag) => {
-                w.varint(0);
-                w.nbt(tag);
-            }
-        }
-    }
-}
 packet!(
     /// ChatType.Bound.
     ChatTypeBound { chat_type: i32 => HolderId, name: Tag => Nbt, target: Option<Tag> => Opt<Nbt> }
@@ -343,12 +318,17 @@ packet!(
 );
 impl ChunkBiomeData {
     /// `LevelChunk.replaceBiomes`' read: `count` sections' biome
-    /// containers, one after another.
+    /// containers, one after another, each with its data array's length
+    /// as 1.21.4 writes it.
     pub fn biomes(&self, count: usize, biome_bits: u8) -> Result<Vec<crate::chunk::Paletted>> {
         let mut r = Reader::new(&self.buffer);
         (0..count)
             .map(|_| {
-                crate::chunk::Paletted::read(&mut r, crate::chunk::Strategy::Biomes, biome_bits)
+                crate::chunk::Paletted::read_prefixed(
+                    &mut r,
+                    crate::chunk::Strategy::Biomes,
+                    biome_bits,
+                )
             })
             .collect()
     }
@@ -356,7 +336,7 @@ impl ChunkBiomeData {
     pub fn from_biomes(pos: [i32; 2], biomes: &[crate::chunk::Paletted]) -> Self {
         let mut w = Writer::new();
         for b in biomes {
-            b.write(&mut w);
+            b.write_prefixed(&mut w, crate::chunk::Strategy::Biomes);
         }
         Self {
             pos,
@@ -1344,7 +1324,6 @@ pub struct UpdateAdvancements {
     pub added: Vec<Advancement>,
     pub removed: Vec<String>,
     pub progress: Vec<(String, Vec<(String, Option<i64>)>)>,
-    pub show: bool,
 }
 impl Codec<UpdateAdvancements> for UpdateAdvancements {
     fn read(r: &mut Reader) -> Result<Self> {
@@ -1414,13 +1393,13 @@ impl Codec<UpdateAdvancements> for UpdateAdvancements {
             }
             progress.push((id, criteria));
         }
-        let show = r.bool()?;
+        // No trailing `showAdvancements` bool in 1.21.4: the packet ends
+        // with the progress (the field is a 1.21.5 addition).
         Ok(Self {
             reset,
             added,
             removed,
             progress,
-            show,
         })
     }
     fn write(v: &Self, w: &mut Writer) {
@@ -1474,7 +1453,6 @@ impl Codec<UpdateAdvancements> for UpdateAdvancements {
                 }
             }
         }
-        w.bool(v.show);
     }
 }
 packet!(
@@ -1748,126 +1726,13 @@ packet_enum!(Clientbound, crate::ids::play::clientbound {
     Explode(Explode) = EXPLODE,
     UpdateMobEffect(UpdateMobEffect) = UPDATE_MOB_EFFECT,
     UpdateTags(UpdateTags) = UPDATE_TAGS,
-    // No TrackedWaypoint / ClearDialog / ShowDialog: 1.21.5 has no
+    // No TrackedWaypoint / ClearDialog / ShowDialog: 1.21.4 has no
     // waypoint or dialog packets (both arrived in 1.21.6).
 });
 packet!(
     /// ClientboundClearTitlesPacket: whether to also reset the timings.
     Bool1 { value: bool => Bool }
 );
-
-/// ClientboundTrackedWaypointPacket.Operation, by ordinal.
-pub mod waypoint_operation {
-    pub const TRACK: i32 = 0;
-    pub const UNTRACK: i32 = 1;
-    pub const UPDATE: i32 = 2;
-}
-
-/// TrackedWaypoint's identifier: `Either<UUID, String>`.
-#[derive(Clone, Debug, PartialEq)]
-pub enum WaypointId {
-    Uuid(u128),
-    Name(String),
-}
-
-/// What a TrackedWaypoint points at (its `Type` and contents).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WaypointTarget {
-    /// `TrackedWaypoint.empty`: an untracked waypoint.
-    Empty,
-    /// A block position (`Vec3iWaypoint`).
-    Block([i32; 3]),
-    /// A chunk (`ChunkWaypoint`).
-    Chunk([i32; 2]),
-    /// An angle in radians (`AzimuthWaypoint`).
-    Azimuth(f32),
-}
-
-/// ClientboundTrackedWaypointPacket: the locator bar's waypoints.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrackedWaypoint {
-    /// `waypoint_operation`.
-    pub operation: i32,
-    pub id: WaypointId,
-    /// Waypoint.Icon: the style (a `waypoint_style_asset` key) and an RGB colour.
-    pub style: String,
-    pub color: Option<i32>,
-    pub target: WaypointTarget,
-}
-
-impl Codec<TrackedWaypoint> for TrackedWaypoint {
-    fn read(r: &mut Reader) -> Result<TrackedWaypoint> {
-        let operation = r.varint()?;
-        if !(0..=2).contains(&operation) {
-            return Err(Error::new(format!("waypoint operation {operation}")));
-        }
-        let id = if r.bool()? {
-            WaypointId::Uuid(r.uuid()?)
-        } else {
-            WaypointId::Name(r.string(32767)?)
-        };
-        let style = Ident::read(r)?;
-        // ByteBufCodecs.RGB_COLOR: three bytes, read back as an opaque ARGB colour.
-        let color = if r.bool()? {
-            let [red, green, blue] = [r.u8()?, r.u8()?, r.u8()?].map(i32::from);
-            Some(-16_777_216 | red << 16 | green << 8 | blue)
-        } else {
-            None
-        };
-        let target = match r.varint()? {
-            0 => WaypointTarget::Empty,
-            1 => WaypointTarget::Block([r.varint()?, r.varint()?, r.varint()?]),
-            2 => WaypointTarget::Chunk([r.varint()?, r.varint()?]),
-            3 => WaypointTarget::Azimuth(r.f32()?),
-            other => return Err(Error::new(format!("waypoint type {other}"))),
-        };
-        Ok(TrackedWaypoint {
-            operation,
-            id,
-            style,
-            color,
-            target,
-        })
-    }
-    fn write(v: &TrackedWaypoint, w: &mut Writer) {
-        w.varint(v.operation);
-        match &v.id {
-            WaypointId::Uuid(uuid) => {
-                w.bool(true);
-                w.uuid(*uuid);
-            }
-            WaypointId::Name(name) => {
-                w.bool(false);
-                w.string(name);
-            }
-        }
-        w.string(&v.style);
-        w.bool(v.color.is_some());
-        if let Some(color) = v.color {
-            for shift in [16, 8, 0] {
-                w.u8((color >> shift) as u8);
-            }
-        }
-        match v.target {
-            WaypointTarget::Empty => w.varint(0),
-            WaypointTarget::Block([x, y, z]) => {
-                w.varint(1);
-                w.varint(x);
-                w.varint(y);
-                w.varint(z);
-            }
-            WaypointTarget::Chunk([x, z]) => {
-                w.varint(2);
-                w.varint(x);
-                w.varint(z);
-            }
-            WaypointTarget::Azimuth(angle) => {
-                w.varint(3);
-                w.f32(angle);
-            }
-        }
-    }
-}
 
 // ---- serverbound -------------------------------------------------------
 
@@ -1943,20 +1808,22 @@ packet!(
     /// ServerboundClientCommandPacket.Action: 0 respawn, 1 request stats.
     ClientCommand { action: i32 => VarInt }
 );
-/// Changed slots: (slot, hashed stack) pairs.
+/// Changed slots: (slot, full stack) pairs. 1.21.4 sends the whole
+/// `ItemStack` for each changed slot and the carried item (1.21.5 sends
+/// `HashedStack` hashes instead).
 pub struct ChangedSlots;
-impl Codec<Vec<(i16, Option<Hashed>)>> for ChangedSlots {
-    fn read(r: &mut Reader) -> Result<Vec<(i16, Option<Hashed>)>> {
+impl Codec<Vec<(i16, Option<Stack>)>> for ChangedSlots {
+    fn read(r: &mut Reader) -> Result<Vec<(i16, Option<Stack>)>> {
         let n = r.count(128)?;
         (0..n)
-            .map(|_| Ok((r.i16()?, HashedSlot::read(r)?)))
+            .map(|_| Ok((r.i16()?, Slot::read(r)?)))
             .collect()
     }
-    fn write(v: &Vec<(i16, Option<Hashed>)>, w: &mut Writer) {
+    fn write(v: &Vec<(i16, Option<Stack>)>, w: &mut Writer) {
         w.varint(v.len() as i32);
         for (slot, h) in v {
             w.i16(*slot);
-            HashedSlot::write(h, w);
+            Slot::write(h, w);
         }
     }
 }
@@ -1968,8 +1835,8 @@ packet!(
         slot: i16 => Short,
         button: i8 => Byte,
         input: i32 => VarInt,
-        changed: Vec<(i16, Option<Hashed>)> => ChangedSlots,
-        carried: Option<Hashed> => HashedSlot,
+        changed: Vec<(i16, Option<Stack>)> => ChangedSlots,
+        carried: Option<Stack> => Slot,
     }
 );
 /// ServerboundSeenAdvancementsPacket: the tab the player opened (action 0, `OPENED_TAB`), or
@@ -2069,7 +1936,6 @@ pub struct SetStructureBlock {
     pub rotation: i32,
     pub data: String,
     pub ignore_entities: bool,
-    pub strict: bool,
     pub show_air: bool,
     pub show_bounding_box: bool,
     pub integrity: f32,
@@ -2079,7 +1945,6 @@ impl SetStructureBlock {
     const FLAG_IGNORE_ENTITIES: i8 = 1;
     const FLAG_SHOW_AIR: i8 = 2;
     const FLAG_SHOW_BOUNDING_BOX: i8 = 4;
-    const FLAG_STRICT: i8 = 8;
 }
 impl Codec<SetStructureBlock> for SetStructureBlock {
     /// `ServerboundSetStructureBlockPacket(FriendlyByteBuf)`: the offsets,
@@ -2114,7 +1979,6 @@ impl Codec<SetStructureBlock> for SetStructureBlock {
             rotation,
             data,
             ignore_entities: flags & Self::FLAG_IGNORE_ENTITIES != 0,
-            strict: flags & Self::FLAG_STRICT != 0,
             show_air: flags & Self::FLAG_SHOW_AIR != 0,
             show_bounding_box: flags & Self::FLAG_SHOW_BOUNDING_BOX != 0,
             integrity,
@@ -2146,9 +2010,6 @@ impl Codec<SetStructureBlock> for SetStructureBlock {
         }
         if v.show_bounding_box {
             flags |= Self::FLAG_SHOW_BOUNDING_BOX;
-        }
-        if v.strict {
-            flags |= Self::FLAG_STRICT;
         }
         w.i8(flags);
     }
@@ -2335,7 +2196,7 @@ packet_enum!(Serverbound, crate::ids::play::serverbound {
     ContainerClose(ContainerClose) = CONTAINER_CLOSE,
     CookieResponse(CookieResponse) = COOKIE_RESPONSE,
     CustomPayload(CustomPayload) = CUSTOM_PAYLOAD,
-    // No CustomClickAction: 1.21.5 has no dialog packets (arrived in 1.21.6).
+    // No CustomClickAction: 1.21.4 has no dialog packets (arrived in 1.21.6).
     EditBook(EditBook) = EDIT_BOOK,
     Interact(Interact) = INTERACT,
     KeepAlive(KeepAlive) = KEEP_ALIVE,

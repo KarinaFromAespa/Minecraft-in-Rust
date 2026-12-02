@@ -3636,12 +3636,9 @@ impl Game<'_> {
                     }
                 }
                 MobEvent::GiftLoot { mob, table, at } => {
-                    // Turtle.ageBoundaryReached and Panda.afterSneeze: only
-                    // with mob loot on.
-                    if matches!(
-                        table,
-                        "minecraft:gameplay/turtle_grow" | "minecraft:gameplay/panda_sneeze"
-                    ) && !self.ui.rules.bool("mob_drops")
+                    // Panda.afterSneeze: only with mob loot on.
+                    if matches!(table, "minecraft:gameplay/panda_sneeze")
+                        && !self.ui.rules.bool("mob_drops")
                     {
                         continue;
                     }
@@ -7156,10 +7153,12 @@ impl Game<'_> {
             self.trigger_item_entity("minecraft:player_interacted_with_entity", stack, &target);
         }
         // Turtle.ageBoundaryReached: food that finishes a baby's growth.
-        if baby_turtle && !self.mobs[index].is_baby() {
-            self.handle_mob_events(vec![MobEvent::GiftLoot {
+        // Only with mob loot on (`GameRules.RULE_DOMOBLOOT`).
+        if baby_turtle && !self.mobs[index].is_baby() && self.ui.rules.bool("mob_drops") {
+            self.handle_mob_events(vec![MobEvent::DropItem {
                 mob: self.mobs[index].id,
-                table: "minecraft:gameplay/turtle_grow",
+                item: "minecraft:turtle_scute".into(),
+                count: 1,
                 at: feet,
             }])?;
         }
@@ -7330,11 +7329,14 @@ impl Game<'_> {
         let (id, at) = (m.id, m.position);
         let feet = [at.x, at.y, at.z];
         let tool = self.held().cloned();
-        let table = "minecraft:brush/armadillo";
-        let mut stacks = self.sequence_loot(table, table, tool.as_ref());
+        // 1.21.5's brushOffScute spawns one scute outright; the
+        // brush/armadillo loot table came in 1.21.9, so there is no table
+        // to roll here — the hook takes no table name (`NativeLootDrops`:
+        // empty when none rolled).
+        let mut stacks = vec![ItemStack::new("minecraft:armadillo_scute", 1)];
         let kind = super::native_hooks::mob_kind(&self.mobs[index]);
         self.native_use_drops(
-            table,
+            "",
             feet,
             None,
             Some((id, &kind)),
@@ -10228,3 +10230,60 @@ mod leash_without_item_criterion_tests;
 #[cfg(test)]
 #[path = "leash_without_item_postbaseline_controls.rs"]
 mod leash_without_item_postbaseline_controls;
+
+#[cfg(test)]
+mod missing_drop_tests {
+    use super::super::native_machines::tests::server_game;
+    use horizon_client::mobs::{Mob, MobEvent};
+    use horizon_core::geometry::Vec3;
+
+    /// Brushing an adult armadillo drops one scute (`Armadillo.brushOffScute`
+    /// spawns it directly — the brush/armadillo table arrived in 1.21.9).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn brushing_an_armadillo_drops_one_scute() {
+        let mut game = server_game();
+        let kind = game
+            .res
+            .mob_types()
+            .get("minecraft:armadillo")
+            .unwrap()
+            .clone();
+        game.mobs
+            .push(Mob::new(1, kind, Vec3::new(8.5, 64.0, 8.5), 0.0));
+        game.dropped.clear();
+        let start = game.dropped.len();
+        assert!(game.interact_armadillo(0, "minecraft:brush"));
+        let scutes: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:armadillo_scute")
+            .collect();
+        assert_eq!(scutes.len(), 1, "one scute drops");
+        assert_eq!(scutes[0].stack.count, 1);
+        assert_eq!(scutes[0].pickup_delay, 10, "spawnAtLocation pickup delay");
+    }
+
+    /// A baby turtle growing up drops one scute (`Turtle.ageBoundaryReached`
+    /// spawns it directly — the gameplay/turtle_grow table arrived in 1.21.9).
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_grown_turtle_drops_one_scute() {
+        let mut game = server_game();
+        game.dropped.clear();
+        let start = game.dropped.len();
+        game.handle_mob_events(vec![MobEvent::DropItem {
+            mob: 1,
+            item: "minecraft:turtle_scute".into(),
+            count: 1,
+            at: [8.5, 64.0, 8.5],
+        }])
+        .unwrap();
+        let scutes: Vec<_> = game.dropped[start..]
+            .iter()
+            .filter(|d| &*d.stack.item == "minecraft:turtle_scute")
+            .collect();
+        assert_eq!(scutes.len(), 1, "one scute drops");
+        assert_eq!(scutes[0].stack.count, 1);
+        assert_eq!(scutes[0].pickup_delay, 10, "spawnAtLocation pickup delay");
+    }
+}

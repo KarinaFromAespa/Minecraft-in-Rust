@@ -398,11 +398,6 @@ pub trait TrialSpawnerExt: Sized {
     /// and both configs spawn only `id` (`withSpawning`), saved inline as
     /// `Holder.direct`. The caller then sets the state to `inactive`.
     fn override_entity(&mut self, id: &str);
-    /// `overrideEntityToSpawn(TypedEntityData)` (an op's spawn egg with entity
-    /// data, `FullConfig.overrideEntityData`): as [`Self::override_entity`],
-    /// but each config's spawn data is `id` with `data` merged over it
-    /// (`TypedEntityData.loadInto`).
-    fn override_entity_data(&mut self, id: &str, data: &Compound);
     /// `resetStatistics`.
     fn reset_statistics(&mut self);
     /// `reset`.
@@ -622,16 +617,6 @@ impl TrialSpawnerExt for TrialSpawner {
         for slot in [&mut self.normal, &mut self.ominous] {
             let mut entity = Compound::new();
             entity.insert("id".into(), Tag::String(id.into()));
-            slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
-            slot.saved = Some(slot.config.encode());
-        }
-    }
-    fn override_entity_data(&mut self, id: &str, data: &Compound) {
-        self.reset();
-        for slot in [&mut self.normal, &mut self.ominous] {
-            let mut entity = Compound::new();
-            entity.insert("id".into(), Tag::String(id.into()));
-            crate::data_cmd::merge_compound(&mut entity, data);
             slot.config.spawn_potentials = vec![(SpawnData::new(entity, None, None), 1)];
             slot.saved = Some(slot.config.encode());
         }
@@ -1050,18 +1035,12 @@ impl TrialSpawnerExt for TrialSpawner {
         let data = self.next_or_create(random, events).clone();
         // EntityType.by: an unknown type spawns nothing.
         let id = data.id().filter(|id| l.entity_exists(id))?;
-        let at = match spawner::read_pos(data.entity.get(&JavaString::from("Pos"))) {
-            Some(p) => p,
-            None => {
-                let range = f64::from(self.active_config().spawn_range);
-                let x =
-                    f64::from(pos[0]) + (random.next_double() - random.next_double()) * range + 0.5;
-                let y = f64::from(pos[1] + random.next_int_bound(3).unwrap_or(0) - 1);
-                let z =
-                    f64::from(pos[2]) + (random.next_double() - random.next_double()) * range + 0.5;
-                [x, y, z]
-            }
-        };
+        let at = spawner::spawn_pos(
+            data.entity.get(&JavaString::from("Pos")),
+            pos,
+            self.active_config().spawn_range,
+            random,
+        );
         // Entity types Horizon cannot create spawn nothing.
         let (species, width, height, _) = l.mob_type(&id)?;
         let spawn_box = spawn_selection::spawn_aabb(species, at[0], at[1], at[2], width, height);

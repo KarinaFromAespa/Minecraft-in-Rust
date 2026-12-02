@@ -519,7 +519,12 @@ impl Game<'_> {
                 ParticleOptions::geyser_base(ty, *water_blocks, *burst_impulse_base)
             }
             Some(ParticleData::Trail(target, color, duration)) => ParticleOptions {
-                legacy_trail_lifetime: *duration == -1 && self.older_server(),
+                // The -1 sentinel is the decode's marker for "the wire carried
+                // no duration": 1.21.3's trail option has none (the duration
+                // arrived in 1.21.4), and the pinned server is Current, not
+                // older, so the old `older_server()` gate left every native
+                // trail dead on its first tick.
+                legacy_trail_lifetime: *duration == -1,
                 ..ParticleOptions::trail(*target, *color as u32 & 0xFF_FFFF, *duration)
             },
             Some(ParticleData::Vibration { source, ticks }) => ParticleOptions::vibration(
@@ -1061,8 +1066,9 @@ mod tests {
     /// themselves (`EntityPositionSource`).
     #[test]
     fn vibration_particles_carry_their_listener_and_arrival_ticks() {
-        // `Particle::read` reads a vibration's data from its pinned id, 58.
-        let mut names = vec!["minecraft:empty".to_string(); 58];
+        // `Particle::read` reads a vibration's data from its pinned id, 45
+        // (1.21.3's `ParticleTypes` order).
+        let mut names = vec!["minecraft:empty".to_string(); 45];
         names.push("minecraft:vibration".to_string());
         let (hub, rx_near, rx_far) = test_hub("VibrationTest", names);
 
@@ -1078,7 +1084,7 @@ mod tests {
         assert_eq!(p.max_speed, [0.0; 3]);
         assert_eq!(p.randomization, 0, "DEFAULT");
         assert_eq!(p.pos, at);
-        assert_eq!(p.particle.id, 58);
+        assert_eq!(p.particle.id, 45);
         assert_eq!(
             p.particle.data,
             Some(ParticleData::Vibration { source, ticks: 14 })

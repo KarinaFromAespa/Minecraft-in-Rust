@@ -1604,7 +1604,7 @@ impl GameLevel<'_> {
     /// on a neighbour update) and the block's own `updateShape` doesn't run,
     /// nor the ticks it would schedule. The level is read-only, as vanilla's
     /// `LevelReader`; ticks go through `native_schedule_block_tick` and
-    /// `native_schedule_fluid_tick` with `ticks` (`ScheduledTickAccess`). It
+    /// `native_schedule_fluid_tick` with `ticks` (`LevelAccessor.scheduleTick`). It
     /// runs often, at least six times per `setBlock` that updates shapes
     /// (more for redstone wire's diagonals and knock-on updates): keep it
     /// short.
@@ -8430,8 +8430,7 @@ impl Game<'_> {
     /// `Item.releaseUsing` of `stack`: `entity` let it go with `time_left`
     /// ticks of its `native_use_duration` left, so it was held for
     /// `duration - time_left` (a bow-like item shoots by that charge). Set
-    /// `used` as vanilla's return, and the stack's use cooldown starts
-    /// (`ItemStack.releaseUsing`). After the vanilla item's own release, once
+    /// `used` when the release used the item, and the stack's use cooldown starts.
     /// `native_living_entity_use_item_stop` let it through. Both sides, as
     /// vanilla's: change the world only where this `Game` runs the world,
     /// not on a server's client. API 131.
@@ -10224,7 +10223,7 @@ impl GameLevel<'_> {
     }
     /// Schedules a tick of `block` (a block name) at `pos` in `delay` game
     /// ticks, as a falling block's shape update schedules its fall
-    /// (`ScheduledTickAccess.scheduleTick(pos, block, delay)`, normal
+    /// (`LevelAccessor.scheduleTick(pos, block, delay)`, normal
     /// priority); false for an unknown block or a position that isn't
     /// loaded. A tick of that block already queued there is kept and counts
     /// as scheduled. `ticks` is the hook's. API 32.
@@ -10247,7 +10246,7 @@ impl GameLevel<'_> {
     /// Schedules a tick of `fluid` (`minecraft:water`, `minecraft:lava`,
     /// `minecraft:flowing_water`...) at `pos` in `delay` game ticks, as a
     /// waterlogged block's shape update schedules its water in 5
-    /// (`ScheduledTickAccess.scheduleTick(pos, fluid, delay)`); false for
+    /// (`LevelAccessor.scheduleTick(pos, fluid, delay)`); false for
     /// an unknown fluid or a position that isn't loaded. A tick of that
     /// fluid already queued there is kept and counts as scheduled. `ticks` is
     /// the hook's. API 32.
@@ -10740,7 +10739,7 @@ impl Game<'_> {
     /// The rain and thunder levels of the world in place, each 0.0 to 1.0
     /// (`Level.getRainLevel` and `Level.getThunderLevel`): what a solar panel
     /// or a wind turbine reads. Both 0 in the Nether and the End, which have
-    /// no weather (`Level.canHaveWeather`). API 97.
+    /// no weather (`hasSkyLight && !hasCeiling`). API 97.
     pub(super) fn native_weather(&self) -> (f32, f32) {
         self.weather_levels(1.0)
     }
@@ -10751,7 +10750,7 @@ impl Game<'_> {
         self.world.day_time
     }
     /// The lowest block y and the height of the world in place
-    /// (`LevelHeightAccessor.getMinY` and `getHeight`): how deep a quarry or a
+    /// (`LevelHeightAccessor.getMinBuildHeight` and `getHeight`): how deep a quarry or a
     /// miner may dig. API 97.
     pub(super) fn native_world_height(&self) -> (i32, i32) {
         (self.world.shape.min_y, self.world.shape.height)

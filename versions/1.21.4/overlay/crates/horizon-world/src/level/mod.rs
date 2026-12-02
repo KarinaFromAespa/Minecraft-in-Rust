@@ -216,8 +216,8 @@ pub struct GameRules {
     pub max_snow_accumulation_height: i32,
     pub spawn_mobs: bool,
     pub spawn_monsters: bool,
-    /// `fire_spread_radius_around_player`: -1 spreads everywhere.
-    pub fire_spread_radius_around_player: i32,
+    /// `doFireTick`: whether fire spreads and lava ignites.
+    pub do_fire_tick: bool,
     pub spread_vines: bool,
 }
 impl Default for GameRules {
@@ -231,7 +231,7 @@ impl Default for GameRules {
             max_snow_accumulation_height: 1,
             spawn_mobs: true,
             spawn_monsters: true,
-            fire_spread_radius_around_player: 128,
+            do_fire_tick: true,
             spread_vines: true,
         }
     }
@@ -259,6 +259,13 @@ pub enum LevelEvent {
     /// extinguished, 1009 fire extinguished, 1502 redstone torch burnout,
     /// 2009 dripping water/sponge, 1033/1034 ... per `LevelEvent.java`).
     LevelEvent { id: i32, pos: BlockPos, data: i32 },
+    /// `ClientLevel.addDestroyBlockEffect`: the block-break particles for a
+    /// block a piston destroyed (`PistonBaseBlock.moveBlocks`), with NO
+    /// sound. It is a no-op on the server (`Level.addDestroyBlockEffect`),
+    /// so the emitter gates it to the client copy, and 1.21.4 never sends
+    /// the 2001 level event (particles plus break sound) for it — 1.21.5
+    /// does. The caller plays this only for a non-`#minecraft:fire` state.
+    DestroyParticles { pos: BlockPos, state: BlockStateId },
     /// `Level.playSound(null, pos, sound, BLOCKS, volume, pitch)`.
     Sound {
         pos: BlockPos,
@@ -660,9 +667,12 @@ pub trait LevelAccess {
     fn difficulty(&self) -> i32 {
         2
     }
-    /// `ServerLevel.canSpreadFireAround` (fire-spread radius around players).
+    /// `ServerLevel.canSpreadFireAround`: in 1.21.4 just `doFireTick`
+    /// (`LavaFluid.randomTick`, `FireBlock.tick` and lightning fire all
+    /// spread only while the rule is on; the player-proximity gate and the
+    /// `fire_spread_radius_around_player` rule are later versions').
     fn can_spread_fire_around(&self, _pos: BlockPos) -> bool {
-        true
+        self.game_rules().do_fire_tick
     }
     /// The `INCREASED_FIRE_BURNOUT` environment attribute at `pos` (a biome
     /// attribute).
@@ -793,9 +803,9 @@ pub trait LevelAccess {
     }
     fn emit(&mut self, _event: LevelEvent) {}
     /// `LevelChunk.setBlockState` replaced a block that had a block entity by
-    /// another block: run `BlockEntity.preRemoveSideEffects` when
-    /// `side_effects` (containers spill their contents, a jukebox pops its
-    /// record, a lectern its book...) and remove the block entity. Called
+    /// another block: run the old block's `onRemove` when `side_effects`
+    /// (containers spill their contents, a jukebox pops its record, a
+    /// lectern its book...) and remove the block entity. Called
     /// after the storage write, before `affectNeighborsAfterRemoval`. Returns
     /// how many times the side effects called `updateNeighborsAt(pos, block)`
     /// (a jukebox whose song changed), which the caller then runs.
@@ -1171,29 +1181,6 @@ impl Behaviours {
     ) -> BlockStateId {
         self.sim(level, ticks)
             .update_from_neighbour_shapes(state, pos)
-    }
-    /// `ServerLevel.updateNeighboursOnBlockSet`: what `/setblock` and `/fill` do for a block once it is in
-    /// and its shape updates are done. They place it with `UPDATE_CLIENTS` and not `UPDATE_NEIGHBORS`, so
-    /// `setBlock` notified no one: the replaced block's `affectNeighborsAfterRemoval` (when the block
-    /// changed), then the neighbours' notice with the new block as its source, then the comparators' of a
-    /// block with an analog output.
-    pub fn update_neighbours_on_block_set<L: LevelAccess + ?Sized>(
-        &self,
-        level: &mut L,
-        ticks: &mut Ticks,
-        pos: BlockPos,
-        old: BlockStateId,
-    ) {
-        let mut sim = self.sim(level, ticks);
-        let state = sim.state(pos);
-        let block = sim.block_of(state);
-        if sim.block_of(old) != block {
-            sim.affect_neighbors_after_removal(old, pos, false);
-        }
-        sim.update_neighbors_at(pos, block);
-        if sim.has_analog_output(state) {
-            sim.update_neighbour_for_output_signal(pos, block);
-        }
     }
     /// `Level.updateNeighborsAt(pos, block)`: notify the six neighbours.
     pub fn update_neighbors_at<L: LevelAccess + ?Sized>(

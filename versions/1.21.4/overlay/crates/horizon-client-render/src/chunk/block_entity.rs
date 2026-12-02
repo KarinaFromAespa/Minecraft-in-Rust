@@ -436,7 +436,6 @@ pub struct CreakingHeart {
     /// Ticks left of the hurt effect (`emitter`) and where it heads.
     pub emitter: i32,
     pub emitter_target: Option<[f64; 3]>,
-    pub output_signal: i32,
 }
 #[derive(Clone, Debug, Default)]
 pub struct Lectern {
@@ -661,7 +660,7 @@ pub struct ConfigSlot {
     pub saved: Option<Tag>,
     pub config: TrialConfig,
 }
-/// `TrialSpawner` with its `TrialSpawnerStateData`.
+/// `TrialSpawner` with its `TrialSpawnerData`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrialSpawner {
     pub normal: ConfigSlot,

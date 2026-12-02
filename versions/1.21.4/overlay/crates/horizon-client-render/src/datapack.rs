@@ -340,6 +340,18 @@ pub fn copy_pack(path: &Path, dir: &Path) -> bool {
         for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
             let path = entry.path();
             let to = at.join(entry.file_name());
+            // Security (M-10): a dropped pack must not smuggle a link to a
+            // sensitive file (e.g. ~/.ssh/id_ed25519) into the world:
+            // `is_dir` and `fs::copy` both follow links, so links are
+            // skipped outright instead of copied.
+            if entry.file_type().is_ok_and(|t| t.is_symlink()) {
+                log::warn!(
+                    "Horizon: {} is a link and is not copied into the pack",
+                    path.display()
+                );
+                whole = false;
+                continue;
+            }
             let copied = if path.is_dir() {
                 copy_dir(&path, &to)
             } else {
@@ -464,6 +476,14 @@ pub fn for_recreate(world: &Path) -> (Option<PathBuf>, Vec<String>) {
 /// A file, or a folder and everything in it.
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{} -> {}: {e}", from.display(), to.display());
+    // Security (M-10): never follow a link out of a dropped world folder.
+    if std::fs::symlink_metadata(from)
+        .map_err(err)?
+        .file_type()
+        .is_symlink()
+    {
+        return Err(format!("{} is a link and is not copied", from.display()));
+    }
     if !from.is_dir() {
         return std::fs::copy(from, to).map(drop).map_err(err);
     }
@@ -545,11 +565,16 @@ fn decimal(v: f64) -> String {
     if v.is_nan() {
         return "NaN".into();
     }
+    if v.is_infinite() {
+        // `DecimalFormat` writes its infinity symbol, not Rust's "inf".
+        return if v > 0.0 { "∞".into() } else { "-∞".into() };
+    }
     let s = format!("{v:.15}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" || s.is_empty() {
+    if s.is_empty() {
         "0".into()
     } else {
+        // `DecimalFormat("#")` keeps "-0" for negative zero.
         s.to_owned()
     }
 }
@@ -1299,6 +1324,19 @@ mod tests {
     }
 
     #[test]
+    fn macro_stringify_matches_vanillas_decimal_format_edges() {
+        // `MacroFunction.stringify`: `DecimalFormat("#")`, max 15 fraction
+        // digits, US symbols — including its infinity symbol and "-0".
+        assert_eq!(stringify(&Tag::Double((-0.0f64).to_bits())), "-0");
+        assert_eq!(stringify(&Tag::Double(f64::INFINITY.to_bits())), "∞");
+        assert_eq!(stringify(&Tag::Double(f64::NEG_INFINITY.to_bits())), "-∞");
+        assert_eq!(stringify(&Tag::Double(f64::NAN.to_bits())), "NaN");
+        assert_eq!(stringify(&Tag::Float(f32::INFINITY.to_bits())), "∞");
+        assert_eq!(stringify(&Tag::Float(1.5f32.to_bits())), "1.5");
+        assert_eq!(stringify(&Tag::Int(42)), "42");
+    }
+
+    #[test]
     fn packs_provide_functions_and_tags() {
         let dir = std::env::temp_dir().join(format!("hz-datapack-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1454,13 +1492,13 @@ mod tests {
         write(
             "fns",
             "pack.mcmeta",
-            r#"{"pack":{"description":"fixture","min_format":121,"max_format":121}}"#,
+            r#"{"pack":{"description":"fixture","pack_format":61}}"#,
         );
         write("fns", "data/x/function/f.mcfunction", "say hi");
         write(
             "off",
             "pack.mcmeta",
-            r#"{"pack":{"description":"fixture","min_format":121,"max_format":121}}"#,
+            r#"{"pack":{"description":"fixture","pack_format":61}}"#,
         );
         std::fs::create_dir_all(&dir).unwrap();
         let mut zip = zip::ZipWriter::new(std::fs::File::create(dir.join("old.zip")).unwrap());

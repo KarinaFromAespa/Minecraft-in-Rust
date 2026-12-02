@@ -71,6 +71,12 @@ pub(super) struct RecipeUi {
     /// Ticks, for the ghost and button cycling (`RecipeBookComponent.time`).
     time: f32,
     ghost: Vec<Ghost>,
+    /// The recipe the shown ghost is for (`GhostRecipe.recipe`): a click on
+    /// a recipe that is not craftable is refused while its ghost is showing.
+    ghost_recipe: Option<String>,
+    /// The recipe of the last place request: the ghost packet names its
+    /// recipe, and until its codec carries the id this stands in for it
+    /// (`remote_ghost_recipe`).
     last_placed: Option<String>,
     overlay: Option<Overlay>,
     /// A press landed in the search box, so a drag selects text in it.
@@ -89,15 +95,24 @@ pub(super) struct RecipeUi {
     /// made with them over its own (`Book::use_server_entries`).
     server_entries:
         std::collections::BTreeMap<i32, horizon_protocol::packets::recipes::RecipeBookEntry>,
-    /// The display a click last placed (`lastRecipe`), which Enter and Space
-    /// place again; slot clicks keep it.
-    last_clicked: Option<i32>,
 }
 
 impl RecipeUi {
+    /// 1.21.1's place gate (`RecipeBookComponent.mouseClicked`): a click is
+    /// refused only when the recipe is not craftable AND the ghost already
+    /// shows it; a craftable recipe always places, and a non-craftable one
+    /// places until its ghost is showing.
+    fn place_refused(&self, id: &str, craftable: bool) -> bool {
+        !craftable && self.ghost_recipe.as_deref() == Some(id)
+    }
+    /// `GhostRecipe.clear`: the ghost and the recipe it was for go together.
+    fn clear_ghost(&mut self) {
+        self.ghost.clear();
+        self.ghost_recipe = None;
+    }
     /// A new screen starts without a ghost recipe, overlay or search focus.
     pub(super) fn reset_screen(&mut self) {
-        self.ghost.clear();
+        self.clear_ghost();
         self.last_placed = None;
         self.overlay = None;
         self.tab = None;
@@ -107,7 +122,6 @@ impl RecipeUi {
             search.set_value("");
         }
         self.view_key = 0;
-        self.last_clicked = None;
     }
 }
 
@@ -116,6 +130,12 @@ fn inside(p: (f32, f32), x: f32, y: f32, w: f32, h: f32) -> bool {
 }
 fn sprite(name: &str) -> String {
     format!("gui/sprites/recipe_book/{name}")
+}
+
+/// `RecipeCollection.getOrderedRecipes`: a button cycles its craftable
+/// recipes first, then the rest, each in collection order.
+fn order_button_entries(entries: &mut [(usize, bool)]) {
+    entries.sort_by_key(|e| !e.1);
 }
 
 impl Game<'_> {
@@ -226,7 +246,10 @@ impl Game<'_> {
         self.ensure_book();
         let index = &self.stations().recipe_index;
         let book = self.recipe_ui.book.as_ref();
-        // SmithingTrimDemoSlotDisplay draws from a random of its own.
+        // 1.21.1 has no SlotDisplay: `SmithingTrimRecipe.getResultItem`
+        // is a fixed demo (an iron chestplate, the first trim pattern,
+        // redstone material), not a random draw. The random demo below is
+        // the 1.21.2 form, still owed in `stations.rs` `trim_demo`.
         let mut random = random_source::entity();
         let mut items = Vec::new();
         let mut first = None;
@@ -603,11 +626,12 @@ impl Game<'_> {
             if filtering && !entries.iter().any(|e| e.1) {
                 continue;
             }
-            let entries = if filtering {
+            let mut entries = if filtering {
                 entries.into_iter().filter(|e| e.1).collect()
             } else {
                 entries
             };
+            order_button_entries(&mut entries);
             buttons.push(Button { entries });
         }
         View { tabs, buttons }
@@ -669,8 +693,7 @@ impl Game<'_> {
         if let Some(slot) = self.slot_at(&batch, cursor.0, cursor.1)
             && self.is_book_slot(book_type, slot)
         {
-            self.recipe_ui.last_placed = None;
-            self.recipe_ui.ghost.clear();
+            self.recipe_ui.clear_ghost();
         }
         let (bx, by) = self.book_button_pos(book_type, ox, &batch);
         if inside(cursor, bx, by, 20.0, 18.0) {
@@ -704,7 +727,6 @@ impl Game<'_> {
                 if !right && inside(cursor, x, y, 24.0, 24.0) {
                     let shift = self.shift_down();
                     if self.try_place(*entry, shift) {
-                        self.remember_click(*entry);
                         self.close_narrow_book(book_type, &batch);
                     }
                     return true;
@@ -748,27 +770,23 @@ impl Game<'_> {
                 let (entry, _) = button.entries[step % button.entries.len()];
                 let shift = self.shift_down();
                 if self.try_place(entry, shift) {
-                    self.remember_click(entry);
                     self.close_narrow_book(book_type, &batch);
                 }
             }
             return true;
         }
-        // Search box.
+        // Search box: 1.21.1 has no magnifier click area
+        // (`magnifierIconPlacement` is 1.21.2); only the box itself takes
+        // the click, and a click elsewhere unfocuses it.
         if let Some(search) = self.recipe_ui.search.as_mut() {
             search.x = xo + 25.0;
             search.y = yo + 13.0;
-            // RecipeBookComponent's magnifierIconPlacement: from the book's
-            // left edge plus eight to the search box's own left edge.
-            let magnifier = inside(cursor, xo + 8.0, yo + 13.0, search.x - xo, 14.0);
-            if magnifier || inside(cursor, search.x, search.y, search.width, search.height) {
+            if inside(cursor, search.x, search.y, search.width, search.height) {
                 self.recipe_ui.search_drag = true;
                 search.focused = true;
                 search.reset_blink();
-                if !magnifier {
-                    let idx = search.index_at(&self.gui.atlas, cursor.0);
-                    search.set_cursor(idx, false);
-                }
+                let idx = search.index_at(&self.gui.atlas, cursor.0);
+                search.set_cursor(idx, false);
                 return true;
             }
             search.focused = false;
@@ -798,47 +816,12 @@ impl Game<'_> {
         }
         narrow
     }
-    /// `RecipeBookComponent.mouseClicked` after a placed recipe: it becomes
-    /// `lastRecipe`.
-    fn remember_click(&mut self, entry: usize) {
-        self.recipe_ui.last_clicked = self
-            .recipe_ui
-            .book
-            .as_ref()
-            .and_then(|b| b.entries.get(entry))
-            .map(|e| e.display_id);
-    }
-    /// `RecipeBookComponent.keyPressed`: Enter or Space (`isSelection`) places
-    /// the recipe clicked last again, key repeats included, as many as fit
-    /// with Shift. The focused search box takes the key first.
-    pub(super) fn recipe_book_key(&mut self, key: winit::keyboard::KeyCode) -> bool {
-        use winit::keyboard::KeyCode;
-        if !matches!(key, KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space) {
-            return false;
-        }
-        let Some(book_type) = self.active_book() else {
-            return false;
-        };
-        if !self.book_open(book_type) || self.spectator() || self.recipe_search_focused() {
-            return false;
-        }
-        let Some(display) = self.recipe_ui.last_clicked else {
-            return false;
-        };
-        // The craft just taken changed what is craftable.
-        self.refresh_book_view(book_type);
-        let Some(entry) = self
-            .recipe_ui
-            .book
-            .as_ref()
-            .and_then(|b| b.entry_of_display(display))
-        else {
-            return false;
-        };
-        self.audio
-            .play("minecraft:ui.button.click", None, 0.25, 1.0);
-        let shift = self.shift_down();
-        self.try_place(entry, shift)
+    /// `RecipeBookComponent.keyPressed` in 1.21.1 has no selection handling:
+    /// Enter and Space never place the last recipe again (that came in
+    /// 1.21.2 with `CommonInputs.selected` and `lastRecipe`), so no key is
+    /// consumed here. Typing goes to the search box through `recipe_key`.
+    pub(super) fn recipe_book_key(&mut self, _key: winit::keyboard::KeyCode) -> bool {
+        false
     }
     /// `RecipeBookComponent.mouseDragged`: while the search box is focused a
     /// drag moves its selection end to the pointer (`EditBox.onDrag`).
@@ -994,7 +977,7 @@ impl Game<'_> {
             .as_ref()
             .and_then(|b| b.entries.get(entry_index))
             .map(|e| e.id.clone());
-        self.recipe_ui.ghost.clear();
+        self.recipe_ui.clear_ghost();
         self.recipe_ui.overlay = None;
         self.place_recipe(BookType::Crafting, entry_index, false);
     }
@@ -1115,7 +1098,11 @@ impl Game<'_> {
         self.send_book_settings(book_type);
         self.recipe_ui.overlay = None;
     }
-    /// `RecipeBookComponent.tryPlaceRecipe`: false when the click is refused.
+    /// 1.21.1's place gate, inline in `RecipeBookComponent.mouseClicked`
+    /// (there is no `tryPlaceRecipe` method in 1.21.1; it arrived in 1.21.2
+    /// with `lastPlacedRecipe`): false when the recipe is not craftable and
+    /// the ghost already shows it. A craftable recipe always places, and a
+    /// non-craftable one places until the server answers it with the ghost.
     fn try_place(&mut self, entry_index: usize, use_max: bool) -> bool {
         let Some(book_type) = self.active_book() else {
             return false;
@@ -1136,11 +1123,11 @@ impl Game<'_> {
             .iter()
             .flat_map(|b| b.entries.iter())
             .any(|e| e.0 == entry_index && e.1);
-        if !button_craftable && self.recipe_ui.last_placed.as_deref() == Some(id.as_str()) {
+        if self.recipe_ui.place_refused(&id, button_craftable) {
             return false;
         }
         self.recipe_ui.last_placed = Some(id);
-        self.recipe_ui.ghost.clear();
+        self.recipe_ui.clear_ghost();
         self.place_recipe(book_type, entry_index, use_max);
         true
     }
@@ -1176,7 +1163,7 @@ impl Game<'_> {
         else {
             return;
         };
-        self.recipe_ui.ghost.clear();
+        self.recipe_ui.clear_ghost();
         self.place_recipe(BookType::Crafting, index, all);
     }
     /// A viewer's transfer of one set of ingredients, or with `all` as many as
@@ -1337,8 +1324,9 @@ impl Game<'_> {
 
     // ---- a server's recipe book ----
 
-    /// ClientboundPlaceGhostRecipePacket: the recipe last placed, faded into
-    /// the open menu's grid.
+    /// ClientboundPlaceGhostRecipePacket: the recipe it names, faded into
+    /// the open menu's grid. The packet carries the recipe's id; until its
+    /// codec does, the recipe of the last place request stands in for it.
     pub(super) fn remote_ghost_recipe(
         &mut self,
         p: horizon_protocol::packets::recipes::PlaceGhostRecipe,
@@ -1355,7 +1343,7 @@ impl Game<'_> {
             book.entry(id).cloned()
         });
         if let Some(entry) = entry {
-            self.recipe_ui.ghost.clear();
+            self.recipe_ui.clear_ghost();
             self.fill_ghost(book_type, &entry);
         }
         // The server is missing an item the client counted: nothing was placed.
@@ -1364,7 +1352,8 @@ impl Game<'_> {
 
     // ---- ghost recipe ----
 
-    /// `fillGhostRecipe`: the recipe's ingredients faded into the slots.
+    /// `setupGhostRecipe`: the recipe's ingredients faded into the slots
+    /// (`GhostRecipe`, laid out by `PlaceRecipe.placeRecipe`).
     fn fill_ghost(&mut self, book_type: BookType, entry: &Entry) {
         let grid = self.craft_size;
         let fuel_empty = self.slot_mut(301).is_none();
@@ -1385,7 +1374,14 @@ impl Game<'_> {
                 result: g.target == GhostTarget::Result,
                 items: g.items,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        // `GhostRecipe.setRecipe`: the ghost is for this recipe, so a
+        // second click on it while it is not craftable is refused.
+        self.recipe_ui.ghost_recipe = if ghost.is_empty() {
+            None
+        } else {
+            Some(entry.id.clone())
+        };
         self.recipe_ui.ghost = ghost;
     }
 
@@ -1518,7 +1514,8 @@ impl Game<'_> {
     fn shift_down_or_ctrl(&self) -> bool {
         self.has_control_down()
     }
-    /// `GhostSlots.extractRenderState`, among the container's slots.
+    /// `RecipeBookComponent.renderGhostRecipe` (`GhostRecipe.render`),
+    /// among the container's slots.
     fn draw_ghost(&mut self, batch: &mut HudBatch, book_type: BookType) {
         if self.recipe_ui.ghost.is_empty() {
             return;
@@ -1542,9 +1539,9 @@ impl Game<'_> {
         let calls = screen::ghost(self.swap_index(), ox as i32, oy as i32, big_result, &ghosts);
         self.paint_book(batch, &calls);
     }
-    /// `GhostSlots.extractTooltip`: the stack a ghost shows on menu slot
-    /// `slot` now, cycling like its draw; only while the open book is visible
-    /// (`RecipeBookComponent.extractTooltip`).
+    /// `RecipeBookComponent.renderGhostRecipeTooltip`: the stack a ghost
+    /// shows on menu slot `slot` now, cycling like its draw; only while the
+    /// open book is visible.
     pub(super) fn ghost_stack(&self, slot: usize) -> Option<ItemStack> {
         if !self.book_open(self.active_book()?) {
             return None;
@@ -1837,5 +1834,52 @@ fn sub_rect(r: Rect, [x, y, w, h]: [f32; 4]) -> Rect {
         v1: r.v0 + (y + h) * dv,
         w: w as u32,
         h: h as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1.21.1's place gate (`RecipeBookComponent.mouseClicked`, javap):
+    /// a click is refused only when the recipe is not craftable AND the
+    /// ghost already shows it; a craftable recipe always places, and a
+    /// non-craftable one places until its ghost is showing.
+    #[test]
+    fn place_gate_is_the_ghost_not_the_last_placed() {
+        let mut ui = RecipeUi::default();
+        // No ghost: a non-craftable recipe places (the server answers it
+        // with the ghost).
+        assert!(!ui.place_refused("minecraft:torch", false));
+        // The ghost shows it now: a second click is refused.
+        ui.ghost_recipe = Some("minecraft:torch".to_owned());
+        assert!(ui.place_refused("minecraft:torch", false));
+        // The ghost shows another recipe: this one still places.
+        assert!(!ui.place_refused("minecraft:stick", false));
+        // A craftable recipe always places, ghost or not.
+        assert!(!ui.place_refused("minecraft:torch", true));
+        assert!(!ui.place_refused("minecraft:stick", true));
+        // Clearing the ghost lets the recipe place again.
+        ui.clear_ghost();
+        assert!(!ui.place_refused("minecraft:torch", false));
+    }
+
+    /// 1.21.1's `RecipeCollection.getOrderedRecipes`: the craftable
+    /// recipes first, then the rest, each in collection order.
+    #[test]
+    fn button_entries_are_craftable_first() {
+        let mut entries = vec![(0, false), (1, true), (2, false), (3, true)];
+        order_button_entries(&mut entries);
+        assert_eq!(entries, vec![(1, true), (3, true), (0, false), (2, false)]);
+        // All craftable, none craftable, and a single entry keep order.
+        let mut entries = vec![(0, true), (1, true)];
+        order_button_entries(&mut entries);
+        assert_eq!(entries, vec![(0, true), (1, true)]);
+        let mut entries = vec![(0, false), (1, false)];
+        order_button_entries(&mut entries);
+        assert_eq!(entries, vec![(0, false), (1, false)]);
+        let mut entries = vec![(0, false)];
+        order_button_entries(&mut entries);
+        assert_eq!(entries, vec![(0, false)]);
     }
 }

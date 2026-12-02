@@ -1565,6 +1565,10 @@ impl ParticleEngine {
         self.item_sprites.clear();
         self.load_sprites(root);
     }
+    /// The particles alive right now, in tick order.
+    pub fn live(&self) -> &[Particle] {
+        &self.particles
+    }
     /// The sprite sets of every `particles/*.json` under `root`: vanilla's own
     /// and a native mod's (`assets/<namespace>/particles/<name>.json`).
     fn load_sprites(&mut self, root: &Path) {

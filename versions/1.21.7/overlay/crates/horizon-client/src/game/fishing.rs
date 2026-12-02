@@ -60,7 +60,7 @@ fn fishing_loot(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum State {
+pub(super) enum State {
     Flying,
     Bobbing,
     Hooked(u32),
@@ -75,19 +75,19 @@ pub(super) struct Hook {
     id: u32,
     pub(super) position: Vec3,
     pub(super) previous: Vec3,
-    velocity: Vec3,
-    state: State,
+    pub(super) velocity: Vec3,
+    pub(super) state: State,
     last_deflected_by: Option<u32>,
     needs_sync: bool,
     tick_count: i32,
     life: i32,
     on_ground: bool,
-    nibble: i32,
-    time_until_lured: i32,
-    time_until_hooked: i32,
-    fish_angle: f32,
+    pub(super) nibble: i32,
+    pub(super) time_until_lured: i32,
+    pub(super) time_until_hooked: i32,
+    pub(super) fish_angle: f32,
     out_of_water: i32,
-    open_water: bool,
+    pub(super) open_water: bool,
     luck: i32,
     lure: i32,
     /// The fishing medium it last floated in outside water (`native_fishing_medium`): the
@@ -2311,3 +2311,4 @@ mod tests {
         assert_eq!(pulled, Vec3::new(1.5, 0.2, 0.0));
     }
 }
+pub mod rreturn_fishing;

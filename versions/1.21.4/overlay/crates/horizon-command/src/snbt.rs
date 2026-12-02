@@ -1,940 +1,545 @@
-//! SnbtGrammar and TagParser: vanilla's packrat SNBT grammar, with its
-//! error messages and completion suggestions, producing NBT tags.
-use super::packrat::{Grammar, Reason, State, Sugg, Term, Value, alt, ch, chs, look, opt, seq};
-use super::{CmdResult, CommandError, Reader, SuggestionsBuilder};
-use horizon_world::nbt::{Compound, JavaString, Tag};
-use std::rc::Rc;
+//! `TagParser`: vanilla 1.21.4's `StringReader`-based SNBT parser
+//! (`net.minecraft.nbt.TagParser`), with its error messages.
+//!
+//! 1.21.4 has no packrat SNBT grammar — that arrived in 1.21.5 with
+//! `SnbtGrammar` — so this file is a direct port of `TagParser`, not of the
+//! grammar. The number grammar is the regex table in `TagParser.type()`:
+//! the suffix patterns are case-insensitive (`1B` is a byte, `1E5f` a
+//! float), there is no hex or binary and no underscores, and a double
+//! without a suffix needs a dot, so `0e0` is a plain string here. A number
+//! that matches a pattern but overflows its parse (say `128b`) falls back
+//! to a string, as vanilla's `NumberFormatException` catch does.
+use super::packrat::{Reason, State, Sugg};
+use super::{CmdResult, CommandError, Reader};
+use horizon_world::nbt::{Compound, Tag};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TypeSuffix {
-    Float,
-    Double,
-    Byte,
-    Short,
-    Int,
-    Long,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Base {
-    Binary,
-    Decimal,
-    Hex,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ArrayPrefix {
-    Byte,
-    Int,
-    Long,
-}
-#[derive(Clone, Debug)]
-pub struct IntLit {
-    minus: bool,
-    base: Base,
-    digits: String,
-    /// Some(true) signed, Some(false) unsigned.
-    signed: Option<bool>,
-    ty: Option<TypeSuffix>,
-}
+/// The deepest SNBT nesting the parser accepts. A level of nesting costs
+/// one `read_value` frame, so 256 takes 256 nested compounds: far above
+/// any real command value, far below a stack overflow (vanilla has no cap
+/// and would overflow; the tests pin rejection instead).
+const MAX_DEPTH: usize = 256;
 
-/// The values SnbtGrammar's rules produce.
-#[derive(Clone, Debug)]
-pub enum SV {
-    Tag(Tag),
-    Str(String),
-    /// A sign: true for minus.
-    Sign(bool),
-    Suffix(Option<bool>, Option<TypeSuffix>),
-    Type(TypeSuffix),
-    Int(IntLit),
-    /// float exponent: (minus, digits)
-    Exp(bool, String),
-    Prefix(ArrayPrefix),
-    List(Vec<SV>),
-    Entry(String, Tag),
+/// `TagParser`: one value from a reader, with vanilla's errors.
+pub struct TagParser<'a> {
+    input: &'a str,
+    cursor: usize,
+    depth: usize,
 }
-impl Value for SV {
-    fn list(items: Vec<Self>) -> Self {
-        SV::List(items)
-    }
-}
-fn delayed(key: &'static str) -> Reason {
-    Reason::Delayed(key, Vec::new())
-}
-
-fn can_start_number(c: char) -> bool {
-    matches!(c, '+' | '-' | '.' | '0'..='9')
-}
-
-/// NumberRunParseRule.
-fn number_run(
-    state: &mut State<SV>,
-    accept: fn(char) -> bool,
-    no_value: &'static str,
-) -> Option<SV> {
-    let mut r = state.reader();
-    r.skip_whitespace();
-    state.set_reader(&r);
-    let start = state.cursor;
-    let rest = &state.input[start..];
-    let len: usize = rest
-        .chars()
-        .take_while(|c| accept(*c))
-        .map(char::len_utf8)
-        .sum();
-    if len == 0 {
-        state.store_at_mark(delayed(no_value));
-        return None;
-    }
-    let s = &rest[..len];
-    if s.starts_with('_') || s.ends_with('_') {
-        state.store_at_mark(delayed("snbt.parser.underscore_not_allowed"));
-        return None;
-    }
-    state.cursor = start + len;
-    Some(SV::Str(s.to_owned()))
-}
-/// GreedyPredicateParseRule (no whitespace skipping).
-fn greedy(
-    state: &mut State<SV>,
-    accept: fn(char) -> bool,
-    min: usize,
-    max: usize,
-    error: Reason,
-) -> Option<SV> {
-    let start = state.cursor;
-    let rest = &state.input[start..];
-    let mut len = 0;
-    let mut count = 0;
-    for c in rest.chars() {
-        if !accept(c) || count >= max {
-            break;
-        }
-        len += c.len_utf8();
-        count += c.len_utf16();
-    }
-    if count < min {
-        state.store_at_mark(error);
-        return None;
-    }
-    state.cursor = start + len;
-    Some(SV::Str(rest[..len].to_owned()))
-}
-
-fn number_error(message: String) -> Reason {
-    Reason::Delayed("snbt.parser.number_parse_failure", vec![message])
-}
-fn for_input(s: &str, radix: u32) -> String {
-    if radix == 10 {
-        format!("For input string: \"{s}\"")
-    } else {
-        format!("For input string: \"{s}\" under radix {radix}")
-    }
-}
-/// Long.parseLong(s, radix) with its NumberFormatException messages.
-fn parse_long(s: &str, radix: u32) -> Result<i64, String> {
-    let digits = s.strip_prefix(['-', '+']).unwrap_or(s);
-    if digits.is_empty() {
-        return Err(for_input(s, radix));
-    }
-    i64::from_str_radix(s.strip_prefix('+').unwrap_or(s), radix).map_err(|_| for_input(s, radix))
-}
-fn parse_int(s: &str, radix: u32) -> Result<i32, String> {
-    let v = parse_long(s, radix).map_err(|_| for_input(s, radix))?;
-    i32::try_from(v).map_err(|_| for_input(s, radix))
-}
-fn parse_small(s: &str, radix: u32, lo: i32, hi: i32) -> Result<i32, String> {
-    let v = parse_int(s, radix)?;
-    if v < lo || v > hi {
-        return Err(format!("Value out of range. Value:\"{s}\" Radix:{radix}"));
-    }
-    Ok(v)
-}
-fn parse_unsigned_int(s: &str, radix: u32) -> Result<i32, String> {
-    if s.starts_with('-') {
-        return Err(format!(
-            "Illegal leading minus sign on unsigned string {s}."
-        ));
-    }
-    let len = s.chars().count();
-    if len <= 5 || (radix == 10 && len <= 9) {
-        return parse_int(s, radix);
-    }
-    let v = parse_long(s, radix)?;
-    if (v as u64) & 0xffff_ffff_0000_0000 == 0 {
-        Ok(v as u32 as i32)
-    } else {
-        Err(format!("String value {s} exceeds range of unsigned int."))
-    }
-}
-fn parse_unsigned_long(s: &str, radix: u32) -> Result<i64, String> {
-    if s.starts_with('-') {
-        return Err(format!(
-            "Illegal leading minus sign on unsigned string {s}."
-        ));
-    }
-    let digits = s.strip_prefix('+').unwrap_or(s);
-    match u64::from_str_radix(digits, radix) {
-        Ok(v) => Ok(v as i64),
-        Err(_) => {
-            if digits.chars().all(|c| c.is_digit(radix)) && !digits.is_empty() {
-                Err(format!("String value {s} exceeds range of unsigned long."))
-            } else {
-                Err(for_input(s, radix))
-            }
+impl<'a> TagParser<'a> {
+    pub fn new(reader: &Reader<'a>) -> Self {
+        Self {
+            input: reader.string,
+            cursor: reader.cursor,
+            depth: 0,
         }
     }
-}
-
-impl IntLit {
-    fn signed_or_default(&self) -> bool {
-        self.signed.unwrap_or(self.base == Base::Decimal)
-    }
-    fn cleaned(&self) -> String {
-        let mut out = String::new();
-        if self.minus {
-            out.push('-');
+    fn reader(&self) -> Reader<'a> {
+        Reader {
+            string: self.input,
+            cursor: self.cursor,
         }
-        out.extend(self.digits.chars().filter(|c| *c != '_'));
-        out
     }
-    /// IntegerLiteral.create with the given type.
-    fn create(&self, ty: TypeSuffix, state: &mut State<SV>) -> Option<Tag> {
-        let signed = self.signed_or_default();
-        if !signed && self.minus {
-            state.store_at_mark(delayed("snbt.parser.expected_non_negative_number"));
-            return None;
-        }
-        let s = self.cleaned();
-        let radix = match self.base {
-            Base::Binary => 2,
-            Base::Decimal => 10,
-            Base::Hex => 16,
-        };
-        let r = if signed {
-            match ty {
-                TypeSuffix::Byte => parse_small(&s, radix, -128, 127).map(|v| Tag::Byte(v as i8)),
-                TypeSuffix::Short => {
-                    parse_small(&s, radix, -32768, 32767).map(|v| Tag::Short(v as i16))
-                }
-                TypeSuffix::Int => parse_int(&s, radix).map(Tag::Int),
-                TypeSuffix::Long => parse_long(&s, radix).map(Tag::Long),
-                _ => {
-                    state.store_at_mark(delayed("snbt.parser.expected_integer_type"));
-                    return None;
-                }
-            }
+    fn set(&mut self, r: &Reader) {
+        self.cursor = r.cursor;
+    }
+    fn err(&self, key: &'static str) -> CommandError {
+        CommandError::tr_at(key, &[], &self.reader())
+    }
+    /// `TagParser.expect`: skip whitespace, then `StringReader.expect`.
+    fn expect(&mut self, c: char) -> CmdResult<()> {
+        let mut r = self.reader();
+        r.skip_whitespace();
+        r.expect(c)?;
+        self.set(&r);
+        Ok(())
+    }
+    /// `TagParser.hasElementSeparator`: skip whitespace, consume a comma.
+    fn has_element_separator(&mut self) -> bool {
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if r.can_read() && r.peek() == ',' {
+            r.skip();
+            self.set(&r);
+            true
         } else {
-            match ty {
-                TypeSuffix::Byte => parse_int(&s, radix).and_then(|v| {
-                    if v >> 8 == 0 {
-                        Ok(Tag::Byte(v as u8 as i8))
-                    } else {
-                        Err(format!("out of range: {v}"))
-                    }
-                }),
-                TypeSuffix::Short => parse_int(&s, radix).and_then(|v| {
-                    if v >> 16 == 0 {
-                        Ok(Tag::Short(v as u16 as i16))
-                    } else {
-                        Err(format!("out of range: {v}"))
-                    }
-                }),
-                TypeSuffix::Int => parse_unsigned_int(&s, radix).map(Tag::Int),
-                TypeSuffix::Long => parse_unsigned_long(&s, radix).map(Tag::Long),
-                _ => {
-                    state.store_at_mark(delayed("snbt.parser.expected_integer_type"));
-                    return None;
+            false
+        }
+    }
+    /// `TagParser.readValue`, depth-guarded.
+    pub fn read_value(&mut self) -> CmdResult<Tag> {
+        if self.depth >= MAX_DEPTH {
+            return Err(self.err("argument.nbt.expected.value"));
+        }
+        self.depth += 1;
+        let result = self.read_value_inner();
+        self.depth -= 1;
+        result
+    }
+    fn read_value_inner(&mut self) -> CmdResult<Tag> {
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if !r.can_read() {
+            return Err(CommandError::tr_at("argument.nbt.expected.value", &[], &r));
+        }
+        self.set(&r);
+        match r.peek() {
+            '{' => self.read_struct().map(Tag::Compound),
+            '[' => self.read_list(),
+            _ => self.read_typed_value(),
+        }
+    }
+    /// `TagParser.readTypedValue`.
+    fn read_typed_value(&mut self) -> CmdResult<Tag> {
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if !r.can_read() {
+            return Err(CommandError::tr_at("argument.nbt.expected.value", &[], &r));
+        }
+        self.set(&r);
+        if r.peek() == '"' || r.peek() == '\'' {
+            let s = r.read_string()?;
+            self.set(&r);
+            return Ok(Tag::String(s.as_str().into()));
+        }
+        let word = r.read_unquoted_string();
+        if word.is_empty() {
+            return Err(self.err("argument.nbt.expected.value"));
+        }
+        self.set(&r);
+        Ok(typed(word))
+    }
+    /// `TagParser.readKey`.
+    fn read_key(&mut self) -> CmdResult<String> {
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if !r.can_read() {
+            return Err(CommandError::tr_at("argument.nbt.expected.key", &[], &r));
+        }
+        let key = r.read_string()?;
+        self.set(&r);
+        Ok(key)
+    }
+    /// `TagParser.readStruct`.
+    fn read_struct(&mut self) -> CmdResult<Compound> {
+        self.expect('{')?;
+        let mut out = Compound::new();
+        loop {
+            let mut r = self.reader();
+            r.skip_whitespace();
+            if r.can_read() && r.peek() == '}' {
+                r.skip();
+                self.set(&r);
+                return Ok(out);
+            }
+            let mark = self.cursor;
+            let key = self.read_key()?;
+            if key.is_empty() {
+                self.cursor = mark;
+                return Err(self.err("argument.nbt.expected.key"));
+            }
+            self.expect(':')?;
+            let value = self.read_value()?;
+            out.insert(key.as_str().into(), value);
+            if !self.has_element_separator() {
+                self.expect('}')?;
+                return Ok(out);
+            }
+            if !self.reader().can_read() {
+                return Err(self.err("argument.nbt.expected.key"));
+            }
+        }
+    }
+    /// `TagParser.readList`: an array tag when the second character is a
+    /// type letter followed by `;`, else a list tag.
+    fn read_list(&mut self) -> CmdResult<Tag> {
+        let r = self.reader();
+        if r.can_read_n(3) && !is_quoted_string_start(r.peek_at(1)) && r.peek_at(2) == ';' {
+            return self.read_array_tag();
+        }
+        self.read_list_tag()
+    }
+    /// `TagParser.readArrayTag`: `[B;...]`, `[L;...]`, `[I;...]`, uppercase
+    /// only.
+    fn read_array_tag(&mut self) -> CmdResult<Tag> {
+        self.expect('[')?;
+        let mark = self.cursor;
+        let mut r = self.reader();
+        let c = r.read();
+        r.read();
+        self.set(&r);
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if !r.can_read() {
+            return Err(CommandError::tr_at("argument.nbt.expected.value", &[], &r));
+        }
+        self.set(&r);
+        match c {
+            'B' => self.read_array(ArrayKind::Byte),
+            'L' => self.read_array(ArrayKind::Long),
+            'I' => self.read_array(ArrayKind::Int),
+            _ => {
+                self.cursor = mark;
+                let arg = c.to_string();
+                Err(CommandError::tr_at(
+                    "argument.nbt.array.invalid",
+                    &[&arg],
+                    &self.reader(),
+                ))
+            }
+        }
+    }
+    /// `TagParser.readArray`: elements of one type, else
+    /// `ERROR_INSERT_MIXED_ARRAY`.
+    fn read_array(&mut self, kind: ArrayKind) -> CmdResult<Tag> {
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut ints = Vec::new();
+        let mut longs = Vec::new();
+        loop {
+            let r = self.reader();
+            if !r.can_read() || r.peek() == ']' {
+                break;
+            }
+            let mark = self.cursor;
+            let value = self.read_value()?;
+            let ok = match (&kind, &value) {
+                (ArrayKind::Byte, Tag::Byte(b)) => {
+                    bytes.push(*b as u8);
+                    true
                 }
-            }
-        };
-        match r {
-            Ok(t) => Some(t),
-            Err(m) => {
-                state.store_at_mark(number_error(m));
-                None
-            }
-        }
-    }
-}
-
-/// `FloatTag.valueOf` / `DoubleTag.valueOf`: either zero sign uses the zero tag.
-fn float_tag(text: &str, ty: Option<TypeSuffix>, state: &mut State<SV>) -> Option<Tag> {
-    match ty {
-        Some(TypeSuffix::Float) => {
-            let v: f32 = text.parse().unwrap_or(f32::NAN);
-            if !v.is_finite() {
-                state.store_at_mark(delayed("snbt.parser.infinity_not_allowed"));
-                return None;
-            }
-            Some(Tag::Float(if v == 0.0 { 0 } else { v.to_bits() }))
-        }
-        None | Some(TypeSuffix::Double) => {
-            let v: f64 = text.parse().unwrap_or(f64::NAN);
-            if !v.is_finite() {
-                state.store_at_mark(delayed("snbt.parser.infinity_not_allowed"));
-                return None;
-            }
-            Some(Tag::Double(if v == 0.0 { 0 } else { v.to_bits() }))
-        }
-        _ => {
-            state.store_at_mark(delayed("snbt.parser.expected_float_type"));
-            None
-        }
-    }
-}
-
-fn get_str(state: &State<SV>, atom: &'static str) -> Option<String> {
-    match state.scope.get(atom) {
-        Some(SV::Str(s)) => Some(s),
-        _ => None,
-    }
-}
-fn get_tag(state: &State<SV>, atom: &'static str) -> Option<Tag> {
-    match state.scope.get(atom) {
-        Some(SV::Tag(t)) => Some(t),
-        _ => None,
-    }
-}
-fn get_list(state: &State<SV>, atom: &'static str) -> Vec<SV> {
-    match state.scope.get(atom) {
-        Some(SV::List(l)) => l,
-        _ => Vec::new(),
-    }
-}
-
-fn hex(c: char) -> bool {
-    c.is_ascii_hexdigit()
-}
-
-/// SnbtGrammar.createParser over NBT.
-pub fn grammar() -> Grammar<SV> {
-    let mut g: Grammar<SV> = Grammar::new();
-    g.put_term(
-        "sign",
-        alt(vec![
-            seq(vec![ch('+'), Term::Marker("sign", SV::Sign(false))]),
-            seq(vec![ch('-'), Term::Marker("sign", SV::Sign(true))]),
-        ]),
-        |s| s.scope.get("sign"),
-    );
-    let suffix = |signed: Option<bool>, ty: TypeSuffix| {
-        Term::Marker("integer_suffix", SV::Suffix(signed, Some(ty)))
-    };
-    let types = |signed: Option<bool>| {
-        alt(vec![
-            seq(vec![chs('b', 'B'), suffix(signed, TypeSuffix::Byte)]),
-            seq(vec![chs('s', 'S'), suffix(signed, TypeSuffix::Short)]),
-            seq(vec![chs('i', 'I'), suffix(signed, TypeSuffix::Int)]),
-            seq(vec![chs('l', 'L'), suffix(signed, TypeSuffix::Long)]),
-        ])
-    };
-    g.put_term(
-        "integer_suffix",
-        alt(vec![
-            seq(vec![chs('u', 'U'), types(Some(false))]),
-            seq(vec![chs('s', 'S'), types(Some(true))]),
-            seq(vec![chs('b', 'B'), suffix(None, TypeSuffix::Byte)]),
-            seq(vec![chs('s', 'S'), suffix(None, TypeSuffix::Short)]),
-            seq(vec![chs('i', 'I'), suffix(None, TypeSuffix::Int)]),
-            seq(vec![chs('l', 'L'), suffix(None, TypeSuffix::Long)]),
-        ]),
-        |s| s.scope.get("integer_suffix"),
-    );
-    g.put_custom("binary_numeral", |s| {
-        number_run(
-            s,
-            |c| matches!(c, '0' | '1' | '_'),
-            "snbt.parser.expected_binary_numeral",
-        )
-    });
-    g.put_custom("decimal_numeral", |s| {
-        number_run(
-            s,
-            |c| c.is_ascii_digit() || c == '_',
-            "snbt.parser.expected_decimal_numeral",
-        )
-    });
-    g.put_custom("hex_numeral", |s| {
-        number_run(
-            s,
-            |c| c.is_ascii_hexdigit() || c == '_',
-            "snbt.parser.expected_hex_numeral",
-        )
-    });
-    let sign = g.named("sign");
-    let hex_numeral = g.named("hex_numeral");
-    let binary_numeral = g.named("binary_numeral");
-    let decimal = g.named("decimal_numeral");
-    let decimal2 = g.named("decimal_numeral");
-    let isuffix = g.named("integer_suffix");
-    g.put_term(
-        "integer_literal",
-        seq(vec![
-            opt(sign),
-            alt(vec![
-                seq(vec![
-                    ch('0'),
-                    Term::Cut,
-                    alt(vec![
-                        seq(vec![chs('x', 'X'), Term::Cut, hex_numeral]),
-                        seq(vec![chs('b', 'B'), binary_numeral]),
-                        seq(vec![
-                            decimal,
-                            Term::Cut,
-                            Term::Fail(delayed("snbt.parser.leading_zero_not_allowed")),
-                        ]),
-                        Term::Marker("decimal_numeral", SV::Str("0".into())),
-                    ]),
-                ]),
-                decimal2,
-            ]),
-            opt(isuffix),
-        ]),
-        |s| {
-            let (signed, ty) = match s.scope.get("integer_suffix") {
-                Some(SV::Suffix(a, b)) => (a, b),
-                _ => (None, None),
-            };
-            let minus = matches!(s.scope.get("sign"), Some(SV::Sign(true)));
-            let (base, digits) = if let Some(d) = get_str(s, "decimal_numeral") {
-                (Base::Decimal, d)
-            } else if let Some(h) = get_str(s, "hex_numeral") {
-                (Base::Hex, h)
-            } else {
-                (
-                    Base::Binary,
-                    get_str(s, "binary_numeral").unwrap_or_default(),
-                )
-            };
-            Some(SV::Int(IntLit {
-                minus,
-                base,
-                digits,
-                signed,
-                ty,
-            }))
-        },
-    );
-    g.put_term(
-        "float_type_suffix",
-        alt(vec![
-            seq(vec![
-                chs('f', 'F'),
-                Term::Marker("float_type_suffix", SV::Type(TypeSuffix::Float)),
-            ]),
-            seq(vec![
-                chs('d', 'D'),
-                Term::Marker("float_type_suffix", SV::Type(TypeSuffix::Double)),
-            ]),
-        ]),
-        |s| s.scope.get("float_type_suffix"),
-    );
-    let sign = g.named("sign");
-    let decimal = g.named("decimal_numeral");
-    g.put_term(
-        "float_exponent_part",
-        seq(vec![chs('e', 'E'), opt(sign), decimal]),
-        |s| {
-            let minus = matches!(s.scope.get("sign"), Some(SV::Sign(true)));
-            Some(SV::Exp(
-                minus,
-                get_str(s, "decimal_numeral").unwrap_or_default(),
-            ))
-        },
-    );
-    let sign = g.named("sign");
-    let mut whole = || g.named_as("decimal_numeral", "float_whole_part");
-    let (w1, w2, w3) = (whole(), whole(), whole());
-    let f1 = g.named_as("decimal_numeral", "float_fraction_part");
-    let f2 = g.named_as("decimal_numeral", "float_fraction_part");
-    let mut exp = || g.named("float_exponent_part");
-    let (e1, e2, e3, e4) = (exp(), exp(), exp(), exp());
-    let mut fs = || g.named("float_type_suffix");
-    let (s1, s2, s3, s4) = (fs(), fs(), fs(), fs());
-    g.put_term(
-        "float_literal",
-        seq(vec![
-            opt(sign),
-            alt(vec![
-                seq(vec![w1, ch('.'), Term::Cut, opt(f1), opt(e1), opt(s1)]),
-                seq(vec![ch('.'), Term::Cut, f2, opt(e2), opt(s2)]),
-                seq(vec![w2, e3, Term::Cut, opt(s3)]),
-                seq(vec![w3, opt(e4), s4]),
-            ]),
-        ]),
-        |s| {
-            let minus = matches!(s.scope.get("sign"), Some(SV::Sign(true)));
-            let mut text = String::new();
-            if minus {
-                text.push('-');
-            }
-            if let Some(w) = get_str(s, "float_whole_part") {
-                text.extend(w.chars().filter(|c| *c != '_'));
-            }
-            if let Some(f) = get_str(s, "float_fraction_part") {
-                text.push('.');
-                text.extend(f.chars().filter(|c| *c != '_'));
-            }
-            if let Some(SV::Exp(m, d)) = s.scope.get("float_exponent_part") {
-                text.push('e');
-                if m {
-                    text.push('-');
+                (ArrayKind::Int, Tag::Int(i)) => {
+                    ints.push(*i);
+                    true
                 }
-                text.extend(d.chars().filter(|c| *c != '_'));
-            }
-            let ty = match s.scope.get("float_type_suffix") {
-                Some(SV::Type(t)) => Some(t),
-                _ => None,
-            };
-            float_tag(&text, ty, s).map(SV::Tag)
-        },
-    );
-    for (name, n) in [
-        ("string_hex_2", 2),
-        ("string_hex_4", 4),
-        ("string_hex_8", 8),
-    ] {
-        g.put_custom(name, move |s| {
-            greedy(
-                s,
-                hex,
-                n,
-                n,
-                Reason::Delayed("snbt.parser.expected_hex_escape", vec![n.to_string()]),
-            )
-        });
-    }
-    g.put_custom("string_unicode_name", |s| {
-        greedy(
-            s,
-            |c| c.is_ascii_alphanumeric() || c == '-' || c == ' ',
-            1,
-            usize::MAX,
-            delayed("snbt.parser.invalid_character_name"),
-        )
-    });
-    let esc = |c: char, v: &str| {
-        seq(vec![
-            ch(c),
-            Term::Marker("string_escape_sequence", SV::Str(v.into())),
-        ])
-    };
-    let h2 = g.named("string_hex_2");
-    let h4 = g.named("string_hex_4");
-    let h8 = g.named("string_hex_8");
-    let un = g.named("string_unicode_name");
-    g.put_term(
-        "string_escape_sequence",
-        alt(vec![
-            esc('b', "\u{8}"),
-            esc('s', " "),
-            esc('t', "\t"),
-            esc('n', "\n"),
-            esc('f', "\u{c}"),
-            esc('r', "\r"),
-            esc('\\', "\\"),
-            esc('\'', "'"),
-            esc('"', "\""),
-            seq(vec![ch('x'), h2]),
-            seq(vec![ch('u'), h4]),
-            seq(vec![ch('U'), h8]),
-            seq(vec![ch('N'), ch('{'), un, ch('}')]),
-        ]),
-        |s| {
-            if let Some(SV::Str(plain)) = s.scope.get_any(&["string_escape_sequence"]) {
-                return Some(SV::Str(plain));
-            }
-            if let Some(SV::Str(h)) =
-                s.scope
-                    .get_any(&["string_hex_2", "string_hex_4", "string_hex_8"])
-            {
-                let cp = u32::from_str_radix(&h, 16).unwrap_or(u32::MAX);
-                if cp > 0x10ffff {
-                    s.store_at_mark(Reason::Delayed(
-                        "snbt.parser.invalid_codepoint",
-                        vec![format!("U+{cp:08X}")],
-                    ));
-                    return None;
+                (ArrayKind::Long, Tag::Long(l)) => {
+                    longs.push(*l);
+                    true
                 }
-                return Some(SV::Str(
-                    char::from_u32(cp).unwrap_or('\u{fffd}').to_string(),
+                _ => false,
+            };
+            if !ok {
+                self.cursor = mark;
+                let got = pretty_name(&value);
+                let want = pretty_name(&kind.array_tag());
+                return Err(CommandError::tr_at(
+                    "argument.nbt.array.mixed",
+                    &[&got, &want],
+                    &self.reader(),
                 ));
             }
-            // Character.codePointOf: Unicode names are not tabulated here.
-            s.store_at_mark(delayed("snbt.parser.invalid_character_name"));
-            None
-        },
-    );
-    g.put_custom("string_plain_contents", |s| {
-        greedy(
-            s,
-            |c| !matches!(c, '"' | '\'' | '\\'),
-            1,
-            usize::MAX,
-            delayed("snbt.parser.invalid_string_contents"),
-        )
-    });
-    for (chunk, contents, other) in [
-        (
-            "single_quoted_string_chunk",
-            "single_quoted_string_contents",
-            '"',
-        ),
-        (
-            "double_quoted_string_chunk",
-            "double_quoted_string_contents",
-            '\'',
-        ),
-    ] {
-        let plain = g.named_as("string_plain_contents", "string_contents");
-        let escape = g.named_as("string_escape_sequence", "string_contents");
-        g.put_term(
-            chunk,
-            alt(vec![
-                plain,
-                seq(vec![ch('\\'), escape]),
-                seq(vec![
-                    ch(other),
-                    Term::Marker("string_contents", SV::Str(other.to_string())),
-                ]),
-            ]),
-            |s| s.scope.get("string_contents"),
-        );
-        let rule = g.id(chunk);
-        g.put_term(
-            contents,
-            Term::Repeated {
-                rule,
-                list: "string_chunks",
-                min: 0,
-            },
-            |s| {
-                let mut out = String::new();
-                for v in get_list(s, "string_chunks") {
-                    if let SV::Str(x) = v {
-                        out.push_str(&x);
-                    }
-                }
-                Some(SV::Str(out))
-            },
-        );
-    }
-    let dq = g.named_as("double_quoted_string_contents", "string_contents");
-    let sq = g.named_as("single_quoted_string_contents", "string_contents");
-    g.put_term(
-        "quoted_string_literal",
-        alt(vec![
-            seq(vec![ch('"'), Term::Cut, opt(dq), ch('"')]),
-            seq(vec![ch('\''), opt(sq), ch('\'')]),
-        ]),
-        |s| s.scope.get("string_contents"),
-    );
-    g.put_custom("unquoted_string", |s| {
-        let mut r = s.reader();
-        r.skip_whitespace();
-        s.set_reader(&r);
-        let cursor = s.cursor;
-        let v = r.read_unquoted_string();
-        s.set_reader(&r);
-        if v.is_empty() {
-            s.store(
-                cursor,
-                Sugg::Empty,
-                delayed("snbt.parser.expected_unquoted_string"),
-            );
-            return None;
-        }
-        Some(SV::Str(v.to_owned()))
-    });
-    let literal = g.id("literal");
-    g.put_term(
-        "arguments",
-        Term::RepeatedSep {
-            rule: literal,
-            list: "arguments",
-            sep: Box::new(ch(',')),
-            min: 0,
-            trailing: true,
-        },
-        |s| s.scope.get("arguments"),
-    );
-    let uq = g.named("unquoted_string");
-    let args = g.named("arguments");
-    g.put_term(
-        "unquoted_string_or_builtin",
-        seq(vec![uq, opt(seq(vec![ch('('), args, ch(')')]))]),
-        |s| {
-            let contents = get_str(s, "unquoted_string").unwrap_or_default();
-            let first = contents.chars().next();
-            if first.is_some_and(|c| !can_start_number(c)) {
-                if let Some(SV::List(arguments)) = s.scope.get("arguments") {
-                    return builtin(&contents, arguments, s);
-                }
-                if contents.eq_ignore_ascii_case("true") {
-                    return Some(SV::Tag(Tag::Byte(1)));
-                }
-                if contents.eq_ignore_ascii_case("false") {
-                    return Some(SV::Tag(Tag::Byte(0)));
-                }
-                return Some(SV::Tag(Tag::String(JavaString::from(contents.as_str()))));
+            if !self.has_element_separator() {
+                break;
             }
-            let ids = ["false", "true", "bool", "uuid"].map(String::from).to_vec();
-            s.store(
-                s.cursor,
-                Sugg::Values(Rc::new(ids)),
-                delayed("snbt.parser.invalid_unquoted_start"),
-            );
-            None
-        },
-    );
-    let qs = g.named("quoted_string_literal");
-    let uq = g.named("unquoted_string");
-    g.put_term("map_key", alt(vec![qs, uq]), |s| {
-        s.scope
-            .get_any(&["quoted_string_literal", "unquoted_string"])
-    });
-    let key = g.named("map_key");
-    let lit = g.named("literal");
-    g.put_term("map_entry", seq(vec![key, ch(':'), lit]), |s| {
-        let key = get_str(s, "map_key").unwrap_or_default();
-        if key.is_empty() {
-            s.store_at_mark(delayed("snbt.parser.empty_key"));
-            return None;
-        }
-        let value = get_tag(s, "literal")?;
-        Some(SV::Entry(key, value))
-    });
-    let entry = g.id("map_entry");
-    g.put_term(
-        "map_entries",
-        Term::RepeatedSep {
-            rule: entry,
-            list: "map_entries",
-            sep: Box::new(ch(',')),
-            min: 0,
-            trailing: true,
-        },
-        |s| s.scope.get("map_entries"),
-    );
-    let entries = g.named("map_entries");
-    g.put_term("map_literal", seq(vec![ch('{'), entries, ch('}')]), |s| {
-        let mut map = Compound::new();
-        for e in get_list(s, "map_entries") {
-            if let SV::Entry(k, v) = e {
-                map.insert(JavaString::from(k.as_str()), v);
+            if !self.reader().can_read() {
+                return Err(self.err("argument.nbt.expected.value"));
             }
         }
-        Some(SV::Tag(Tag::Compound(map)))
-    });
-    g.put_term(
-        "list_entries",
-        Term::RepeatedSep {
-            rule: literal,
-            list: "list_entries",
-            sep: Box::new(ch(',')),
-            min: 0,
-            trailing: true,
-        },
-        |s| s.scope.get("list_entries"),
-    );
-    g.put_term(
-        "array_prefix",
-        alt(vec![
-            seq(vec![
-                ch('B'),
-                Term::Marker("array_prefix", SV::Prefix(ArrayPrefix::Byte)),
-            ]),
-            seq(vec![
-                ch('L'),
-                Term::Marker("array_prefix", SV::Prefix(ArrayPrefix::Long)),
-            ]),
-            seq(vec![
-                ch('I'),
-                Term::Marker("array_prefix", SV::Prefix(ArrayPrefix::Int)),
-            ]),
-        ]),
-        |s| s.scope.get("array_prefix"),
-    );
-    let int_lit = g.id("integer_literal");
-    g.put_term(
-        "int_array_entries",
-        Term::RepeatedSep {
-            rule: int_lit,
-            list: "int_array_entries",
-            sep: Box::new(ch(',')),
-            min: 0,
-            trailing: true,
-        },
-        |s| s.scope.get("int_array_entries"),
-    );
-    let prefix = g.named("array_prefix");
-    let ia = g.named("int_array_entries");
-    let le = g.named("list_entries");
-    g.put_term(
-        "list_literal",
-        seq(vec![
-            ch('['),
-            alt(vec![seq(vec![prefix, ch(';'), ia]), le]),
-            ch(']'),
-        ]),
-        |s| {
-            if let Some(SV::Prefix(p)) = s.scope.get("array_prefix") {
-                let entries = get_list(s, "int_array_entries");
-                return array(p, entries, s).map(SV::Tag);
-            }
-            let items: Vec<Tag> = get_list(s, "list_entries")
-                .into_iter()
-                .filter_map(|v| match v {
-                    SV::Tag(t) => Some(t),
-                    _ => None,
-                })
-                .collect();
-            Some(SV::Tag(Tag::List(items)))
-        },
-    );
-    let float_lit = g.named_as("float_literal", "literal");
-    let int_named = g.named("integer_literal");
-    let quoted = g.named("quoted_string_literal");
-    let map = g.named_as("map_literal", "literal");
-    let list = g.named_as("list_literal", "literal");
-    let builtin_term = g.named_as("unquoted_string_or_builtin", "literal");
-    g.put_term(
-        "literal",
-        alt(vec![
-            seq(vec![
-                look(Term::Chars {
-                    values: Vec::new(),
-                    accept: Some(can_start_number),
-                }),
-                alt(vec![float_lit, int_named]),
-            ]),
-            seq(vec![look(chs('"', '\'')), Term::Cut, quoted]),
-            seq(vec![look(ch('{')), Term::Cut, map]),
-            seq(vec![look(ch('[')), Term::Cut, list]),
-            builtin_term,
-        ]),
-        |s| {
-            if let Some(q) = get_str(s, "quoted_string_literal") {
-                return Some(SV::Tag(Tag::String(JavaString::from(q.as_str()))));
-            }
-            if let Some(SV::Int(i)) = s.scope.get("integer_literal") {
-                let ty = i.ty.unwrap_or(TypeSuffix::Int);
-                return i.create(ty, s).map(SV::Tag);
-            }
-            s.scope.get("literal")
-        },
-    );
-    g.top = literal;
-    g
-}
-
-fn array(p: ArrayPrefix, entries: Vec<SV>, s: &mut State<SV>) -> Option<Tag> {
-    let (default, allowed): (TypeSuffix, &[TypeSuffix]) = match p {
-        ArrayPrefix::Byte => (TypeSuffix::Byte, &[]),
-        ArrayPrefix::Int => (TypeSuffix::Int, &[TypeSuffix::Byte, TypeSuffix::Short]),
-        ArrayPrefix::Long => (
-            TypeSuffix::Long,
-            &[TypeSuffix::Byte, TypeSuffix::Short, TypeSuffix::Int],
-        ),
-    };
-    let mut values: Vec<i64> = Vec::new();
-    for e in entries {
-        let SV::Int(lit) = e else { continue };
-        let ty = match lit.ty {
-            None => default,
-            Some(t) if t == default || allowed.contains(&t) => t,
-            Some(_) => {
-                s.store_at_mark(delayed("snbt.parser.invalid_array_element_type"));
-                return None;
-            }
-        };
-        let v = match lit.create(ty, s)? {
-            Tag::Byte(v) => i64::from(v),
-            Tag::Short(v) => i64::from(v),
-            Tag::Int(v) => i64::from(v),
-            Tag::Long(v) => v,
-            _ => 0,
-        };
-        values.push(v);
-    }
-    Some(match p {
-        ArrayPrefix::Byte => Tag::ByteArray(values.iter().map(|v| *v as i8 as u8).collect()),
-        ArrayPrefix::Int => Tag::IntArray(values.iter().map(|v| *v as i32).collect()),
-        ArrayPrefix::Long => Tag::LongArray(values),
-    })
-}
-
-fn builtin(id: &str, arguments: Vec<SV>, s: &mut State<SV>) -> Option<SV> {
-    let args: Vec<Tag> = arguments
-        .into_iter()
-        .filter_map(|v| match v {
-            SV::Tag(t) => Some(t),
-            _ => None,
+        self.expect(']')?;
+        Ok(match kind {
+            ArrayKind::Byte => Tag::ByteArray(bytes),
+            ArrayKind::Int => Tag::IntArray(ints),
+            ArrayKind::Long => Tag::LongArray(longs),
         })
-        .collect();
-    match (id, args.len()) {
-        ("bool", 1) => {
-            let b = match &args[0] {
-                Tag::Byte(v) => Some(*v != 0),
-                Tag::Short(v) => Some(*v != 0),
-                Tag::Int(v) => Some(*v != 0),
-                Tag::Long(v) => Some(*v != 0),
-                Tag::Float(v) => Some(f32::from_bits(*v) != 0.0),
-                Tag::Double(v) => Some(f64::from_bits(*v) != 0.0),
-                _ => None,
-            };
-            match b {
-                Some(b) => Some(SV::Tag(Tag::Byte(i8::from(b)))),
-                None => {
-                    s.store_at_mark(delayed("snbt.parser.expected_number_or_boolean"));
-                    None
+    }
+    /// `TagParser.readListTag`: elements of one type, else
+    /// `ERROR_INSERT_MIXED_LIST`.
+    fn read_list_tag(&mut self) -> CmdResult<Tag> {
+        self.expect('[')?;
+        let mut r = self.reader();
+        r.skip_whitespace();
+        if !r.can_read() {
+            return Err(CommandError::tr_at("argument.nbt.expected.value", &[], &r));
+        }
+        self.set(&r);
+        let mut items: Vec<Tag> = Vec::new();
+        let mut element: Option<&'static str> = None;
+        loop {
+            let r = self.reader();
+            if !r.can_read() || r.peek() == ']' {
+                break;
+            }
+            let mark = self.cursor;
+            let value = self.read_value()?;
+            let kind = tag_kind(&value);
+            match element {
+                None => element = Some(kind),
+                Some(first) if first == kind => {}
+                Some(first) => {
+                    self.cursor = mark;
+                    let got = pretty_name(&value);
+                    let want = pretty_name_of_kind(first);
+                    return Err(CommandError::tr_at(
+                        "argument.nbt.list.mixed",
+                        &[&got, &want],
+                        &self.reader(),
+                    ));
                 }
             }
-        }
-        ("uuid", 1) => {
-            let parsed = match &args[0] {
-                Tag::String(text) => super::selector::java_uuid(&text.to_string_lossy()),
-                _ => None,
-            };
-            match parsed {
-                Some(u) => Some(SV::Tag(Tag::IntArray(vec![
-                    (u >> 96) as u32 as i32,
-                    (u >> 64) as u32 as i32,
-                    (u >> 32) as u32 as i32,
-                    u as u32 as i32,
-                ]))),
-                None => {
-                    s.store_at_mark(delayed("snbt.parser.expected_string_uuid"));
-                    None
-                }
+            items.push(value);
+            if !self.has_element_separator() {
+                break;
+            }
+            if !self.reader().can_read() {
+                return Err(self.err("argument.nbt.expected.value"));
             }
         }
-        _ => {
-            s.store_at_mark(Reason::Delayed(
-                "snbt.parser.no_such_operation",
-                vec![format!("{id}/{}", args.len())],
-            ));
-            None
+        self.expect(']')?;
+        Ok(Tag::List(items))
+    }
+}
+
+/// The three array kinds, with their element and array tags.
+enum ArrayKind {
+    Byte,
+    Int,
+    Long,
+}
+impl ArrayKind {
+    fn array_tag(&self) -> Tag {
+        match self {
+            ArrayKind::Byte => Tag::ByteArray(Vec::new()),
+            ArrayKind::Int => Tag::IntArray(Vec::new()),
+            ArrayKind::Long => Tag::LongArray(Vec::new()),
         }
     }
 }
 
-thread_local! {
-    static GRAMMAR: Grammar<SV> = grammar();
+/// Whether a character starts a quoted string (`StringReader.isQuotedStringStart`).
+fn is_quoted_string_start(c: char) -> bool {
+    c == '"' || c == '\''
 }
 
-/// TagParser.parseAsArgument: one SNBT value at the reader's cursor.
-pub fn parse_tag_argument(reader: &mut Reader) -> CmdResult<Tag> {
-    GRAMMAR.with(|g| match g.parse_for_commands(reader)? {
-        SV::Tag(t) => Ok(t),
-        _ => Err(CommandError::tr_at(
-            "argument.nbt.expected.compound",
-            &[],
-            reader,
-        )),
-    })
+/// The optional `(?:e[-+]?[0-9]+)?` at `i`, then the end of the string.
+/// The patterns are case-insensitive, so `E` counts too.
+fn exp_end(b: &[u8], i: usize) -> bool {
+    if i == b.len() {
+        return true;
+    }
+    if b[i] != b'e' && b[i] != b'E' {
+        return false;
+    }
+    let mut j = i + 1;
+    if j < b.len() && (b[j] == b'-' || b[j] == b'+') {
+        j += 1;
+    }
+    let start = j;
+    while j < b.len() && b[j].is_ascii_digit() {
+        j += 1;
+    }
+    j > start && j == b.len()
 }
-/// TagParser.parseCompoundAsArgument.
+
+/// `[-+]?(?:0|[1-9][0-9]*)`, full match (`INT_PATTERN`, no flags).
+fn is_int(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    if i < b.len() && (b[i] == b'-' || b[i] == b'+') {
+        i += 1;
+    }
+    if i >= b.len() {
+        return false;
+    }
+    if b[i] == b'0' {
+        return i + 1 == b.len();
+    }
+    if !(b'1'..=b'9').contains(&b[i]) {
+        return false;
+    }
+    i += 1;
+    while i < b.len() && b[i].is_ascii_digit() {
+        i += 1;
+    }
+    i == b.len()
+}
+
+/// `[-+]?(?:[0-9]+[.]?|[0-9]*[.][0-9]+)(?:e[-+]?[0-9]+)?`, full match
+/// (`FLOAT_PATTERN` / `DOUBLE_PATTERN` body, case-insensitive).
+fn is_float(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    if i < b.len() && (b[i] == b'-' || b[i] == b'+') {
+        i += 1;
+    }
+    // `[0-9]+` then an optional dot, then the exponent or the end.
+    let mut j = i;
+    while j < b.len() && b[j].is_ascii_digit() {
+        j += 1;
+    }
+    if j > i {
+        let mut k = j;
+        if k < b.len() && b[k] == b'.' {
+            k += 1;
+        }
+        if exp_end(b, k) || exp_end(b, j) {
+            return true;
+        }
+    }
+    // `[0-9]*` dot `[0-9]+`, then the exponent or the end.
+    let mut k = i;
+    while k < b.len() && b[k].is_ascii_digit() {
+        k += 1;
+    }
+    if k < b.len() && b[k] == b'.' {
+        k += 1;
+        let frac = k;
+        while k < b.len() && b[k].is_ascii_digit() {
+            k += 1;
+        }
+        if k > frac && exp_end(b, k) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `[-+]?(?:[0-9]+[.]|[0-9]*[.][0-9]+)(?:e[-+]?[0-9]+)?`, full match
+/// (`DOUBLE_PATTERN_NOSUFFIX`, case-insensitive): a dot is required, so
+/// `0e0` is not a double here.
+fn is_double_nosuffix(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    if i < b.len() && (b[i] == b'-' || b[i] == b'+') {
+        i += 1;
+    }
+    let mut j = i;
+    while j < b.len() && b[j].is_ascii_digit() {
+        j += 1;
+    }
+    if j > i && j < b.len() && b[j] == b'.' && exp_end(b, j + 1) {
+        return true;
+    }
+    let mut k = i;
+    while k < b.len() && b[k].is_ascii_digit() {
+        k += 1;
+    }
+    if k < b.len() && b[k] == b'.' {
+        k += 1;
+        let frac = k;
+        while k < b.len() && b[k].is_ascii_digit() {
+            k += 1;
+        }
+        if k > frac && exp_end(b, k) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `FloatTag.valueOf` canonicalizes either zero sign to positive zero.
+fn float_tag(v: f32) -> Tag {
+    Tag::Float(if v == 0.0 { 0 } else { v.to_bits() })
+}
+/// `DoubleTag.valueOf` canonicalizes either zero sign to positive zero.
+fn double_tag(v: f64) -> Tag {
+    Tag::Double(if v == 0.0 { 0 } else { v.to_bits() })
+}
+
+/// `TagParser.type`: the regex table, in vanilla's order. A word that
+/// matches a pattern but overflows its parse falls back to a string, as
+/// vanilla's `NumberFormatException` catch does.
+fn typed(word: &str) -> Tag {
+    if word.len() >= 2 {
+        let (body, suffix) = word.split_at(word.len() - 1);
+        match suffix.as_bytes()[0].to_ascii_lowercase() {
+            b'f' if is_float(body) => {
+                if let Ok(v) = body.parse::<f32>() {
+                    return float_tag(v);
+                }
+            }
+            b'b' if is_int(body) => {
+                if let Ok(v) = body.parse::<i8>() {
+                    return Tag::Byte(v);
+                }
+            }
+            b'l' if is_int(body) => {
+                if let Ok(v) = body.parse::<i64>() {
+                    return Tag::Long(v);
+                }
+            }
+            b's' if is_int(body) => {
+                if let Ok(v) = body.parse::<i16>() {
+                    return Tag::Short(v);
+                }
+            }
+            b'd' if is_float(body) => {
+                if let Ok(v) = body.parse::<f64>() {
+                    return double_tag(v);
+                }
+            }
+            _ => {}
+        }
+    }
+    if is_int(word) {
+        if let Ok(v) = word.parse::<i32>() {
+            return Tag::Int(v);
+        }
+    }
+    if is_double_nosuffix(word) {
+        if let Ok(v) = word.parse::<f64>() {
+            return double_tag(v);
+        }
+    }
+    if word.eq_ignore_ascii_case("true") {
+        return Tag::Byte(1);
+    }
+    if word.eq_ignore_ascii_case("false") {
+        return Tag::Byte(0);
+    }
+    Tag::String(word.into())
+}
+
+/// A tag's kind, for the mixed-list check.
+fn tag_kind(tag: &Tag) -> &'static str {
+    match tag {
+        Tag::End => "end",
+        Tag::Byte(_) => "byte",
+        Tag::Short(_) => "short",
+        Tag::Int(_) => "int",
+        Tag::Long(_) => "long",
+        Tag::Float(_) => "float",
+        Tag::Double(_) => "double",
+        Tag::ByteArray(_) => "byte-array",
+        Tag::String(_) => "string",
+        Tag::List(_) => "list",
+        Tag::Compound(_) => "compound",
+        Tag::IntArray(_) => "int-array",
+        Tag::LongArray(_) => "long-array",
+    }
+}
+
+/// `TagType.getPrettyName`: a translation key (`TAG_Byte`, ...), resolved
+/// against the loaded language, falling back to the key itself.
+fn pretty_name(tag: &Tag) -> String {
+    pretty_name_of_kind(tag_kind(tag))
+}
+fn pretty_name_of_kind(kind: &str) -> String {
+    let key = match kind {
+        "end" => "TAG_End",
+        "byte" => "TAG_Byte",
+        "short" => "TAG_Short",
+        "int" => "TAG_Int",
+        "long" => "TAG_Long",
+        "float" => "TAG_Float",
+        "double" => "TAG_Double",
+        "byte-array" => "TAG_Byte_Array",
+        "string" => "TAG_String",
+        "list" => "TAG_List",
+        "compound" => "TAG_Compound",
+        "int-array" => "TAG_Int_Array",
+        "long-array" => "TAG_Long_Array",
+        _ => unreachable!(),
+    };
+    horizon_client_core::lang::get(key)
+}
+
+/// `NbtTagArgument`: one value at the reader's cursor (`TagParseRule`).
+pub fn parse_tag_argument(reader: &mut Reader) -> CmdResult<Tag> {
+    let mut parser = TagParser::new(reader);
+    let tag = parser.read_value()?;
+    reader.cursor = parser.cursor;
+    Ok(tag)
+}
+/// `NbtTagArgument` as a compound (`TagParser.parseCompoundAsArgument` in
+/// 1.21.5's naming): the value must be a compound.
 pub fn parse_compound_argument(reader: &mut Reader) -> CmdResult<Compound> {
     match parse_tag_argument(reader)? {
         Tag::Compound(c) => Ok(c),
@@ -945,7 +550,8 @@ pub fn parse_compound_argument(reader: &mut Reader) -> CmdResult<Compound> {
         )),
     }
 }
-/// TagParser.parseFully.
+/// `TagParser.parseTag`: one value from the whole string, trailing data
+/// is an error (1.21.5 named it `parseFully`).
 pub fn parse_fully(text: &str) -> CmdResult<Tag> {
     let mut reader = Reader::new(text);
     let tag = parse_tag_argument(&mut reader)?;
@@ -954,10 +560,6 @@ pub fn parse_fully(text: &str) -> CmdResult<Tag> {
         return Err(CommandError::tr_at("argument.nbt.trailing", &[], &reader));
     }
     Ok(tag)
-}
-/// The grammar's completion suggestions (ParserBasedArgument.listSuggestions).
-pub fn suggest(builder: &mut SuggestionsBuilder) {
-    GRAMMAR.with(|g| g.parse_for_suggestions(builder));
 }
 /// Parse with an outer state (TagParseRule inside another grammar).
 pub fn rule_in<V: super::packrat::Value>(
@@ -980,10 +582,54 @@ pub fn rule_in<V: super::packrat::Value>(
         }
     }
 }
+/// `ParserUtils.parseJson`: one STRICT JSON value at the reader's cursor
+/// (1.21.4 only; 1.21.5 replaced it with the packrat SNBT grammar, so the
+/// component and style arguments parse SNBT there). The reader advances past
+/// the value; trailing input is left for the next argument. A JSON `null`
+/// anywhere is an error: the codecs reject it and the Tag form has no null.
+pub fn parse_json_argument(reader: &mut Reader) -> Result<Tag, String> {
+    let rest = reader.remaining();
+    let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
+    let value = match stream.next() {
+        Some(Ok(v)) => v,
+        Some(Err(e)) => return Err(e.to_string()),
+        None => return Err("Expected a JSON value".to_owned()),
+    };
+    reader.cursor += stream.byte_offset();
+    json_to_tag(&value)
+}
+/// Strict JSON-to-Tag, mirroring `horizon_client_core::scoreboard::json_to_tag`
+/// except that `null` is an error instead of an empty string: vanilla's codec
+/// rejects a JSON null where a component or style belongs.
+fn json_to_tag(v: &serde_json::Value) -> Result<Tag, String> {
+    match v {
+        serde_json::Value::Null => Err("null is not a valid value".to_owned()),
+        serde_json::Value::Bool(b) => Ok(Tag::Byte(i8::from(*b))),
+        serde_json::Value::Number(n) => match n.as_i64() {
+            Some(i) => Ok(i32::try_from(i).map_or(Tag::Long(i), Tag::Int)),
+            None => Ok(Tag::Double(n.as_f64().unwrap_or(0.0).to_bits())),
+        },
+        serde_json::Value::String(s) => Ok(Tag::String(s.as_str().into())),
+        serde_json::Value::Array(a) => {
+            let mut out = Vec::with_capacity(a.len());
+            for item in a {
+                out.push(json_to_tag(item)?);
+            }
+            Ok(Tag::List(out))
+        }
+        serde_json::Value::Object(o) => {
+            let mut out = Compound::new();
+            for (k, item) in o {
+                out.insert(k.as_str().into(), json_to_tag(item)?);
+            }
+            Ok(Tag::Compound(out))
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
-    use super::parse_fully;
+    use super::{Tag, parse_fully};
 
     /// A crafted over-deep value must be rejected, never overflow the stack.
     #[test]
@@ -1029,6 +675,66 @@ mod tests {
         }
         assert!(parse_fully(&item).is_ok());
     }
+
+    /// 1.21.4's `TagParser` takes a trailing comma in compounds, lists and
+    /// arrays, and rejects a comma alone or two in a row.
+    #[test]
+    fn trailing_comma_rules() {
+        assert!(parse_fully("{a:1b,}").is_ok());
+        assert!(parse_fully("[1, 2 ,]").is_ok());
+        assert!(parse_fully("[I;1,2,]").is_ok());
+        assert!(parse_fully("{a:[{},],}").is_ok());
+        for bad in ["{,}", "[,]", "[I;,]", "{a:1b,,}", "[1,,2]", "[1,,]"] {
+            assert!(parse_fully(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// 1.21.4's `TagParser` has no packrat grammar: its number table is the
+    /// regexes, so suffixes are case-insensitive, `0e0` is a string (a
+    /// suffix-less double needs a dot), and an overflowing integer is a
+    /// string, not an error.
+    #[test]
+    fn number_table_is_the_regexes() {
+        assert_eq!(parse_fully("1B").unwrap(), Tag::Byte(1));
+        assert_eq!(parse_fully("1L").unwrap(), Tag::Long(1));
+        assert_eq!(parse_fully("1S").unwrap(), Tag::Short(1));
+        assert_eq!(parse_fully("1.5F").unwrap(), Tag::Float(0x3fc0_0000));
+        assert_eq!(
+            parse_fully("1.5D").unwrap(),
+            Tag::Double(0x3ff8_0000_0000_0000)
+        );
+        assert_eq!(
+            parse_fully("1.5E3").unwrap(),
+            Tag::Double(1500.0f64.to_bits())
+        );
+        assert_eq!(parse_fully("0e0").unwrap(), Tag::String("0e0".into()));
+        assert_eq!(parse_fully("-0e0").unwrap(), Tag::String("-0e0".into()));
+        assert_eq!(parse_fully("00").unwrap(), Tag::String("00".into()));
+        assert_eq!(
+            parse_fully("9999999999999999999999").unwrap(),
+            Tag::String("9999999999999999999999".into())
+        );
+        assert_eq!(parse_fully("128b").unwrap(), Tag::String("128b".into()));
+        assert_eq!(parse_fully("TRUE").unwrap(), Tag::Byte(1));
+        assert_eq!(parse_fully("False").unwrap(), Tag::Byte(0));
+    }
+
+    /// Mixed lists and arrays are errors, with the new value's type first.
+    #[test]
+    fn mixed_lists_and_arrays_are_errors() {
+        assert!(parse_fully("[1, \"x\"]").is_err());
+        assert!(parse_fully("[B;1b, 2]").is_err());
+        assert!(parse_fully("[I;1, 2l]").is_err());
+        assert!(parse_fully("[X;1]").is_err());
+        assert_eq!(
+            parse_fully("[B;1b, 2b]").unwrap(),
+            Tag::ByteArray(vec![1, 2])
+        );
+        assert_eq!(
+            parse_fully("[L;1l, 2l]").unwrap(),
+            Tag::LongArray(vec![1, 2])
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1061,9 +767,22 @@ mod floating_zero_tests {
             ("-0", Tag::Int(0)),
         ]
     }
+    /// The command parser is 1.21.4's `TagParser`: a suffix-less double
+    /// needs a dot, so `0e0` is a plain string there (the packrat grammar
+    /// took it as a double, and the world parser below still does).
+    fn command_cases() -> Vec<(&'static str, Tag)> {
+        cases()
+            .into_iter()
+            .map(|(text, tag)| match text {
+                "0e0" => ("0e0", Tag::String("0e0".into())),
+                "-0e0" => ("-0e0", Tag::String("-0e0".into())),
+                _ => (text, tag),
+            })
+            .collect()
+    }
     #[test]
     fn command_text_keeps_tag_factory_zero_and_nonzero_bits() {
-        for (text, expected) in cases() {
+        for (text, expected) in command_cases() {
             assert_eq!(parse_fully(text).unwrap(), expected, "{text}");
         }
     }

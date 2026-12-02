@@ -644,9 +644,6 @@ pub(super) struct Remote {
     stepped: HashMap<i32, SteppedInterpolation>,
     /// `LivingEntity.lerpHeadTo`: the head yaw and the ticks left to reach it.
     head_lerps: HashMap<i32, (f32, u32)>,
-    /// The happy ghast the player just got off, until the server's teleport
-    /// puts the player on top of it (`place_ghast_under`).
-    pub(super) ghast_dismount: Option<u32>,
     /// Whether the player is the first passenger of its vehicle, the one
     /// `getControllingPassenger` names.
     pub(super) first_passenger: bool,
@@ -1211,7 +1208,6 @@ impl Game<'_> {
             cart_lerps: HashMap::new(),
             stepped: HashMap::new(),
             head_lerps: HashMap::new(),
-            ghast_dismount: None,
             first_passenger: false,
             passenger_index: 0,
             pending_items: HashMap::new(),
@@ -1441,7 +1437,6 @@ impl Game<'_> {
             cart_lerps: HashMap::new(),
             stepped: HashMap::new(),
             head_lerps: HashMap::new(),
-            ghast_dismount: None,
             first_passenger: false,
             passenger_index: 0,
             pending_items: HashMap::new(),
@@ -1631,14 +1626,16 @@ impl Game<'_> {
     }
     /// `Hud.onDisconnected`, from `Minecraft.disconnect` and `clearClientLevel`
     /// (a proxy's reconfiguration too), but the chat: joining clears it and a
-    /// reconfiguration keeps it (`ChatComponent.storeState`).
+    /// reconfiguration keeps it (`ChatComponent.storeState`). In 1.21.3 it
+    /// does NOT clear the titles or reset the title times: that came in
+    /// 1.21.4, where `clear()` was renamed `clearTitles()` and
+    /// `onDisconnected` gained `clearTitles()` + `resetTitleTimes()`. A title
+    /// in progress keeps ticking down on the title screen instead (`tick_hud`).
     fn hud_disconnected(&mut self) {
         self.tab_list.reset();
         self.boss_overlay.reset();
         self.adv.toasts.clear();
         self.debug_charts.reset();
-        self.titles.clear();
-        self.titles.reset_times();
     }
 
     pub(super) fn send(&self, packet: S) {
@@ -2493,7 +2490,7 @@ impl Game<'_> {
             let id = r.varint()?;
             let start = r.varint()?;
             let length = r.varint()?;
-            let n = r.count(usize::MAX)?;
+            let n = r.count(usize::MAX)?.min(r.remaining());
             let mut list = Vec::with_capacity(n.min(1000));
             for _ in 0..n {
                 let text = r.string(32767)?;
@@ -4435,22 +4432,36 @@ impl Game<'_> {
                         )
                     })
                     .collect();
-                // CrossbowItem.isCharged: the main hand's `charged_projectiles`
-                // (AvatarRenderer.getArmPose holds a loaded crossbow up).
-                let charged = p.slots.iter().find(|(slot, _)| *slot == 0).map(|(_, s)| {
-                    s.as_ref().is_some_and(|s| {
-                        matches!(
-                            s.component(horizon_protocol::item::component::CHARGED_PROJECTILES),
-                            Some(horizon_protocol::item::Component::Stacks(list))
-                                if !list.is_empty()
-                        )
+                // CrossbowItem.isCharged: a hand's `charged_projectiles`
+                // (PlayerRenderer.getArmPose holds a loaded crossbow up).
+                // `extractHandState` fills `holdsChargedCrossbow` per hand,
+                // so the off hand needs its own flag: it keeps only an item
+                // id, not the stack.
+                let charged_for = |slot: u8| {
+                    p.slots.iter().find(|(s, _)| *s == slot).map(|(_, s)| {
+                        s.as_ref().is_some_and(|s| {
+                            matches!(
+                                s.component(
+                                    horizon_protocol::item::component::CHARGED_PROJECTILES
+                                ),
+                                Some(horizon_protocol::item::Component::Stacks(list))
+                                    if !list.is_empty()
+                            )
+                        })
                     })
-                });
+                };
+                let charged = charged_for(0);
+                let off_hand_charged = charged_for(1);
                 if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32) {
                     if let Some(charged) = charged
                         && &*m.kind.id == "minecraft:player"
                     {
                         m.extra.charged = charged;
+                    }
+                    if let Some(charged) = off_hand_charged
+                        && &*m.kind.id == "minecraft:player"
+                    {
+                        m.extra.off_hand_charged = charged;
                     }
                     for (slot, item, stack) in items {
                         let e = &mut m.extra;
@@ -4483,6 +4494,10 @@ impl Game<'_> {
                             6 => {
                                 // A wolf's armor shows its cracks.
                                 e.body_damage = stack.as_ref().map_or(0, |s| s.damage as i32);
+                                // The body stack's components (a dyed wolf
+                                // armour's colour, a dyed leather horse
+                                // armour's) are what its layers draw.
+                                e.body_extra = stack.as_ref().and_then(|s| s.extra.clone());
                                 e.body = item;
                             }
                             7 => m.set_saddle(stack),
@@ -5579,7 +5594,11 @@ impl Game<'_> {
                 let [x, y, z] = p.pos;
                 // 1.21.8 sends no dimension: the packet only ever means the world
                 // spawn, which is the Overworld's.
-                self.spawn = Some(Vec3::new(f64::from(x) + 0.5, f64::from(y), f64::from(z) + 0.5));
+                self.spawn = Some(Vec3::new(
+                    f64::from(x) + 0.5,
+                    f64::from(y),
+                    f64::from(z) + 0.5,
+                ));
                 // 1.20.2 handleSetSpawn notified ReceivingLevelScreen here; the later
                 // LEVEL_CHUNKS_LOAD_START game event did not exist yet.
                 if let Some(r) = self.remote.as_mut()
@@ -6278,7 +6297,9 @@ impl Game<'_> {
             .iter_mut()
             .find(|p| p.id == id as u32)
         {
-            p.velocity = v;
+            // `Projectile.lerpMotion` (1.21.3): sets the motion and, when the
+            // packet's rotation is (0, 0), snaps the rotation to face it.
+            p.lerp_motion(v);
             // AbstractArrow.lerpMotion: the stuck timer restarts, and an
             // arrow the server set moving leaves the block it was stuck in.
             if let Some(st) = p.arrow.as_mut() {
@@ -6319,37 +6340,6 @@ impl Game<'_> {
             }
             p.health.food.food = food;
             p.health.food.saturation = saturation;
-        }
-    }
-    /// `ServerPlayer.dismountTo` lands a rider at the ghast's own (x, maxY, z)
-    /// (`HappyGhast.getDismountLocationForPassenger`). A vanilla client
-    /// simulates the ghast it rides, so its copy is where the server has it;
-    /// this window's copy trails the server's by the stepped interpolation and
-    /// would rise into the rider's feet, which lets the rider fall through.
-    /// Put the copy under the landing spot.
-    fn place_ghast_under(&mut self, id: u32, spot: Vec3) {
-        let Some(m) = self
-            .mobs
-            .iter_mut()
-            .find(|m| m.id == id && m.species() == horizon_client::mobs::Species::HappyGhast)
-        else {
-            return;
-        };
-        let at = Vec3::new(spot.x, spot.y - f64::from(m.height()), spot.z);
-        // Only a teleport that is that dismount: right above the ghast.
-        if (at.x - m.position.x).powi(2) + (at.z - m.position.z).powi(2) > 25.0
-            || (at.y - m.position.y).abs() > 5.0
-        {
-            return;
-        }
-        m.position = at;
-        m.previous = at;
-        if let Some(handler) = self
-            .remote
-            .as_mut()
-            .and_then(|r| r.stepped.get_mut(&(id as i32)))
-        {
-            handler.cancel();
         }
     }
     /// `ClientPacketListener.handleLookAt`: `Entity.lookAt` from this
@@ -6424,6 +6414,16 @@ impl Game<'_> {
             && let Some(player) = self.player.as_ref()
         {
             let at = player.position;
+            // 1.21.3's handleMovePlayer sends the player's own position and
+            // look first, then the accept (1.21.4 swaps the two sends).
+            self.send(S::MovePlayerPosRot(play::MovePlayerPosRot {
+                x: at.x,
+                y: at.y,
+                z: at.z,
+                yaw: self.yaw,
+                pitch: self.pitch,
+                flags: 0,
+            }));
             self.send(S::AcceptTeleportation(play::AcceptTeleportation {
                 id: p.teleport,
                 x: at.x,
@@ -6469,11 +6469,18 @@ impl Game<'_> {
                 position_packet_pitch(m.previous_head_pitch, p.pitch, relative_pitch);
             m.head_pitch = pitch;
         }
-        if let Some(id) = self.remote.as_mut().and_then(|r| r.ghast_dismount.take()) {
-            self.place_ghast_under(id, position);
-        }
         // handleMovePlayer does not change LocalPlayer.sendPosition's baseline:
-        // the next tick must still report the corrected state.
+        // the next tick must still report the corrected state. 1.21.3 sends
+        // the position and look first, then the accept (1.21.4 swaps the two);
+        // neither send moves the baseline, which only sendPosition updates.
+        self.send(S::MovePlayerPosRot(play::MovePlayerPosRot {
+            x: position.x,
+            y: position.y,
+            z: position.z,
+            yaw,
+            pitch,
+            flags: 0,
+        }));
         self.send(S::AcceptTeleportation(play::AcceptTeleportation {
             id: p.teleport,
             x: position.x,
@@ -9441,8 +9448,10 @@ impl Game<'_> {
         }
         let bundle = self.items().get(&held.item).is_some_and(|i| i.bundle);
         let start = match &*held.item {
-            // BundleItem.use: always starts; the server drops the contents.
-            _ if bundle => true,
+            // BundleItem.use in 1.21.3: the client answers CONSUME without
+            // starting the use — the server starts it and drops the contents
+            // over 200 ticks. 1.21.4 always starts the use here.
+            _ if bundle => false,
             // BowItem.use: with an arrow, or in creative.
             "minecraft:bow" => self.get_projectile(held).is_some() || self.creative,
             // CrossbowItem.use: charging when not charged and with ammunition;
@@ -9623,14 +9632,6 @@ impl Game<'_> {
                 }));
             }
             self.using = hit.and(Some((slot, elapsed))).filter(|_| elapsed < 200);
-            return;
-        }
-        // BundleItem.getUseDuration: 200 ticks, the server drops the contents.
-        if stack
-            .as_ref()
-            .is_some_and(|s| self.items().get(&s.item).is_some_and(|i| i.bundle))
-        {
-            self.using = (in_hand && ticks + 1 < 200).then_some((slot, ticks + 1));
             return;
         }
         // A drawn bow, a charging crossbow, a raised shield...: held until
@@ -11487,20 +11488,25 @@ fn use_ends_click(info: &horizon_client::items::ItemInfo, fall_flying: bool) -> 
 /// swings (`MultiPlayerGameMode.useItem`'s `result.shouldSwing()`), rather
 /// than CONSUME, which only ends the click: a bow, crossbow, trident or
 /// spear starting its charge, `ItemUtils.startUsingInstantly`'s food, drink,
-/// spyglass, shield and goat horn, and the ender eye's SUCCESS_SERVER (the
-/// server's swing source, not this client's).
+/// spyglass, shield and goat horn, the ender eye's SUCCESS_SERVER (the
+/// server's swing source, not this client's), and a bundle — 1.21.3's
+/// `BundleItem.use` answers CONSUME on the client without starting the use.
 fn remote_use_swings(held: &ItemStack, consumable: bool) -> bool {
     let id = &*held.item;
-    !matches!(
-        id,
-        "minecraft:bow"
-            | "minecraft:crossbow"
-            | "minecraft:trident"
-            | "minecraft:spyglass"
-            | "minecraft:goat_horn"
-            | "minecraft:ender_eye"
-            | "minecraft:brush"
-    ) && !consumable
+    // A bundle, plain or dyed (`minecraft:bundle`, `minecraft:<colour>_bundle`).
+    let bundle = id == "minecraft:bundle" || id.ends_with("_bundle");
+    !bundle
+        && !matches!(
+            id,
+            "minecraft:bow"
+                | "minecraft:crossbow"
+                | "minecraft:trident"
+                | "minecraft:spyglass"
+                | "minecraft:goat_horn"
+                | "minecraft:ender_eye"
+                | "minecraft:brush"
+        )
+        && !consumable
         && horizon_client::spear::Kinetic::of(id).is_none()
 }
 
@@ -11676,8 +11682,11 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
         // and its inventory slot itself; only a main-inventory match reaches
         // the server, as pick_item(slot). 1.21.4 split this into
         // pick_item_from_block/from_entity; 1.21.3 has neither packet.
+        // An entity is picked only in creative (`instabuild`); in survival
+        // the middle-click on an entity does nothing.
         let stack = match self.0.pick_entity_hit() {
-            Some(entity) => entity.and_then(|id| self.0.entity_pick_result(id)),
+            Some(entity) if self.0.creative => entity.and_then(|id| self.0.entity_pick_result(id)),
+            Some(_) => return,
             None => self.0.pick().and_then(|hit| {
                 let include_data = self.0.creative && self.0.has_control_down();
                 self.0.picked_stack(hit.pos, include_data)
@@ -11690,15 +11699,23 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
             return;
         }
         if self.0.creative {
-            // setPickedItem + handleCreativeModeItemAdd: the selected hotbar
-            // slot takes the stack, and the server hears set_creative_mode_slot.
-            let selected = self.0.selected;
-            self.0.inventory[selected] = Some(stack.clone());
-            let item = self.0.to_network(&Some(stack));
-            self.0.send(S::SetCreativeModeSlot(play::SetCreativeModeSlot {
-                slot: creative_sync_slot(selected),
-                item,
-            }));
+            // setPickedItem + handleCreativeModeItemAdd: the picked stack
+            // goes to a suitable hotbar slot (a match selects or swaps in,
+            // a new stack takes an empty slot and the displaced stack is
+            // kept), and the server hears set_creative_mode_slot for the
+            // hand stack that is there now.
+            horizon_client::pick_item::pick(
+                &mut self.0.inventory[..36],
+                &mut self.0.selected,
+                &stack,
+                true,
+            );
+            let item = self.0.to_network(&self.0.inventory[self.0.selected]);
+            self.0
+                .send(S::SetCreativeModeSlot(play::SetCreativeModeSlot {
+                    slot: creative_sync_slot(self.0.selected),
+                    item,
+                }));
             return;
         }
         let Some(slot) = self.0.inventory[..36].iter().position(|s| {
@@ -11711,7 +11728,8 @@ impl horizon_client::interaction_input::InteractionWorld for RemoteInputWorld<'_
             // A hotbar match selects locally; vanilla sends nothing.
             self.0.selected = slot;
         } else {
-            self.0.send(S::PickItem(play::PickItem { slot: slot as i32 }));
+            self.0
+                .send(S::PickItem(play::PickItem { slot: slot as i32 }));
         }
     }
     fn use_delay(&self) -> u32 {
@@ -12017,6 +12035,59 @@ mod tests {
         game.connect_local(second, "HopTest").unwrap();
         assert!(game.inventory[0].is_none() && game.armor[0].is_none());
         assert!(game.offhand.is_none());
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn disconnect_keeps_the_title_and_its_times() {
+        // 1.21.3 `Gui.onDisconnected` resets the tab list, boss bars, toasts
+        // and debug overlay, but NOT the titles: clearing them on disconnect
+        // (and resetting the title times) came in 1.21.4, where `clear()` was
+        // renamed `clearTitles()` and `onDisconnected` gained both calls. A
+        // title in progress keeps ticking down on the title screen instead.
+        use crate::game::{
+            Audio, Game, Options, Progress, Settings, execution_role::ExecutionRole, load_resources,
+        };
+        use horizon_client::text::Text;
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = ExecutionRole::Client;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.titles.set_title(Text::literal("Title"));
+        game.titles.set_subtitle(Text::literal("Subtitle"));
+        game.titles.set_times(5, 6, 7);
+        assert_eq!(game.titles.time, 18);
+        game.hud_disconnected();
+        assert!(game.titles.title.is_some());
+        assert!(game.titles.subtitle.is_some());
+        assert_eq!(game.titles.time, 18);
+        assert_eq!(
+            (game.titles.fade_in, game.titles.stay, game.titles.fade_out),
+            (5, 6, 7)
+        );
     }
 
     #[test]
@@ -12784,7 +12855,7 @@ mod tests {
     #[test]
     fn a_thrown_item_swinging_on_a_server_and_a_charge_not() {
         let stack = |id: &str| ItemStack::new(id, 1);
-        // SUCCESS: the throwables, a bucket, a boat, a bundle, a book, a map.
+        // SUCCESS: the throwables, a bucket, a boat, a book, a map.
         for id in [
             "minecraft:ender_pearl",
             "minecraft:splash_potion",
@@ -12793,14 +12864,14 @@ mod tests {
             "minecraft:experience_bottle",
             "minecraft:bucket",
             "minecraft:oak_boat",
-            "minecraft:bundle",
             "minecraft:writable_book",
             "minecraft:map",
         ] {
             assert!(remote_use_swings(&stack(id), false), "{id} swings");
         }
         // CONSUME: the charges and startUsingInstantly's uses, a drinkable
-        // potion among them (`consumable` set).
+        // potion among them (`consumable` set). A bundle answers CONSUME in
+        // 1.21.3 (the client never starts its use), plain or dyed.
         for id in [
             "minecraft:bow",
             "minecraft:crossbow",
@@ -12808,6 +12879,8 @@ mod tests {
             "minecraft:spyglass",
             "minecraft:goat_horn",
             "minecraft:ender_eye",
+            "minecraft:bundle",
+            "minecraft:white_bundle",
         ] {
             assert!(!remote_use_swings(&stack(id), false), "{id} does not swing");
         }

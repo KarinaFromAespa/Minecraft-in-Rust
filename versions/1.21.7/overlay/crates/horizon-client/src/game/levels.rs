@@ -42,55 +42,55 @@ const IDLE_TICKS: u32 = 300;
 
 /// A level that is not in place: every per-level field of `Game`.
 pub(super) struct Parked {
-    world: World,
-    streaming: Streaming,
+    pub(super) world: World,
+    pub(super) streaming: Streaming,
     locator: Option<Arc<VanillaTerrain>>,
-    save: Arc<SaveDir>,
-    block_ticks: Ticks,
+    pub(super) save: Arc<SaveDir>,
+    pub(super) block_ticks: Ticks,
     tick_chunks: TickChunkMembership,
     tickets: ChunkTickets,
     random_tick_sections: RandomTickSections,
     level_events: Vec<LevelEvent>,
     /// Entity portal processes and cooldowns belong to this level's entities.
-    portal_states: HashMap<u32, horizon_client::nether_portal::PortalState>,
-    falling: horizon_client::join_seq::JoinList<FallingBlock>,
-    paintings: Vec<horizon_client::entities::Painting>,
-    item_frames: Vec<horizon_client::entities::ItemFrame>,
-    armor_stands: horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>,
-    cushions: Vec<horizon_client::entities::Cushion>,
-    others: Vec<commands::OtherEntity>,
-    fangs: super::fangs::FangState,
+    pub(super) portal_states: HashMap<u32, horizon_client::nether_portal::PortalState>,
+    pub(super) falling: horizon_client::join_seq::JoinList<FallingBlock>,
+    pub(super) paintings: Vec<horizon_client::entities::Painting>,
+    pub(super) item_frames: Vec<horizon_client::entities::ItemFrame>,
+    pub(super) armor_stands: horizon_client::join_seq::JoinList<horizon_client::entities::ArmorStand>,
+    pub(super) cushions: Vec<horizon_client::entities::Cushion>,
+    pub(super) others: Vec<commands::OtherEntity>,
+    pub(super) fangs: super::fangs::FangState,
     pub(super) boats: horizon_client::join_seq::JoinList<boats::Boat>,
     pub(super) carts: horizon_client::join_seq::JoinList<minecarts::Minecart>,
     jukebox_sounds: HashMap<(i32, i32, i32), u64>,
     bolts: Vec<lightning::Bolt>,
-    crystals: Vec<dragon::Crystal>,
-    dragon: Option<dragon::Dragon>,
-    breath_clouds: Vec<dragon::Breath>,
-    tridents: horizon_client::join_seq::JoinList<trident::ThrownTrident>,
-    rockets: horizon_client::join_seq::JoinList<fireworks::Rocket>,
-    ominous_spawners: Vec<ominous_item_spawner::OminousItemSpawner>,
-    tnts: horizon_client::join_seq::JoinList<tnt::PrimedTnt>,
-    hoppers: HashMap<(i32, i32, i32), machines::HopperState>,
+    pub(super) crystals: Vec<dragon::Crystal>,
+    pub(super) dragon: Option<dragon::Dragon>,
+    pub(super) breath_clouds: Vec<dragon::Breath>,
+    pub(super) tridents: horizon_client::join_seq::JoinList<trident::ThrownTrident>,
+    pub(super) rockets: horizon_client::join_seq::JoinList<fireworks::Rocket>,
+    pub(super) ominous_spawners: Vec<ominous_item_spawner::OminousItemSpawner>,
+    pub(super) tnts: horizon_client::join_seq::JoinList<tnt::PrimedTnt>,
+    pub(super) hoppers: HashMap<(i32, i32, i32), machines::HopperState>,
     pub(super) mobs: horizon_client::join_seq::JoinList<Mob>,
     /// The entity ids of the level's fence knots (`knot_ids`).
-    knot_ids: HashMap<[i32; 3], u32>,
-    projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
-    dropped: horizon_client::join_seq::JoinList<ItemEntity>,
-    orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
-    persist: persist::EntityMemory,
-    lectern_pulses: Vec<((i32, i32, i32), i32)>,
-    lid_openers: HashMap<(i32, i32, i32), i32>,
+    pub(super) knot_ids: HashMap<[i32; 3], u32>,
+    pub(super) projectiles: horizon_client::join_seq::JoinList<horizon_client::projectiles::Projectile>,
+    pub(super) dropped: horizon_client::join_seq::JoinList<ItemEntity>,
+    pub(super) orbs: horizon_client::join_seq::JoinList<ExperienceOrb>,
+    pub(super) persist: persist::EntityMemory,
+    pub(super) lectern_pulses: Vec<((i32, i32, i32), i32)>,
+    pub(super) lid_openers: HashMap<(i32, i32, i32), i32>,
     lan_events: Vec<(i32, [i32; 3], i32, Option<u32>)>,
     lan_block_events: Vec<([i32; 3], i32, i32, u32)>,
     lan_entity_events: Vec<(i32, i8, [f64; 3])>,
     lan_critical_hits: Vec<(Option<u32>, i32, bool)>,
     /// The hub's tracked entities of this level (`LanHost::states`), as its last tick described
     /// them: what its players' moves are checked against before this tick describes them again.
-    lan_states: horizon_client::lan::entity::States,
+    pub(super) lan_states: horizon_client::lan::entity::States,
     /// Only the per-level parts of these are used (`swap_level`).
-    anims: BlockEntityAnims,
-    raiding: Raiding,
+    pub(super) anims: BlockEntityAnims,
+    pub(super) raiding: Raiding,
     sculk: SculkState,
     creaking: CreakingState,
     /// Natural spawning's candidate cache: each level keeps its own players' squares.
@@ -99,8 +99,8 @@ pub(super) struct Parked {
     idle: u32,
     /// The level's own world border (`ServerLevel.getWorldBorder`), and what its players were
     /// last told of it (`LanHost::border_sent`).
-    border: horizon_client::worldborder::WorldBorder,
-    border_sent: Option<horizon_client::lan::border::Sent>,
+    pub(super) border: horizon_client::worldborder::WorldBorder,
+    pub(super) border_sent: Option<horizon_client::lan::border::Sent>,
 }
 
 /// Which passes of the server tick the level in place runs: the first
@@ -131,7 +131,7 @@ impl Default for Pass {
 /// The levels not in place, by dimension.
 #[derive(Default)]
 pub(super) struct Levels {
-    parked: HashMap<Dim, Parked>,
+    pub(super) parked: HashMap<Dim, Parked>,
     /// The levels whose open the mods heard (`native_level_load`), each to
     /// be told closed once.
     heard_open: Vec<Dim>,

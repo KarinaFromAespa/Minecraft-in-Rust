@@ -128,11 +128,13 @@ impl Limits {
     /// Chunks, entities, POI and the world's `.dat` files: vanilla reads and
     /// writes them with `NbtAccounter.unlimitedHeap()` (`NbtIo.read`), so a
     /// chunk past the default node cap (a few thousand full containers) still
-    /// loads. The byte cap stays as the only guard on the decompressed data.
+    /// loads. The node cap (16M) stays far above any legitimate chunk while
+    /// bounding the in-memory size of a crafted file: a `Tag` is 32 bytes,
+    /// so 16M nodes is at most ~512 MiB of list values.
     pub fn saved() -> Self {
         Self {
             max_bytes: 1 << 30,
-            max_nodes: usize::MAX,
+            max_nodes: 16_000_000,
             max_depth: 512,
         }
     }
@@ -141,11 +143,11 @@ impl Limits {
     /// `NbtAccounter.unlimitedHeap()` (TemplateSource.readStructure), and
     /// mods ship templates past the default node cap (YUNG's Better Ocean
     /// Monuments' start piece, 115x64x126 blocks, holds millions of tags).
-    /// The byte cap stays as the only guard on the decompressed file.
+    /// The node cap (16M) stays far above any legitimate template (the largest cited, YUNG's Better Ocean Monuments start piece, holds millions of tags) while bounding the in-memory size of a crafted file.
     pub fn templates() -> Self {
         Self {
             max_bytes: 1 << 28,
-            max_nodes: usize::MAX,
+            max_nodes: 16_000_000,
             max_depth: 512,
         }
     }
@@ -271,7 +273,12 @@ impl<'a> Reader<'a, '_> {
                 if len > self.bytes.len().saturating_sub(self.offset) {
                     return Err(self.error("truncated list"));
                 }
-                let mut values = Vec::with_capacity(len);
+                // A `Tag` is 32 bytes but a list element can be 1 byte on the
+                // wire, so reserving `len` up front amplifies a crafted
+                // header ~32x (a ~500M-element list claims ~16 GiB and aborts
+                // the process). Reserve a bounded prefix and let the vector
+                // grow as elements are actually read.
+                let mut values = Vec::with_capacity(len.min(4096));
                 for _ in 0..len {
                     let mut value = self.payload(element_id, depth + 1)?;
                     if let Tag::Compound(map) = &mut value
@@ -1211,6 +1218,23 @@ mod tests {
         assert!(
             write_network(&Tag::String(JavaString(vec![0; 32768])), Limits::default()).is_err()
         );
+    }
+    #[test]
+    fn saved_list_cap_rejects_a_crafted_huge_list_header() {
+        // Security (M-8): a list header claiming N byte elements used to
+        // reserve N `Tag`s (32 bytes each) up front, so a crafted file with
+        // ~500M byte tags inside the 1 GiB byte cap attempted a ~16 GiB
+        // allocation and aborted the process. The reservation is now capped
+        // and `Limits::saved()` has a finite 16M node cap, so the same file
+        // is rejected at the node limit before any element is read.
+        let claimed: i32 = 16_000_001;
+        let mut data = vec![9u8, 1];
+        data.extend_from_slice(&claimed.to_be_bytes());
+        assert!(read_network(&data, Limits::saved()).is_err());
+        // A legitimate list still parses under the same limits.
+        let small = Tag::List(vec![Tag::Byte(1), Tag::Byte(2)]);
+        let bytes = write_network(&small, Limits::default()).unwrap();
+        assert_eq!(read_network(&bytes, Limits::saved()).unwrap().0, small);
     }
     #[test]
     fn duplicate_keys_last_wins_and_nan_output_is_canonical_on_disk() {

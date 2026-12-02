@@ -143,10 +143,14 @@ pub struct Session {
 impl Session {
     /// The negotiated wire release, once the connection has been established.
     pub fn server_version(&self) -> horizon_protocol::adapter::ServerVersion {
-        self.writer.lock().unwrap().as_ref().map_or(
-            horizon_protocol::adapter::ServerVersion::Current,
-            ConnWriter::server_version,
-        )
+        self.writer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map_or(
+                horizon_protocol::adapter::ServerVersion::Current,
+                ConnWriter::server_version,
+            )
     }
 
     /// Secure-chat enforcement synchronized later than login on older servers.
@@ -300,7 +304,11 @@ impl Session {
                 thread_far.cancel();
                 let from_server = result.is_ok();
                 let why = result.unwrap_or_else(|e| e);
-                if let Some(w) = thread_writer.lock().unwrap().take() {
+                if let Some(w) = thread_writer
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                {
                     w.shutdown();
                 }
                 let _ = send.send(Event::Disconnected {
@@ -336,13 +344,17 @@ impl Session {
         recorder: R,
         initialize: impl FnOnce(&R),
     ) {
-        let mut slot = self.recorder.lock().unwrap();
+        let mut slot = self.recorder.lock().unwrap_or_else(|e| e.into_inner());
         initialize(&recorder);
         *slot = Some(Box::new(recorder));
     }
     /// Stop recording and finalize the `.mcpr` archive.
     pub fn stop_recording(&self) -> Option<std::io::Result<PathBuf>> {
-        let rec = self.recorder.lock().unwrap().take()?;
+        let rec = self
+            .recorder
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()?;
         Some(rec.stop())
     }
     /// Whether recording is currently active.
@@ -355,7 +367,11 @@ impl Session {
     }
     /// Status of the active recording, if any.
     pub fn recorder_status(&self) -> Option<RecorderStatus> {
-        self.recorder.lock().unwrap().as_ref().map(|r| r.status())
+        self.recorder
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|r| r.status())
     }
     /// Record an encoded Clientbound packet into the active recording session at current elapsed time.
     pub fn record_clientbound(&self, packet: &horizon_protocol::packets::play::Clientbound) {
@@ -363,7 +379,11 @@ impl Session {
             let encoded = packet.encode();
             let mut reader = horizon_protocol::buf::Reader::new(&encoded);
             if let Ok(id) = reader.varint()
-                && let Some(rec) = self.recorder.lock().unwrap().as_ref()
+                && let Some(rec) = self
+                    .recorder
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_ref()
             {
                 rec.record_packet(id, reader.rest());
             }
@@ -385,7 +405,7 @@ impl Session {
         {
             eprintln!("[net] -> {packet:?}");
         }
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         if self.configuring.load(Ordering::Relaxed) {
             return;
         }
@@ -428,7 +448,7 @@ impl Session {
     /// ServerboundResourcePackPacket, in whichever phase the connection is.
     pub fn send_pack_status(&self, id: u128, action: i32) {
         let status = cfg::ResourcePackResponse { id, action };
-        let mut writer = self.writer.lock().unwrap();
+        let mut writer = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         let body = if self.configuring.load(Ordering::Relaxed) {
             cfg::Serverbound::ResourcePack(status).encode()
         } else {
@@ -452,7 +472,7 @@ impl Session {
     /// doesn't wake a read already waiting, so joining it held the window until
     /// the server dropped the connection, many seconds later.
     pub fn disconnect(&mut self) {
-        if let Some(w) = self.writer.lock().unwrap().take() {
+        if let Some(w) = self.writer.lock().unwrap_or_else(|e| e.into_inner()).take() {
             w.shutdown();
         }
         drop(self.thread.take());
@@ -794,7 +814,7 @@ fn run(
         }
         (host, port, c)
     };
-    *shared_counters.lock().unwrap() = Some(c.reader.counters.clone());
+    *shared_counters.lock().unwrap_or_else(|e| e.into_inner()) = Some(c.reader.counters.clone());
     let e = |e: horizon_protocol::Error| Reason::plain(connection_lost(e, lang));
     c.send(
         &handshake::Serverbound::Intention(handshake::Intention {
@@ -892,7 +912,11 @@ fn run(
             // ClientHandshakePacketListenerImpl.handleRequestCookie: the
             // cookies a transfer carried over (none on a plain join).
             login::Clientbound::CookieRequest(q) => {
-                let payload = cookies.lock().unwrap().get(&q.key).cloned();
+                let payload = cookies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&q.key)
+                    .cloned();
                 c.send(
                     &login::Serverbound::CookieResponse(login::CookieResponse {
                         key: q.key,
@@ -919,7 +943,7 @@ fn run(
     c.send(&cfg::Serverbound::ClientInformation(info).encode())
         .map_err(e)?;
     let (mut reader, writer) = c.split();
-    *shared_writer.lock().unwrap() = Some(writer);
+    *shared_writer.lock().unwrap_or_else(|e| e.into_inner()) = Some(writer);
     let registries = configure(
         &mut reader,
         shared_writer,
@@ -958,13 +982,33 @@ fn receive_play(
     resources: &Path,
     recorder: &RecorderSlot,
 ) -> Result<Reason, Reason> {
+    // Security (L-6): a server sending undecodable packets in a loop used to
+    // burn CPU and bandwidth forever — the client logged the first 20 and
+    // kept going. More than 20 undecodable packets in a row disconnects,
+    // matching vanilla, which disconnects on a decoder exception.
+    let mut decode_errors = 0;
     loop {
         let (id, payload) = reader
             .recv()
             .map_err(|e| Reason::plain(connection_lost(e, lang)))?;
         let packet = match play::Clientbound::decode(id, &payload) {
-            Ok(p) => p,
+            Ok(p) => {
+                decode_errors = 0;
+                p
+            }
             Err(err) => {
+                decode_errors += 1;
+                if decode_errors > 20 {
+                    return Err(Reason::plain(plain(
+                        &translatable(
+                            "disconnect.genericReason",
+                            &[&format!(
+                                "Internal Exception: too many undecodable packets ({decode_errors})"
+                            )],
+                        ),
+                        lang,
+                    )));
+                }
                 let name = horizon_protocol::ids::name(
                     horizon_protocol::State::Play,
                     horizon_protocol::Direction::Clientbound,
@@ -975,13 +1019,17 @@ fn receive_play(
                 continue;
             }
         };
-        if let Some(rec) = recorder.lock().unwrap().as_ref()
+        if let Some(rec) = recorder.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
             && rec.is_active()
         {
             rec.received(&packet, id, &payload);
         }
         let reply = |p: play::Serverbound| {
-            if let Some(w) = shared_writer.lock().unwrap().as_mut() {
+            if let Some(w) = shared_writer
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+            {
                 let _ = w.send(&p.encode());
             }
         };
@@ -996,7 +1044,11 @@ fn receive_play(
             }
             play::Clientbound::StartConfiguration(_) => {
                 let _ = send.send(Event::Reconfiguring);
-                if let Some(w) = shared_writer.lock().unwrap().as_mut() {
+                if let Some(w) = shared_writer
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .as_mut()
+                {
                     let _ = w.send(&play::Serverbound::ConfigurationAcknowledged(Empty).encode());
                     configuring.store(true, Ordering::Relaxed);
                 }
@@ -1014,14 +1066,21 @@ fn receive_play(
             // ClientCommonPacketListenerImpl.handleRequestCookie: the stored
             // cookie (or none) goes straight back.
             play::Clientbound::CookieRequest(q) => {
-                let payload = cookies.lock().unwrap().get(&q.key).cloned();
+                let payload = cookies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&q.key)
+                    .cloned();
                 reply(play::Serverbound::CookieResponse(cfg::CookieResponse {
                     key: q.key,
                     payload,
                 }));
             }
             play::Clientbound::StoreCookie(p) => {
-                cookies.lock().unwrap().insert(p.key, p.payload);
+                cookies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(p.key, p.payload);
             }
             // ClientCommonPacketListenerImpl.handleTransfer: the connection
             // ends and the game connects to the other address.
@@ -1063,7 +1122,7 @@ fn configure(
     let mut registries = Dynamic::default();
     let mut content_verified = false;
     let reply = |p: cfg::Serverbound| -> Result<(), Reason> {
-        match writer.lock().unwrap().as_mut() {
+        match writer.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             Some(w) => w
                 .send(&p.encode())
                 .map_err(|e| Reason::plain(connection_lost(e, lang))),
@@ -1139,14 +1198,21 @@ fn configure(
                 let _ = send.send(Event::PackPop(p.id));
             }
             cfg::Clientbound::CookieRequest(q) => {
-                let payload = cookies.lock().unwrap().get(&q.key).cloned();
+                let payload = cookies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&q.key)
+                    .cloned();
                 reply(cfg::Serverbound::CookieResponse(cfg::CookieResponse {
                     key: q.key,
                     payload,
                 }))?
             }
             cfg::Clientbound::StoreCookie(p) => {
-                cookies.lock().unwrap().insert(p.key, p.payload);
+                cookies
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(p.key, p.payload);
             }
             cfg::Clientbound::Transfer(p) => {
                 let _ = send.send(Event::Transfer {
@@ -1844,7 +1910,7 @@ mod tests {
                     .unwrap();
             }
             assert!(
-                writer.lock().unwrap().is_none(),
+                writer.lock().unwrap_or_else(|e| e.into_inner()).is_none(),
                 "connection was not closed"
             );
             assert!(
@@ -1908,7 +1974,12 @@ mod tests {
         assert!(
             matches!(events.recv_timeout(timeout).unwrap(), Event::Packet(p) if *p == play::Clientbound::Ping(cfg::Ping { id: 7 }))
         );
-        writer.lock().unwrap().take().unwrap().shutdown();
+        writer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+            .unwrap()
+            .shutdown();
         assert!(thread.join().unwrap().is_err());
     }
 
@@ -2038,7 +2109,10 @@ mod tests {
         ));
         // The stored cookie stays for the next connection (TransferState).
         assert_eq!(
-            cookies.lock().unwrap().get("proxy:session"),
+            cookies
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get("proxy:session"),
             Some(&vec![1, 2, 3])
         );
     }
@@ -2168,17 +2242,23 @@ mod tests {
             true
         }
         fn received(&self, _packet: &play::Clientbound, id: i32, payload: &[u8]) {
-            self.0.lock().unwrap().push((id, payload.to_vec()));
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((id, payload.to_vec()));
         }
         fn record_packet(&self, id: i32, payload: &[u8]) {
-            self.0.lock().unwrap().push((id, payload.to_vec()));
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((id, payload.to_vec()));
         }
         fn status(&self) -> RecorderStatus {
             RecorderStatus {
                 active: true,
                 path: PathBuf::from("test.mcpr"),
                 elapsed: Duration::ZERO,
-                packet_count: self.0.lock().unwrap().len() as u64,
+                packet_count: self.0.lock().unwrap_or_else(|e| e.into_inner()).len() as u64,
                 bytes_written: 0,
                 error: None,
             }
@@ -2189,7 +2269,7 @@ mod tests {
     }
     impl TestRecorder {
         fn decoded(&self) -> Vec<play::Clientbound> {
-            let packets = self.0.lock().unwrap();
+            let packets = self.0.lock().unwrap_or_else(|e| e.into_inner());
             packets
                 .iter()
                 .map(|(id, payload)| play::Clientbound::decode(*id, payload).unwrap())

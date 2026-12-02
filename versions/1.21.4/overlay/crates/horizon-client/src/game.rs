@@ -113,6 +113,8 @@ mod copper_golems;
 mod core_tests;
 mod cosmetics;
 mod creaking;
+#[cfg(test)]
+mod creaking_name_tag_tests;
 mod creative_hotbar;
 mod creative_screen;
 mod creatures;
@@ -127,7 +129,6 @@ mod debug_stick;
 mod decorated_pot;
 mod dedicated;
 mod deflect;
-mod dialogs;
 #[cfg(feature = "discord")]
 mod discord;
 mod dispense_fixture;
@@ -175,7 +176,7 @@ mod functions;
 mod game_mode;
 mod game_tests;
 mod gamemode_switcher;
-mod ghasts;
+mod entity_collisions;
 mod glowing;
 mod golems;
 mod growth;
@@ -225,7 +226,6 @@ mod lan_screen;
 mod lan_stations;
 mod lan_trading;
 mod lan_vehicles;
-mod lan_waypoints;
 mod launch_api;
 mod launch_options;
 mod leads;
@@ -236,7 +236,6 @@ mod lightning;
 mod llamas;
 mod loading_screen;
 mod loading_window;
-mod locator_bar;
 mod loom;
 mod mace;
 mod machines;
@@ -384,7 +383,6 @@ mod powder_snow;
 mod prediction;
 mod pumpkin;
 mod pvp;
-mod quick_actions;
 mod raids;
 mod random_textures;
 mod recipe_book;
@@ -558,13 +556,11 @@ use horizon_world::{
     registry::BlockStateId,
 };
 use key_codes::{
-    container_key_clones, drop_held_behind_dialog, follow_named_keymap, gameplay_has_keyboard,
+    container_key_clones, follow_named_keymap, gameplay_has_keyboard,
     glfw_button, glfw_modifiers, keyboard_button,
 };
 use launch_options::Options;
-use loading_screen::{
-    App, Loading, leave_fullscreen_after, missing_resources, run_event_loop, unclean_start_recovery,
-};
+use loading_screen::{App, Loading, leave_fullscreen_after, missing_resources, run_event_loop};
 use loading_window::{
     build_renderer, loading_frame, loading_renderer, prepare_renderer_textures, start_game,
 };
@@ -662,8 +658,6 @@ enum Screen {
     ServerLinks,
     /// ConfirmLinkScreen for a server link (game/server_links.rs).
     ConfirmLink,
-    /// DialogScreen.WarningScreen: the note about custom screens.
-    DialogWarning,
     /// WinScreen: the end poem and the credits (game/win.rs).
     Win,
     /// DebugOptionsScreen, F3+F6 (game/debug_options.rs).
@@ -701,7 +695,6 @@ impl Screen {
             Screen::BlockEditor => "block_editor",
             Screen::ServerLinks => "server_links",
             Screen::ConfirmLink => "confirm_link",
-            Screen::DialogWarning => "dialog_warning",
             Screen::Win => "win",
             Screen::DebugOptions => "debug_options",
             Screen::Mod => "mod",
@@ -830,9 +823,6 @@ struct GameLevel<'w> {
     rules: horizon_world::level::GameRules,
     /// `Difficulty.getId()` (peaceful 0 .. hard 3).
     difficulty: i32,
-    /// The feet of the players who keep fire spreading around them: the local
-    /// player and the LAN guests in this level, spectators aside.
-    fire_players: Vec<[f64; 3]>,
     /// Block loot random sequences (`ServerLevel.getRandomSequence`).
     rand_sequences: &'w mut horizon_client::random_sequences::RandomSequences,
     pending: &'w mut spill::Pending,
@@ -1485,16 +1475,8 @@ impl LevelAccess for GameLevel<'_> {
         if let Some((_, comparator)) = jukebox::jukebox_signals(self.world, self.items, pos) {
             return comparator;
         }
-        if let Some(signal) = creaking::heart_signal(self.world, pos) {
-            return if self.registry.state(state).is_some_and(|s| {
-                s.properties
-                    .get("creaking_heart_state")
-                    .is_some_and(|v| v == "uprooted")
-            }) {
-                0
-            } else {
-                signal
-            };
+        if let Some(signal) = creaking::heart_signal(state, self.registry) {
+            return signal;
         }
         if let Some(signal) = books::lectern_signal(self.world, pos) {
             return signal;
@@ -1554,20 +1536,14 @@ impl LevelAccess for GameLevel<'_> {
     fn difficulty(&self) -> i32 {
         self.difficulty
     }
-    /// `ServerLevel.canSpreadFireAround`: a player (not a spectator) closer
-    /// than the `fire_spread_radius_around_player` rule to the block's corner
-    /// (`ChunkMap.anyPlayerCloseEnoughTo`); -1 spreads everywhere.
-    fn can_spread_fire_around(&self, pos: BlockPos) -> bool {
-        let radius = self.rules.fire_spread_radius_around_player;
-        radius == -1
-            || self.fire_players.iter().any(|p| {
-                let d = [
-                    p[0] - f64::from(pos.x),
-                    p[1] - f64::from(pos.y),
-                    p[2] - f64::from(pos.z),
-                ];
-                d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < f64::from(radius) * f64::from(radius)
-            })
+    /// `ServerLevel.canSpreadFireAround` in 1.21.4 is just `doFireTick`:
+    /// `LavaFluid.randomTick`, `FireBlock.tick` and lightning fire all
+    /// spread only while the rule is on. (1.21.5 added
+    /// `RULE_ALLOWFIRETICKAWAYFROMPLAYERS` plus the player-proximity
+    /// gate, and 26.x replaced it with the
+    /// `fire_spread_radius_around_player` rule.)
+    fn can_spread_fire_around(&self, _pos: BlockPos) -> bool {
+        self.rules.do_fire_tick
     }
     fn increased_fire_burnout(&self, pos: BlockPos) -> bool {
         self.world
@@ -1757,13 +1733,23 @@ impl LevelAccess for GameLevel<'_> {
                 effect: PlayerEffect::DropItem(item),
                 ..
             } => self.pop_above(pos, item),
-            // Picking a sweet berry bush or cave vines: the harvest loot,
-            // popped before the pick sound draws its pitch.
+            // Picking cave vines: the harvest loot, popped before the
+            // pick sound draws its pitch.
             LevelEvent::Player {
                 pos,
                 state,
                 effect: PlayerEffect::InteractLoot(table),
             } => self.drop_interact_loot(pos, state, table),
+            // A harvest that drops directly in code (sweet berries in
+            // 1.21.4): `Block.popResource` of the counted stack.
+            LevelEvent::Player {
+                pos,
+                effect: PlayerEffect::DropStack(item, count),
+                ..
+            } => self.pop_resource(
+                [pos.x, pos.y, pos.z],
+                ItemStack::new(&item, count),
+            ),
             event => self.events.push(event),
         }
     }
@@ -2053,26 +2039,6 @@ fn ticking_chunk(world: &World, x: i32, z: i32) -> bool {
     };
     center.lit && world.chunks.surrounded((x, z))
 }
-/// `TicketStorage.canTicketExpire` for a `PORTAL` ticket: its chunk's holder is
-/// ready for saving once the futures of its level are done, the chunk lit and
-/// its neighbours loaded out to one chunk at a ticking level
-/// (`prepareTickingChunk`) and two at an entity-ticking one
-/// (`prepareEntityTickingChunk`). The ticket's own level stands for the
-/// holder's: the area it waits for is the one its own streaming loads.
-fn portal_ticket_can_expire(
-    world: &World,
-    ticket: &horizon_client::ticket_levels::PortalTicket,
-) -> bool {
-    use horizon_client::ticket_levels::{BLOCK_TICKING, ENTITY_TICKING};
-    let r = match ticket.level {
-        l if l <= i32::from(ENTITY_TICKING) => 2,
-        l if l == i32::from(BLOCK_TICKING) => 1,
-        _ => 0,
-    };
-    let (x, z) = ticket.chunk;
-    world.chunks.get(&(x, z)).is_some_and(|c| c.lit)
-        && (-r..=r).all(|dz| (-r..=r).all(|dx| world.chunks.contains_key(&(x + dx, z + dz))))
-}
 /// Key events carry the scancode's US-layout code, which ignores XKB options like
 /// `caps:swapescape`. For the keys whose meaning the keymap may remap, take the code
 /// from the keysym the keymap resolved instead. This includes function keys on
@@ -2146,12 +2112,8 @@ struct Game<'a> {
     server_packs: server_packs::ServerPackState,
     /// The link a chat click asks to open (`ConfirmLinkScreen`).
     link_prompt: Option<String>,
-    /// A command the player didn't type, waiting for their answer
-    /// (game/remote_chat.rs).
-    command_prompt: Option<remote_chat::CommandPrompt>,
     /// A server's Code of Conduct to accept (game/code_of_conduct.rs).
     code_of_conduct: Option<code_of_conduct::Prompt>,
-    dialogs: dialogs::DialogState,
     /// Single player's server while it loads its world (`Minecraft.doWorldLoad`).
     integrated_starting: Option<integrated::Starting>,
     world_renderer_ready: bool,
@@ -2655,12 +2617,6 @@ struct Game<'a> {
     /// Entities of types Horizon does not simulate.
     others: Vec<commands::OtherEntity>,
     armor_stand_assets: armor_stands::ArmorStandAssets,
-    /// `WaypointStyleManager`.
-    waypoint_styles: horizon_client::locator_bar::WaypointStyles,
-    /// `ClientWaypointManager`: the locator bar's waypoints.
-    waypoints: horizon_client::locator_bar::ClientWaypoints,
-    /// The camera the last frame drew from (position, yaw, pitch, fov), for the locator bar.
-    locator_camera: Option<([f64; 3], f32, f32, f32)>,
     native_camera_frame: Option<horizon_client::mod_api::NativeCamera>,
     native_tasks: native_tasks::NativeTasks,
     /// The yaw and pitch a native mod's camera drew the last frame from (`native_camera_pose`),
@@ -2674,8 +2630,6 @@ struct Game<'a> {
     polytone_post_ticks: f64,
     /// `GameRenderer.spectatedEntityPostEffect` (`checkEntityPostEffect`).
     spectated_post_effect: Option<&'static str>,
-    /// `LocalPlayer.experienceDisplayStartTick`: (last progress, seen a change, tick).
-    experience_display: (f32, bool, u64),
     boats: horizon_client::join_seq::JoinList<boats::Boat>,
     /// The boats a mob's lead can hang on, for this tick's mob ticks.
     leash_boats: Vec<(u32, horizon_client::mobs::leash::HolderState)>,
@@ -3124,7 +3078,7 @@ struct Game<'a> {
     /// A dedicated server's operator, whitelist and ban lists, for `/op`,
     /// `/ban` and friends (`DedicatedPlayerList`).
     server_lists: Option<std::sync::Arc<std::sync::Mutex<dedicated::Lists>>>,
-    /// State of `/spectate`, `/posteffect`, `/debug`, `/waypoint` and friends.
+    /// State of `/spectate`, `/posteffect`, `/debug` and friends.
     cmds: commands::extra::CommandExtras,
     ui: chat::UiState,
     combat: combat::CombatTracker,
@@ -3586,7 +3540,7 @@ impl Game<'_> {
     }
     /// What the window decides for its player's body every tick: the look
     /// (Player.travel steers sprint-swimming by the pitch), Auto Jump (LocalPlayer.sendPosition), the slowdown of an
-    /// item in use (LocalPlayer.modifyInput), the helmet's Respiration
+    /// item in use (the aiStep item-use multiplier), the helmet's Respiration
     /// (decreaseAirSupply), the wings, leather boots on powder snow
     /// (PowderSnowBlock.canEntityWalkOnPowderSnow), freeze-immune wear
     /// (LivingEntity.canFreeze), the dimension's FAST_LAVA, the sleeping
@@ -3846,19 +3800,6 @@ impl Game<'_> {
             Dim::End => LevelDimension::End,
         };
         let rules = self.level_rules();
-        let fire_players: Vec<[f64; 3]> = self
-            .player
-            .iter()
-            .filter(|_| !spectator)
-            .map(|p| [p.position.x, p.position.y, p.position.z])
-            .chain(self.lan.iter().flat_map(|h| {
-                h.hub
-                    .guests
-                    .iter()
-                    .filter(|g| h.hub.here(g) && !g.spectator())
-                    .map(|g| g.position)
-            }))
-            .collect();
         let mut trigger_hooks: Vec<(Aabb, bool)> = self
             .hook
             .iter()
@@ -3952,7 +3893,6 @@ impl Game<'_> {
             registry: self.pack.assets.registry,
             rules,
             difficulty: i32::from(self.ui.difficulty),
-            fire_players,
             rand_sequences: &mut self.rand_sequences,
             pending: &mut self.pending,
             spill: &mut self.spill,
@@ -4255,6 +4195,11 @@ impl Game<'_> {
         dispense_fixture::record_events(&events);
         for event in events {
             match event {
+                LevelEvent::DestroyParticles { pos, state } => {
+                    // `ClientLevel.addDestroyBlockEffect`: the particles
+                    // alone, no break sound.
+                    self.destroy_particles([pos.x, pos.y, pos.z], state);
+                }
                 LevelEvent::LevelEvent {
                     id: 2001,
                     pos,
@@ -4653,6 +4598,7 @@ impl Game<'_> {
                     }
                     // Popped as the behaviour emits it (GameLevel::emit).
                     PlayerEffect::DropItem(_) => {}
+                    PlayerEffect::DropStack(..) => {}
                     PlayerEffect::EatCake => {
                         // CakeBlock.eat
                         self.award_custom_stat("eat_cake_slice", 1);
@@ -4743,11 +4689,6 @@ impl Game<'_> {
                     kind: "portal_spawn",
                     ..
                 } => self.portal_spawn([pos.x, pos.y, pos.z]),
-                LevelEvent::BlockEvent {
-                    pos,
-                    state,
-                    kind: "spawn_ghastling",
-                } => self.spawn_ghastling([pos.x, pos.y, pos.z], state),
                 LevelEvent::GameEvent { pos, event, state } => {
                     self.sculk_level_event(pos, event, state)
                 }
@@ -4960,7 +4901,8 @@ impl Game<'_> {
     }
     /// `DecoratedPotBlock.playerWillDestroy`: a pot mined with an item in
     /// `breaks_decorated_pots`, unless an enchantment prevents shattering, is
-    /// cracked first (flags 260), so it shatters into its sherds.
+    /// cracked first (flags 4: 1.21.4's `UPDATE_NONE`, which has no
+    /// skip-block-entity-side-effects bit), so it shatters into its sherds.
     fn crack_mined_pot(&mut self, pos: [i32; 3], state: BlockStateId) -> BlockStateId {
         let registry = &self.pack.assets.registry;
         let Some(mut pot) = registry
@@ -4992,10 +4934,43 @@ impl Game<'_> {
             return state;
         };
         let at = BlockPos::new(pos[0], pos[1], pos[2]);
-        self.with_level(|b, level, ticks| b.set_block(level, ticks, at, cracked, 260));
+        self.with_level(|b, level, ticks| b.set_block(level, ticks, at, cracked, 4));
         cracked
     }
+    /// `Item.canAttackBlock` for the held item, as `ServerPlayerGameMode.destroyBlock`
+    /// calls it: the default is true, and only `MaceItem`, `SwordItem` and
+    /// `TridentItem` override it in 1.21.4, each returning `!isCreative()`.
+    /// (`DebugStickItem` has its own override, handled separately by
+    /// `debug_stick_can_destroy`.) A non-creative player passes with any item.
+    fn held_item_can_attack_block(&self) -> bool {
+        if !self.creative {
+            return true;
+        }
+        !matches!(
+            self.held().map(|s| &*s.item),
+            Some(
+                "minecraft:mace"
+                    | "minecraft:trident"
+                    | "minecraft:wooden_sword"
+                    | "minecraft:stone_sword"
+                    | "minecraft:iron_sword"
+                    | "minecraft:golden_sword"
+                    | "minecraft:diamond_sword"
+                    | "minecraft:netherite_sword"
+            )
+        )
+    }
     fn break_block_as_player(&mut self, pos: [i32; 3]) -> Result<bool> {
+        // ServerPlayerGameMode.destroyBlock calls Item.canAttackBlock first:
+        // MaceItem, SwordItem and TridentItem all return `!isCreative()` in
+        // 1.21.4, so a creative player cannot destroy a block with a sword,
+        // trident or mace in hand. 1.21.5 moved this into the Tool component's
+        // can_destroy_blocks_in_creative field (item 119 removed that gate,
+        // reading "creative always destroys" — true for every other item, but
+        // the 1.21.4 canAttackBlock overrides say otherwise for these three).
+        if !self.held_item_can_attack_block() {
+            return Ok(false);
+        }
         // DebugStickItem.canDestroyBlock: a left click selects a property and
         // never destroys the block.
         if !self.debug_stick_can_destroy(pos)? {
@@ -5003,13 +4978,6 @@ impl Game<'_> {
         }
         // ServerPlayerGameMode.destroyBlock.
         if self.block_action_restricted(pos) {
-            return Ok(false);
-        }
-        if !self
-            .res
-            .items()
-            .can_destroy_block(self.held(), self.creative)
-        {
             return Ok(false);
         }
         // ServerPlayerGameMode.destroyBlock (and MultiPlayerGameMode.destroyBlock
@@ -5059,13 +5027,13 @@ impl Game<'_> {
         // and shape updates, and the destroy event (particles, sound).
         let creative = self.creative;
         // TripWireBlock.playerWillDestroy: shears disarm the string first (flags
-        // 260), so taking it down does not trip the hook.
+        // 4, 1.21.4's `UPDATE_NONE`), so taking it down does not trip the hook.
         if &*facts.name == "minecraft:tripwire"
             && self.held().is_some_and(|s| &*s.item == "minecraft:shears")
             && let Some(disarmed) = self.with_props(state, &[("disarmed", "true")])
         {
             let at = BlockPos::new(pos[0], pos[1], pos[2]);
-            self.with_level(|b, level, ticks| b.set_block(level, ticks, at, disarmed, 260));
+            self.with_level(|b, level, ticks| b.set_block(level, ticks, at, disarmed, 4));
             self.post_block_game_event("minecraft:shear", pos, self.sculk_actor(), None);
         }
         if creative && storage::is_shulker_box(&facts.name) {
@@ -5248,7 +5216,7 @@ impl Game<'_> {
         if self.destroy_delay > 0 {
             self.destroy_delay -= 1;
         }
-        if !self.left || self.screen != Screen::Playing || self.dialog_open() {
+        if !self.left || self.screen != Screen::Playing {
             self.mining = None;
             return Ok(());
         }
@@ -5258,12 +5226,7 @@ impl Game<'_> {
         };
         // Player.blockActionRestricted: spectators, and adventure players
         // without a matching can_break item.
-        if self.block_action_restricted(hit.pos)
-            || !self
-                .res
-                .items()
-                .can_destroy_block(self.held(), self.creative)
-        {
+        if self.block_action_restricted(hit.pos) {
             self.mining = None;
             return Ok(());
         }
@@ -5572,7 +5535,6 @@ impl Game<'_> {
         // their turns (`as_guest`), and the window's player is a client of it.
         self.ticks += 1;
         self.repro_tick();
-        self.track_experience_display();
         self.tick_enchanting_book();
         // `/tick freeze` stops the world but not the player.
         let running = match self.level_pass.running {
@@ -5641,7 +5603,6 @@ impl Game<'_> {
         // Entities added since the last tick join the level before it ticks.
         self.native_joins_flush(false, 0);
         self.share_spawn_conditions();
-        horizon_client::mobs::sulfur_cube::set_tnt_explodes(self.ui.rules.bool("tnt_explodes"));
         self.update_chunk_tickets();
         self.score_destroyed_entities();
         horizon_client::spans::time("tick_effects", || self.tick_effects(running));
@@ -5823,7 +5784,6 @@ impl Game<'_> {
             && self.use_delay == 0
             && self.using.is_none()
             && self.screen == Screen::Playing
-            && !self.dialog_open()
             && self.sleeping.is_none()
         {
             self.use_with_hand()?;
@@ -5847,22 +5807,16 @@ impl Game<'_> {
         // The pack prompt replaces the connecting screen (setScreen), but
         // in game it opens over the world.
         let mut batch = if (self.server_packs.prompt.is_some()
-            || self.code_of_conduct.is_some()
-            || self.dialog_open())
+            || self.code_of_conduct.is_some())
             && self.player.is_none()
         {
             HudBatch::new(size)
         } else {
             self.hud_layers(size)
         };
-        // Vanilla's confirmation replaces the dialog as the screen.
-        if self.command_prompt.is_none() {
-            self.draw_dialog(&mut batch);
-        }
         self.draw_pack_prompt(&mut batch);
         self.draw_code_of_conduct(&mut batch);
         self.draw_link_prompt(&mut batch);
-        self.draw_command_prompt(&mut batch);
         // The ToastManager draws over every screen, the title and the
         // options included: the narrator's toast follows the player there.
         self.draw_narrator_toast(&mut batch);
@@ -6066,17 +6020,11 @@ impl Game<'_> {
             self.draw_extras(&mut batch);
         }
         if show_hud {
-            // Hud.nextContextualInfoState: the jump bar, the experience bar or
-            // the locator bar above the hotbar.
+            // `Hud.extractHotbarAndDecorations`: 1.21.4 has no contextual bar
+            // system — the jump bar when riding a jumpable vehicle, else the
+            // experience bar.
             let has_experience = !self.creative && !spectator;
-            let contextual = horizon_client::locator_bar::ContextualBar::next(
-                self.waypoints.has_waypoints(),
-                !spectator && self.jumpable_mount(),
-                self.mount_jumping(),
-                has_experience,
-                self.experience_recent(),
-            );
-            use horizon_client::locator_bar::ContextualBar;
+            let jumpable = !spectator && self.jumpable_mount();
             // The mount's hearts.
             let vehicle_hearts = if spectator {
                 0
@@ -6150,25 +6098,12 @@ impl Game<'_> {
                     self.audio.capture = capture;
                 }
             }
-            // After the health rows (Hud.extractHotbarAndDecorations): jump, locator or XP bar.
-            self.gui_layer("minecraft:contextual_info_bar", &mut batch, |g, batch| {
-                if contextual == ContextualBar::JumpableVehicle {
+            // After the health rows (`Hud.extractHotbarAndDecorations`): the
+            // jump meter, or the experience bar with its level.
+            self.gui_layer("minecraft:experience_bar", &mut batch, |g, batch| {
+                if jumpable {
                     g.draw_jump_bar(batch, wi, hi);
-                }
-                if contextual == ContextualBar::Locator {
-                    let (sprite, [x, y, w, h]) = horizon_client::locator_bar::background(wi, hi);
-                    horizon_client::ui::nine_slice(
-                        batch,
-                        &g.gui.atlas,
-                        sprite,
-                        x as f32,
-                        y as f32,
-                        w as f32,
-                        h as f32,
-                        u32::MAX,
-                    );
-                }
-                if has_experience && g.player.is_some() {
+                } else if has_experience && g.player.is_some() {
                     let atlas = &g.gui.atlas;
                     let width = |s: &str| HudBatch::text_width(atlas, s) as i32;
                     let draws = hud_layout::experience_colored(
@@ -6177,14 +6112,10 @@ impl Game<'_> {
                         hi,
                         g.experience.progress,
                         g.experience.level,
-                        contextual == ContextualBar::Experience,
+                        true,
                         &width,
                     );
                     hud_layout::paint(batch, atlas, &draws);
-                }
-                if contextual == ContextualBar::Locator {
-                    let draws = g.locator_bar_draws(wi, hi);
-                    hud_layout::paint(batch, &g.gui.atlas, &draws);
                 }
             });
             if !spectator {
@@ -6275,7 +6206,6 @@ impl Game<'_> {
             Screen::Social => self.draw_social_screen(&mut batch),
             Screen::ServerLinks => self.draw_server_links(&mut batch),
             Screen::ConfirmLink => self.draw_confirm_link(&mut batch),
-            Screen::DialogWarning => self.draw_dialog_warning(&mut batch),
             Screen::CommandBlock => self.draw_command_block(&mut batch),
             Screen::BlockEditor => self.draw_block_editor(&mut batch),
             Screen::DebugOptions => self.draw_debug_options(&mut batch),
@@ -7292,7 +7222,7 @@ impl Game<'_> {
         self.trident_geometry(camera, alpha, &mut out);
         self.mark_entity(out.len(), "minecraft:firework_rocket");
         self.rocket_geometry(camera, alpha, &mut out);
-        self.mark_entity(out.len(), "minecraft:splash_potion");
+        self.mark_entity(out.len(), "minecraft:potion");
         self.thrown_potion_geometry(camera, alpha, &mut out);
         laps.lap("eg_objects");
         // Particles (ParticleEngine.extract): camera-facing quads.
@@ -9639,7 +9569,7 @@ impl Game<'_> {
         let terrain_distance = self.terrain_distance();
         let distance = (terrain_distance * 16) as f32;
         let depth_far =
-            horizon_client::camera::depth_far(terrain_distance, self.settings.cloud_range);
+            horizon_client::camera::depth_far(terrain_distance);
         // Only native mods read it: no matrices or allocation per frame without one.
         let mods_read_camera = !horizon_client::mod_api::mods().is_empty();
         self.screen_blur_requested.set(false);
@@ -9674,8 +9604,6 @@ impl Game<'_> {
         self.native_gui_render_post(&mut hud, self.ui.hide_gui, self.focused);
         self.resolve_inline_profiles(&hud.inline_profiles);
         pr.lap("pr_hud");
-        self.locator_camera =
-            (!title).then_some((camera.to_array(), view_yaw, view_pitch, fov_degrees));
         let mut requested_post_effects = self.requested_post_effects();
         // The packs' Polytone post chains, after vanilla's (#11486).
         let game_ticks = self.world.game_time as f64 + alpha;
@@ -10538,9 +10466,6 @@ impl Game<'_> {
                         if self.screen_mouse_dragged(previous) {
                             return Ok(());
                         }
-                        if self.dialog_open() {
-                            self.dialog_drag();
-                        }
                         if self.screen == Screen::BlockEditor {
                             self.block_editor_drag();
                         }
@@ -10640,11 +10565,9 @@ impl Game<'_> {
                     // tells: the top one hears the wheel, as the click arms below pick it, and
                     // nothing behind it does.
                     if self.prompt_open() {
-                        if self.command_prompt.is_some() || self.link_prompt.is_some() {
+                        if self.link_prompt.is_some() {
                         } else if self.code_of_conduct.is_some() {
                             self.code_of_conduct_scroll(d);
-                        } else if self.server_packs.prompt.is_none() {
-                            self.dialog_scroll(d);
                         }
                         return Ok(());
                     }
@@ -10734,11 +10657,6 @@ impl Game<'_> {
                         self.advancements_scroll(scaled(raw_x) as f32, d);
                     }
                 }
-                WindowEvent::MouseInput { state, button, .. } if self.command_prompt.is_some() => {
-                    if state == ElementState::Pressed && button == MouseButton::Left {
-                        self.command_prompt_click();
-                    }
-                }
                 WindowEvent::MouseInput { state, button, .. } if self.link_prompt.is_some() => {
                     if state == ElementState::Pressed && button == MouseButton::Left {
                         self.link_prompt_click();
@@ -10756,16 +10674,7 @@ impl Game<'_> {
                         self.pack_prompt_click()?;
                     }
                 }
-                WindowEvent::MouseInput { state, button, .. } if self.dialog_open() => {
-                    if button == MouseButton::Left {
-                        if state == ElementState::Pressed {
-                            self.dialog_click()?;
-                        } else {
-                            self.dialog_release();
-                        }
-                    }
-                }
-                // ConnectScreen's Cancel, under the prompts and dialogs above.
+                // ConnectScreen's Cancel, under the prompts above.
                 WindowEvent::MouseInput { state, button, .. } if self.remote_loading() => {
                     if state == ElementState::Pressed && button == MouseButton::Left {
                         self.connect_screen_click()?;
@@ -11064,9 +10973,6 @@ impl Game<'_> {
                         Screen::ConfirmLink if pressed && button == MouseButton::Left => {
                             self.confirm_link_click()
                         }
-                        Screen::DialogWarning if pressed && button == MouseButton::Left => {
-                            self.dialog_warning_click()?
-                        }
                         Screen::WorldOptions if button == MouseButton::Left => {
                             self.world_options_release()
                         }
@@ -11121,14 +11027,6 @@ impl Game<'_> {
                         self.death_confirm_answer(false)?;
                     }
                 }
-                // ConfirmScreen.keyPressed: Escape answers no.
-                WindowEvent::KeyboardInput { event, .. } if self.command_prompt.is_some() => {
-                    if event.state == ElementState::Pressed
-                        && let PhysicalKey::Code(key) = event.physical_key
-                    {
-                        self.command_prompt_key(key);
-                    }
-                }
                 WindowEvent::KeyboardInput { event, .. } if self.link_prompt.is_some() => {
                     if event.state == ElementState::Pressed
                         && event.physical_key == PhysicalKey::Code(KeyCode::Escape)
@@ -11143,14 +11041,6 @@ impl Game<'_> {
                         && event.physical_key == PhysicalKey::Code(KeyCode::Escape)
                     {
                         self.answer_pack_prompt(false)?;
-                    }
-                }
-                WindowEvent::KeyboardInput { event, .. } if self.dialog_open() => {
-                    let shortcut = self.edit_shortcut(&event);
-                    if event.state == ElementState::Pressed
-                        && let PhysicalKey::Code(key) = event.physical_key
-                    {
-                        self.dialog_key(key, shortcut, event.text.as_deref())?
                     }
                 }
                 WindowEvent::KeyboardInput { event, .. }
@@ -11415,7 +11305,6 @@ impl Game<'_> {
                     self.previous = now;
                     if self.studio_freecam.active
                         && self.screen == Screen::Playing
-                        && !self.dialog_open()
                     {
                         let held = |key| f64::from(u8::from(self.keys.raw(&key)));
                         let forward = held(KeyCode::KeyW) - held(KeyCode::KeyS);
@@ -11437,7 +11326,6 @@ impl Game<'_> {
                         && self.title.is_none()
                         && self.sign_edit.is_none()
                         && self.book.is_none()
-                        && !self.dialog_open()
                     {
                         let turn = |k| f32::from(u8::from(self.keys.raw(&k)));
                         let secs = elapsed.as_secs_f32().min(0.1);
@@ -11797,9 +11685,7 @@ impl<'a> Game<'a> {
             pack_reload: None,
             server_packs: Default::default(),
             link_prompt: None,
-            command_prompt: None,
             code_of_conduct: None,
-            dialogs: Default::default(),
             integrated_starting: None,
             world_renderer_ready: false,
             collision: res.collision(),
@@ -12083,16 +11969,12 @@ impl<'a> Game<'a> {
             cushions: Vec::new(),
             others: Vec::new(),
             armor_stand_assets: prepared.armor_stand_assets,
-            waypoint_styles: prepared.waypoint_styles,
-            waypoints: Default::default(),
-            locator_camera: None,
             native_camera_frame: None,
             native_tasks: native_tasks::NativeTasks::new(),
             posed_rotation: None,
             post_effects: Vec::new(),
             polytone_post_ticks: 0.0,
             spectated_post_effect: None,
-            experience_display: Default::default(),
             boats: Default::default(),
             leash_boats: Vec::new(),
             boat_models: prepared.boat_models,
@@ -12736,25 +12618,11 @@ pub fn run_with() -> Result<()> {
     mods::register_components(&vanilla_root)?;
     mods::register_standalone_models();
     mods::register_layer_definitions();
-    let mut early_settings = Settings::load(&Game::options_path());
+    let early_settings = Settings::load(&Game::options_path());
     // The player's Polytone pack options (#11486), before any pack is read.
     horizon_client::packs::set_polytone_choices(horizon_client::packs::load_polytone_choices(
         &horizon_client::packs::polytone_choices_file(),
     ));
-    // Minecraft.<init>: read the last start's flag, then mark this one as not
-    // finished until onGameLoadFinished. A dedicated server has no options.txt.
-    if options.execution_role.is_client() {
-        if unclean_start_recovery(&mut early_settings) {
-            log::warn!(
-                "Detected unexpected shutdown during last game startup: resetting fullscreen mode"
-            );
-        }
-        early_settings.file.set(
-            "startedCleanly",
-            horizon_client::options_file::V::Bool(false),
-        );
-        early_settings.save(&Game::options_path());
-    }
     // Minecraft's constructor opens the narrator; a server has none.
     if options.execution_role.is_client() {
         narrator::start(&early_settings);
@@ -12813,13 +12681,9 @@ pub fn run_with() -> Result<()> {
         None,
         loaded.entity_models,
     )?;
-    if let Some(mut game) = game {
-        // Minecraft.onGameLoadFinished: a start that made it this far is clean.
+    if let Some(game) = game {
+        // Persist the settings the start settled on.
         if game.options.execution_role.is_client() {
-            game.settings.file.set(
-                "startedCleanly",
-                horizon_client::options_file::V::Bool(true),
-            );
             game.settings.save(&Game::options_path());
         }
         run_event_loop(game)?;
