@@ -519,6 +519,29 @@ fn load_instruments(root: &Path) -> HashMap<String, Instrument> {
     }
     instruments
 }
+/// 1.21.1's `ShieldItem` carries no `blocks_attacks` or `equippable`
+/// component (both are 1.21.2-new): blocking, the off-hand slot and the
+/// repair material are class behaviour — `EFFECTIVE_BLOCK_DELAY` 5 ticks,
+/// `MINIMUM_DURABILITY_DAMAGE` 3.0, `getEquipmentSlot` offhand — so the
+/// loader fills them in for the shield when the registry carries none (a
+/// component the data does define still wins for its own field), the same
+/// code-not-data fill as `VANILLA_INSTRUMENTS` above.
+fn shield_blocks_attacks() -> BlocksAttacks {
+    BlocksAttacks {
+        delay_seconds: 0.25,
+        disable_scale: 1.0,
+        reductions: vec![BlockReduction {
+            horizontal_angle: 90.0,
+            types: None,
+            base: 0.0,
+            factor: 1.0,
+        }],
+        item_damage: (3.0, 1.0, 1.0),
+        bypassed_by: Some("#minecraft:bypasses_shield".to_owned()),
+        block_sound: Some("minecraft:item.shield.block".to_owned()),
+        disabled_sound: Some("minecraft:item.shield.break".to_owned()),
+    }
+}
 /// `minecraft`'s songs and, in a content root, the mods' under their own
 /// namespaces: vanilla lists a registry in every namespace
 /// (`ResourceManagerRegistryLoadTask.load`, `FileToIdConverter.registry`).
@@ -865,6 +888,21 @@ impl Items {
     pub fn catalog(root: &Path, overlay: &PackOverlay) -> Result<Self> {
         Self::load_with(root, &HashMap::new(), overlay)
     }
+    /// `use_remainder`: what a finished use leaves. 1.21.2 carries it as its
+    /// own component; 1.21.1 has none, and the remainder a food leaves is
+    /// `FoodProperties.usingConvertsTo` inside the food component.
+    fn use_remainder(c: &Value) -> Option<String> {
+        c["minecraft:use_remainder"]["id"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| {
+                c.get("minecraft:food")
+                    .and_then(|f| f.get("using_converts_to"))
+                    .and_then(|u| u.get("id"))
+                    .and_then(|id| id.as_str())
+                    .map(str::to_owned)
+            })
+    }
     fn load_with(
         root: &Path,
         block_for_item: &HashMap<&str, BlockStateId>,
@@ -976,9 +1014,7 @@ impl Items {
                             effects: std::mem::take(&mut consume_effects),
                         }
                     }),
-                    use_remainder: c["minecraft:use_remainder"]["id"]
-                        .as_str()
-                        .map(str::to_owned),
+                    use_remainder: Self::use_remainder(c),
                     use_cooldown: c
                         .get("minecraft:use_cooldown")
                         .and_then(crate::cooldowns::UseCooldown::from_json),
@@ -1047,7 +1083,8 @@ impl Items {
                     interact_vibrations: c["minecraft:use_effects"]["interact_vibrations"]
                         .as_bool()
                         .unwrap_or(true),
-                    blocks_attacks: BlocksAttacks::parse(&c["minecraft:blocks_attacks"]),
+                    blocks_attacks: BlocksAttacks::parse(&c["minecraft:blocks_attacks"])
+                        .or_else(|| (name == "minecraft:shield").then(shield_blocks_attacks)),
                     disable_blocking_seconds: c["minecraft:weapon"]["disable_blocking_for_seconds"]
                         .as_f64()
                         .unwrap_or(0.0) as f32,
@@ -1064,7 +1101,8 @@ impl Items {
                         .map(str::to_owned),
                     equip_slot: c["minecraft:equippable"]["slot"]
                         .as_str()
-                        .map(str::to_owned),
+                        .map(str::to_owned)
+                        .or_else(|| (name == "minecraft:shield").then(|| "offhand".to_owned())),
                     modifiers: c["minecraft:attribute_modifiers"]
                         .as_array()
                         .into_iter()
@@ -3003,6 +3041,43 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// `use_remainder` reads 1.21.1's food `using_converts_to` when the item
+    /// carries no `minecraft:use_remainder` component of its own — and the
+    /// 1.21.2 component still wins when it is there.
+    #[test]
+    fn use_remainder_falls_back_to_a_food_using_converts_to() {
+        let root = std::env::temp_dir().join(format!("horizon-remainder-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{
+                "minecraft:mushroom_stew": {"minecraft:food": {"nutrition": 6, "saturation": 0.6, "using_converts_to": {"id": "minecraft:bowl"}}},
+                "minecraft:bucket": {"minecraft:use_remainder": {"id": "minecraft:bucket"}},
+                "minecraft:stone": {}
+            }"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay { files: &[] }).unwrap();
+        assert_eq!(
+            items.items["minecraft:mushroom_stew"]
+                .use_remainder
+                .as_deref(),
+            Some("minecraft:bowl"),
+            "the 1.21.1 food form"
+        );
+        assert_eq!(
+            items.items["minecraft:bucket"].use_remainder.as_deref(),
+            Some("minecraft:bucket"),
+            "the 1.21.2 component wins"
+        );
+        assert_eq!(
+            items.items["minecraft:stone"].use_remainder, None,
+            "neither form, no remainder"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     /// A content mod's songs load under its own namespace, beside vanilla's;
     /// a root without the mods' marker reads `minecraft` only.
     #[test]
@@ -3359,6 +3434,61 @@ mod tests {
         let b = BlocksAttacks::of_stack(&bare, None).expect("defaults");
         assert_eq!(b.reductions[0].horizontal_angle, 90.0);
         assert_eq!(b.disable_scale, 1.0);
+    }
+
+    /// 1.21.1's `ShieldItem` carries no `blocks_attacks`/`equippable`
+    /// components (both are 1.21.2-new): the loader fills the class
+    /// behaviour in — 5-tick block delay, 3.0 durability threshold,
+    /// off-hand slot — while a component the data does define still wins
+    /// for its own field.
+    #[test]
+    fn shield_fills_its_1_21_1_class_behaviour_from_code() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-shield-1-21-1-{}", std::process::id()));
+        fs::create_dir_all(root.join("data/minecraft/loot_table")).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{"minecraft:shield":{},"minecraft:oak_planks":{}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let shield = items.get("minecraft:shield").expect("the shield");
+        let b = shield
+            .blocks_attacks
+            .as_ref()
+            .expect("the synthesized blocks_attacks");
+        assert_eq!(b.delay_seconds, 0.25);
+        assert_eq!(b.disable_scale, 1.0);
+        assert_eq!(b.reductions.len(), 1);
+        assert_eq!(b.reductions[0].horizontal_angle, 90.0);
+        assert_eq!(b.reductions[0].types, None);
+        assert_eq!((b.reductions[0].base, b.reductions[0].factor), (0.0, 1.0));
+        assert_eq!(b.item_damage, (3.0, 1.0, 1.0));
+        assert_eq!(b.bypassed_by.as_deref(), Some("#minecraft:bypasses_shield"));
+        assert_eq!(
+            b.block_sound.as_deref(),
+            Some("minecraft:item.shield.block")
+        );
+        assert_eq!(
+            b.disabled_sound.as_deref(),
+            Some("minecraft:item.shield.break")
+        );
+        assert_eq!(shield.equip_slot.as_deref(), Some("offhand"));
+        // A component the data does define wins for its own field.
+        fs::write(
+            root.join("items.json"),
+            r#"{"minecraft:shield":{"minecraft:blocks_attacks":{"block_delay_seconds":0.5}},"minecraft:oak_planks":{}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let shield = items.get("minecraft:shield").expect("the shield");
+        assert_eq!(
+            shield.blocks_attacks.as_ref().unwrap().delay_seconds,
+            0.5,
+            "a defined blocks_attacks keeps its own delay"
+        );
+        assert_eq!(shield.equip_slot.as_deref(), Some("offhand"));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
