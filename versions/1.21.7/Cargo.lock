@@ -1488,6 +1488,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2",
+ "symphonia",
  "toml",
  "unicode-bidi",
  "ureq",
@@ -3773,6 +3774,14 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rreturn-api"
+version = "0.2.0"
+dependencies = [
+ "horizon-client",
+ "serde_json",
 ]
 
 [[package]]

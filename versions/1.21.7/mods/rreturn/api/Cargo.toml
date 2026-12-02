@@ -1,0 +1,18 @@
+[package]
+name = "rreturn-api"
+version = "0.2.0"
+edition = "2024"
+rust-version.workspace = true
+license = "GPL-3.0-only"
+authors = ["Reset171"]
+description = "RReturn's trait side for Horizon 1.21.7: its Options > Mods entry and settings page"
+publish = false
+
+[dependencies]
+# The launcher rewrites this at bundle build time to the staged game's
+# horizon-client; in-tree it points at the same crate directly.
+horizon-client = { path = "../../../crates/horizon-client", default-features = false }
+serde_json = "1"
+
+[lints]
+workspace = true

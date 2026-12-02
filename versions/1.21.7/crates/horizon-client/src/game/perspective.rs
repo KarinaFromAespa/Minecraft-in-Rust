@@ -648,6 +648,12 @@ impl Game<'_> {
                 .turn((xo * 0.15) as f32, (yo * 0.15) as f32);
             return;
         }
+        // RReturn blocks turning while scrubbing (mouse, pad and arrow keys
+        // all come through here). The studio freecam above is not the player,
+        // so it keeps turning.
+        if super::autosave::rreturn::hook_turn_player::hook_turn_player(self, xo, yo).is_break() {
+            return;
+        }
         let pitch_o = self.player_model.as_ref().map(|m| m.previous_head_pitch);
         let rotation = turn_rotation(self.yaw, self.pitch, pitch_o, xo, yo);
         // The held lead's old look (`LocalPlayer.getRopeHoldPosition`'s

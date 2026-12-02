@@ -216,6 +216,20 @@ impl Game<'_> {
         self.spawn_fresh_chunks();
         // Before the unloaded chunks' block entities are written and dropped.
         self.native_chunks_changed(&unloaded);
+        // RReturn's client chunk unload: `native_chunks_changed` returns early
+        // on a remote client, so without this the scrub ring never hears of a
+        // client chunk dropping. This is the one place every client-dropped
+        // chunk passes through; the host path is `native_chunk_unload`, which
+        // does not fire here (`remote.is_some()` skips it there too).
+        if self.remote.is_some() {
+            for chunk in &unloaded {
+                super::autosave::rreturn::hook_client_chunk_unload::hook_client_chunk_unload(
+                    self,
+                    self.dim.id(),
+                    [chunk.x, chunk.z],
+                );
+            }
+        }
         if let Some(lod) = &mut self.lod {
             self.lod_observe
                 .extend(uploads.iter().map(|(key, _)| (key.0, key.2)));

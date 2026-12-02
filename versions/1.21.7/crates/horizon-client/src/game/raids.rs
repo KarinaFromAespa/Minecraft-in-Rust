@@ -27,7 +27,7 @@ pub(super) struct Raiding {
     siege: Siege,
     /// The raids of the dimension the player is in, and that dimension.
     pub(super) raids: Raids,
-    loaded: Option<Dim>,
+    pub(super) loaded: Option<Dim>,
     /// `ServerPlayer.raidOmenPosition` (`raid_omen_position`), read from the
     /// player data on first use.
     omen_position: Option<[i32; 3]>,
@@ -274,7 +274,7 @@ impl Game<'_> {
             .join("data/minecraft/raids.dat")
     }
     /// The raids of the player's dimension (the previous one saved first).
-    fn load_raids(&mut self) {
+    pub(super) fn load_raids(&mut self) {
         if self.raiding.loaded == Some(self.dim) {
             return;
         }
