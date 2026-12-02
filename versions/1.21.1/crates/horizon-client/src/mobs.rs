@@ -4945,14 +4945,19 @@ mod lighting_tests {
     }
 }
 
-/// `LivingEntity.elytraAnimationState`: eased wing angles and render interpolation.
+/// A player's elytra wing angles: 1.21.1 has no `ElytraAnimationState` (added
+/// in 1.21.2, easing 0.3 per tick). Here the angles are the `AbstractClientPlayer`
+/// `elytraRotX/Y/Z` fields `ElytraModel.setupAnim` eases toward the target at
+/// 0.1 per call; a non-player's wings snap to the target instead (armour stands
+/// read `RESTING` directly). `old` keeps the previous tick's angles so the
+/// render can interpolate between ticks.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ElytraAnimation {
     pub old: [f32; 3],
     pub angles: [f32; 3],
 }
 impl ElytraAnimation {
-    /// The angles `ElytraAnimationState` eases to when not gliding or crouching.
+    /// The angles the wings ease to when not gliding or crouching.
     pub const RESTING: [f32; 3] = [
         std::f32::consts::PI / 12.0,
         0.0,
@@ -4980,8 +4985,12 @@ impl ElytraAnimation {
         } else {
             Self::RESTING
         };
+        // `ElytraModel.setupAnim` (1.21.1): a player's stored angles ease toward
+        // the target at 0.1 per call — not 1.21.2's `ElytraAnimationState.tick`
+        // 0.3. The targets are identical in both versions; only the rate (and
+        // where the state lives) changed.
         for (angle, target) in self.angles.iter_mut().zip(target) {
-            *angle += (target - *angle) * 0.3;
+            *angle += (target - *angle) * 0.1;
         }
     }
     pub fn angles(&self, partial: f32) -> [f32; 3] {
@@ -5021,7 +5030,7 @@ impl SwimAnimation {
 impl Mob {
     /// The part of `LivingEntity.tick` and `aiStep` that animates another
     /// player from its synched pose and flags: the glide count, the wings
-    /// (`elytraAnimationState`) and the swim amount (`updateSwimAmount`).
+    /// (`ElytraModel.setupAnim`'s eased angles) and the swim amount (`updateSwimAmount`).
     pub fn tick_avatar_pose(&mut self, in_water: bool) {
         let (p, v) = (self.previous, self.velocity);
         let on_ground_alive = self.on_ground && self.alive();
@@ -5057,24 +5066,36 @@ mod elytra_tests {
     fn wings_ease_between_ground_flight_and_crouch() {
         let mut wings = ElytraAnimation::default();
         wings.tick(false, false, Vec3::ZERO);
-        assert!((wings.angles[0] - std::f32::consts::PI / 12.0 * 0.3).abs() < 0.000001);
+        assert!((wings.angles[0] - std::f32::consts::PI / 12.0 * 0.1).abs() < 0.000001);
         assert_eq!(wings.angles(0.0), wings.old);
         assert_eq!(wings.angles(1.0), wings.angles);
-        for _ in 0..40 {
+        for _ in 0..200 {
             wings.tick(true, false, Vec3::new(1.0, 0.0, 0.0));
         }
         assert!((wings.angles[2] + std::f32::consts::FRAC_PI_2).abs() < 0.00001);
-        for _ in 0..40 {
+        for _ in 0..200 {
             wings.tick(false, true, Vec3::ZERO);
         }
         assert!((wings.angles[1] - 0.08726646).abs() < 0.00001);
+    }
+    /// 1.21.1's rate, pinned: one tick moves a wing a tenth of the way to its
+    /// target (1.21.2's `ElytraAnimationState` moves three tenths). A
+    /// level-flight tick from rest puts xRot at a tenth of PI/9 and zRot at
+    /// a tenth of -PI/2.
+    #[test]
+    fn one_tick_moves_a_tenth_of_the_way_to_the_flight_target() {
+        let mut wings = ElytraAnimation::default();
+        wings.tick(true, false, Vec3::new(1.0, 0.0, 0.0));
+        assert!((wings.angles[0] - std::f32::consts::PI / 9.0 * 0.1).abs() < 0.000001);
+        assert_eq!(wings.angles[1], 0.0);
+        assert!((wings.angles[2] + std::f32::consts::FRAC_PI_2 * 0.1).abs() < 0.000001);
     }
     /// An armour stand never glides or crouches: its wings stay at the angles
     /// a standing wearer eases to.
     #[test]
     fn resting_wings_are_the_standing_target() {
         let mut wings = ElytraAnimation::default();
-        for _ in 0..80 {
+        for _ in 0..200 {
             wings.tick(false, false, Vec3::ZERO);
         }
         for (angle, resting) in wings.angles.iter().zip(ElytraAnimation::RESTING) {
