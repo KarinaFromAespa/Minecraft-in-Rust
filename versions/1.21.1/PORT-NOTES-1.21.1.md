@@ -1208,4 +1208,25 @@ in `versions/1.21.1/rank2-progress.json`.
   `chat.rs`); creaking tree-wide (no creaking in
   1.21.1).
 
-CI (batch 5): crate-tests run TBD on docs head TBD.
+CI (batch 5): crate-tests run 46774217233 on docs head
+ba2fd18c FAILURE — failure-identical to the main
+baseline run 46768309811 on main f45ead10. Both fail
+exactly one job (`crate tests 1.21.1 (linux)`); the
+failing-test sets are identical (38 = 38, zero
+differences either way, same 4 suites: 10 + 3 + 4 +
+21). The branch passes 18 more tests than the baseline
+(2468 vs 2450 in the horizon-client suite): the 17 new
+pinning tests all pass. The first run (46768246627 on
+d57ae9df) failed one extra test —
+`recipe_book::tests::an_incomplete_recipe_never_
+reaches_the_book` — a test-fixture bug, not a port
+bug: the test called `Recipes::from_sources` with an
+empty source list, which loads nothing, so the book
+was empty. Fixed by loading with `Recipes::load`
+(commit ba2fd18c); the test passes locally and in the
+re-run. Local `cargo check -j 1 -p horizon-client
+--lib` clean, 0 errors / 0 warnings; the item-31
+worker also executed `cargo test -p
+horizon-client-lib --lib mobs::anim` locally: 22
+passed, 0 failed. The item-33 pinning test was
+executed locally too (1 passed) after the fix.
