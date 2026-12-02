@@ -3,7 +3,8 @@
     "version": "1.21.5",
     "manifest_sha1": "d7eabdfb864d74c6d3942cdb864405778e948f28",
     "accepted_manifest_sha1": [
-      "d2d0b34ea3766d34abf3c219c7585042779e1ea9"
+      "d2d0b34ea3766d34abf3c219c7585042779e1ea9",
+      "e8c54e870c007672d6babe958f2878445486a4f1"
     ],
     "client_sha1": "b88808bbb3da8d9f453694b5d8f74a3396f1a533",
     "server_sha1": "e6ec2f64e6080b9b5d9b471b291c33cc7f509733",
