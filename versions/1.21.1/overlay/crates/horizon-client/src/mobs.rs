@@ -2550,6 +2550,57 @@ pub struct SpawnSetup {
     pub life: Option<i32>,
     /// Whether to skip `finalizeSpawn`'s rolls (e.g. conversions or EntityType.create).
     pub skip_finalize: bool,
+    /// `Villager.thunderHit` (1.21.1): the witch keeps the villager's
+    /// `NoAI`, custom name and head pitch.
+    pub no_ai: bool,
+    pub custom_name: Option<String>,
+    pub custom_name_text: Option<crate::text::Text>,
+    pub name_visible: bool,
+    pub pitch: f32,
+}
+impl SpawnSetup {
+    /// Apply the setup to a freshly spawned mob (`Game::apply_setup`).
+    pub fn apply(&self, m: &mut Mob) {
+        if self.baby {
+            m.extra.age = -24000;
+        }
+        if self.nausea {
+            m.add_effect("minecraft:nausea", 200, 0);
+        }
+        if self.size > 0 {
+            m.extra.size = self.size;
+        }
+        m.yaw = self.yaw;
+        m.body_yaw = self.yaw;
+        m.head_yaw = self.yaw;
+        m.head_pitch = self.pitch;
+        m.velocity = Vec3::new(self.velocity[0], self.velocity[1], self.velocity[2]);
+        if let Some(h) = self.health {
+            m.health = h;
+        }
+        if let Some(v) = self.variant {
+            m.extra.variant = v;
+        }
+        if let Some(owner) = self.owner_mob {
+            m.extra.counter2 = owner as i32;
+        }
+        if let Some(home) = self.home {
+            m.extra.home = Some(home);
+        }
+        if let Some(life) = self.life {
+            m.extra.egg_time = life;
+        }
+        // `Villager.thunderHit` (1.21.1): the witch keeps the villager's
+        // `NoAI` and custom name.
+        if self.no_ai {
+            m.no_ai = true;
+        }
+        if let Some(name) = &self.custom_name {
+            m.custom_name = Some(name.clone());
+            m.custom_name_text = self.custom_name_text.clone();
+            m.name_visible = self.name_visible;
+        }
+    }
 }
 /// A snapshot of another entity mobs can see this tick.
 #[derive(Clone, Debug)]
