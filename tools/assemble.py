@@ -488,6 +488,14 @@ def extract_all(repo, ref="HEAD"):
                     parent_map,
                     os.path.join(repo, "versions", layer, "overlay"))
             tree_map = _git_tree_map(repo, ref, f"versions/{version}")
+            # The version's own overlay/ is migration output, not tree
+            # content: on a re-run it is already committed, so without
+            # this filter it would be diffed back into itself (the first
+            # post-rebase re-extraction doubled every overlay and blew
+            # the deletions up into the hundreds as the stale overlay
+            # files cascaded down the chains).
+            tree_map = {rel: e for rel, e in tree_map.items()
+                        if not rel.startswith("overlay/")}
             overlay_dir = os.path.join(repo, "versions", version, "overlay")
             if os.path.isdir(overlay_dir):
                 shutil.rmtree(overlay_dir)
