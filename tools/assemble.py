@@ -229,6 +229,16 @@ def _repo_of(path):
 def copy_metadata(version, repo, dest):
     """Copy the version's metadata files from versions/<v>/ into dest."""
     srcdir = os.path.join(repo, "versions", version)
+    if not os.path.isdir(srcdir):
+        # Post-cutover the base version's directory is gone: its
+        # metadata lives in the base tree itself (commons/), so it is
+        # read from there. Any other missing version directory is an
+        # error, not a fallback.
+        if version == load_chains(repo)["base"] and \
+                os.path.isdir(os.path.join(repo, "commons")):
+            srcdir = os.path.join(repo, "commons")
+        else:
+            raise SystemExit(f"metadata directory not found: {srcdir}")
     copied = []
     for name in sorted(os.listdir(srcdir)):
         if not is_metadata(name):

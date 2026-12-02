@@ -308,3 +308,66 @@ order of preference:
 Either way, the agent's workdir must not be touched while it is
 running, and the cutover must not land while the agent holds
 uncommitted work.
+
+## 10. Cutover execution record — 26.3 as a version (2026-12-02)
+
+The §9 plan is silent on one point: 26.3 is both the base (moved to
+`commons/`) and a version (assembled, verified, and run through CI
+like the others). The cutover as literally specified breaks it in
+four places, because the tooling and the workflows address the
+version's metadata and lock through `versions/26.3/`, which ceases
+to exist. The resolution, chosen because it keeps a single source of
+truth in `commons/` (a thin `versions/26.3/` metadata copy would
+duplicate 26.3's lock and status and drift), is:
+
+- `tools/assemble.py` `copy_metadata`: when `versions/<v>/` does
+  not exist and `<v>` is the chains file's base version, read the
+  metadata from the base dir (`commons/`); any other missing
+  version directory is an error.
+- `tools/verify_assembly.py`: for the base version, the published
+  tree compared against is `commons/`, not `versions/26.3/`.
+- `port-verify.yml` and `worldgen-verify.yml` lock steps: the lock
+  path falls back to `commons/research-lock.json`, but only when the
+  requested version is the chains file's base version; any other
+  version without a lock fails as before.
+- The other four workflows needed no change for 26.3: their resolve
+  jobs already accept the commons base (crate-tests and
+  leakage-audit via the chains file; client-build and launcher-build
+  via `_in_tree`, which also checks `commons/`), and
+  worldgen-verify's matrix is a hardcoded allowlist that already
+  includes 26.3.
+
+Two tool bugs found and fixed while re-proving the cutover after
+the rebase onto main `8dc0e58d` (each fixed in its own commit on
+`fix/workflows-assemble-first`):
+
+- `assemble.py --extract-all` crashed on the first post-rebase
+  re-extraction: `_apply_overlay_to_map` enumerates parent overlays
+  from the git index while reading them from disk, so a version
+  chained through an already-rewritten overlay read the stale
+  committed file list (1.21.6's `window_handler.rs`, in the old
+  overlay, gone from the new one). Fixed by staging each rewritten
+  overlay as it is written.
+- The same re-extraction doubled every overlay and blew the
+  deletions into the hundreds: `extract_all` diffed each version's
+  own committed `overlay/` directory back into itself. Fixed by
+  excluding `overlay/` paths from the tree map.
+- `verify_assembly.py` compared the assembled tree against the
+  published tree including its `overlay/` directory, so every
+  version with an overlay failed on its own overlay files (26.2:
+  716 mismatches, all `MISSING: overlay/...`). Fixed by excluding
+  `overlay/` from the published side; metadata files stay in the
+  comparison (assembly copies them in, so they must match).
+
+Re-extraction after the rebase (`--extract-all`, committed
+separately): 26.2 716/27, 26.1 524/16, 26.1.1 148/1, 26.1.2 26/0,
+1.21.11 679/2, 1.21.10 588/1, 1.21.9 604/4, 1.21.8 479/14, 1.21.7
+905/4, 1.21.6 486/139, 1.21.5 546/11, 1.21.4 650/2, 1.21.3 523/3,
+1.21.2 271/3, 1.21.1 164/3, 1.21 57/0, 1.20.6 68/0, 1.20.5 6/0
+(files/deletions). The jumps vs Nov 27 are the Dec 1–2 work on
+main: the 1.21.2/1.21.3 ports merged, the 1.21.4 port completed,
+RReturn into 1.21.7 (+153 files), 1.21.1 batches 1–7. The 1.21.6
+deletions (139 vs 13) are the RReturn files 1.21.7 gained, which
+1.21.6 chains through and lacks — honest deletions. Verification
+after re-extraction: 19/19 versions assemble byte-identically
+(pre-cutover, base `versions/26.3`).

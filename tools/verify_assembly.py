@@ -35,6 +35,11 @@ def verify_one(version, repo, ref="HEAD", base=None, keep=False):
         assemble.assemble(version, scratch, repo, base, force=True)
         actual = assemble._walk_map(scratch, apply_ignores=False)
         expected = _published_map(repo, ref, version)
+        base = assemble.load_chains(repo)["base"]
+        if version == base and not expected:
+            # The base version post-cutover: versions/26.3/ is gone, its
+            # published tree IS commons/ (docs/restructure.md §10).
+            expected = assemble._git_tree_map(repo, ref, "commons")
         # The published tree also carries the version's overlay/ (migration
         # output, not tree content); the assembled tree is a working tree
         # and never contains it, so it is excluded from the comparison —

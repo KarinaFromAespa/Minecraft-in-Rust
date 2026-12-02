@@ -121,8 +121,17 @@ jobs:
         id: lock
         run: |
           V="${{ inputs.version }}"
-          test -d "versions/$V" || { echo "no such version directory: versions/$V"; exit 1; }
-          JAVA_MAJOR=$(python3 -c "import json;print(json.load(open('versions/$V/research-lock.json'))['minecraft']['java_major'])")
+          LOCK="versions/$V/research-lock.json"
+          if [ ! -f "$LOCK" ]; then
+            # 26.3 post-cutover is the commons base: its lock lives in
+            # commons/, not versions/26.3/ (docs/restructure.md §10).
+            # Only the base version falls back; any other version
+            # without a lock fails below.
+            BASE=$(python3 -c "import json;print(json.load(open('tools/overlay-chains.json'))['base'])")
+            [ "$V" = "$BASE" ] && LOCK="commons/research-lock.json"
+          fi
+          test -f "$LOCK" || { echo "no research lock for $V"; exit 1; }
+          JAVA_MAJOR=$(python3 -c "import json;print(json.load(open('$LOCK'))['minecraft']['java_major'])")
           echo "java_major=$JAVA_MAJOR" >> "$GITHUB_OUTPUT"
           if [ "$JAVA_MAJOR" -lt 25 ]; then echo "needs_java25=true" >> "$GITHUB_OUTPUT"; else echo "needs_java25=false" >> "$GITHUB_OUTPUT"; fi
           echo "Version $V pins Java $JAVA_MAJOR"
