@@ -223,9 +223,6 @@ struct Holder {
     dirty: Option<[i32; 4]>,
     decorations: bool,
     tick: u32,
-    /// Wore map invisibility gear on its last tick
-    /// (`MapItemSavedData.hasMapInvisibilityItemEquipped`).
-    invisible: bool,
 }
 impl Holder {
     fn new(who: u32) -> Self {
@@ -237,7 +234,6 @@ impl Holder {
             dirty: Some([0, 0, 127, 127]),
             decorations: true,
             tick: 0,
-            invisible: false,
         }
     }
     /// Still carrying the map, or seeing it framed (frames tick every 10).
@@ -352,13 +348,16 @@ impl MapData {
         self.decorations.retain(|d| d.key != key);
         self.decorations_changed();
     }
-    /// `MapItemSavedData.addDecoration` with `calculateDecorationLocationAndType`
-    /// and `calculateRotation`: `sprite` at the world position `x_pos`,
-    /// `z_pos` under `key`, in place when the key has a decoration so that the
-    /// order (the drawing order) stays. A position off the map leaves it out
-    /// (a player's turns into an off-map arrow, then nothing past 320 without
-    /// unlimited tracking) and removes what the key had. `game_time` is the
-    /// level's: without a level the Nether's spinning rotation is not used.
+    /// `MapItemSavedData.addDecoration` (1.21.1 inlines what 1.21.2 split
+    /// into `calculateDecorationLocationAndType` / `calculateRotation`):
+    /// `sprite` at the world position `x_pos`, `z_pos` under `key`, in place
+    /// when the key has a decoration so that the order (the drawing order)
+    /// stays. A position off the map leaves it out (a player's turns into an
+    /// off-map arrow, then nothing past 320 without unlimited tracking) and
+    /// removes what the key had; a non-player marker off the map is removed
+    /// even on an unlimited-tracking map. A player marker off the map has
+    /// rotation 0, not the player's yaw. `game_time` is the level's: without
+    /// a level the Nether's spinning rotation is not used.
     #[allow(clippy::too_many_arguments)]
     fn add_decoration(
         &mut self,
@@ -375,7 +374,7 @@ impl MapData {
         let dz = (z_pos - f64::from(self.center[1])) as f32 / scaling;
         let inside = (-63.0..=63.0).contains(&dx) && (-63.0..=63.0).contains(&dz);
         let shown = if sprite != PLAYER {
-            (inside || self.unlimited).then_some(sprite)
+            inside.then_some(sprite)
         } else if inside {
             Some(sprite)
         } else if dx.abs() < 320.0 && dz.abs() < 320.0 {
@@ -388,11 +387,18 @@ impl MapData {
             return;
         };
         let spinning = self.dimension == "minecraft:the_nether" && game_time.is_some();
+        // A player marker off the map has rotation 0 in 1.21.1 (and 1.21.2);
+        // the yaw-based rotation is only for a marker on the map.
+        let rot = if sprite == PLAYER && !inside {
+            0
+        } else {
+            decoration_rotation(spinning, game_time.unwrap_or(0), y_rot)
+        };
         let decoration = Decoration {
             sprite,
             x: clamp_map_coordinate(dx),
             y: clamp_map_coordinate(dz),
-            rot: decoration_rotation(spinning, game_time.unwrap_or(0), y_rot),
+            rot,
             name,
             key,
         };
@@ -430,33 +436,22 @@ impl MapData {
             }
         }
     }
-    /// `MapItemSavedData.tickCarriedBy`'s check on every holder but `who`, the
-    /// player ticking: one wearing map invisibility gear has no marker.
-    fn hide_invisible(&mut self, who: u32) {
-        let hidden: Vec<u32> = self
-            .holders
-            .iter()
-            .filter(|h| h.who != who && h.invisible)
-            .map(|h| h.who)
-            .collect();
-        for w in hidden {
-            self.remove_decoration(Key::Player(w));
-        }
-    }
     /// `MapItemSavedData.tickCarriedBy` with `placedInFrame`, for `who`, a
     /// player in the level of `frame`, the item frame holding the map.
-    /// `carries` is whether their inventory holds the map (`mapMatcher`),
-    /// `invisible` whether they wear map invisibility gear. Without a carried
-    /// copy the player has no marker; the frame gets its own, which replaces
-    /// the marker of another frame entity remembered at the same block.
-    fn tick_framed(&mut self, who: u32, now: i64, carries: bool, invisible: bool, frame: Framed) {
+    /// `carries` is whether their inventory holds the map (`mapMatcher`).
+    /// Without a carried copy the player has no marker; the frame gets its
+    /// own, which replaces the marker of another frame entity remembered at
+    /// the same block. `invisible` is ignored: 1.21.1 has no map-invisibility
+    /// equipment (`hasMapInvisibilityItemEquipped` and the
+    /// `map_invisibility_equipment` tag are 1.21.2), so no marker is ever
+    /// hidden for it; the parameter stays only so the live-frame tests keep
+    /// calling the same shape.
+    fn tick_framed(&mut self, who: u32, now: i64, carries: bool, _invisible: bool, frame: Framed) {
         let h = self.holder(who);
         h.framed = now;
-        h.invisible = invisible;
         if !carries {
             self.remove_decoration(Key::Player(who));
         }
-        self.hide_invisible(who);
         if !self.tracking {
             return;
         }
@@ -1357,19 +1352,6 @@ impl Game<'_> {
             self.spawn_item(rest, [eye[0], eye[1] - 0.3, eye[2]], [0.0, 0.1, 0.0], 40);
         }
     }
-    /// `MapItemSavedData.hasMapInvisibilityItemEquipped`: a piece of
-    /// `#map_invisibility_equipment` (a carved pumpkin) in an armor slot; the
-    /// hands do not count.
-    fn map_invisibility_worn(&self, worn: &[Option<ItemStack>]) -> bool {
-        let tag = self
-            .res
-            .items()
-            .item_tags
-            .get("minecraft:map_invisibility_equipment");
-        worn.iter()
-            .flatten()
-            .any(|s| tag.is_some_and(|t| t.contains(&*s.item)))
-    }
     /// Held maps update; every carried map tracks the player marker.
     pub(super) fn tick_maps(&mut self) {
         let Some(p) = self.player.as_ref().map(|p| p.position) else {
@@ -1401,14 +1383,12 @@ impl Game<'_> {
             .collect();
         let (yaw, dim) = (self.yaw, self.dimension_id());
         let game_time = self.world.game_time;
-        let invisible = self.map_invisibility_worn(&self.armor);
         // The guest whose turn it is, else the host.
         let me = self.lan_acting.unwrap_or(HOST);
         for (id, targets) in carried {
             let Some(m) = self.map(id) else { continue };
             let h = m.holder(me);
             h.carried = game_time;
-            h.invisible = invisible;
             m.drop_holders(game_time);
             // tickCarriedBy: the player marker while tracking in this dimension.
             if m.tracking && m.dimension == dim {
@@ -1424,7 +1404,6 @@ impl Game<'_> {
             } else if m.decorations.iter().any(|d| d.key == Key::Player(me)) {
                 m.remove_decoration(Key::Player(me));
             }
-            m.hide_invisible(me);
             m.add_item_decorations(targets, game_time);
         }
         for id in held {
@@ -1484,7 +1463,6 @@ impl Game<'_> {
                     Some((map_id(item)?, item.item.clone(), frame))
                 })
                 .collect();
-            let invisible = self.map_invisibility_worn(&g.armor);
             for (id, item, frame) in framed {
                 // tickCarriedBy's mapMatcher: the same item with the same map id.
                 let carries = g
@@ -1494,7 +1472,9 @@ impl Game<'_> {
                     .flatten()
                     .any(|s| s.item == item && map_id(s) == Some(id));
                 if let Some(m) = self.map(id) {
-                    m.tick_framed(conn, now, carries, invisible, frame);
+                    // 1.21.1 has no map-invisibility equipment: no marker is
+                    // ever hidden for it (see `tick_framed`).
+                    m.tick_framed(conn, now, carries, false, frame);
                     ids.push(id);
                 }
             }
@@ -2058,6 +2038,42 @@ mod tests {
         assert_eq!(decoration_rotation(false, 0, -90.0), 12);
         assert_eq!(clamp_map_coordinate(-70.0), -128);
         assert_eq!(clamp_map_coordinate(10.25), 21);
+    }
+    /// 1.21.1's `addDecoration` removes a non-player marker off the map even
+    /// on an unlimited-tracking map; 1.21.2's
+    /// `calculateDecorationLocationAndType` shows it when unlimited.
+    #[test]
+    fn an_off_map_marker_on_an_unlimited_map_is_removed_in_1_21_1() {
+        let mut map = MapData::fresh(0.0, 0.0, 0, "minecraft:overworld");
+        map.unlimited = true;
+        map.add_decoration(FRAME, Some(0), Key::Frame(1), 200.0, 0.0, 0.0, None);
+        assert!(map.decorations.is_empty());
+        // The same marker on the map stays.
+        map.add_decoration(FRAME, Some(0), Key::Frame(1), 10.0, 0.0, 0.0, None);
+        assert_eq!(map.decorations.len(), 1);
+        assert_eq!(map.decorations[0].sprite, FRAME);
+        // A player past the edge still gets the off-limits arrow on an
+        // unlimited map, and a player within 320 the off-map arrow.
+        map.add_decoration(PLAYER, Some(0), Key::Player(2), 400.0, 0.0, 90.0, None);
+        assert_eq!(map.decorations.len(), 2);
+        assert_eq!(map.decorations[1].sprite, PLAYER_OFF_LIMITS);
+        map.add_decoration(PLAYER, Some(0), Key::Player(3), 200.0, 0.0, 90.0, None);
+        assert_eq!(map.decorations.len(), 3);
+        assert_eq!(map.decorations[2].sprite, PLAYER_OFF_MAP);
+    }
+    /// A player marker off the map has rotation 0 in 1.21.1 (and 1.21.2):
+    /// `addDecoration` sets it, it is not the player's yaw.
+    #[test]
+    fn an_off_map_player_marker_has_no_rotation() {
+        let mut map = MapData::fresh(0.0, 0.0, 0, "minecraft:overworld");
+        map.add_decoration(PLAYER, Some(0), Key::Player(1), 200.0, 0.0, 90.0, None);
+        assert_eq!(map.decorations.len(), 1);
+        assert_eq!(map.decorations[0].sprite, PLAYER_OFF_MAP);
+        assert_eq!(map.decorations[0].rot, 0);
+        // On the map the same yaw turns the arrow: (90 + 8) * 16 / 360 = 4.
+        map.add_decoration(PLAYER, Some(0), Key::Player(1), 10.0, 0.0, 90.0, None);
+        assert_eq!(map.decorations[0].sprite, PLAYER);
+        assert_eq!(map.decorations[0].rot, 4);
     }
     #[test]
     fn an_undecorated_copy_does_not_erase_the_treasure_target() {
