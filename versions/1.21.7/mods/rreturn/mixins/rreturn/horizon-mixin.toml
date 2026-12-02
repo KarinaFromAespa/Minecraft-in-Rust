@@ -10,11 +10,11 @@
 # an accepted gap (no mapping-named cancellable dispatch in 1.21.7); no
 # injections are invented for them.
 #
-# Pins: horizon_revision is the pristine 1.21.7 tree this bundle targets (the
-# branch base 7c1582b7; all targets verified there). It must move to the
-# post-merge commit once the game-side prerequisites land: the bundle's
-# modules do NOT compile on the base (the branch-only visibility widenings
-# and accessors are missing there). The mixins revision lives in
+# Pins: horizon_revision is the Horizon tree this bundle targets — the
+# post-merge commit dfc39d35 (merged Dec 2; the game-side prerequisites
+# landed there). All targets were verified against the branch base
+# 7c1582b7, whose tree is identical for every anchor line (the branch's
+# own changes only widen visibility / add accessors). The mixins revision lives in
 # horizon-native.json (the launcher's MIXINS_REV); it is untested.
 #
 # The 47 `pub mod` lines of the staged rreturn.rs are declared here as
@@ -32,7 +32,7 @@ id = "rreturn"
 version = "0.2.0"
 
 [compatibility]
-horizon_revision = "7c1582b72faa026a6a83d2c1523e4e8b2f786388"
+horizon_revision = "dfc39d3599866c8c1b85e1a9dce6a38352de661d"
 
 [api]
 path = "api"
