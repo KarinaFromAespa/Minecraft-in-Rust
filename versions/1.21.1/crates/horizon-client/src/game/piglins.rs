@@ -37,33 +37,53 @@ impl Game<'_> {
             .get(item)
             .is_some_and(|i| i.blocks_attacks.is_some())
     }
-    /// `PiglinAi.isLovedItem` or a preferred weapon (`Piglin.canReplaceCurrentItem`).
-    fn piglin_wanted(&self, m: &Mob, item: &str) -> bool {
-        self.piglin_loved(item)
-            || !m.is_baby() && self.item_in_tag("minecraft:piglin_preferred_weapons", item)
+    /// `PiglinAi.isLovedItem` or a crossbow (`Piglin.canReplaceCurrentItem`:
+    /// a wanted item is a loved one or a crossbow). 1.21.1 has no
+    /// `piglin_preferred_weapons` tag — the key exists in neither
+    /// version's data, and `getPreferredWeaponType` appears in neither
+    /// jar — so the tag lookup is the 26.3 form.
+    fn piglin_wanted(&self, item: &str) -> bool {
+        self.piglin_loved(item) || item == "minecraft:crossbow"
     }
     /// The `SLOT_NAMES` index `getEquipmentSlotForItem` picks: the
-    /// `equippable` slot (armour, a shield's off hand), else the main hand.
+    /// `equippable` slot where the data has one, else the `Equipable`
+    /// class's slot. 1.21.1 has no `equippable` component, so armour
+    /// reads its slot off its `minecraft:armor` modifier
+    /// (`ArmorItem` builds it with `EquipmentSlotGroup.bySlot`), and
+    /// the other two `Equipable` classes are named outright — an elytra
+    /// is the chest, a shield the off hand — since their `glider` /
+    /// `blocks_attacks` components do not exist at this pin either.
+    /// Anything else is the main hand.
     fn piglin_slot(&self, item: &str) -> usize {
-        let slot = self
-            .res
-            .items()
-            .get(item)
+        let info = self.res.items().get(item);
+        let slot = info
             .and_then(|i| i.equip_slot.as_deref())
             .filter(|s| matches!(*s, "head" | "chest" | "legs" | "feet" | "offhand"))
+            .or_else(|| {
+                info.and_then(|i| {
+                    i.modifiers.iter().find_map(|(kind, _, _, _, group)| {
+                        (kind == "minecraft:armor"
+                            && matches!(group.as_str(), "head" | "chest" | "legs" | "feet"))
+                        .then_some(group.as_str())
+                    })
+                })
+            })
+            .or_else(|| matches!(item, "minecraft:elytra").then_some("chest"))
+            .or_else(|| matches!(item, "minecraft:shield").then_some("offhand"))
             .unwrap_or("mainhand");
         SLOT_NAMES.iter().position(|n| *n == slot).unwrap_or(0)
     }
     /// `Piglin.canReplaceCurrentItem`: an empty slot takes anything, a
     /// `PREVENT_ARMOR_CHANGE` piece stays, a wanted item replaces an unwanted
     /// one and never the other way round; when both or neither are wanted,
-    /// `Mob.canReplaceCurrentItem` compares armour or weapons.
+    /// an adult keeps its crossbow against anything but a crossbow, and
+    /// otherwise `Mob.canReplaceCurrentItem` compares armour or weapons.
     fn piglin_can_replace(&self, m: &Mob, stack: &ItemStack, slot: usize) -> bool {
         let Some(current) = item_stack(m, slot) else {
             return true;
         };
-        let new_wanted = self.piglin_wanted(m, &stack.item);
-        let current_wanted = self.piglin_wanted(m, &current.item);
+        let new_wanted = self.piglin_wanted(&stack.item);
+        let current_wanted = self.piglin_wanted(&current.item);
         let slot = [
             Slot::MainHand,
             Slot::OffHand,
@@ -77,14 +97,20 @@ impl Game<'_> {
         .unwrap_or(Slot::MainHand);
         let new = self.stack_facts(m, stack, slot);
         let worn = self.stack_facts(m, &current, slot);
-        // `getPreferredWeaponType` is the preferred-weapons tag for adults.
-        let preferred = (!m.is_baby()).then(|| {
-            (
-                self.item_in_tag("minecraft:piglin_preferred_weapons", &stack.item),
-                self.item_in_tag("minecraft:piglin_preferred_weapons", &current.item),
-            )
-        });
-        piglin_replace(new_wanted, current_wanted, &new, &worn, slot, preferred)
+        // An adult never gives up its crossbow for anything but a
+        // crossbow (`Piglin.canReplaceCurrentItem`, after the wanted
+        // comparison); a baby has no such retention.
+        let keeps_crossbow = !m.is_baby()
+            && &*stack.item != "minecraft:crossbow"
+            && &*current.item == "minecraft:crossbow";
+        piglin_replace(
+            new_wanted,
+            current_wanted,
+            &new,
+            &worn,
+            slot,
+            keeps_crossbow,
+        )
     }
     /// `SimpleContainer.canAddItem` on the piglin's eight slots.
     fn piglin_can_add(&self, m: &Mob, stack: &ItemStack) -> bool {
@@ -222,17 +248,22 @@ impl Game<'_> {
         ];
         self.spawn_item(stack, from, v, 10);
     }
-    /// `PiglinAi.isWearingSafeArmor`.
+    /// `PiglinAi.isWearingGold`: 1.21.1 has no `piglin_safe_armor` tag —
+    /// it arrives in 1.21.2 with the `isWearingSafeArmor` rename — so
+    /// vanilla checks whether any worn piece is an `ArmorItem` whose
+    /// material is gold: the four golden armour pieces (the 1.21.2 tag
+    /// lists exactly these four, and golden horse armour is an
+    /// `AnimalArmorItem`, not an `ArmorItem`).
     pub(super) fn wearing_gold(&self) -> bool {
-        let tag = self
-            .res
-            .items()
-            .item_tags
-            .get("minecraft:piglin_safe_armor");
-        self.armor
-            .iter()
-            .flatten()
-            .any(|s| tag.is_some_and(|t| t.contains(&*s.item)))
+        self.armor.iter().flatten().any(|s| {
+            matches!(
+                &*s.item,
+                "minecraft:golden_helmet"
+                    | "minecraft:golden_chestplate"
+                    | "minecraft:golden_leggings"
+                    | "minecraft:golden_boots"
+            )
+        })
     }
     /// Piglins notice wanted items on the ground within 9 blocks (`PiglinAi.wantsToPickup`:
     /// gold and other loved items, nuggets, food, gear), walk to them and
@@ -569,7 +600,7 @@ fn piglin_replace(
     new: &equip::Facts,
     worn: &equip::Facts,
     slot: Slot,
-    preferred: Option<(bool, bool)>,
+    keeps_crossbow: bool,
 ) -> bool {
     if worn.prevents_armor_change {
         return false;
@@ -577,7 +608,13 @@ fn piglin_replace(
     if new_wanted != current_wanted {
         return new_wanted;
     }
-    equip::can_replace_current_item(new, Some(worn), slot, preferred)
+    if keeps_crossbow {
+        return false;
+    }
+    // 1.21.1's `Mob.canReplaceCurrentItem` has no preferred-weapon step
+    // (`getPreferredWeaponType` is absent from the jar): armour or weapons
+    // compare on their numbers alone.
+    equip::can_replace_current_item(new, Some(worn), slot, None)
 }
 
 #[cfg(test)]
@@ -606,7 +643,7 @@ mod tests {
             &diamond,
             &iron,
             Slot::Head,
-            None
+            false
         ));
         assert!(!piglin_replace(
             false,
@@ -614,7 +651,7 @@ mod tests {
             &iron,
             &diamond,
             Slot::Head,
-            None
+            false
         ));
     }
 
@@ -627,7 +664,7 @@ mod tests {
             &diamond,
             &cursed,
             Slot::Head,
-            None
+            false
         ));
         assert!(!piglin_replace(
             true,
@@ -635,7 +672,7 @@ mod tests {
             &diamond,
             &cursed,
             Slot::Head,
-            None
+            false
         ));
     }
 
@@ -648,7 +685,7 @@ mod tests {
             &gold,
             &diamond,
             Slot::Head,
-            None
+            false
         ));
         assert!(!piglin_replace(
             false,
@@ -656,12 +693,14 @@ mod tests {
             &diamond,
             &gold,
             Slot::Head,
-            None
+            false
         ));
     }
 
+    /// `Piglin.canReplaceCurrentItem`: 1.21.1's `Mob.canReplaceCurrentItem`
+    /// has no preferred-weapon step, so weapons compare on damage alone.
     #[test]
-    fn preferred_weapon_comparison_by_damage() {
+    fn weapon_comparison_by_damage() {
         let mut strong = armor(0.0, false);
         strong.attack_damage = 7.0;
         let mut weak = armor(0.0, false);
@@ -672,7 +711,7 @@ mod tests {
             &strong,
             &weak,
             Slot::MainHand,
-            None
+            false
         ));
         assert!(!piglin_replace(
             false,
@@ -680,8 +719,86 @@ mod tests {
             &weak,
             &strong,
             Slot::MainHand,
-            None
+            false
         ));
+    }
+
+    /// `Piglin.canReplaceCurrentItem`: an adult keeps its crossbow
+    /// against a loved item (both wanted, so the wanted comparison ties
+    /// and the retention rule decides), even when the loved item hits
+    /// harder; without the rule the damage comparison decides.
+    #[test]
+    fn an_adult_keeps_its_crossbow() {
+        let mut strong = armor(0.0, false);
+        strong.attack_damage = 7.0;
+        let mut weak = armor(0.0, false);
+        weak.attack_damage = 4.0;
+        assert!(!piglin_replace(
+            true,
+            true,
+            &strong,
+            &weak,
+            Slot::MainHand,
+            true
+        ));
+        assert!(piglin_replace(
+            true,
+            true,
+            &strong,
+            &weak,
+            Slot::MainHand,
+            false
+        ));
+        assert!(!piglin_replace(
+            true,
+            true,
+            &weak,
+            &strong,
+            Slot::MainHand,
+            false
+        ));
+    }
+
+    /// `PiglinAi.isWearingGold`: the four golden armour pieces count,
+    /// and nothing else does — golden horse armour is not an `ArmorItem`,
+    /// and the `piglin_safe_armor` tag does not exist at this pin.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn wearing_gold_is_the_four_golden_pieces() {
+        let mut game = super::super::native_machines::tests::server_game();
+        assert!(!game.wearing_gold());
+        for piece in [
+            "minecraft:golden_helmet",
+            "minecraft:golden_chestplate",
+            "minecraft:golden_leggings",
+            "minecraft:golden_boots",
+        ] {
+            game.armor = [None, None, None, None];
+            game.armor[0] = Some(ItemStack::new(piece, 1));
+            assert!(game.wearing_gold(), "{piece} counts as gold");
+        }
+        game.armor[0] = Some(ItemStack::new("minecraft:golden_horse_armor", 1));
+        assert!(!game.wearing_gold(), "horse armour is not worn armour");
+        game.armor[0] = Some(ItemStack::new("minecraft:diamond_helmet", 1));
+        assert!(!game.wearing_gold());
+    }
+
+    /// `LivingEntity.getEquipmentSlotForItem` at this pin: 1.21.1 has no
+    /// `equippable` component, so armour reads its slot off its
+    /// `minecraft:armor` modifier, an elytra is the chest and a shield
+    /// the off hand.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn armor_reads_its_slot_off_its_modifier() {
+        let mut game = super::super::native_machines::tests::server_game();
+        game.build_registries();
+        assert_eq!(game.piglin_slot("minecraft:golden_helmet"), 5);
+        assert_eq!(game.piglin_slot("minecraft:golden_chestplate"), 4);
+        assert_eq!(game.piglin_slot("minecraft:golden_leggings"), 3);
+        assert_eq!(game.piglin_slot("minecraft:golden_boots"), 2);
+        assert_eq!(game.piglin_slot("minecraft:elytra"), 4);
+        assert_eq!(game.piglin_slot("minecraft:shield"), 1);
+        assert_eq!(game.piglin_slot("minecraft:golden_sword"), 0);
     }
 
     /// `PiglinAi.throwItemsTowardPos` swings the off hand once when it has
