@@ -96,6 +96,12 @@ pub(super) struct Boat {
     /// `Entity.fallDistance`: counted by `AbstractBoat.checkFallDamage`, saved
     /// and loaded (`fall_distance`).
     pub fall_distance: f64,
+    /// The fall that breaks this boat on its next server tick, if it landed
+    /// hard: `AbstractBoat.checkFallDamage` (1.21.1) kills a boat that lands
+    /// on land after falling more than three blocks, instead of only
+    /// resetting the fall as 1.21.2 does. Set by `tick_boat` from the fall
+    /// before the landing reset it, spent by `tick_boats_now`; never saved.
+    pub(super) fall_break: Option<f64>,
     /// `Entity.stuckSpeedMultiplier`: set where the boat sits in powder snow
     /// (`PowderSnowBlock.entityInside`), spent by the next move.
     stuck: Vec3,
@@ -217,6 +223,7 @@ impl Boat {
             input: [false; 4],
             on_ground: false,
             fall_distance: 0.0,
+            fall_break: None,
             stuck: Vec3::ZERO,
             chest: false,
             items: Vec::new(),
@@ -261,6 +268,10 @@ impl Boat {
         horizon_client::entity_nbt::write_saved_flags(&mut tag, self.on_ground, self.no_gravity);
         if let Tag::Compound(map) = &mut tag {
             map.insert("Fire".into(), Tag::Short(self.fire_ticks as i16));
+            // `Boat.addAdditionalSaveData` (1.21.1): the variant's serialized
+            // name, so a saved boat reloads as its own wood. 1.21.2 dropped
+            // the tag with the per-wood entity types.
+            map.insert("Type".into(), Tag::String((&*self.wood).into()));
         }
         tag
     }
@@ -707,7 +718,11 @@ impl Game<'_> {
     /// `AbstractBoat.checkFallDamage` after a move that went `moved_y` (with
     /// `b` already where it landed): on the ground the fall resets; a move
     /// down over anything but water (the block under its `blockPosition`)
-    /// adds to it.
+    /// adds to it. The break the same landing causes in 1.21.1 — more than
+    /// three blocks, on land — is not decided here: `tick_boat` reads the
+    /// fall before this reset and records it in `fall_break`, since this
+    /// only returns the fall distance and the guest move in `lan_vehicles.rs`
+    /// calls it too.
     pub(super) fn boat_fall(&self, b: &Boat, moved_y: f64) -> f64 {
         if b.on_ground {
             return 0.0;
@@ -723,6 +738,14 @@ impl Game<'_> {
             }
         }
         b.fall_distance
+    }
+    /// The fall that breaks a boat on this landing, if it does:
+    /// `AbstractBoat.checkFallDamage` (1.21.1) kills a boat that lands on
+    /// land after falling more than three blocks, while 1.21.2 only resets
+    /// the fall there. A boat over water never breaks, however far it fell,
+    /// and the client never breaks one — the server decides.
+    fn boat_fall_break(fall: f64, on_ground: bool, status: Status, server: bool) -> Option<f64> {
+        (server && on_ground && fall > 3.0 && status == Status::OnLand).then_some(fall)
     }
     /// `AbstractBoat.tick` for one boat (`controlled` when the player rides it).
     pub(super) fn tick_boat(&mut self, mut b: Boat, controlled: bool) -> Boat {
@@ -863,7 +886,12 @@ impl Game<'_> {
                 b.position.z + moved.z,
             );
             b.on_ground = movement.y < 0.0 && moved.y > movement.y;
+            let falling = b.fall_distance;
             b.fall_distance = self.boat_fall(&b, moved.y);
+            // `AbstractBoat.checkFallDamage` (1.21.1): the fall before this
+            // landing reset it is what breaks the boat, if it does.
+            b.fall_break =
+                Self::boat_fall_break(falling, b.on_ground, b.status, self.remote.is_none());
             if (moved.x - movement.x).abs() > 1.0e-7 {
                 b.velocity.x = 0.0;
             }
@@ -988,7 +1016,13 @@ impl Game<'_> {
                 if !self.boat_fire_tick(i) {
                     let b = self.boats[i].clone();
                     self.boats[i] = self.tick_boat(b, false);
-                    self.boat_server_passes(id, &driven, &ticking, &round);
+                    // `AbstractBoat.checkFallDamage` (1.21.1): a hard landing
+                    // on land breaks it, so the passes below never run for it.
+                    if let Some(fall) = self.boats[i].fall_break.take() {
+                        self.break_boat_on_landing(i, fall);
+                    } else {
+                        self.boat_server_passes(id, &driven, &ticking, &round);
+                    }
                 }
                 self.native_tick_post_one(&round, id, &kind);
             }
@@ -1002,9 +1036,62 @@ impl Game<'_> {
             };
         }
     }
+    /// `AbstractBoat.checkFallDamage` (1.21.1) on the server: a boat that
+    /// lands on land after falling more than three blocks breaks. Its riders
+    /// take the fall first (`Entity.causeFallDamage` forwards it to the
+    /// passengers, with the same modifier as a landing of their own), then
+    /// it is killed — its chest contents spill, its lead drops — and, with
+    /// `entity_drops` on, it drops three of its planks and two sticks, never
+    /// the boat item itself. A guest-driven boat's move runs through
+    /// `lan_vehicles.rs` instead, which does not break it yet.
+    fn break_boat_on_landing(&mut self, i: usize, fall: f64) {
+        let id = self.boats[i].id;
+        // The passengers ride the same fall: the player, the server players
+        // and the mobs in it, each with their own safe distance and armour
+        // (`fall_to_passengers`).
+        self.fall_to_passengers(id, fall, 1.0);
+        let at = [
+            self.boats[i].position.x,
+            self.boats[i].position.y,
+            self.boats[i].position.z,
+        ];
+        self.native_vehicle_destroy("boat", at);
+        self.eject_boat_mobs(i, true);
+        self.release_vehicle_container(id);
+        let b = self.boats.remove(i);
+        // `AbstractChestBoat.remove` spills the chest for every destroying
+        // removal, with no `entity_drops` gate of its own.
+        self.drop_vehicle_contents(at, &b.items);
+        self.boat_removed(&b);
+        self.entity_killed_event(at, false);
+        if self.ui.rules.bool("entity_drops") {
+            let planks = format!("minecraft:{}_planks", b.wood);
+            self.spawn_item_own(
+                ItemStack {
+                    item: Arc::from(planks.as_str()),
+                    count: 3,
+                    damage: 0,
+                    extra: None,
+                },
+                at,
+                0,
+            );
+            self.spawn_item_own(
+                ItemStack {
+                    item: Arc::from("minecraft:stick"),
+                    count: 2,
+                    damage: 0,
+                    extra: None,
+                },
+                at,
+                0,
+            );
+        }
+    }
     /// The rest of `AbstractBoat.tick` on the server, for every boat, the
-    /// client-driven ones too: `applyEffectsFromBlocks` (lava breaks a boat
-    /// at once), the passengers of one under water too long get out, and it
+    /// client-driven ones too: the lava hurt (`Entity.baseTick`'s `lavaHurt`,
+    /// once a tick), fire and powder snow (`Entity.checkInsideBlocks`, once a
+    /// tick), the passengers of one under water too long get out, and it
     /// picks up or pushes what it touches.
     fn boat_server_passes(
         &mut self,
@@ -1208,14 +1295,13 @@ impl Game<'_> {
             self.boats[i].eject_riders = false;
         }
         let touches = self.boat_bubble_columns(i);
-        // AbstractBoat.tick calls applyEffectsFromBlocks twice.
-        for _ in 0..2 {
-            for &column in &touches {
-                if column.surface {
-                    self.boat_above_bubble_column(i, column.drag);
-                } else {
-                    self.boat_inside_bubble_column(i, column);
-                }
+        // `Entity.checkInsideBlocks` runs once per tick in 1.21.1 (1.21.2's
+        // `AbstractBoat.tick` calls `applyEffectsFromBlocks` twice).
+        for &column in &touches {
+            if column.surface {
+                self.boat_above_bubble_column(i, column.drag);
+            } else {
+                self.boat_inside_bubble_column(i, column);
             }
         }
         self.tick_boat_bubble_column(i);
@@ -1223,18 +1309,12 @@ impl Game<'_> {
             self.boats[i].tick_bubble_wobble();
         }
     }
-    /// `PowderSnowBlock.entityInside` for a boat: the powder snow cells its box, and the box it
-    /// had before its move, reach into (`Entity.checkInsideBlocks` along the move).
+    /// `PowderSnowBlock.entityInside` for a boat: the powder snow cells its
+    /// box reaches into (`Entity.checkInsideBlocks` reads the box it is in
+    /// now, not the one it started its move in, as 1.21.2's
+    /// `applyEffectsFromBlocks` sweep does).
     fn boat_powder_snow_cells(&self, b: &Boat) -> Vec<[i32; 3]> {
-        let mut cells = powder_snow_cells(b.bounds(), |p| self.is_powder_snow(p));
-        if b.previous != b.position {
-            for p in powder_snow_cells(Boat::bounds_at(b.previous), |p| self.is_powder_snow(p)) {
-                if !cells.contains(&p) {
-                    cells.push(p);
-                }
-            }
-        }
-        cells
+        powder_snow_cells(b.bounds(), |p| self.is_powder_snow(p))
     }
     /// `BaseFireBlock.fireDamage` of a fire block at `p`.
     fn fire_damage_at(&self, p: [i32; 3]) -> Option<f32> {
@@ -1260,78 +1340,70 @@ impl Game<'_> {
         self.boats[i].fire_ticks -= 1;
         burn && self.burn_boat(i, 1.0)
     }
-    /// The fire of the two `applyEffectsFromBlocks` in `AbstractBoat.tick`.
-    /// `Entity.checkInsideBlocks` meets the blocks of the box the boat started
-    /// its move in first, then the ones it reached, each block once; in each
-    /// step fire blocks light it (`BaseFireBlock.fireIgnite`, a cooldown tick
-    /// at a time) and each burns it, then a burning boat melts the powder snow
-    /// (with `mob_griefing`) and water and powder snow put it out. Rain puts
-    /// it out too, and a boat neither burning nor lit has its cooldown
-    /// cleared. True when the fire broke it.
+    /// The fire of the one `Entity.checkInsideBlocks` in `AbstractBoat.tick`
+    /// (1.21.2's `applyEffectsFromBlocks` runs twice, and sweeps the box
+    /// along the move): fire blocks light it (`BaseFireBlock.fireIgnite`, a
+    /// cooldown tick at a time) and each burns it, then a burning boat melts
+    /// the powder snow (with `mob_griefing`) and water and powder snow put
+    /// it out. Rain puts it out too, and a boat neither burning nor lit has
+    /// its cooldown cleared. True when the fire broke it.
     fn boat_fire_passes(&mut self, i: usize) -> bool {
         let b = &self.boats[i];
-        let mut steps = vec![Boat::bounds_at(b.previous)];
-        if b.previous != b.position {
-            steps.push(b.bounds());
-        }
-        // `Entity.collidedWithFluid` sweeps the box along the whole move:
-        // water reaches it down to the lower of its two bottoms.
-        let low = b.previous.y.min(b.position.y);
+        let steps = [b.bounds()];
+        // `Entity.updateInWaterStateAndDoWaterCurrentPushing` clears the fire
+        // of a boat touching water now: water reaches it down to its bottom.
+        let low = b.position.y;
         let (at, top) = (b.position, b.bounds().max_position().y);
         let rain = self.in_rain(at, top);
-        for _ in 0..2 {
-            let before = self.boats[i].fire_ticks;
-            let mut seen = Vec::new();
-            for &bounds in &steps {
-                let cells = powder_snow_cells(bounds, |p| !seen.contains(&p));
-                seen.extend_from_slice(&cells);
-                let fires: Vec<f32> = cells
-                    .iter()
-                    .filter_map(|&p| self.fire_damage_at(p))
-                    .collect();
-                if !fires.is_empty() {
-                    let fire = &mut self.boats[i].fire_ticks;
-                    if *fire < 0 {
-                        *fire += 1;
-                    }
-                    if *fire >= 0 {
-                        // igniteForSeconds(8)
-                        *fire = (*fire).max(160);
-                    }
-                    for &damage in &fires {
-                        if self.burn_boat(i, damage) {
-                            return true;
-                        }
-                    }
+        let before = self.boats[i].fire_ticks;
+        for &bounds in &steps {
+            let cells = powder_snow_cells(bounds, |_| true);
+            let fires: Vec<f32> = cells
+                .iter()
+                .filter_map(|&p| self.fire_damage_at(p))
+                .collect();
+            if !fires.is_empty() {
+                let fire = &mut self.boats[i].fire_ticks;
+                if *fire < 0 {
+                    *fire += 1;
                 }
-                let water = cells.iter().any(|&p| self.water_reaches(p, low));
-                let snow: Vec<[i32; 3]> = cells
-                    .iter()
-                    .copied()
-                    .filter(|&p| self.is_powder_snow(p))
-                    .collect();
-                if self.boats[i].fire_ticks > 0 && self.ui.rules.bool("mob_griefing") {
-                    for &cell in &snow {
-                        self.powder_snow_melt(BlockPos::new(cell[0], cell[1], cell[2]));
-                    }
+                if *fire >= 0 {
+                    // igniteForSeconds(8)
+                    *fire = (*fire).max(160);
                 }
-                if water || !snow.is_empty() {
-                    // clearFire
-                    let fire = &mut self.boats[i].fire_ticks;
-                    *fire = (*fire).min(0);
+                for &damage in &fires {
+                    if self.burn_boat(i, damage) {
+                        return true;
+                    }
                 }
             }
-            let fire = &mut self.boats[i].fire_ticks;
-            if rain {
+            let water = cells.iter().any(|&p| self.water_reaches(p, low));
+            let snow: Vec<[i32; 3]> = cells
+                .iter()
+                .copied()
+                .filter(|&p| self.is_powder_snow(p))
+                .collect();
+            if self.boats[i].fire_ticks > 0 && self.ui.rules.bool("mob_griefing") {
+                for &cell in &snow {
+                    self.powder_snow_melt(BlockPos::new(cell[0], cell[1], cell[2]));
+                }
+            }
+            if water || !snow.is_empty() {
+                // clearFire
+                let fire = &mut self.boats[i].fire_ticks;
                 *fire = (*fire).min(0);
             }
-            let now = *fire;
-            if now <= 0 && now <= before {
-                *fire = 0;
-            }
-            if before > 0 && now <= 0 {
-                self.extinguish_sound([at.x, at.y, at.z]);
-            }
+        }
+        let fire = &mut self.boats[i].fire_ticks;
+        if rain {
+            *fire = (*fire).min(0);
+        }
+        let now = *fire;
+        if now <= 0 && now <= before {
+            *fire = 0;
+        }
+        if before > 0 && now <= 0 {
+            self.extinguish_sound([at.x, at.y, at.z]);
         }
         false
     }
@@ -1352,8 +1424,8 @@ impl Game<'_> {
         !invulnerable && self.hurt_boat(i, damage, false)
     }
     /// `PowderSnowBlock.entityInside`'s `ServerLevel.sendParticles`: a boat that moved
-    /// horizontally in powder snow throws snowflakes the players around see. `AbstractBoat.tick`
-    /// calls `applyEffectsFromBlocks` twice.
+    /// horizontally in powder snow throws snowflakes the players around see, once
+    /// per cell per tick (`Entity.checkInsideBlocks` runs once in 1.21.1).
     fn boat_powder_snow_snowflakes(&mut self, i: usize) {
         let b = &self.boats[i];
         let cells = self.boat_powder_snow_cells(b);
@@ -1362,31 +1434,28 @@ impl Game<'_> {
         }
         let known = b.position.subtract(b.previous);
         let (x, z) = (b.position.x, b.position.z);
-        for _ in 0..2 {
-            for cell in &cells {
-                if let Some(velocity) = snowflake_velocity(known, &mut self.world.random) {
-                    self.lan_snowflake([x, f64::from(cell[1] + 1), z], velocity);
-                }
+        for cell in &cells {
+            if let Some(velocity) = snowflake_velocity(known, &mut self.world.random) {
+                self.lan_snowflake([x, f64::from(cell[1] + 1), z], velocity);
             }
         }
     }
-    /// `LavaFluid.entityInside` (`lavaHurt`) from the two
-    /// `applyEffectsFromBlocks` calls in `AbstractBoat.tick`: twice 40
-    /// damage, so lava breaks a boat on its first tick inside, and the fire
-    /// `lavaIgnite` lights never gets to burn it. True when the boat broke.
+    /// `Entity.baseTick`'s `lavaHurt` for a boat in lava (1.21.1 calls
+    /// `checkInsideBlocks` once a tick, and lava has no `entityInside`, so
+    /// the hurt comes from here, once): it lights for 15 seconds and takes
+    /// 4 damage — 40 on the boat's damage, so it breaks on its second tick
+    /// in lava, not its first as 1.21.2's two `applyEffectsFromBlocks` did.
+    /// True when the boat broke.
     fn boat_lava_tick(&mut self, i: usize) -> bool {
         if !self.in_lava(self.boats[i].bounds()) {
             return false;
         }
-        for _ in 0..2 {
-            let p = self.boats[i].position;
-            let broke = self.hurt_boat(i, 4.0, false);
-            self.lava_hurt_sound([p.x, p.y, p.z]);
-            if broke {
-                return true;
-            }
-        }
-        false
+        // `igniteForSeconds(15)`: a boat that leaves the lava keeps burning.
+        self.boats[i].fire_ticks = self.boats[i].fire_ticks.max(300);
+        let p = self.boats[i].position;
+        let broke = self.hurt_boat(i, 4.0, false);
+        self.lava_hurt_sound([p.x, p.y, p.z]);
+        broke
     }
     /// `Entity.lavaHurt`'s sound once the hurt went through.
     pub(super) fn lava_hurt_sound(&mut self, at: [f64; 3]) {
@@ -2076,6 +2145,65 @@ mod tests {
             (0..64)
                 .any(|_| { snowflake_velocity(Vec3::new(0.0, 0.0, -0.1), &mut stream).is_some() })
         );
+    }
+
+    /// `Boat.addAdditionalSaveData` (1.21.1): a saved boat carries its
+    /// variant's name in `Type`, so it reloads as its own wood — an oak boat
+    /// as oak, a bamboo chest raft as bamboo.
+    #[test]
+    fn a_saved_boat_carries_its_variant_in_type() {
+        let tag = boat().to_nbt([0; 4], None);
+        assert_eq!(
+            tag.get("Type").and_then(|t| match t {
+                Tag::String(s) => Some(s.to_string_lossy()),
+                _ => None,
+            }),
+            Some("oak".into())
+        );
+        let raft = Boat::new(2, Arc::from("bamboo"), Vec3::ZERO, 0.0).with_chest();
+        let tag = raft.to_nbt([0; 4], None);
+        assert_eq!(
+            tag.get("Type").and_then(|t| match t {
+                Tag::String(s) => Some(s.to_string_lossy()),
+                _ => None,
+            }),
+            Some("bamboo".into())
+        );
+    }
+
+    /// `AbstractBoat.checkFallDamage` (1.21.1): a boat that lands on land
+    /// after falling more than three blocks breaks; a shorter fall, a landing
+    /// in water, a fall that is still going, and any landing on a client do
+    /// not — 1.21.2 only resets the fall there.
+    #[test]
+    fn a_boat_breaks_only_on_a_hard_landing_on_land() {
+        assert_eq!(
+            Game::boat_fall_break(4.0, true, Status::OnLand, true),
+            Some(4.0)
+        );
+        assert_eq!(
+            Game::boat_fall_break(3.5, true, Status::OnLand, true),
+            Some(3.5)
+        );
+        // Exactly three blocks is not more than three.
+        assert_eq!(Game::boat_fall_break(3.0, true, Status::OnLand, true), None);
+        assert_eq!(
+            Game::boat_fall_break(4.0, true, Status::OnLand, false),
+            None,
+            "the client never breaks one — the server decides"
+        );
+        assert_eq!(
+            Game::boat_fall_break(4.0, false, Status::OnLand, true),
+            None,
+            "still falling"
+        );
+        for status in [Status::InWater, Status::UnderWater, Status::InAir] {
+            assert_eq!(
+                Game::boat_fall_break(10.0, true, status, true),
+                None,
+                "a boat over water never breaks, however far it fell"
+            );
+        }
     }
 }
 horizon_client::impl_joined!(Boat);
