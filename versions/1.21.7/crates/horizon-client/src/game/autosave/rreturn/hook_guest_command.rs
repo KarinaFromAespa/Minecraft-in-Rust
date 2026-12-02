@@ -1,5 +1,5 @@
 use crate::game::Game;
-fn hook_guest_command(
+pub(crate) fn hook_guest_command(
     game: &mut Game<'_>,
     conn: u32,
     command: &str,

@@ -1,5 +1,5 @@
 use crate::game::Game;
-fn hook_render_gui_post(
+pub(crate) fn hook_render_gui_post(
     game: &Game<'_>,
     draw: &mut horizon_client::hud::HudBatch,
 ) {

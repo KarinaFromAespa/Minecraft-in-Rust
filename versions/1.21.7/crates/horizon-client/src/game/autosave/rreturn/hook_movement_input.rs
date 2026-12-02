@@ -1,5 +1,5 @@
 use crate::game::Game;
-fn hook_movement_input(
+pub(crate) fn hook_movement_input(
     game: &Game<'_>,
 ) -> std::ops::ControlFlow<horizon_client::sprint::Keys> {
     let _ = game;

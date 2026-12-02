@@ -211,6 +211,8 @@ impl Game<'_> {
                 });
             }
         }
+        // RReturn's loop hitboxes (F3 loop view) ride on the frame's lines.
+        super::autosave::rreturn::hook_frame_visuals::hook_frame_visuals(self, lines);
         let sources = lights.into_iter().filter(|l| self.light_valid(l, player));
         dynamic_light::select_colored(
             sources

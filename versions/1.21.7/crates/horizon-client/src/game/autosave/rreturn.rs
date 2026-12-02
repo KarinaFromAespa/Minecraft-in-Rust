@@ -20607,6 +20607,17 @@ pub fn intercept_guest_die(
     let Some(host) = game.lan.as_mut() else {
         return ControlFlow::Continue(());
     };
+    intercept_guest_die_in_host(now, host, gi)
+}
+
+/// `intercept_guest_die` with the hub passed in: during the guest tick the
+/// hub is taken out of `game.lan` (`tick_lan` holds it), so the `game.lan`
+/// form can never see a guest die there; `guest_die` calls this one.
+pub fn intercept_guest_die_in_host(
+    now: i64,
+    host: &mut LanHost,
+    gi: usize,
+) -> ControlFlow<()> {
     if gi >= host.hub.guests.len() || host.hub.guests[gi].health > 0.0 || host.hub.guests[gi].dead {
         return ControlFlow::Continue(());
     }
@@ -20646,9 +20657,6 @@ pub fn intercept_guest_die(
         return ControlFlow::Continue(());
     }
 
-    let Some(host) = game.lan.as_mut() else {
-        return ControlFlow::Continue(());
-    };
     if gi >= host.hub.guests.len() {
         return ControlFlow::Continue(());
     }

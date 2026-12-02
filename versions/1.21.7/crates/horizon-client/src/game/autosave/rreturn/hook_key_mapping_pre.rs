@@ -1,5 +1,5 @@
 use crate::game::Game;
-fn hook_key_mapping_pre(
+pub(crate) fn hook_key_mapping_pre(
     game: &mut Game<'_>,
     mapping: &str,
     pressed: bool,

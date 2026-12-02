@@ -3770,7 +3770,16 @@ impl Game<'_> {
         self.lan = Some(host);
         self.chat_capture = Some(Vec::new());
         let level = std::mem::replace(&mut self.ui.registries.permission, c.permission);
-        let ok = if self.perform_native_command(c.conn, c.permission, &c.command) {
+        // RReturn's `/rreturn` guest commands: the guest is swapped in and
+        // the hub is back in `self.lan` here, so the intercept can read both.
+        // An intercepted command is already run (and answered) by the mod.
+        let ok = if super::autosave::rreturn::hook_guest_command::hook_guest_command(
+            self, c.conn, &c.command,
+        )
+        .is_break()
+        {
+            true
+        } else if self.perform_native_command(c.conn, c.permission, &c.command) {
             true
         } else if c.quiet {
             self.run_command_quietly(&c.command)
@@ -4434,6 +4443,20 @@ impl Game<'_> {
     /// `ServerPlayer.die` for a guest whose health has run out: the death
     /// message, the loot and experience, the death screen.
     fn guest_die(&mut self, host: &mut LanHost, gi: usize, conn: u32) {
+        // RReturn: an anchor guest's death rolls the world back instead of
+        // killing them. Injected here, where `gi` is known, not inside
+        // `native_living_death`: the hub is taken out of `game.lan` for the
+        // whole guest tick, so the `game.lan` form of the intercept could
+        // never see it, and the `living_death` call below only runs when a
+        // trait mod is installed. The intercept already restores the guest
+        // to full health, so an intercepted death just returns.
+        if host.hub.guests[gi].health <= 0.0
+            && !host.hub.guests[gi].dead
+            && super::autosave::rreturn::hook_guest_die::hook_guest_die(self, host, gi, conn)
+                .is_break()
+        {
+            return;
+        }
         if host.hub.guests[gi].health <= 0.0
             && !host.hub.guests[gi].dead
             && !horizon_client::mod_api::mods().is_empty()

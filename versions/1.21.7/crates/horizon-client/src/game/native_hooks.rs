@@ -2180,6 +2180,8 @@ impl Game<'_> {
     /// Once a frame, in a world or not, after Horizon's extras.
     pub(super) fn native_frame(&mut self, elapsed: Duration) {
         mod_api::dispatch_frame(self, mod_api::mods(), elapsed);
+        // RReturn's frame hook (its 26.3 partials are unused).
+        super::autosave::rreturn::hook_render_frame_pre::hook_render_frame_pre(self);
     }
     /// Client-side evaluation of a mod's namespaced conditional item model property.
     /// Set value only for a property your mod owns; unhandled properties stay false.
@@ -2291,6 +2293,13 @@ impl Game<'_> {
         error_text: &str,
     ) {
         mod_api::dispatch_world_lifecycle(self, mod_api::mods(), context, phase, error_text);
+        // RReturn: `WorldOpenReady` is its `native_server_started` (the world
+        // is open: `integrated_open` finished, before the tick loop); the
+        // lifecycle helper clears state on the close phases.
+        if phase == WorldPhase::WorldOpenReady {
+            super::autosave::rreturn::hook_server_started::hook_server_started(self);
+        }
+        super::autosave::rreturn::hook_lifecycle::hook_lifecycle(self, phase);
     }
     /// The server is about to send its data to the players (NeoForge's
     /// `OnDatapackSyncEvent`, its `sendRecipes`): push the recipe types
@@ -2467,6 +2476,8 @@ impl Game<'_> {
         phase: ServerTickPhase,
     ) {
         mod_api::dispatch_server_tick(self, mod_api::mods(), context, phase);
+        // RReturn records server ticks and runs its autosave/rollback queue.
+        super::autosave::rreturn::hook_server_tick::hook_server_tick(self, phase);
     }
     /// Before an authoritative server level's tick pass. `dimension` is its ID.
     pub(super) fn native_level_tick_pre(&mut self, dimension: &str) {
@@ -2508,6 +2519,8 @@ impl Game<'_> {
     /// before it. Client only. API @API:client_tick@.
     pub(super) fn native_client_tick_post(&mut self) {
         mod_api::dispatch_client_tick_post(self, mod_api::mods());
+        // RReturn's per-client-tick work (scrub ring, death rollback).
+        super::autosave::rreturn::hook_tick::hook_tick(self);
     }
     /// The HUD (not drawn under F1), after the minimap: place a box with
     /// `corners.place` (boxes stack away from their edge) and draw it with
@@ -2561,6 +2574,13 @@ impl Game<'_> {
     /// the layer (`RenderGuiLayerEvent.Post`). API 139.
     pub(super) fn native_gui_layer_post(&mut self, layer: &str, batch: &mut HudBatch) {
         mod_api::dispatch_gui_layer_post(self, mod_api::mods(), layer, batch);
+        // RReturn's scrub HUD draws on the last layer of the in-game HUD pass
+        // (`tab_list`), so it sits over vanilla HUD without hiding any layer.
+        // It does not fire under F1 or on the chat screen, where the pass ends
+        // earlier; nothing is hidden either way.
+        if layer == "minecraft:tab_list" {
+            super::autosave::rreturn::hook_render_gui_post::hook_render_gui_post(self, batch);
+        }
     }
     /// A player right-clicks the entity `entity` (`Entity.getId`) of type
     /// `kind` with `self.hand`, holding `stack`, at `location`: the point
@@ -2722,6 +2742,14 @@ impl Game<'_> {
     /// `native_playing`), mouse buttons while playing. Repeats are left out.
     pub(super) fn native_key(&mut self, key: &str, pressed: bool) {
         mod_api::dispatch_key(self, mod_api::mods(), key, pressed);
+        // RReturn's scrub/save/load/anchor keys: 1.21.7's `native_key` carries
+        // no `KeyAction`, so it is built from `pressed` here.
+        let action = if pressed {
+            horizon_client_input::keymapping::KeyAction::Press
+        } else {
+            horizon_client_input::keymapping::KeyAction::Release
+        };
+        super::autosave::rreturn::hook_key::hook_key(self, key, action);
     }
     /// A real window key event after handling, including repeats and consumed shortcuts.
     /// Receives the original physical/logical key, text, location, state and repeat flag.
@@ -2745,6 +2773,10 @@ impl Game<'_> {
             pressed,
             modifiers,
             canceled,
+        );
+        // RReturn blocks mouse buttons while scrubbing.
+        super::autosave::rreturn::hook_mouse_button::hook_mouse_button(
+            self, button, pressed, modifiers, canceled,
         );
     }
     /// An accepted raw button event finished dispatch, including a screen handler's early return.
@@ -2777,6 +2809,13 @@ impl Game<'_> {
             modifiers,
             canceled,
         );
+        // RReturn steps the scrub timeline off the wheel while scrubbing.
+        super::autosave::rreturn::hook_mouse_scrolling::hook_mouse_scrolling(
+            self,
+            scroll,
+            accumulated,
+            canceled,
+        );
     }
     /// An interaction key acts on what the crosshair points at
     /// (`InputEvent.InteractionKeyMappingTriggered`), while playing: `button` 0 is
@@ -2806,11 +2845,22 @@ impl Game<'_> {
             swing_hand,
             canceled,
         );
+        // RReturn blocks attack/use/pickItem while scrubbing. This covers only
+        // those three: hotbar/inventory/drop/swapOffhand have no mapping-named
+        // cancellable dispatch in 1.21.7 (accepted gap, see RRETURN-PORT-NOTES).
+        super::autosave::rreturn::hook_key_mapping_pre::hook_key_mapping_pre(
+            self,
+            key_mapping,
+            true,
+            canceled,
+        );
     }
     /// A command typed or clicked in chat, without its slash, before the
     /// server and Horizon's commands see it: set `ran` when the mod ran it.
     pub(super) fn native_command(&mut self, command: &str, ran: &mut bool) {
         mod_api::dispatch_command(self, mod_api::mods(), command, ran);
+        // RReturn's `/rreturn` commands (only those set `ran`).
+        super::autosave::rreturn::hook_command::hook_command(self, command, ran);
     }
     /// The commands `native_command` runs, by name and without their slash:
     /// push the ones that are yours. Asked when a connection starts and
@@ -2839,6 +2889,15 @@ impl Game<'_> {
         sneak: &mut bool,
     ) {
         mod_api::dispatch_movement_input(self, mod_api::mods(), forward, strafe, jump, sneak);
+        // RReturn zeroes movement while scrubbing: its 26.3
+        // `ControlFlow::Break(Keys::default())` translated to this hook's
+        // out-parameters (the caller rebuilds the key booleans from them).
+        if super::autosave::rreturn::hook_movement_input::hook_movement_input(self).is_break() {
+            *forward = 0.0;
+            *strafe = 0.0;
+            *jump = false;
+            *sneak = false;
+        }
     }
     /// World field of view, after normal calculation and zoom and before projection/Nausea.
     /// Called for world rendering and near-plane overlays; hand/HUD FOV uses its own path.
@@ -8648,6 +8707,9 @@ impl Game<'_> {
     /// tells. Server-side. API 57.
     pub(super) fn native_chunk_unload(&mut self, dimension: &str, chunk: [i32; 2]) {
         mod_api::dispatch_chunk_unload(self, mod_api::mods(), dimension, chunk);
+        // RReturn's server-side chunk unload (host only; the client twin is
+        // wired in `world_update.rs`, where the client drops its chunks).
+        super::autosave::rreturn::hook_chunk_unloaded::hook_chunk_unloaded(self, dimension, chunk);
     }
     /// `player` (`name`) joined the game (NeoForge's
     /// `PlayerLoggedInEvent`): placed in the world and listed in

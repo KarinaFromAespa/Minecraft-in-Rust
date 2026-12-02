@@ -1,5 +1,5 @@
 use crate::game::Game;
-fn hook_mouse_scrolling(
+pub(crate) fn hook_mouse_scrolling(
     game: &mut Game<'_>,
     scroll: [f64; 2],
     accumulated: [i32; 2],
