@@ -384,8 +384,13 @@ pub struct Items {
     /// Block tag name (without '#') -> member block names.
     pub block_tags: HashMap<String, HashSet<String>>,
     pub item_tags: HashMap<String, HashSet<String>>,
-    /// Item tags in vanilla's order (`TagLoader`: file order, nested tags in
-    /// place, first occurrence kept), the order `TagSlotDisplay` resolves.
+    /// Item tags in file order (nested tags in place, first occurrence
+    /// kept), the order tag resolution reads them in. 1.21.1's
+    /// `TagLoader.build` collects the same members into an `ImmutableSet`
+    /// (hash order, not file order) where 1.21.2's `tryBuildTag` uses a
+    /// `LinkedHashSet`; the Rust keeps deterministic file order as its
+    /// representative order (`TagSlotDisplay`, the 1.21.2 consumer of the
+    /// order, does not exist in 1.21.1).
     pub item_tag_order: HashMap<String, Vec<String>>,
     loot: Arc<horizon_world::loot::LootTables>,
     /// The `jukebox_song` registry.
@@ -412,6 +417,10 @@ impl Song {
     }
 }
 /// An `Instrument`: what a goat horn plays.
+///
+/// 1.21.1's record has no `description` (1.21.2-new) and its
+/// `useDuration` is an int in ticks (`Instruments.bootstrap` registers
+/// 140); 1.21.2 made it a float in seconds. The struct keeps seconds.
 #[derive(Clone, Debug)]
 pub struct Instrument {
     pub sound: String,
@@ -421,7 +430,9 @@ pub struct Instrument {
     pub range: f32,
 }
 impl Instrument {
-    /// `InstrumentItem.getUseDuration`: `Mth.floor(useDuration * 20)`.
+    /// `InstrumentItem.getUseDuration`: in 1.21.1 the int `useDuration`
+    /// itself (140 ticks); 1.21.2 floors `useDuration * 20` from seconds.
+    /// The struct stores seconds, so this is the same 140 either way.
     pub fn use_ticks(&self) -> i32 {
         (self.use_duration * 20.0).floor() as i32
     }
@@ -451,7 +462,9 @@ pub fn inline_instrument(stack: &ItemStack) -> Option<&horizon_world::nbt::Tag> 
     }
 }
 /// `Instrument.DIRECT_CODEC`: a `sound_event` that is an id or `{sound_id}`,
-/// `use_duration` and `range`.
+/// `use_duration` and `range`. The data-file form is the 1.21.2 registry
+/// form; 1.21.1 vanilla ships no such files (its horns are the hardcoded
+/// `VANILLA_INSTRUMENTS` below), so this only parses a mod-supplied file.
 fn parse_instrument(v: &Value) -> Instrument {
     let sound = match &v["sound_event"] {
         Value::String(s) => s.clone(),
@@ -463,21 +476,46 @@ fn parse_instrument(v: &Value) -> Instrument {
         range: v["range"].as_f64().unwrap_or(0.0) as f32,
     }
 }
+/// The eight goat horns `Instruments.bootstrap` registers in 1.21.1, in
+/// registry order: (id, `sound_event`). Every horn is 140 ticks (7 seconds)
+/// with range 256 blocks; 1.21.2 moved these into `data/minecraft/instrument/`
+/// with `use_duration` in seconds and a `description`.
+const VANILLA_INSTRUMENTS: [(&str, &str); 8] = [
+    ("ponder_goat_horn", "minecraft:item.goat_horn.sound.0"),
+    ("sing_goat_horn", "minecraft:item.goat_horn.sound.1"),
+    ("seek_goat_horn", "minecraft:item.goat_horn.sound.2"),
+    ("feel_goat_horn", "minecraft:item.goat_horn.sound.3"),
+    ("admire_goat_horn", "minecraft:item.goat_horn.sound.4"),
+    ("call_goat_horn", "minecraft:item.goat_horn.sound.5"),
+    ("yearn_goat_horn", "minecraft:item.goat_horn.sound.6"),
+    ("dream_goat_horn", "minecraft:item.goat_horn.sound.7"),
+];
 fn load_instruments(root: &Path) -> HashMap<String, Instrument> {
     let mut instruments = HashMap::new();
-    let Ok(dir) = fs::read_dir(root.join("data/minecraft/instrument")) else {
-        return instruments;
-    };
-    for entry in dir.flatten() {
-        let path = entry.path();
-        let (Some(stem), Ok(bytes)) = (path.file_stem().and_then(|s| s.to_str()), fs::read(&path))
-        else {
-            continue;
-        };
-        let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
-            continue;
-        };
-        instruments.insert(format!("minecraft:{stem}"), parse_instrument(&v));
+    if let Ok(dir) = fs::read_dir(root.join("data/minecraft/instrument")) {
+        for entry in dir.flatten() {
+            let path = entry.path();
+            let (Some(stem), Ok(bytes)) =
+                (path.file_stem().and_then(|s| s.to_str()), fs::read(&path))
+            else {
+                continue;
+            };
+            let Ok(v) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            instruments.insert(format!("minecraft:{stem}"), parse_instrument(&v));
+        }
+    }
+    // 1.21.1's horns are code, not data: fill any the files did not define
+    // (a file wins for its own key), or a goat horn has no instrument at all.
+    for (stem, sound) in VANILLA_INSTRUMENTS {
+        instruments
+            .entry(format!("minecraft:{stem}"))
+            .or_insert(Instrument {
+                sound: sound.to_owned(),
+                use_duration: 7.0,
+                range: 256.0,
+            });
     }
     instruments
 }
@@ -533,8 +571,12 @@ pub fn load_tags(
         .map(|(k, v)| (k, v.into_iter().collect()))
         .collect())
 }
-/// Every tag's contents in `TagLoader.tryBuildTag` order (a `LinkedHashSet`).
-/// `overlay` adds a world's data packs over the game's own tag files.
+/// Every tag's contents in file order (nested tags in place, first
+/// occurrence kept). 1.21.1's `TagLoader.build` collects the same members
+/// into an `ImmutableSet` (hash order, not file order) where 1.21.2's
+/// `tryBuildTag` uses a `LinkedHashSet`; the Rust keeps deterministic
+/// file order. `overlay` adds a world's data packs over the game's own
+/// tag files.
 pub(crate) fn load_tag_lists(
     root: &Path,
     kind: &str,
@@ -2994,6 +3036,69 @@ mod tests {
         assert_eq!((tune.length_ticks, tune.comparator), (100, 3));
         assert!(items.songs.contains_key("minecraft:cat"));
         assert!(!items.songs.contains_key("minecraft:tune"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// 1.21.1 has no `data/minecraft/instrument/` files: the eight goat
+    /// horns come from `Instruments.bootstrap` (140 ticks, range 256, sound
+    /// variants 0-7), so a root without the folder still has them all, and
+    /// a bare goat horn plays the ponder horn for 140 ticks.
+    #[test]
+    fn vanilla_goat_horns_load_without_data_files() {
+        let root = std::env::temp_dir().join(format!("horizon-horns-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("items.json"), "{}").unwrap();
+
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let expected = [
+            ("ponder_goat_horn", "minecraft:item.goat_horn.sound.0"),
+            ("sing_goat_horn", "minecraft:item.goat_horn.sound.1"),
+            ("seek_goat_horn", "minecraft:item.goat_horn.sound.2"),
+            ("feel_goat_horn", "minecraft:item.goat_horn.sound.3"),
+            ("admire_goat_horn", "minecraft:item.goat_horn.sound.4"),
+            ("call_goat_horn", "minecraft:item.goat_horn.sound.5"),
+            ("yearn_goat_horn", "minecraft:item.goat_horn.sound.6"),
+            ("dream_goat_horn", "minecraft:item.goat_horn.sound.7"),
+        ];
+        assert_eq!(items.instruments.len(), expected.len());
+        for (stem, sound) in expected {
+            let instrument = &items.instruments[&format!("minecraft:{stem}")];
+            assert_eq!(instrument.sound, sound);
+            assert_eq!(instrument.use_duration, 7.0);
+            assert_eq!(instrument.range, 256.0);
+            assert_eq!(instrument.use_ticks(), 140);
+        }
+        let horn = ItemStack::new("minecraft:goat_horn", 1);
+        let played = items.instrument(&horn).expect("a bare horn plays ponder");
+        assert_eq!(played.sound, "minecraft:item.goat_horn.sound.0");
+        assert_eq!(played.use_ticks(), 140);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A mod-supplied instrument file wins for its own horn while the other
+    /// seven stay the hardcoded 1.21.1 ones.
+    #[test]
+    fn data_file_instrument_overrides_the_hardcoded_one() {
+        let root = std::env::temp_dir().join(format!("horizon-horns-file-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("data/minecraft/instrument")).unwrap();
+        fs::write(root.join("items.json"), "{}").unwrap();
+        fs::write(
+            root.join("data/minecraft/instrument/ponder_goat_horn.json"),
+            json!({"sound_event": "mymod:custom_horn", "use_duration": 3.5, "range": 64.0})
+                .to_string(),
+        )
+        .unwrap();
+
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let ponder = &items.instruments["minecraft:ponder_goat_horn"];
+        assert_eq!(ponder.sound, "mymod:custom_horn");
+        assert_eq!((ponder.use_duration, ponder.range), (3.5, 64.0));
+        assert_eq!(ponder.use_ticks(), 70);
+        let sing = &items.instruments["minecraft:sing_goat_horn"];
+        assert_eq!(sing.sound, "minecraft:item.goat_horn.sound.1");
+        assert_eq!(sing.use_ticks(), 140);
         fs::remove_dir_all(root).unwrap();
     }
 

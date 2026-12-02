@@ -18,7 +18,6 @@ use super::{
 };
 use crate::beehive::BeehiveExt;
 use horizon_core::random::{LegacyRandom, RandomSource};
-use std::collections::HashMap;
 
 const FLAG_ROLL: u8 = 2;
 const FLAG_HAS_STUNG: u8 = 4;
@@ -47,9 +46,6 @@ pub struct Bee {
     pub under_water: i32,
     /// `BeePollinateGoal.pollinating`, read by the navigation and look control.
     pub pollinating: bool,
-    /// The cooldowns `ValidateHiveGoal` and `ValidateFlowerGoal` draw when built.
-    pub validate_hive_cooldown: i32,
-    pub validate_flower_cooldown: i32,
     /// `BeeGoToHiveGoal.blacklistedTargets`: the last three hives it gave up on.
     pub hive_blacklist: Vec<[i32; 3]>,
 }
@@ -71,8 +67,6 @@ impl Default for Bee {
             hive: None,
             under_water: 0,
             pollinating: false,
-            validate_hive_cooldown: 0,
-            validate_flower_cooldown: 0,
             hive_blacklist: Vec::new(),
         }
     }
@@ -150,7 +144,6 @@ pub fn register(m: &mut Mob) {
     };
     m.ai.nav.kind = NavKind::Flying;
     m.ai.nav.can_open_doors = false;
-    m.set_required_path_length(48.0);
     m.set_malus(PathType::Fire, -1.0);
     m.set_malus(PathType::Water, -1.0);
     m.set_malus(PathType::WaterBorder, 16.0);
@@ -162,8 +155,6 @@ pub fn register(m: &mut Mob) {
     g.add(1, EnterHive);
     g.add(2, Breed::new(1.0));
     g.add(3, Tempt::new(1.25, tempt, false));
-    g.add(3, ValidateHive { last: -1 });
-    g.add(3, ValidateFlower { last: -1 });
     g.add(4, Pollinate::default());
     g.add(5, FollowParent::new(1.25));
     g.add(5, LocateHive);
@@ -181,17 +172,12 @@ pub fn register(m: &mut Mob) {
     m.extra.bee = Some(Box::default());
     draw_cooldowns(m);
 }
-/// The random draws of the constructor: the validate goals' cooldowns (built
-/// in `registerGoals`), then the field initialiser of the flower cooldown.
-/// The parity probe draws them again once the random is seeded.
+/// The random draw of the constructor: the field initialiser of the flower
+/// cooldown (`Bee` has no validate goals in 1.21.1, so no validate draws).
+/// The parity probe draws it again once the random is seeded.
 pub fn draw_cooldowns(m: &mut Mob) {
-    let hive = next_int(m, 20, 40);
-    let flower = next_int(m, 20, 40);
     let locate = next_int(m, 20, 60);
-    let b = st(m);
-    b.validate_hive_cooldown = hive;
-    b.validate_flower_cooldown = flower;
-    b.flower_cooldown = locate;
+    st(m).flower_cooldown = locate;
 }
 
 // --- NeutralMob -------------------------------------------------------------
@@ -399,10 +385,12 @@ fn closer_than(m: &Mob, p: [i32; 3], dist: i32) -> bool {
     let d = |i: usize| f64::from(p[i] - b[i]);
     d(0) * d(0) + d(1) * d(1) + d(2) * d(2) < f64::from(dist * dist)
 }
+/// `Bee.isTooFarAway`: `TOO_FAR_DISTANCE` is 32 in 1.21.1 (48 in 1.21.2).
 fn too_far(m: &Mob, p: [i32; 3]) -> bool {
-    !closer_than(m, p, 48)
+    !closer_than(m, p, 32)
 }
-/// `Bee.getBeehiveBlockEntity`: the hive's block entity, unless too far.
+/// `Bee.isHiveValid`'s block-entity lookup: the hive, unless too far away
+/// or its block entity is not a beehive (1.21.1 has no `getBeehiveBlockEntity`).
 fn hive_entity<'a>(m: &Mob, w: &'a MobWorld) -> Option<&'a crate::beehive::Beehive> {
     let h = get(m)?.hive?;
     if too_far(m, h) {
@@ -416,9 +404,10 @@ fn hive_entity<'a>(m: &Mob, w: &'a MobWorld) -> Option<&'a crate::beehive::Beehi
 fn hive_valid(m: &Mob, w: &MobWorld) -> bool {
     hive_entity(m, w).is_some()
 }
-/// `BeehiveBlockEntity.isFireNearby`: fire (not soul fire) next to the hive.
+/// `Bee.isHiveNearFire` (1.21.1): fire next to the hive's block entity —
+/// no distance check, unlike the 1.21.2 form through `getBeehiveBlockEntity`.
 fn hive_near_fire(m: &Mob, w: &MobWorld) -> bool {
-    let Some(h) = get(m).and_then(|b| b.hive).filter(|_| hive_valid(m, w)) else {
+    let Some(h) = get(m).and_then(|b| b.hive) else {
         return false;
     };
     (-1..=1).any(|dx| {
@@ -428,9 +417,10 @@ fn hive_near_fire(m: &Mob, w: &MobWorld) -> bool {
     })
 }
 /// `EnvironmentAttributes.BEES_STAY_IN_HIVE`: the overworld's night, or rain.
+/// Night starts at day time 12541 (`Level.isNight` is `skyDarken >= 4`).
 pub fn bees_stay_in_hive(w: &MobWorld) -> bool {
     let night = w.dimension_type.has_timeline("minecraft:day")
-        && (12542..23460).contains(&w.day_time.rem_euclid(24000));
+        && (12541..23460).contains(&w.day_time.rem_euclid(24000));
     night || w.raining
 }
 fn tired_of_looking_for_nectar(m: &Mob) -> bool {
@@ -468,42 +458,22 @@ fn drop_hive(m: &mut Mob) {
     b.hive = None;
     b.hive_cooldown = 200;
 }
-fn drop_flower(m: &mut Mob) {
-    st(m).flower = None;
-    let cooldown = next_int(m, 20, 60);
-    st(m).flower_cooldown = cooldown;
+/// `Bee.isFlowerValid`: the flower's chunk is loaded and its state is in
+/// `#minecraft:flowers`.
+fn is_flower_valid(w: &MobWorld, f: [i32; 3]) -> bool {
+    w.world.loaded(f[0], f[2]) && w.has_tag("minecraft:flowers", w.block_name(f[0], f[1], f[2]))
 }
-/// `Bee.attractsBees`.
+/// `Bee.attractsBees`: `BeePollinateGoal.VALID_POLLINATION_BLOCKS` — a
+/// flower that is not waterlogged, and a sunflower only on its upper half.
 pub fn attracts_bees(w: &MobWorld, p: [i32; 3]) -> bool {
     let name = w.block_name(p[0], p[1], p[2]);
-    if !w.has_tag("minecraft:bee_attractive", name) {
+    if !w.has_tag("minecraft:flowers", name) {
         return false;
     }
     if w.prop(p[0], p[1], p[2], "waterlogged") == Some("true") {
         return false;
     }
     name != "minecraft:sunflower" || w.prop(p[0], p[1], p[2], "half") == Some("upper")
-}
-/// `BlockPos.withinBoxByManhattanDistance`: nearest first by Manhattan
-/// distance, then x, y, and +z before -z.
-fn manhattan_box(o: [i32; 3], rx: i32, ry: i32, rz: i32) -> Vec<[i32; 3]> {
-    let mut out = Vec::new();
-    for depth in 0..=rx + ry + rz {
-        let max_x = rx.min(depth);
-        for x in -max_x..=max_x {
-            let max_y = ry.min(depth - x.abs());
-            for y in -max_y..=max_y {
-                let z = depth - x.abs() - y.abs();
-                if z <= rz {
-                    out.push([o[0] + x, o[1] + y, o[2] + z]);
-                    if z != 0 {
-                        out.push([o[0] + x, o[1] + y, o[2] - z]);
-                    }
-                }
-            }
-        }
-    }
-    out
 }
 /// `Bee.pathfindRandomlyTowards`.
 fn pathfind_randomly_towards(m: &mut Mob, w: &MobWorld, p: [i32; 3]) {
@@ -532,6 +502,20 @@ fn pathfind_randomly_towards(m: &mut Mob, w: &MobWorld, p: [i32; 3]) {
         m.ai.nav.max_visited_multiplier = 0.5;
         m.nav_move_to(w, at, 1.0);
     }
+}
+
+/// `BlockPos`'s spiral step used by `findNearestBlock`: `0, 1, -1, 2, -2, ...`
+/// up to `range` in absolute value.
+fn spiral(range: i32) -> impl Iterator<Item = i32> {
+    let mut v: i32 = 0;
+    std::iter::from_fn(move || {
+        if v.abs() > range {
+            return None;
+        }
+        let out = v;
+        v = if v > 0 { -v } else { 1 - v };
+        Some(out)
+    })
 }
 
 // --- goals ----------------------------------------------------------------------
@@ -651,68 +635,6 @@ impl Goal for EnterHive {
     }
 }
 
-/// `ValidateHiveGoal`: now and then, forget a hive that is gone.
-#[derive(Clone, Debug)]
-struct ValidateHive {
-    last: i64,
-}
-impl Goal for ValidateHive {
-    goal_clone!();
-    fn name(&self) -> &'static str {
-        "ValidateHiveGoal"
-    }
-    fn flags(&self) -> u8 {
-        0
-    }
-    fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
-        let cooldown = get(m).map_or(0, |b| b.validate_hive_cooldown);
-        cx.w.game_time > self.last + i64::from(cooldown) && calm(m, cx.w)
-    }
-    fn can_continue(&mut self, _m: &mut Mob, _cx: &mut Cx) -> bool {
-        false
-    }
-    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
-        if let Some(h) = get(m).and_then(|b| b.hive)
-            && cx.w.world.loaded(h[0], h[2])
-            && !hive_valid(m, cx.w)
-        {
-            drop_hive(m);
-        }
-        self.last = cx.w.game_time;
-    }
-}
-
-/// `ValidateFlowerGoal`: now and then, forget a flower that is gone.
-#[derive(Clone, Debug)]
-struct ValidateFlower {
-    last: i64,
-}
-impl Goal for ValidateFlower {
-    goal_clone!();
-    fn name(&self) -> &'static str {
-        "ValidateFlowerGoal"
-    }
-    fn flags(&self) -> u8 {
-        0
-    }
-    fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
-        let cooldown = get(m).map_or(0, |b| b.validate_flower_cooldown);
-        cx.w.game_time > self.last + i64::from(cooldown) && calm(m, cx.w)
-    }
-    fn can_continue(&mut self, _m: &mut Mob, _cx: &mut Cx) -> bool {
-        false
-    }
-    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
-        if let Some(f) = get(m).and_then(|b| b.flower)
-            && cx.w.world.loaded(f[0], f[2])
-            && !attracts_bees(cx.w, f)
-        {
-            drop_flower(m);
-        }
-        self.last = cx.w.game_time;
-    }
-}
-
 /// `BeePollinateGoal`: fly to a flower within five blocks and hover about
 /// over it; after 400 ticks there the bee carries nectar.
 #[derive(Clone, Debug, Default)]
@@ -721,35 +643,34 @@ struct Pollinate {
     last_sound: i32,
     hover: Option<[f64; 3]>,
     ticks: i32,
-    /// `unreachableFlowerCache`: flowers and the game time until which they
-    /// count as out of reach.
-    unreachable: HashMap<[i32; 3], i64>,
 }
 impl Pollinate {
     fn long_enough(&self) -> bool {
         self.successful > 400
     }
-    /// `findNearbyFlower`: the first reachable flower, nearest first.
+    /// `findNearbyFlower` (1.21.1): `findNearestBlock` — the first flower in
+    /// a spiral out from the bee's block, no path check and no
+    /// unreachable-flower cache (both are 1.21.2). The spiral steps
+    /// `0, 1, -1, 2, -2, ...` on each axis, y outermost (`-1, 0, -2, 1, ...`).
     fn find_flower(&mut self, m: &mut Mob, w: &MobWorld) -> Option<[i32; 3]> {
-        let mut cache = HashMap::new();
-        let mut found = None;
-        for p in manhattan_box(block_pos(m), 5, 5, 5) {
-            if !attracts_bees(w, p) {
-                continue;
+        let here = block_pos(m);
+        let mut y = 0;
+        while y <= 5 {
+            for range in 0..5 {
+                for x in spiral(range) {
+                    for z in spiral(range) {
+                        let p = [here[0] + x, here[1] + y - 1, here[2] + z];
+                        let d = |i: usize| f64::from(p[i] - here[i]);
+                        let close = d(0) * d(0) + d(1) * d(1) + d(2) * d(2) < 5.0 * 5.0;
+                        if close && attracts_bees(w, p) {
+                            return Some(p);
+                        }
+                    }
+                }
             }
-            let until = self.unreachable.get(&p).copied().unwrap_or(i64::MIN);
-            if w.game_time < until {
-                cache.insert(p, until);
-                continue;
-            }
-            if m.create_path_to(w, p, 1).is_some_and(|path| path.reached) {
-                found = Some(p);
-                break;
-            }
-            cache.insert(p, w.game_time + 600);
+            y = if y > 0 { -y } else { 1 - y };
         }
-        self.unreachable = cache;
-        found
+        None
     }
     fn set_wanted(&self, m: &mut Mob) {
         if let Some(h) = self.hover {
@@ -793,6 +714,15 @@ impl Goal for Pollinate {
             false
         } else if self.long_enough() {
             m.random.next_float() < 0.2
+        } else if m.age.is_multiple_of(20)
+            && get(m)
+                .and_then(|b| b.flower)
+                .is_some_and(|f| !is_flower_valid(cx.w, f))
+        {
+            // `BeePollinateGoal.canBeeContinueToUse` (1.21.1): every 20 ticks
+            // a flower that stopped being one is forgotten.
+            st(m).flower = None;
+            false
         } else {
             true
         };
@@ -822,9 +752,9 @@ impl Goal for Pollinate {
         };
         self.ticks += 1;
         if self.ticks > 600 {
-            drop_flower(m);
-            set_pollinating(m, false);
-            st(m).flower_cooldown = 200;
+            // 1.21.1: the flower is just forgotten — no cooldown, still
+            // pollinating until `stop` runs.
+            st(m).flower = None;
             return;
         }
         let flower = [
@@ -840,7 +770,7 @@ impl Goal for Pollinate {
         let hover = *self.hover.get_or_insert(flower);
         let arrived = m.distance_to(hover) <= 0.1;
         if !arrived && self.ticks > 600 {
-            drop_flower(m);
+            st(m).flower = None;
             return;
         }
         let mut set_wanted = true;
@@ -957,9 +887,10 @@ impl GoToHive {
         drop_hive(m);
     }
     fn pathfind_directly(m: &mut Mob, w: &MobWorld, p: [i32; 3]) -> bool {
-        let close_enough = if closer_than(m, p, 3) { 1 } else { 2 };
+        // `BeeGoToHiveGoal.pathfindDirectlyTowards` (1.21.1) always passes
+        // distance 2 to `moveTo`.
         m.ai.nav.max_visited_multiplier = 10.0;
-        let path = m.create_path_to(w, p, close_enough);
+        let path = m.create_path_to(w, p, 2);
         m.nav_move_to_path(w, path, 1.0);
         m.ai.nav.path.as_ref().is_some_and(|path| path.reached)
     }
@@ -973,9 +904,10 @@ impl Goal for GoToHive {
         MOVE
     }
     fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        // `BeeGoToHiveGoal.canBeeUse` (1.21.1) has no too-far gate; the
+        // 1.21.2 `!isTooFarAway(hivePos)` check is not there.
         let usable = get(m).and_then(|b| b.hive).is_some_and(|h| {
-            !too_far(m, h)
-                && m.ai.home.is_none()
+            m.ai.home.is_none()
                 && wants_to_enter_hive(m, cx.w)
                 && !Self::reached(m, h)
                 && cx
@@ -999,7 +931,7 @@ impl Goal for GoToHive {
             return;
         };
         self.travelling += 1;
-        if self.travelling > reduced(2400) {
+        if self.travelling > reduced(600) {
             self.drop_and_blacklist(m);
         } else if !m.ai.nav.is_in_progress() {
             if !closer_than(m, h, 16) {
@@ -1029,8 +961,8 @@ impl Goal for GoToHive {
     }
 }
 
-/// `BeeGoToKnownFlowerGoal`: back to the remembered flower after 600 ticks
-/// without nectar.
+/// `BeeGoToKnownFlowerGoal`: back to the remembered flower after 2400 ticks
+/// without nectar (`TICKS_BEFORE_GOING_TO_KNOWN_FLOWER` in 1.21.1).
 #[derive(Clone, Debug, Default)]
 struct GoToKnownFlower {
     travelling: i32,
@@ -1046,7 +978,10 @@ impl Goal for GoToKnownFlower {
     fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
         let usable = get(m).is_some_and(|b| {
             b.flower.is_some_and(|f| {
-                m.ai.home.is_none() && b.ticks_without_nectar > 600 && !closer_than(m, f, 2)
+                m.ai.home.is_none()
+                    && b.ticks_without_nectar > 2400
+                    && is_flower_valid(cx.w, f)
+                    && !closer_than(m, f, 2)
             })
         });
         usable && calm(m, cx.w)
@@ -1064,11 +999,12 @@ impl Goal for GoToKnownFlower {
             return;
         };
         self.travelling += 1;
-        if self.travelling > reduced(2400) {
-            drop_flower(m);
+        if self.travelling > reduced(600) {
+            // 1.21.1: the flower is just forgotten, no cooldown draw.
+            st(m).flower = None;
         } else if !m.ai.nav.is_in_progress() {
             if too_far(m, f) {
-                drop_flower(m);
+                st(m).flower = None;
             } else {
                 pathfind_randomly_towards(m, cx.w, f);
             }
@@ -1102,7 +1038,11 @@ impl Goal for GrowCrop {
         let here = block_pos(m);
         for i in 1..=2 {
             let p = [here[0], here[1] - i, here[2]];
-            if let Some(state) = grown(cx.w, p) {
+            if let Some(state) = bonemealed_cave_vines(cx.w, p) {
+                // `BeeGrowCropGoal.tick` (1.21.1): cave vines are bonemealed,
+                // not grown — berries, no spark, no count.
+                cx.events.push(MobEvent::SetBlock { pos: p, state });
+            } else if let Some(state) = grown(cx.w, p) {
                 // The growth sparks (level event 2011), then the crop.
                 cx.events.push(MobEvent::LevelEvent {
                     id: 2011,
@@ -1138,15 +1078,6 @@ fn grown(w: &MobWorld, p: [i32; 3]) -> Option<horizon_world::registry::BlockStat
         "minecraft:wheat" | "minecraft:carrots" | "minecraft:potatoes" => ("age", 7),
         "minecraft:melon_stem" | "minecraft:pumpkin_stem" => ("age", 7),
         "minecraft:sweet_berry_bush" => ("age", 3),
-        // CaveVinesBlock.performBonemeal: berries.
-        "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
-            if state.properties.get("berries").map(String::as_str) == Some("true") {
-                return None;
-            }
-            let mut s = state.clone();
-            s.properties.insert("berries".into(), "true".into());
-            return w.registry.id(&s);
-        }
         _ => return None,
     };
     let age: i32 = state.properties.get(key)?.parse().ok()?;
@@ -1155,6 +1086,30 @@ fn grown(w: &MobWorld, p: [i32; 3]) -> Option<horizon_world::registry::BlockStat
     }
     let mut s = state.clone();
     s.properties.insert(key.into(), (age + 1).to_string());
+    w.registry.id(&s)
+}
+
+/// The state a bee bonemeals cave vines to (`CaveVinesBlock.performBonemeal`:
+/// berries), called directly by `BeeGrowCropGoal.tick` in 1.21.1 without
+/// the `isValidBonemealTarget` check — and without the growth spark or
+/// count. Berries already on means no block change (`Level.setBlock` is a
+/// no-op on the same state), so nothing is emitted.
+fn bonemealed_cave_vines(
+    w: &MobWorld,
+    p: [i32; 3],
+) -> Option<horizon_world::registry::BlockStateId> {
+    let name = w.block_name(p[0], p[1], p[2]);
+    if !matches!(name, "minecraft:cave_vines" | "minecraft:cave_vines_plant")
+        || !w.has_tag("minecraft:bee_growables", name)
+    {
+        return None;
+    }
+    let state = w.registry.state(w.world.block(p[0], p[1], p[2]))?;
+    if state.properties.get("berries").map(String::as_str) == Some("true") {
+        return None;
+    }
+    let mut s = state.clone();
+    s.properties.insert("berries".into(), "true".into());
     w.registry.id(&s)
 }
 
@@ -1176,10 +1131,10 @@ impl Goal for Wander {
         m.ai.nav.is_in_progress()
     }
     fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
-        // Back towards a valid hive farther than 24 blocks, else ahead.
+        // Back towards a valid hive farther than 22 blocks, else ahead.
         let far_hive = get(m)
             .and_then(|b| b.hive)
-            .filter(|&h| hive_valid(m, cx.w) && !closer_than(m, h, 24));
+            .filter(|&h| hive_valid(m, cx.w) && !closer_than(m, h, 22));
         let dir = match far_hive {
             Some(h) => {
                 let v = [
@@ -1272,19 +1227,425 @@ pub fn from_nbt(m: &mut Mob, tag: &horizon_world::nbt::Tag) {
 #[cfg(test)]
 mod tests {
     use super::sting;
-    use crate::mobs::goals::Cx;
+    use crate::mobs::goals::{Cx, Goal};
     use crate::mobs::world::with_test_world;
     use crate::mobs::{Mob, MobEvent, Species, Who, sensor_scan_tests::kind};
     use horizon_core::geometry::Vec3;
-    use horizon_core::random::LegacyRandom;
+    use horizon_core::random::{LegacyRandom, RandomSource};
 
-    fn bee() -> Mob {
+    fn bee_kind() -> std::sync::Arc<crate::mobs::MobType> {
         let mut kind = kind();
         let k = std::sync::Arc::make_mut(&mut kind);
         k.id = "minecraft:bee".into();
         k.species = Species::Bee;
         k.attack_damage = 2.0;
-        Mob::new(3, kind, Vec3::ZERO, 0.0)
+        kind
+    }
+
+    fn bee() -> Mob {
+        Mob::new(3, bee_kind(), Vec3::ZERO, 0.0)
+    }
+
+    /// `Bee.isTooFarAway`: `TOO_FAR_DISTANCE` is 32 in 1.21.1 (48 in 1.21.2),
+    /// so a hive 40 blocks away is already too far.
+    #[test]
+    fn a_bee_forgets_a_hive_32_blocks_away() {
+        let mut m = bee();
+        m.position = Vec3::new(0.5, 64.0, 0.5);
+        assert!(!super::too_far(&m, [31, 64, 0]));
+        assert!(super::too_far(&m, [32, 64, 0]));
+        assert!(super::too_far(&m, [40, 64, 0]));
+    }
+
+    /// `Bee.registerGoals` (1.21.1) has no `ValidateHiveGoal` or
+    /// `ValidateFlowerGoal`; the other goals are still registered.
+    #[test]
+    fn a_bee_has_no_validate_goals() {
+        let mut m = bee();
+        super::register(&mut m);
+        assert!(!m.ai.goals.has("ValidateHiveGoal"));
+        assert!(!m.ai.goals.has("ValidateFlowerGoal"));
+        for name in [
+            "BeePollinateGoal",
+            "BeeGoToHiveGoal",
+            "BeeGoToKnownFlowerGoal",
+            "BeeGrowCropGoal",
+            "BeeWanderGoal",
+        ] {
+            assert!(m.ai.goals.has(name), "{name} missing");
+        }
+    }
+
+    /// `Bee`'s constructor draws one cooldown in 1.21.1: the flower
+    /// cooldown (20..60). The 1.21.2 validate draws are gone, so the next
+    /// draw after it is the second draw of the same stream. (`register`
+    /// — called by `Mob::with_random` via `ai::register` — already draws
+    /// it; calling `draw_cooldowns` again here would draw a second one.)
+    #[test]
+    fn a_bee_draws_one_cooldown_when_it_spawns() {
+        let seed = 1234;
+        let mut m = Mob::with_random(3, bee_kind(), Vec3::ZERO, 0.0, LegacyRandom::new(seed));
+        let mut probe = LegacyRandom::new(seed);
+        let first = probe.next_int_between_inclusive(20, 60).unwrap();
+        let second = probe.next_int_between_inclusive(20, 60).unwrap();
+        assert_eq!(super::get(&m).unwrap().flower_cooldown, first);
+        assert_eq!(m.random.next_int_between_inclusive(20, 60).unwrap(), second);
+    }
+
+    /// `Level.isNight` is `skyDarken >= 4`, which starts at day time 12541
+    /// (12542 in the 1.21.2 form), so a bee stays in its hive from 12541.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_stays_in_its_hive_from_day_time_12541() {
+        with_test_world(&[], |w, _| {
+            for (day_time, stays) in [(12540, false), (12541, true), (23459, true), (23460, false)]
+            {
+                let mut w = w.clone();
+                w.day_time = day_time;
+                assert_eq!(super::bees_stay_in_hive(&w), stays, "day_time {day_time}");
+            }
+        });
+    }
+
+    /// `BeePollinateGoal.findNearbyFlower` (1.21.1) is `findNearestBlock`'s
+    /// spiral: the y-1 layer is scanned whole before the bee's own layer,
+    /// so a flower four blocks away below beats one a block away level.
+    /// The 1.21.2 form takes the nearer one by Manhattan distance.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_finds_a_flower_in_vanillas_spiral_order() {
+        crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let dandelion = registry.default_state("minecraft:dandelion").unwrap();
+                world.set(4, 63, 0, dandelion).unwrap();
+                world.set(1, 64, 0, dandelion).unwrap();
+            },
+            |w, _| {
+                let mut m = bee();
+                m.position = Vec3::new(0.5, 64.0, 0.5);
+                let mut goal = super::Pollinate::default();
+                assert_eq!(goal.find_flower(&mut m, w), Some([4, 63, 0]));
+            },
+        );
+    }
+
+    /// `BeePollinateGoal.canBeeContinueToUse` (1.21.1): every 20 ticks a
+    /// flower that stopped being one is forgotten.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_forgets_a_dead_flower_every_twenty_ticks() {
+        for with_flower in [true, false] {
+            crate::mobs::world::with_built_test_world(
+                &[],
+                |world, registry| {
+                    world.chunks.insert(
+                        (0, 0),
+                        std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                    );
+                    if with_flower {
+                        let dandelion = registry.default_state("minecraft:dandelion").unwrap();
+                        world.set(1, 64, 0, dandelion).unwrap();
+                    }
+                },
+                |w, _| {
+                    let mut m = bee();
+                    m.position = Vec3::new(0.5, 64.0, 0.5);
+                    m.age = 20;
+                    let b = super::st(&mut m);
+                    b.pollinating = true;
+                    b.flower = Some([1, 64, 0]);
+                    let mut goal = super::Pollinate::default();
+                    let mut random = LegacyRandom::new(1);
+                    let mut events = Vec::new();
+                    let mut cx = Cx {
+                        w,
+                        lr: &mut random,
+                        events: &mut events,
+                    };
+                    assert_eq!(
+                        goal.can_continue(&mut m, &mut cx),
+                        with_flower,
+                        "flower present {with_flower}"
+                    );
+                    assert_eq!(
+                        super::get(&m).unwrap().flower.is_some(),
+                        with_flower,
+                        "flower present {with_flower}"
+                    );
+                },
+            );
+        }
+    }
+
+    /// `BeePollinateGoal.tick` (1.21.1): past 600 ticks the flower is just
+    /// forgotten — the bee keeps pollinating until `stop` runs, with no
+    /// cooldown drawn. The 1.21.2 form ends pollinating and sets 200.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_forgets_a_flower_after_600_ticks_of_pollinating() {
+        with_test_world(&[], |w, _| {
+            let mut m = bee();
+            m.position = Vec3::new(0.5, 64.0, 0.5);
+            let b = super::st(&mut m);
+            b.flower = Some([1, 64, 0]);
+            b.pollinating = true;
+            let mut goal = super::Pollinate::default();
+            goal.ticks = 600;
+            let mut random = LegacyRandom::new(1);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                lr: &mut random,
+                events: &mut events,
+            };
+            goal.tick(&mut m, &mut cx);
+            let b = super::get(&m).unwrap();
+            assert!(b.flower.is_none());
+            assert!(b.pollinating);
+            assert_eq!(b.flower_cooldown, 0);
+        });
+    }
+
+    /// `BeeGoToKnownFlowerGoal` (1.21.1): back to a known flower only after
+    /// 2400 ticks without nectar (`TICKS_BEFORE_GOING_TO_KNOWN_FLOWER`),
+    /// and only while the flower is still a flower.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_waits_2400_ticks_before_returning_to_a_known_flower() {
+        crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let dandelion = registry.default_state("minecraft:dandelion").unwrap();
+                world.set(3, 64, 0, dandelion).unwrap();
+            },
+            |w, _| {
+                for (ticks, usable) in [(600, false), (2400, false), (2401, true)] {
+                    let mut m = bee();
+                    m.position = Vec3::new(0.5, 64.0, 0.5);
+                    let b = super::st(&mut m);
+                    b.flower = Some([3, 64, 0]);
+                    b.ticks_without_nectar = ticks;
+                    let mut random = LegacyRandom::new(1);
+                    let mut events = Vec::new();
+                    let mut cx = Cx {
+                        w,
+                        lr: &mut random,
+                        events: &mut events,
+                    };
+                    let mut goal = super::GoToKnownFlower::default();
+                    assert_eq!(
+                        goal.can_use(&mut m, &mut cx),
+                        usable,
+                        "ticks_without_nectar {ticks}"
+                    );
+                }
+            },
+        );
+    }
+
+    /// `BeeGoToKnownFlowerGoal.tick` (1.21.1): past 600 ticks of travelling
+    /// the flower is just forgotten, no cooldown draw.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_forgets_a_flower_after_600_ticks_of_travelling_to_it() {
+        with_test_world(&[], |w, _| {
+            let mut m = bee();
+            m.position = Vec3::new(0.5, 64.0, 0.5);
+            let b = super::st(&mut m);
+            b.flower = Some([30, 64, 0]);
+            let mut goal = super::GoToKnownFlower { travelling: 300 };
+            let mut random = LegacyRandom::new(1);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                lr: &mut random,
+                events: &mut events,
+            };
+            goal.tick(&mut m, &mut cx);
+            assert!(super::get(&m).unwrap().flower.is_none());
+        });
+    }
+
+    /// `BeeGoToHiveGoal.canBeeUse` (1.21.1) has no too-far gate: a bee with
+    /// nectar still sets out for a hive 60 blocks away.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_still_goes_to_a_distant_hive() {
+        crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (3, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(3, 0)),
+                );
+                let beehive = registry.default_state("minecraft:beehive").unwrap();
+                world.set(60, 64, 0, beehive).unwrap();
+            },
+            |w, _| {
+                let mut m = bee();
+                m.position = Vec3::new(0.5, 64.0, 0.5);
+                let b = super::st(&mut m);
+                b.hive = Some([60, 64, 0]);
+                super::set_has_nectar(&mut m, true);
+                let mut random = LegacyRandom::new(1);
+                let mut events = Vec::new();
+                let mut cx = Cx {
+                    w,
+                    lr: &mut random,
+                    events: &mut events,
+                };
+                let mut goal = super::GoToHive::default();
+                assert!(goal.can_use(&mut m, &mut cx));
+            },
+        );
+    }
+
+    /// `BeeGoToHiveGoal.tick` (1.21.1): past 600 ticks of travelling the
+    /// hive is dropped and blacklisted. The goal ticks every other tick, so
+    /// `travelling` 300 is the 600-tick mark (`reduced(600)`).
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_gives_up_on_a_hive_after_600_ticks_of_travelling() {
+        with_test_world(&[], |w, _| {
+            let mut m = bee();
+            m.position = Vec3::new(0.5, 64.0, 0.5);
+            let b = super::st(&mut m);
+            b.hive = Some([30, 64, 0]);
+            let mut goal = super::GoToHive {
+                travelling: 300,
+                ..Default::default()
+            };
+            let mut random = LegacyRandom::new(1);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                lr: &mut random,
+                events: &mut events,
+            };
+            goal.tick(&mut m, &mut cx);
+            let b = super::get(&m).unwrap();
+            assert!(b.hive.is_none());
+            assert!(b.hive_blacklist.contains(&[30, 64, 0]));
+            assert_eq!(b.hive_cooldown, 200);
+        });
+    }
+
+    /// `BeeGrowCropGoal.tick` (1.21.1): cave vines are bonemealed, not
+    /// grown — berries on, no level event 2011, no crop counted.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_grows_cave_vines_without_a_spark() {
+        crate::mobs::world::with_built_test_world(
+            &[],
+            |world, registry| {
+                let vines = registry.default_state("minecraft:cave_vines").unwrap();
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                world.set(0, 63, 0, vines).unwrap();
+            },
+            |w, _| {
+                let mut m = bee();
+                m.position = Vec3::new(0.5, 64.0, 0.5);
+                let mut random = LegacyRandom::new(1);
+                let mut events = Vec::new();
+                // The goal grows on a 1-in-reduced(30) roll.
+                for _ in 0..1000 {
+                    if !events.is_empty() {
+                        break;
+                    }
+                    let mut cx = Cx {
+                        w,
+                        lr: &mut random,
+                        events: &mut events,
+                    };
+                    super::GrowCrop.tick(&mut m, &mut cx);
+                }
+                assert!(
+                    matches!(
+                        events[..],
+                        [MobEvent::SetBlock {
+                            pos: [0, 63, 0],
+                            ..
+                        }]
+                    ),
+                    "{events:?}"
+                );
+                assert_eq!(super::get(&m).map_or(0, |b| b.crops_grown), 0);
+            },
+        );
+    }
+
+    /// `BeeWanderGoal.findPos` (1.21.1): a valid hive 23 blocks away is far
+    /// enough to head back to (the threshold is 22), a hive 21 away is not.
+    /// The bee faces -x, away from both hives, so only the far hive turns
+    /// it around; the seed loop keeps one unlucky random draw from
+    /// deciding it.
+    #[test]
+    #[ignore] // Needs prepared 1.21.1 resources; runs on CI.
+    fn a_bee_wanders_back_to_a_hive_22_blocks_away() {
+        use crate::containers::BlockEntity;
+        crate::mobs::world::with_built_test_world(
+            &[],
+            |world, _| {
+                world
+                    .block_entities
+                    .insert((23, 64, 0), BlockEntity::Beehive(Box::default()));
+                world
+                    .block_entities
+                    .insert((21, 64, 0), BlockEntity::Beehive(Box::default()));
+            },
+            |w, _| {
+                let mut towards = 0;
+                let mut away = 0;
+                for id in 3..30u32 {
+                    for (hx, far) in [(23, true), (21, false)] {
+                        let mut m = Mob::new(
+                            id,
+                            bee_kind(),
+                            Vec3::new(0.5, 64.0, 0.5),
+                            std::f32::consts::FRAC_PI_2,
+                        );
+                        super::register(&mut m);
+                        let b = super::st(&mut m);
+                        b.hive = Some([hx, 64, 0]);
+                        let mut random = LegacyRandom::new(1);
+                        let mut events = Vec::new();
+                        let mut cx = Cx {
+                            w,
+                            lr: &mut random,
+                            events: &mut events,
+                        };
+                        super::Wander.start(&mut m, &mut cx);
+                        if let Some(target) = m.ai.nav.path.as_ref().map(|p| p.target) {
+                            if far {
+                                assert!(target[0] >= 0, "hive at 23: target {target:?}");
+                                if target[0] > 0 {
+                                    towards += 1;
+                                }
+                            } else {
+                                assert!(target[0] <= 0, "hive at 21: target {target:?}");
+                                if target[0] < 0 {
+                                    away += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                assert!(towards > 0, "no bee headed back to the far hive");
+                assert!(away > 0, "no bee strolled away from the near hive");
+            },
+        );
     }
 
     /// `NeutralMob.updatePersistentAnger`: anger at the player ends on
