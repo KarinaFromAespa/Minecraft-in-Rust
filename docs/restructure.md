@@ -371,3 +371,33 @@ deletions (139 vs 13) are the RReturn files 1.21.7 gained, which
 1.21.6 chains through and lacks — honest deletions. Verification
 after re-extraction: 19/19 versions assemble byte-identically
 (pre-cutover, base `versions/26.3`).
+
+## Cutover (Dec 2, 2026)
+
+Merged `fix/workflows-assemble-first` as `d13e01ad` (fix queue item 2).
+`fix/repo-restructure` was redundant with it (identical re-extracted
+overlays, empty diff) and was deleted with the merge. Main is now
+`commons/` + thin per-version overlays; `versions/26.3/` no longer
+exists as a directory (the base is `commons/`).
+
+Proof on branch head `c0a80d34` (all verified independently before
+the merge): `tools/verify_assembly.py --ref 8dc0e58d` — 19/19
+versions assemble byte-identically, exit 0. CI: crate-tests
+46832722367 SUCCESS, client-build 46832726864 SUCCESS,
+launcher-build 46832731328 SUCCESS, leakage-audit 46832740675
+SUCCESS (all on the exact head); port-verify 46832717492
+failure-identical to main baseline 46832745795 (both fail only
+`verify`; verdicts identical modulo commit sha: D1 blocked, D2 fail
+with 465 cargo-check warnings, D3 pass, D4/D5 blocked) and
+worldgen-verify 46832736042 failure-identical to baseline
+46833867052 (both fail only `verify (1.21.7)`).
+
+Blocker, NOT a restructure defect: Mojang republished the 1.21.7
+version JSON a second time (new sha1
+`d1a0cf93f1227469b8a11169e50d95fb907b9ea6`, matching neither
+`5149e9aa…` nor `609e61c2…` accepted by `f614eaf0`). Both failing
+runs stop at lab-prepare on it, identically on main. Follow-up,
+out of restructure scope: accept the new sha1(s) the way `f614eaf0`
+did — download each current version JSON, diff vs the pinned one,
+confirm the jars are byte-identical, across all 19 versions if
+Mojang republished them all.
