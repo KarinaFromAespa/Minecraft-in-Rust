@@ -1735,3 +1735,133 @@ horizon-client-lib --lib --tests` clean (4m01s);
 (3m44s); rustfmt clean on boats.rs (items.rs, bee.rs,
 maps.rs were already clean; mobs.rs is a module root,
 not reformatted).
+
+## Rank 2, batch 8: items 46–50 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported; rank 2 is 40/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar claim
+of every item.
+
+First batch on the new commons + overlay layout
+(restructure cutover, merge d13e01ad): workers
+assembled a full 1.21.1 tree with
+`tools/assemble.py 1.21.1 --into <dir>`, edited
+there, and extracted back into
+`versions/1.21.1/overlay/`; the ledger and
+PORT-NOTES are metadata, not overlay. Setup catch:
+a no-op `--extract` on the unmodified assembled
+tree wanted to add 178 benchmark screenshots to
+the 1.21.1 `.deletions` manifest — `_walk_map`
+skips files under ignored dirs (`screenshots/`)
+while `_parent_map` lists those tracked files via
+`git ls-files`, so the walk's blind spot read as
+178 deletions. Fixed in `tools/assemble.py`
+(commit cef900dd: deletions exclude `_ignored()`
+paths in both `extract()` and `_prune_overlay()`),
+proven with a no-op round-trip (git-clean) and a
+synthetic modify/add/delete round-trip (exactly
+the one real deletion recorded).
+
+- **Item 46 (finalize.rs, ported — 3 changes).**
+  `supportsBreakDoorGoal` exists only in 1.21.1
+  (Zombie true, Drowned overrides false; absent
+  from 1.21.2) — the leader branch and the
+  finalizeSpawn door roll now gate on it.
+  `finalizeSpawn` has no `CONVERSION` check in
+  1.21.1, so the loot roll and the equipment
+  populate/enchant now run ungated. AgeableMob /
+  PatrollingMonster / GroupData verified
+  no-change. 8 new pinning tests (CI-owed;
+  standalone binary proof passed).
+- **Item 47 (bundle.rs, item_tooltip.rs,
+  stations.rs — ported, 2 differences + 1 leak).**
+  1.21.1 bundle tooltip is the old geometry
+  (18x20 slots, +1 offsets, grid grows with
+  contents); 1.21.2 is the progressbar rework.
+  Smithing template line 1 is the per-template
+  upgrade description in 1.21.1, shared in
+  1.21.2. The netherite icon list is 9 items in
+  1.21.1 — the Rust had 11 including
+  `nautilus_armor` and `spear` (26.x leak).
+  4 horizon-items bundle tests passed locally;
+  horizon-client tests proven in a standalone
+  binary (lib-test compile OOMs locally).
+- **Item 48 (place.rs, ported — 3 changes).**
+  Same-components move check
+  (`findSlotMatchingUnusedItem`); furnace
+  fuel-slot counting via a new `Grid.checked`
+  field; picker in registry (stacking-id) order.
+  `AbstractCraftingMenu` / `PostPlaceAction`
+  absent in 1.21.1. 6 new pinning tests, 11
+  passed locally under `cargo test -p
+  horizon-client-lib --lib menu::place`
+  (correction: `menu` tests live in
+  `horizon-client-lib`, not `horizon-client`).
+- **Item 49 (advancements.rs, ported — send
+  side).** 1.21.1 `ServerRecipeBook` is the old
+  form (no-arg ctor, `Collection<RecipeHolder>`
+  add/remove); new INIT/ADD/REMOVE packet
+  builders, `FirstTick.recipe_book`, `reload`
+  returning `Option<Vec<u8>>`. `display()` does
+  not exist on 1.21.1 `AbstractCookingRecipe`;
+  `RecipeBookCategories` exists in the 1.21.1
+  client jar and is absent from 1.21.2. 4 new
+  tests (CI-owed; standalone proof against the
+  real `Recipe` codec, 7 checks passed).
+- **Item 50 (goals.rs, ported — 1 change).**
+  `getTargetSearchArea` inflates by (follow,
+  4.0, follow) in 1.21.1 vs (follow, follow,
+  follow) in 1.21.2. 1 new pinning test
+  (CI-owed; standalone binary proof).
+
+CI (batch 8): crate-tests run 46881495582 on docs head
+8e78e98a FAILED — not failure-identical to the
+baseline: 45 failing tests vs 42, the 3 extras all
+new pinning tests from this batch, all test bugs
+(no port bug). (1) Item 46's finalize harness
+shared one temp dir across all 8 tests (keyed only
+by process id): one test's truncate-write of
+`items.json` raced another's read, EOF at line 1
+column 0 — fixed by a per-harness unique directory
+(static `AtomicUsize` counter, same pattern as the
+item-48 smelting fixture). (2) Item 50's goals
+test asserted `Some(false)` unconditionally, but
+`with_built_test_world` returns false without
+running the closure when prepared data is missing
+(CI has none) — fixed with the established
+`let Some(...) else { return; }` early return
+(as in `a_silent_mob_makes_no_ambient_sound`).
+Both fixes verified locally first
+(`mobs::finalize::tests` 20 passed, 0 failed;
+`mobs::goals::nearest_target_search_area_tests` 1
+passed, 0 failed), committed as 344f4fbb. Re-run
+46887763536 on 344f4fbb FAILED — failure-identical
+to the baseline run 46881506052 on main 6d9bb56d
+(the Mojang republish lock-accept commit; main
+moved during the batch). Both fail exactly one
+job (`crate tests 1.21.1 (linux)`); the named
+failing-test sets are identical (38 = 38, zero
+differences either way). The branch passes 21
+more tests than the baseline in the horizon-client
+suite (2499 vs 2478) and 1 more in horizon-items
+(114 vs 113); lib, world and render counts match
+exactly. Note: main moved to 6d9bb56d while this
+batch ran (the republish lock accept); the branch
+base is ba146ead and the baseline is on that
+post-move main, which touches no files under
+`versions/1.21.1/` or `pins/1.21.1/` beyond the
+research locks, so the 1.21.1 failure set is the
+same as at the batch base.
+Local `cargo check -j 1 -p horizon-items -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (9m05s); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean (4m05s);
+`cargo check -j 1 -p horizon-client --tests` clean
+(3m40s). The `--tests` checks also clear item 47's
+residual test-module compile risk (the `set_other`
+signature fix the worker caught by review).

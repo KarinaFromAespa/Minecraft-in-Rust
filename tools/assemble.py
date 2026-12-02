@@ -438,8 +438,14 @@ def extract(version, from_dir, repo, dry_run=False):
                     os.remove(src)
 
     # Parent-chain files absent from the assembled tree become deletions.
+    # Files the walk skips (build output, runtime state, tracked files
+    # under ignored dirs such as benchmarks/*/screenshots/) can never be
+    # told apart from a real deletion, so they are not deletions: without
+    # this filter a no-op extract on 1.21.1 added 178 benchmark
+    # screenshots to .deletions and later assemblies would drop them.
     changes["deletions_add"] = sorted(
-        p for p in set(parent_map) - set(actual) if not is_metadata(p))
+        p for p in set(parent_map) - set(actual)
+        if not is_metadata(p) and not _ignored(p))
     if not dry_run:
         _prune_overlay(version, repo, parent_map, actual, changes)
     return changes
@@ -463,7 +469,7 @@ def _prune_overlay(version, repo, parent_map, actual, changes):
             os.remove(abspath)
             changes["overlay_delete"].append(rel)
     deletions = sorted(p for p in set(parent_map) - set(actual)
-                       if not is_metadata(p))
+                       if not is_metadata(p) and not _ignored(p))
     manifest = os.path.join(overlay_dir, DELETIONS)
     if deletions:
         with open(manifest, "w") as f:

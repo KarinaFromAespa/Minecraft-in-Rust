@@ -1,15 +1,18 @@
 //! A player's advancements on a server (PlayerAdvancements): on the
 //! player's first tick the `minecraft:tick` criteria are met, the
-//! advancements they complete grant their recipes (tracked server-side; the
-//! pin's combined `recipe` packet is not sent yet — the recipe-book sync is
-//! a behaviour-port gap at this pin) and the advancements the player may see
+//! advancements they complete grant their recipes (`ServerRecipeBook.addRecipes`,
+//! sent as the combined `recipe` packet — 1.21.1 has no
+//! `ClientboundRecipeBookAddPacket`) and the advancements the player may see
 //! go out in ClientboundUpdateAdvancementsPacket (PlayerAdvancements.flushDirty).
 use super::data::{SyncData, json_to_nbt};
 use crate::{
     advancements::{Progress, Tree},
     recipe_book::{Category, RecipeIndex, Settings, crafting_category, crafting_station},
 };
-use horizon_protocol::buf::Writer;
+use horizon_protocol::{
+    buf::{Codec, Writer},
+    packets::recipes::{Recipe, RecipeBookSettings},
+};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -32,10 +35,11 @@ pub struct ServerAdvancements {
     groups: HashMap<String, i32>,
 }
 
-/// What the first tick sends: ClientboundUpdateAdvancementsPacket's payload.
-/// (The recipes the tick grants are tracked server-side only: the pin's
-/// combined `recipe` packet is not sent yet.)
+/// What the first tick sends: the combined `recipe` packet (INIT, with the
+/// book after the tick's grants) and ClientboundUpdateAdvancementsPacket's payload.
 pub struct FirstTick {
+    /// `ServerRecipeBook.sendInitialRecipeBook`: the whole known book.
+    pub recipe_book: Vec<u8>,
     pub update_advancements: Vec<u8>,
     pub granted: Vec<CriterionGrant>,
 }
@@ -68,7 +72,8 @@ impl ServerAdvancements {
 
     /// The first tick of a player without advancements: the criteria
     /// `minecraft:tick` meets go into `progress` and the recipes their
-    /// advancements reward into `book`.
+    /// advancements reward into `book`. The book goes out as the combined
+    /// `recipe` packet (INIT).
     pub fn first_tick(
         &self,
         sync: &SyncData,
@@ -110,14 +115,18 @@ impl ServerAdvancements {
             }
         }
         // AdvancementRewards.grant: the recipes, in the advancements' order.
-        // (Tracked server-side only: the pin's combined `recipe` packet is
-        // not sent yet.)
         for (i, a) in self.tree.list.iter().enumerate() {
             if !done[i] {
                 continue;
             }
             book.add_recipes(&self.displays, &a.rewards.recipes);
         }
+        // Vanilla sends the initial book at login
+        // (PlayerList.placeNewPlayer) and the tick's grants as ADD; the host
+        // sends one INIT here, after the tick's grants, which leaves the
+        // client's book identical (the client highlights ADD'ed recipes
+        // itself, so the highlights ride in this INIT).
+        let recipe_book = Self::initial_recipe_book(book);
         // flushDirty: every advancement the player may see, and its progress.
         let visible = self.tree.visible(&self.kids, |i| done[i]);
         let shown: Vec<usize> = (0..self.tree.list.len()).filter(|i| visible[*i]).collect();
@@ -136,13 +145,72 @@ impl ServerAdvancements {
         }
         w.bool(true); // show the advancements
         FirstTick {
+            recipe_book,
             update_advancements: w.data,
             granted,
         }
     }
 
-    /// `RecipeManager.getRecipeFromDisplay`: the recipe a display id names,
-    /// for `ServerRecipeBook.removeHighlight`.
+    /// `ServerRecipeBook.sendInitialRecipeBook`: the combined `recipe`
+    /// packet, INIT, with the whole known book and the recipes still to
+    /// highlight. 1.21.1's only book sync — 1.21.2 split it into
+    /// RecipeBookAdd/Remove/Settings.
+    pub fn initial_recipe_book(book: &Settings) -> Vec<u8> {
+        Self::recipe_packet(
+            book,
+            0,
+            book.recipes.iter().cloned().collect(),
+            book.to_be_displayed.iter().cloned().collect(),
+        )
+    }
+
+    /// `ServerRecipeBook.addRecipes`' packet: ADD with the recipes just
+    /// added. None when nothing was added — vanilla only sends when the
+    /// added list is non-empty. The packet carries no highlights (vanilla's
+    /// `sendRecipes` passes an empty list; the client highlights ADD'ed
+    /// recipes itself).
+    pub fn recipe_book_add(book: &Settings, added: &[String]) -> Option<Vec<u8>> {
+        (!added.is_empty()).then(|| Self::recipe_packet(book, 1, added.to_vec(), Vec::new()))
+    }
+
+    /// `ServerRecipeBook.removeRecipes`' packet: REMOVE with the recipes
+    /// just removed. Vanilla sends it unconditionally, even for an empty list.
+    pub fn recipe_book_remove(book: &Settings, removed: &[String]) -> Vec<u8> {
+        Self::recipe_packet(book, 2, removed.to_vec(), Vec::new())
+    }
+
+    /// The combined `recipe` packet's bytes: the state, the book settings,
+    /// the recipe ids, and the highlights — which the wire only carries for
+    /// INIT (`ClientboundRecipePacket` writes them only then).
+    fn recipe_packet(
+        book: &Settings,
+        action: i32,
+        keys: Vec<String>,
+        highlights: Vec<String>,
+    ) -> Vec<u8> {
+        let mut books = [(false, false); 4];
+        for (i, b) in books.iter_mut().enumerate() {
+            *b = (book.open[i], book.filtering[i]);
+        }
+        let mut w = Writer::new();
+        Recipe::write(
+            &Recipe {
+                action,
+                settings: RecipeBookSettings { books },
+                keys,
+                highlights,
+            },
+            &mut w,
+        );
+        w.data
+    }
+
+    /// `RecipeManager.getRecipeFromDisplay`: the recipe a display id names.
+    /// 1.21.1 has no display ids — its seen-recipe packet carries the recipe
+    /// id, and `removeHighlight` is the base `RecipeBook`'s, keyed by it —
+    /// so this translation exists only while the seen-recipe packet still
+    /// carries a display id (the 1.21.2 form; the packet and its hub call
+    /// site are the items for `packets/recipes.rs` and `lan/hub.rs`).
     pub fn recipe_of_display(&self, display: i32) -> Option<&str> {
         self.displays.recipe_of_display(display)
     }
@@ -153,16 +221,16 @@ impl ServerAdvancements {
     /// drops a criterion it lost), the next `flushDirty` is a first packet
     /// again, and the next `CriteriaTriggers.TICK` meets the new tree's
     /// `minecraft:tick` criteria, rewarding the recipes of the advancements
-    /// that complete. The criteria it grants are added to `granted`. (The
-    /// recipes are tracked server-side only: the pin's combined `recipe`
-    /// packet is not sent yet.)
+    /// that complete. The criteria it grants are added to `granted`. Returns
+    /// the combined `recipe` packet (ADD) for the recipes those completions
+    /// granted, or None when none were granted.
     pub fn reload(
         &self,
         now_millis: i64,
         progress: &mut Progress,
         book: &mut Settings,
         granted: &mut Vec<CriterionGrant>,
-    ) {
+    ) -> Option<Vec<u8>> {
         let by_id: HashMap<&str, &crate::advancements::Advancement> =
             self.tree.list.iter().map(|a| (a.id.as_str(), a)).collect();
         progress
@@ -175,6 +243,7 @@ impl ServerAdvancements {
                 None => false,
             });
         let date = crate::advancements::date_text(now_millis.div_euclid(1000));
+        let mut added = Vec::new();
         for a in &self.tree.list {
             let was_done = progress.done(a);
             for c in &a.criteria {
@@ -189,9 +258,10 @@ impl ServerAdvancements {
                 }
             }
             if !was_done && progress.done(a) {
-                book.add_recipes(&self.displays, &a.rewards.recipes);
+                added.extend(book.add_recipes(&self.displays, &a.rewards.recipes).1);
             }
         }
+        Self::recipe_book_add(book, &added)
     }
 
     /// `PlayerAdvancements.flushDirty`: the advancements that became visible
@@ -335,7 +405,10 @@ impl ServerAdvancements {
     }
 
     /// The recipe's display for ClientboundPlaceGhostRecipePacket (the
-    /// recipes the book lists).
+    /// recipes the book lists). 1.21.1's packet carries the recipe id, not a
+    /// display; this display form is the 1.21.2 packet's, kept while the
+    /// packet type still carries it (the items for `packets/recipes.rs` and
+    /// `lan/hub.rs` own that change).
     pub fn ghost_display(
         &self,
         id: &str,
@@ -696,7 +769,7 @@ mod tests {
     use horizon_protocol::{
         buf::Reader,
         item::Stack,
-        packets::recipes::{HolderSet, RecipeBookEntry, RecipeDisplay, SlotDisplay},
+        packets::recipes::{HolderSet, Recipe, RecipeBookEntry, RecipeDisplay, SlotDisplay},
     };
     use std::path::PathBuf;
 
@@ -1246,6 +1319,160 @@ mod tests {
         assert_eq!(station, SlotDisplay::Item(item("minecraft:blast_furnace")));
         assert_eq!(duration, 200);
         assert_eq!(experience, 0.7);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `ServerRecipeBook.sendInitialRecipeBook`: the combined `recipe`
+    /// packet, INIT, with the known recipes and the highlights — the bytes
+    /// in vanilla's write order (state, settings, recipes, highlights).
+    #[test]
+    fn the_initial_book_lists_the_known_recipes_with_their_highlights() {
+        let mut book = crate::recipe_book::Settings::default();
+        book.recipes = ["minecraft:copper_ingot", "minecraft:torch"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        book.to_be_displayed = ["minecraft:torch".to_owned()].into_iter().collect();
+        book.open = [true, false, true, false];
+        book.filtering = [false, true, false, false];
+        let bytes = ServerAdvancements::initial_recipe_book(&book);
+        // Vanilla's write order, built by hand: the INIT state, the eight
+        // settings booleans, the recipes, then the highlights.
+        let mut w = Writer::new();
+        w.varint(0);
+        for (open, filtering) in [(true, false), (false, true), (true, false), (false, false)] {
+            w.bool(open);
+            w.bool(filtering);
+        }
+        w.varint(2);
+        w.string("minecraft:copper_ingot");
+        w.string("minecraft:torch");
+        w.varint(1);
+        w.string("minecraft:torch");
+        assert_eq!(bytes, w.data, "the INIT packet's bytes");
+        // And as the client reads it.
+        let mut r = Reader::new(&bytes);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0, "the packet ends with its highlights");
+        assert_eq!(packet.action, 0);
+        assert_eq!(
+            packet.settings.books,
+            [(true, false), (false, true), (true, false), (false, false)]
+        );
+        assert_eq!(packet.keys, ["minecraft:copper_ingot", "minecraft:torch"]);
+        assert_eq!(packet.highlights, ["minecraft:torch"]);
+    }
+
+    /// `ServerRecipeBook.addRecipes` sends ADD only when something was
+    /// added, and `removeRecipes` sends REMOVE unconditionally — both with
+    /// no highlights on the wire (`sendRecipes` passes an empty list).
+    #[test]
+    fn add_and_remove_send_the_combined_packet() {
+        let book = crate::recipe_book::Settings::default();
+        let added = ["minecraft:torch".to_owned()];
+        let bytes = ServerAdvancements::recipe_book_add(&book, &added).unwrap();
+        let mut r = Reader::new(&bytes);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0, "the ADD packet ends with its recipes");
+        assert_eq!(packet.action, 1);
+        assert_eq!(packet.keys, ["minecraft:torch"]);
+        assert!(packet.highlights.is_empty(), "ADD carries no highlights");
+        assert!(
+            ServerAdvancements::recipe_book_add(&book, &[]).is_none(),
+            "nothing added, nothing sent"
+        );
+        let bytes = ServerAdvancements::recipe_book_remove(&book, &added);
+        let mut r = Reader::new(&bytes);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0, "the REMOVE packet ends with its recipes");
+        assert_eq!(packet.action, 2);
+        assert_eq!(packet.keys, ["minecraft:torch"]);
+        let bytes = ServerAdvancements::recipe_book_remove(&book, &[]);
+        let mut r = Reader::new(&bytes);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(packet.action, 2, "REMOVE is sent even when empty");
+        assert!(packet.keys.is_empty());
+    }
+
+    /// A resources dir with the tick advancement that rewards a smelting
+    /// recipe, and the recipe itself.
+    fn tick_grant_resources(name: &str) -> PathBuf {
+        let smelting = r#"{"type":"minecraft:smelting","cookingtime":200,"experience":0.7,
+            "ingredient":"minecraft:raw_copper","result":{"id":"minecraft:copper_ingot"}}"#;
+        let root = resources(name, &[("copper_ingot_from_smelting_raw_copper", smelting)]);
+        let dir = root.join("data/minecraft/advancement");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("tick_grant.json"),
+            r#"{"criteria":{"tick":{"trigger":"minecraft:tick"}},
+            "rewards":{"recipes":["minecraft:copper_ingot_from_smelting_raw_copper"]}}"#,
+        )
+        .unwrap();
+        root
+    }
+
+    /// The first tick's INIT carries the recipes the tick's advancements
+    /// granted, highlighted — the book the client ends up with is the one
+    /// vanilla's login INIT plus first-tick ADD leaves it with.
+    #[test]
+    fn the_first_tick_sends_the_initial_book_with_the_tick_grants() {
+        let root = tick_grant_resources("first_tick_book");
+        let sync = SyncData::load(&root, &horizon_world::loot::PackOverlay::NONE).unwrap();
+        let mut progress = crate::advancements::Progress::default();
+        let mut book = crate::recipe_book::Settings::default();
+        let first = sync
+            .advancements
+            .first_tick(&sync, 0, &mut progress, &mut book);
+        assert_eq!(first.granted.len(), 1, "the tick criterion was granted");
+        let mut r = Reader::new(&first.recipe_book);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0, "the INIT packet ends with its highlights");
+        assert_eq!(packet.action, 0, "INIT, not ADD");
+        assert_eq!(
+            packet.keys,
+            ["minecraft:copper_ingot_from_smelting_raw_copper"]
+        );
+        assert_eq!(
+            packet.highlights,
+            ["minecraft:copper_ingot_from_smelting_raw_copper"],
+            "the granted recipe is highlighted"
+        );
+        assert!(
+            book.recipes
+                .contains("minecraft:copper_ingot_from_smelting_raw_copper"),
+            "the book knows the granted recipe"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A reload grants the tick advancement's recipes again as ADD, and a
+    /// second reload — with nothing new to grant — sends nothing.
+    #[test]
+    fn a_reload_sends_the_newly_granted_recipes_as_add() {
+        let root = tick_grant_resources("reload_book");
+        let sync = SyncData::load(&root, &horizon_world::loot::PackOverlay::NONE).unwrap();
+        let mut progress = crate::advancements::Progress::default();
+        let mut book = crate::recipe_book::Settings::default();
+        let mut granted = Vec::new();
+        let bytes = sync
+            .advancements
+            .reload(0, &mut progress, &mut book, &mut granted)
+            .expect("the reload grants the tick advancement");
+        let mut r = Reader::new(&bytes);
+        let packet = Recipe::read(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0, "the ADD packet ends with its recipes");
+        assert_eq!(packet.action, 1, "ADD, not INIT");
+        assert_eq!(
+            packet.keys,
+            ["minecraft:copper_ingot_from_smelting_raw_copper"]
+        );
+        assert!(packet.highlights.is_empty(), "ADD carries no highlights");
+        assert!(
+            sync.advancements
+                .reload(0, &mut progress, &mut book, &mut granted)
+                .is_none(),
+            "a second reload grants nothing"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
