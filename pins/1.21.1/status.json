@@ -1,7 +1,7 @@
 {
  "behaviour": {
-  "closed": 50,
-  "note": "Behaviour port rank 1 complete 2026-12-01 (10/10), rank 2 batches 1-8 closed 2026-12-01/02 (items 11-50: 37 ported, 3 no-change; batch 8 crate-tests re-run 46887763536 failure-identical to main baseline 46881506052, 38 = 38 failures, 0 new, branch passes 21 more tests in the horizon-client suite and 1 more in horizon-items); ranks 2\u20135 (583 items) remain. Pin/table infrastructure complete (cross-protocol delta 768 -> 767, world 4080 -> 3955: packet rewire, component re-pin to the 1.21.1 ids, adapter ladder re-based to the 767 pin, parity oracles ported to the 1.21.1 APIs; 6/6 tables regenerated). The delta is 633 items: 10 rank-1, 407 rank-2, 163 rank-3, 51 rank-4, 2 rank-5.",
+  "closed": 55,
+  "note": "Behaviour port rank 1 complete 2026-12-01 (10/10), rank 2 batches 1-9 closed 2026-12-01/02 (items 11-55: 41 ported, 4 no-change; batch 9 crate-tests re-run 46925972316 failure-identical to main baseline 46920600724, 38 = 38 failures, 0 new, branch passes more tests in the horizon-client, lib and items suites); ranks 2\u20135 (578 items) remain. Pin/table infrastructure complete (cross-protocol delta 768 -> 767, world 4080 -> 3955: packet rewire, component re-pin to the 1.21.1 ids, adapter ladder re-based to the 767 pin, parity oracles ported to the 1.21.1 APIs; 6/6 tables regenerated). The delta is 633 items: 10 rank-1, 407 rank-2, 163 rank-3, 51 rank-4, 2 rank-5.",
   "total": 633
  },
  "harness": {
