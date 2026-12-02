@@ -1996,3 +1996,39 @@ re-check); `cargo check -j 1 -p horizon-client
 --tests` clean (3m37s). `rustfmt --edition 2024
 --check` clean on the two merged files
 (`items.rs`, `enchant.rs`).
+
+First run 46920499389 on docs head 11578646 FAILED —
+41 vs the baseline's 38: the 3 extras were all new
+item-54 pinning tests in `stations.rs`
+(`enchant_offers_are_deterministic_per_seed`,
+`enchanting_ignores_the_1_21_2_enchantable_component`,
+`enchanting_needs_the_stacks_enchantments_component`).
+Root cause, a test-fixture bug (not a port bug):
+the new 1.21.1 `is_enchantable` gate reads max stack
+1 + MAX_DAMAGE from the item facts, but the tests
+use `sample_items()`, whose catalog is empty
+(`Items::for_tests` builds `items:
+HashMap::new()`), so the diamond sword read
+max_damage 0 and every offer came back [0, 0, 0].
+The old 1.21.2-form gate read the stack's own
+`enchantable` component, so it never needed the
+catalog. Fix, test-only (commit 11fcbbac): a new
+`enchantable_sword()` helper in the tests carries
+the vanilla diamond-sword facts as stack data
+(`minecraft:max_damage` 1561,
+`minecraft:max_stack_size` 1); the shared
+`sword()` helper was deliberately left patch-free
+so the anvil/grindstone tests keep their
+max-damage-0 behaviour. All three tests verified
+locally first (3 passed, 0 failed, in the lib test
+binary). Re-run 46925972316 on 11fcbbac FAILED —
+failure-identical to the main baseline run
+46920600724 on main 260d80c8 (the batch base;
+main did not move during the batch). Both fail
+exactly one job (`crate tests 1.21.1 (linux)`);
+the named failing-test sets are identical
+(38 = 38, zero differences either way). The branch
+passes more tests than the baseline (last
+test-result lines per log: horizon-client 1276 vs
+1273, horizon-client-lib 2508 vs 2499,
+horizon-items 121 vs 114, horizon-world 439 = 439).
