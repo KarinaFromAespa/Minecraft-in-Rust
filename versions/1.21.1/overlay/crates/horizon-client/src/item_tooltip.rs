@@ -292,8 +292,10 @@ pub fn name_line(stack: &ItemStack, translate: &dyn Fn(&str) -> Option<String>) 
 }
 
 /// ItemStack.getRarity: the stack's `minecraft:rarity` (the item's default
-/// unless a command or server set it; the ominous banner's uncommon), then
-/// the enchantment upgrade.
+/// unless a command or server set it), then the enchantment upgrade. The
+/// ominous banner carries no rarity in 1.21.1 (`getLeaderBannerInstance`
+/// sets none; 1.21.2's `getOminousBannerInstance` added UNCOMMON), so it
+/// reads as its item's default.
 pub fn rarity<'a>(stack: &ItemStack, default: &'a str) -> &'a str {
     let set = match stack.data().and_then(|d| d.other("minecraft:rarity")) {
         Some(Tag::String(s)) => match &*s.to_string_lossy() {
@@ -305,11 +307,7 @@ pub fn rarity<'a>(stack: &ItemStack, default: &'a str) -> &'a str {
         },
         _ => None,
     };
-    let rarity = if stack.data().is_some_and(|d| d.ominous_banner) {
-        "uncommon"
-    } else {
-        set.unwrap_or(default)
-    };
+    let rarity = set.unwrap_or(default);
     if stack.enchantments().is_empty() {
         rarity
     } else {
@@ -1652,7 +1650,10 @@ mod tests {
         let mut banner = crate::mobs::raider::ominous_banner();
         assert_eq!(name_line(&banner, &translate), "Ominous Banner");
         assert_eq!(name_line(&banner, &|_| None), "Ominous Banner");
-        assert_eq!(rarity(&banner, "common"), "uncommon");
+        // 1.21.1's `getLeaderBannerInstance` sets no rarity, so the
+        // banner reads as its item's default (common); 1.21.2 added
+        // UNCOMMON. Enchanting still upgrades common to rare.
+        assert_eq!(rarity(&banner, "common"), "common");
         banner.data_mut().custom_name = Some(Tag::String("Captain's Standard".into()));
         assert_eq!(name_line(&banner, &translate), "Captain's Standard");
         let mut custom_item = ItemStack::new("minecraft:diamond_sword", 1);
