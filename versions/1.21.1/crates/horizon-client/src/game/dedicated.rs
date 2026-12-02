@@ -505,7 +505,8 @@ pub(super) struct Lists {
     pub player_idle_timeout: i32,
     /// `/stop` (MinecraftServer.halt): the server loop ends after this tick.
     pub stop: bool,
-    /// `MinecraftServer.isAutoSave`: all of Horizon's server levels share this save flag.
+    /// Save-off/on: vanilla sets `ServerLevel.noSave` per level, not a server flag;
+    /// all of Horizon's server levels share this one flag instead.
     pub autosave: bool,
     /// UUID prefixes (lower case, with dashes) that pass the whitelist: `whitelist-bypass.txt`.
     pub whitelist_bypass: Vec<String>,
@@ -805,11 +806,15 @@ fn append(to: &mut Tag, sibling: Tag) {
 struct ServerState {
     lists: Arc<Mutex<Lists>>,
     console: mpsc::Receiver<String>,
-    empty_ticks: i32,
-    /// The mutable `DedicatedServer.pauseWhenEmptySeconds` setting.
+    /// The `pause-when-empty-seconds` setting, kept for the management API:
+    /// 1.21.1 has no such property (`DedicatedServer.pauseWhileEmptySeconds`
+    /// is 1.21.2-only), so the value is stored and reported but never pauses
+    /// the loop.
     pause_when_empty_seconds: i32,
     /// When the last passes of the loop ended, for the tick rate horizon-server shows.
     ticks: std::collections::VecDeque<Instant>,
+    /// Whether the tick loop is paused: always false — 1.21.1's `tickServer`
+    /// has no pause-when-empty block, so an empty server keeps ticking.
     paused: bool,
     /// `broadcast-console-to-ops`.
     broadcast_console: bool,
@@ -863,12 +868,17 @@ fn ban_ip_info(names: &[&str]) -> Option<Text> {
     ))
 }
 
-/// `MinecraftServer.isAutoSave`: all of Horizon's server levels share this save flag.
+/// Whether periodic saves are on: save-off/on in vanilla set `ServerLevel.noSave`
+/// on every level (`SaveOffCommand`/`SaveOnCommand`) — neither version has a
+/// server-level `isAutoSave`. All of Horizon's server levels share this one flag.
 fn auto_save(state: &ServerState) -> bool {
     state.lists.lock().unwrap().autosave
 }
 
-/// `MinecraftServer.setAutoSave`: enable or disable periodic saves and report whether it changed.
+/// Save-off/on: enable or disable periodic saves and report whether it changed.
+/// Vanilla has no server-level `setAutoSave`; its commands set `ServerLevel.noSave`
+/// per level, so an autosave under save-off still writes the players. The shared
+/// flag is Horizon's model of it until the save path learns per-level `noSave`.
 pub(super) fn set_auto_save(lists: &Mutex<Lists>, enabled: bool) -> bool {
     let mut l = lists.lock().unwrap();
     let changed = l.autosave != enabled;
@@ -1295,7 +1305,6 @@ impl Game<'_> {
         let mut state = ServerState {
             lists,
             console,
-            empty_ticks: 0,
             pause_when_empty_seconds: props.pause_when_empty_seconds,
             ticks: Default::default(),
             paused: false,
@@ -1338,40 +1347,19 @@ impl Game<'_> {
                 crashed = Some(panic_message(payload.as_ref()));
                 break;
             }
-            let players = self.lan.as_ref().map_or(0, |h| h.hub.guests.len());
-            // Vanilla reads pauseWhenEmptySeconds on every tick, so management changes take effect
-            // without restarting the server.
-            let pause_after = state.pause_when_empty_seconds.wrapping_mul(20);
-            if pause_after > 0 {
-                // A `/pregen` task keeps the server busy as a player would:
-                // paused, nothing would post-process its chunks.
-                if players == 0 && self.pregen_level().is_none() {
-                    state.empty_ticks += 1;
-                } else {
-                    state.empty_ticks = 0;
-                }
-            }
-            let paused = pause_after > 0 && state.empty_ticks >= pause_after;
-            state.paused = paused;
-            if paused && state.empty_ticks == pause_after {
-                log(
-                    "INFO",
-                    &format!(
-                        "Server empty for {} seconds, pausing",
-                        state.pause_when_empty_seconds
-                    ),
-                );
-                self.save_game()?;
-            }
-            if !paused && !auto_save(&state) {
-                // `MinecraftServer.autoSave` keeps its schedule while every level's
-                // `noSave` flag is set, but writes nothing. The tick below counts down
-                // once, so reset one tick early when this save would have been due.
+            if !auto_save(&state) {
+                // Save-off in vanilla sets `ServerLevel.noSave` on every level
+                // (`SaveOffCommand`); the autosave schedule keeps running and the
+                // players still save, only the chunk writes are skipped. The Rust
+                // has no per-level noSave yet, so while the shared flag is off the
+                // countdown is reset one tick early instead, keeping the schedule
+                // without firing a save at all.
                 if self.ticks_until_autosave <= 1 {
                     self.ticks_until_autosave = self.next_autosave_interval() + 1;
                 }
             }
-            // MinecraftServer.tickServer: while paused only the connections run.
+            // 1.21.1 never pauses: `tickServer` has no pause-when-empty block
+            // (that is 1.21.2's), so the dedicated loop always ticks fully.
             // `MinecraftServer.runServer` catches what the tick throws, writes the crash
             // report and still stops the server (saves). A panic here does the same.
             let ticked =
@@ -1381,13 +1369,13 @@ impl Game<'_> {
                             let sampled = recording.sample_next();
                             super::tick_profile::set_sampling(sampled);
                             let ticked =
-                                self.tick_server_spans(paused, |wall, cpu, spans, recorded| {
+                                self.tick_server_spans(false, |wall, cpu, spans, recorded| {
                                     recording.add(wall, cpu, spans, recorded, sampled)
                                 });
                             super::tick_profile::set_sampling(false);
                             ticked
                         }
-                        None => self.tick_server_timed(paused),
+                        None => self.tick_server_timed(false),
                     }
                 }));
             match ticked {
@@ -1436,7 +1424,7 @@ impl Game<'_> {
             state.ticked(Instant::now());
             // MinecraftServer.runServer: a server more than a second's ticks
             // behind skips them and says so, at most every 15 seconds.
-            if let Some(behind) = self.wait_for_next_server_tick(&mut next, paused)
+            if let Some(behind) = self.wait_for_next_server_tick(&mut next, false)
                 && overload_warned.is_none_or(|at| at.elapsed() >= OVERLOAD_WARNING_INTERVAL)
             {
                 overload_warned = Some(Instant::now());
@@ -2083,9 +2071,10 @@ impl Game<'_> {
                 }
                 // ServerPlayer.onEffectAdded and onEffectUpdated send an effect
                 // the command gave as it was given: vanilla's console runs after
-                // the players' tick (`DedicatedServer.tickConnection`), so the
-                // next tick is the first to count it down. A player's own
-                // commands sync theirs the same way (`run_guest_command`).
+                // the players' tick (`DedicatedServer.tickChildren`, which ends
+                // with `handleConsoleInputs`), so the next tick is the first to
+                // count it down. A player's own commands sync theirs the same way
+                // (`run_guest_command`).
                 if let Some(h) = self.lan.as_mut() {
                     h.hub.sync_all_effects();
                 }
@@ -2219,8 +2208,11 @@ impl Game<'_> {
         self.store_property("enforce-whitelist", on.to_string());
     }
 
-    /// `DedicatedServer.setPauseWhenEmptySeconds`: the live pause timer, and
-    /// `pause-when-empty-seconds` in server.properties.
+    /// The pause-when-empty setting, for the management API only: 1.21.1 has no
+    /// `pause-when-empty-seconds` property and no `pauseWhileEmptySeconds`
+    /// (both are 1.21.2's), so the value is stored and reported but the tick
+    /// loop never pauses. The property and the endpoint live in other files;
+    /// removing them is a follow-up for the management API, not this item.
     fn set_pause_when_empty_seconds(&mut self, state: &mut ServerState, seconds: i32) {
         state.pause_when_empty_seconds = seconds;
         self.store_property("pause-when-empty-seconds", seconds.to_string());
@@ -2544,6 +2536,38 @@ mod tests {
             super::save_all_reply(false).translation_key(),
             Some("commands.save.failed")
         );
+    }
+
+    /// Save-off/on: the shared flag flips and reports whether it changed, so the
+    /// console says `alreadyOff`/`alreadyOn` when nothing changed and
+    /// `disabled`/`enabled` when it did.
+    #[test]
+    fn save_off_and_on_report_whether_the_flag_changed() {
+        use super::{BanList, Lists};
+        let dir =
+            std::env::temp_dir().join(format!("horizon-auto-save-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let lists = std::sync::Mutex::new(Lists {
+            ops: super::OpList::new(dir.join("ops.json")),
+            white: super::WhiteList::new(dir.join("whitelist.json")),
+            bans: BanList::new(dir.join("banned-players.json")),
+            ip_bans: super::IpBanList::new(dir.join("banned-ips.json")),
+            use_whitelist: false,
+            enforce_whitelist: false,
+            op_level: 4,
+            player_idle_timeout: 0,
+            stop: false,
+            autosave: true,
+            whitelist_bypass: Vec::new(),
+        });
+        assert!(!super::set_auto_save(&lists, true));
+        assert!(lists.lock().unwrap().autosave);
+        assert!(super::set_auto_save(&lists, false));
+        assert!(!lists.lock().unwrap().autosave);
+        assert!(!super::set_auto_save(&lists, false));
+        assert!(super::set_auto_save(&lists, true));
+        assert!(lists.lock().unwrap().autosave);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// Vanilla's words, with how far behind the server is in milliseconds and in whole ticks.
