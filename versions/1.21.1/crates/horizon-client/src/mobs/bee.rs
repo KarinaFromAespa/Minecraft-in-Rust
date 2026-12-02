@@ -1278,12 +1278,13 @@ mod tests {
 
     /// `Bee`'s constructor draws one cooldown in 1.21.1: the flower
     /// cooldown (20..60). The 1.21.2 validate draws are gone, so the next
-    /// draw after it is the second draw of the same stream.
+    /// draw after it is the second draw of the same stream. (`register`
+    /// — called by `Mob::with_random` via `ai::register` — already draws
+    /// it; calling `draw_cooldowns` again here would draw a second one.)
     #[test]
     fn a_bee_draws_one_cooldown_when_it_spawns() {
         let seed = 1234;
         let mut m = Mob::with_random(3, bee_kind(), Vec3::ZERO, 0.0, LegacyRandom::new(seed));
-        super::draw_cooldowns(&mut m);
         let mut probe = LegacyRandom::new(seed);
         let first = probe.next_int_between_inclusive(20, 60).unwrap();
         let second = probe.next_int_between_inclusive(20, 60).unwrap();

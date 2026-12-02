@@ -373,6 +373,10 @@ impl MapData {
         let dx = (x_pos - f64::from(self.center[0])) as f32 / scaling;
         let dz = (z_pos - f64::from(self.center[1])) as f32 / scaling;
         let inside = (-63.0..=63.0).contains(&dx) && (-63.0..=63.0).contains(&dz);
+        // The off-map replacement below shadows `sprite` with
+        // PLAYER_OFF_MAP / PLAYER_OFF_LIMITS, so remember here whether this
+        // was a player marker: an off-map player has rotation 0.
+        let was_player = sprite == PLAYER;
         let shown = if sprite != PLAYER {
             inside.then_some(sprite)
         } else if inside {
@@ -389,7 +393,7 @@ impl MapData {
         let spinning = self.dimension == "minecraft:the_nether" && game_time.is_some();
         // A player marker off the map has rotation 0 in 1.21.1 (and 1.21.2);
         // the yaw-based rotation is only for a marker on the map.
-        let rot = if sprite == PLAYER && !inside {
+        let rot = if was_player && !inside {
             0
         } else {
             decoration_rotation(spinning, game_time.unwrap_or(0), y_rot)
