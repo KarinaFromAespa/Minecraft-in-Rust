@@ -1,0 +1,3 @@
+crates/horizon-assets/src/item_model/foreign.rs
+crates/horizon-assets/src/item_model/foreign_tests.rs
+crates/horizon-client/src/game/creaking_name_tag_tests.rs
