@@ -2164,3 +2164,42 @@ worker files collided this batch.
   passed; `advancements::` lib run 56 passed, 5
   failed (pre-existing `lan::advancements`
   recipe-book network tests, unrelated), 1 ignored.
+- **CI record.** The forced cargo checks
+  (`-p horizon-items -p horizon-world -p horizon-client --lib`;
+  `-p horizon-client-lib --lib --tests`; `-p horizon-client --tests`,
+  all with `RUSTFLAGS="-D warnings"`) caught three
+  defects before the CI runs. (1) Item 59's collect
+  reverted item 58's one-line `pub(crate)` on
+  `supports_break_door_goal` in `finalize.rs`: the
+  item-59 worker branched from the batch base, so its
+  copy still had plain `fn`; fix, commit 3705b51f.
+  Lesson: diff a later worker's file against the
+  coordinator's current copy before collecting it.
+  (2) Item 58's trident test never compiled under
+  `horizon-client-lib --tests` (the worker's
+  `horizon-client --tests` check was vacuous:
+  `autotests = false` means the lib test modules are
+  never compiled there) — E0433 on `super::gear`
+  and `Vec3`, E0609 on `thrown.item`; fix, test-only,
+  commit 8ead899c. (3) First CI run 46965685964 on
+  8ead899c FAILED with 39 failures: the one extra
+  was the commons spill test
+  `ominous_banner_survives_placement_save_and_drop`
+  (expected "uncommon", got "common"). The test
+  encoded the 1.21.2 form; javap on both named jars
+  proves 1.21.1's `getLeaderBannerInstance` sets no
+  rarity while 1.21.2's `getOminousBannerInstance`
+  sets `RARITY` = UNCOMMON. Fix, commit 47180774: a
+  1.21.1 overlay copy of `spill.rs` (the established
+  whole-file overlay pattern) with the expectation
+  corrected to "common"; the test was verified
+  locally first (1 passed). Re-run 46973645054 on
+  47180774 FAILED — failure-identical to the main
+  baseline run 46959612570 on main bdc29a8f (the
+  batch base; main did not move during the batch).
+  Both fail exactly one job (`crate tests 1.21.1
+  (linux)`); the named failing-test sets are
+  identical (38 = 38, zero differences either way).
+  The branch passes more tests than the baseline
+  (last test-result lines per log: 441 vs 440, 2522
+  vs 2508; the other two suites equal).
