@@ -1425,9 +1425,20 @@ branch.
   pin); baby panda texture paths have no jar
   counterpart (pre-existing).
 
-CI (batch 6): crate-tests run TBD on docs head TBD
-— failure-identical/subset vs the main baseline run
-TBD on main c6b5a61b. Local `cargo check -j 1 -p
+CI (batch 6): crate-tests run 46790781319 on docs head
+0ba5af6d FAILURE — failure-identical to the main
+baseline run 46790795663 on main c6b5a61b. Both fail
+exactly one job (`crate tests 1.21.1 (linux)`); the
+failing-test sets are identical (38 = 38, zero
+differences either way, same 4 suites: 10 + 3 + 4 +
+21). The branch passes 7 more tests than the baseline
+(2474 vs 2468 in the horizon-client suite, 1269 vs
+1268 in the lib suite) with 3 more ignored: all 8
+runnable new pinning tests pass in CI (including the
+meal test, which runs with prepared resources there),
+the 3 new ignored tests are ignored as designed, and
+the deleted 1.21.2-pinning explosion test accounts
+for +7 rather than +8. Local `cargo check -j 1 -p
 horizon-world -p horizon-client --lib` clean, 0 errors
 / 0 warnings (first run caught 2 E0308s in the
 item-38 `keeps_crossbow` comparisons, fixed by the
