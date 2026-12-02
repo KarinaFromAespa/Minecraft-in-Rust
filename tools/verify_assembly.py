@@ -35,6 +35,15 @@ def verify_one(version, repo, ref="HEAD", base=None, keep=False):
         assemble.assemble(version, scratch, repo, base, force=True)
         actual = assemble._walk_map(scratch, apply_ignores=False)
         expected = _published_map(repo, ref, version)
+        # The published tree also carries the version's overlay/ (migration
+        # output, not tree content); the assembled tree is a working tree
+        # and never contains it, so it is excluded from the comparison —
+        # without this, every version with an overlay fails on its own
+        # overlay files (the first post-rebase run reported 716
+        # mismatches for 26.2, all "MISSING: overlay/..."). Metadata
+        # files stay in: assembly copies them in, so they must match.
+        expected = {rel: e for rel, e in expected.items()
+                    if not rel.startswith("overlay/")}
         problems = []
         for rel in sorted(set(expected) | set(actual)):
             if rel not in expected:
