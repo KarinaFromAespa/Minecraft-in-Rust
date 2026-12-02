@@ -753,7 +753,7 @@ pub fn mob_spawn(m: &mut Mob, random: &mut impl RandomSource) {
 /// `Zombie`'s returns true, and neither Husk nor ZombieVillager overrides
 /// it). The method is gone in 1.21.2, where the door-break roll and
 /// `handleAttributes` are ungated.
-fn supports_break_door_goal(s: Species) -> bool {
+pub(crate) fn supports_break_door_goal(s: Species) -> bool {
     s != Species::Drowned
 }
 /// `Zombie.handleAttributes`, from the zombie's own random.
