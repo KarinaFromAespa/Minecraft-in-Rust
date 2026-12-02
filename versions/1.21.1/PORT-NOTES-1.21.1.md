@@ -1735,3 +1735,98 @@ horizon-client-lib --lib --tests` clean (4m01s);
 (3m44s); rustfmt clean on boats.rs (items.rs, bee.rs,
 maps.rs were already clean; mobs.rs is a module root,
 not reformatted).
+
+## Rank 2, batch 8: items 46–50 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported; rank 2 is 40/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar claim
+of every item.
+
+First batch on the new commons + overlay layout
+(restructure cutover, merge d13e01ad): workers
+assembled a full 1.21.1 tree with
+`tools/assemble.py 1.21.1 --into <dir>`, edited
+there, and extracted back into
+`versions/1.21.1/overlay/`; the ledger and
+PORT-NOTES are metadata, not overlay. Setup catch:
+a no-op `--extract` on the unmodified assembled
+tree wanted to add 178 benchmark screenshots to
+the 1.21.1 `.deletions` manifest — `_walk_map`
+skips files under ignored dirs (`screenshots/`)
+while `_parent_map` lists those tracked files via
+`git ls-files`, so the walk's blind spot read as
+178 deletions. Fixed in `tools/assemble.py`
+(commit cef900dd: deletions exclude `_ignored()`
+paths in both `extract()` and `_prune_overlay()`),
+proven with a no-op round-trip (git-clean) and a
+synthetic modify/add/delete round-trip (exactly
+the one real deletion recorded).
+
+- **Item 46 (finalize.rs, ported — 3 changes).**
+  `supportsBreakDoorGoal` exists only in 1.21.1
+  (Zombie true, Drowned overrides false; absent
+  from 1.21.2) — the leader branch and the
+  finalizeSpawn door roll now gate on it.
+  `finalizeSpawn` has no `CONVERSION` check in
+  1.21.1, so the loot roll and the equipment
+  populate/enchant now run ungated. AgeableMob /
+  PatrollingMonster / GroupData verified
+  no-change. 8 new pinning tests (CI-owed;
+  standalone binary proof passed).
+- **Item 47 (bundle.rs, item_tooltip.rs,
+  stations.rs — ported, 2 differences + 1 leak).**
+  1.21.1 bundle tooltip is the old geometry
+  (18x20 slots, +1 offsets, grid grows with
+  contents); 1.21.2 is the progressbar rework.
+  Smithing template line 1 is the per-template
+  upgrade description in 1.21.1, shared in
+  1.21.2. The netherite icon list is 9 items in
+  1.21.1 — the Rust had 11 including
+  `nautilus_armor` and `spear` (26.x leak).
+  4 horizon-items bundle tests passed locally;
+  horizon-client tests proven in a standalone
+  binary (lib-test compile OOMs locally).
+- **Item 48 (place.rs, ported — 3 changes).**
+  Same-components move check
+  (`findSlotMatchingUnusedItem`); furnace
+  fuel-slot counting via a new `Grid.checked`
+  field; picker in registry (stacking-id) order.
+  `AbstractCraftingMenu` / `PostPlaceAction`
+  absent in 1.21.1. 6 new pinning tests, 11
+  passed locally under `cargo test -p
+  horizon-client-lib --lib menu::place`
+  (correction: `menu` tests live in
+  `horizon-client-lib`, not `horizon-client`).
+- **Item 49 (advancements.rs, ported — send
+  side).** 1.21.1 `ServerRecipeBook` is the old
+  form (no-arg ctor, `Collection<RecipeHolder>`
+  add/remove); new INIT/ADD/REMOVE packet
+  builders, `FirstTick.recipe_book`, `reload`
+  returning `Option<Vec<u8>>`. `display()` does
+  not exist on 1.21.1 `AbstractCookingRecipe`;
+  `RecipeBookCategories` exists in the 1.21.1
+  client jar and is absent from 1.21.2. 4 new
+  tests (CI-owed; standalone proof against the
+  real `Recipe` codec, 7 checks passed).
+- **Item 50 (goals.rs, ported — 1 change).**
+  `getTargetSearchArea` inflates by (follow,
+  4.0, follow) in 1.21.1 vs (follow, follow,
+  follow) in 1.21.2. 1 new pinning test
+  (CI-owed; standalone binary proof).
+
+CI (batch 8): [to be filled by the coordinator
+after the crate-tests dispatch — run id, baseline
+comparison, failing-test sets].
+Local `cargo check -j 1 -p horizon-items -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (9m05s); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean (4m05s);
+`cargo check -j 1 -p horizon-client --tests` clean
+(3m40s). The `--tests` checks also clear item 47's
+residual test-module compile risk (the `set_other`
+signature fix the worker caught by review).
