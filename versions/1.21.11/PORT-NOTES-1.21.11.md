@@ -13509,3 +13509,38 @@ model selection per sign form, the breaking overlay, and the atlas
 reload. Visual in-game verification is still owed: the owner's laptop
 was offline when this was written, so no one has seen a board on
 screen yet.
+
+## Water never spreads: `canHoldAnyFluid` read a tag 1.21.11 does not have (2026-12-02)
+
+Root cause: `FlowingFluid.canHoldAnyFluid` in
+`crates/horizon-world/src/level/fluids.rs` was the 26.3 form,
+`is_liquid_container(state) || in_set(state, #washed_away_by_fluids)`,
+but the `#washed_away_by_fluids` tag is a 26.3 addition: 1.21.11 has no
+such tag (0 entries for `washed_away_by_fluids.json` in
+`1.21.11-client.jar`), so `Tags::resolve` gave it an empty set and
+`can_hold_any_fluid` was false for every non-container block — water
+could not spread down OR sideways, and a placed source never moved.
+Vanilla evidence: 1.21.11 ships no named jar (`1.21.11-client.jar` is
+raw/obfuscated), so the list form is verified against the nearest named
+jar, `1.21.10-server-named.jar` — `FlowingFluid.canHoldAnyFluid` there
+is the list form (a liquid container, or a state that does not block
+motion and is none of door, signs, ladder, sugar cane, bubble column,
+nether/end portal, end gateway, structure void), and
+`BlockBehaviour$BlockStateBase.blocksMotion` is solid unless cobweb /
+bamboo sapling — the same form already verified in 1.21.6, 1.21.2 and
+26.1.1 and carried by 1.21.7, 26.1 and 26.2. The fix restores that
+form: `level/fluids.rs` takes the list form; `level/mod.rs` gains
+`Behaviours::blocks_motion()` (solid unless cobweb or bamboo sapling);
+`level/data.rs` gains the `cobweb` named block. The same 26.x-tag
+pattern also affects `LavaFluid.randomTick` in the same file (it reads
+the `#blocks_lava_fire_spread` tag, also absent from 1.21.11) —
+deliberately NOT fixed here; it is parity-sweep defect G3, a separate
+follow-up. Verified by `cargo check -p horizon-world --lib` (0 errors,
+0 warnings) in the assembled tree. Regression test:
+`water_on_a_pillar_flows_off_the_edge_and_falls` (level/tests.rs)
+places a source on a one-block pillar and pins the falling column
+beside it (level 8 at the pillar's side down to the floor) and the
+spread on the floor. The level tests need prepared 1.21.11 resources,
+which are absent on this VM, so they skip locally — the real pass/fail
+is owed to CI (on 1.21.7 the same defect failed four water tests on
+main before the fix).

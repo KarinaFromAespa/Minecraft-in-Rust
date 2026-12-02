@@ -1148,3 +1148,38 @@ d1fcc1bf), 45376255422 (rank 3 complete, 5e33faed) and
 45376855229 (ranks 4-5, b3cd0028): all SUCCESS, all suites
 green. The behaviour port is complete at 719/719 with a
 green CI proof on the tip.
+
+## Water never spreads: `canHoldAnyFluid` read a tag 1.21.10 does not have (2026-12-02)
+
+Root cause: `FlowingFluid.canHoldAnyFluid` in
+`crates/horizon-world/src/level/fluids.rs` was the 26.3 form,
+`is_liquid_container(state) || in_set(state, #washed_away_by_fluids)`,
+but the `#washed_away_by_fluids` tag is a 26.3 addition: 1.21.10 has no
+such tag, so `Tags::resolve` gave it an empty set and
+`can_hold_any_fluid` was false for every non-container block — water
+could not spread down OR sideways, and a placed source never moved.
+Vanilla evidence: verified directly against 1.21.10's own named server
+jar (`1.21.10-server-named.jar`, javap) —
+`FlowingFluid.canHoldAnyFluid` is the list form (a liquid container,
+or a state that does not block motion and is none of DoorBlock,
+`#SIGNS`, LADDER, SUGAR_CANE, BUBBLE_COLUMN, NETHER_PORTAL, END_PORTAL,
+END_GATEWAY, STRUCTURE_VOID), and
+`BlockBehaviour$BlockStateBase.blocksMotion` is solid unless COBWEB /
+BAMBOO_SAPLING. The fix restores that form: `level/fluids.rs` takes
+the list form and `level/data.rs` gains the `cobweb` named block;
+`Behaviours::blocks_motion()` is NOT added here — 1.21.10 has no
+`mod.rs` overlay, so it inherits the fixed `level/mod.rs` from the
+1.21.11 overlay via the chain (verified by assembling 1.21.10 after
+the 1.21.11 fix and confirming `blocks_motion` resolves). The same
+26.x-tag pattern also affects `LavaFluid.randomTick` in the same file
+(it reads the `#blocks_lava_fire_spread` tag, also absent from
+1.21.10) — deliberately NOT fixed here; it is parity-sweep defect G3,
+a separate follow-up. Verified by `cargo check -p horizon-world
+--lib` (0 errors, 0 warnings) in the assembled tree. Regression test:
+`water_on_a_pillar_flows_off_the_edge_and_falls` (level/tests.rs)
+places a source on a one-block pillar and pins the falling column
+beside it (level 8 at the pillar's side down to the floor) and the
+spread on the floor. The level tests need prepared 1.21.10 resources,
+which are absent on this VM, so they skip locally — the real pass/fail
+is owed to CI (on 1.21.7 the same defect failed four water tests on
+main before the fix).

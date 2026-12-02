@@ -272,3 +272,49 @@ lost-engine behaviour in this tree, all fixed on this branch:
   modern-only reader (a falling-block test pins that boundary), and the
   old form is accepted only by the new `BlockState::from_palette_nbt`,
   used at the three saved-palette decode sites in `chunk.rs`.
+
+## Water never spreads: `canHoldAnyFluid` read a tag 26.1.1 does not have (2026-12-02)
+
+`FlowingFluid.canHoldAnyFluid` in `crates/horizon-world/src/level/fluids.rs`
+was the 26.3 form, `is_liquid_container(state) ||
+in_set(state, #washed_away_by_fluids)`, but the `#washed_away_by_fluids`
+tag is a 26.3 addition: 26.1.1's jars (named `client.jar` /
+`server-game.jar`) contain no such tag file, so `Tags::resolve` gave it
+an empty set and `can_hold_any_fluid` was false for every non-container
+block — water could not spread down OR sideways, and a placed source
+never moved. Vanilla 26.1.1's `canHoldAnyFluid` (a private static in
+`FlowingFluid`, verified against the named 26.1.1 client jar's bytecode)
+is the list form: a liquid container, or a state that does not block
+motion and is none of door, `#signs`, ladder, sugar cane, bubble column,
+nether/end portal, end gateway, structure void. The fix restores that
+form in a new `versions/26.1.1/overlay/crates/horizon-world/src/level/fluids.rs`
+(byte-identical to the 26.1 overlay's form, version number only), with
+`Behaviours::blocks_motion` (`mod.rs`, solid unless cobweb or bamboo
+sapling, matching `BlockStateBase.blocksMotion` in the same jar) and the
+`cobweb` named-block entry (`data.rs`) the list form needs. The 26.1
+form's `LavaFluid.randomTick` change comes with it, and vanilla 26.1.1
+uses `blocksMotion()` there too (no `#blocks_lava_fire_spread` tag in
+the 26.1.1 jar), so unlike 1.21.7's note the lava arm is fixed here as
+part of the same form. Verified: `cargo check -p horizon-world --lib`
+0 errors / 0 warnings; with prepared 26.1.1 resources (horizon-prepare
+run locally from the version store's jars) the seven water tests that
+failed before the fix (`water_spreads_on_a_floor`,
+`water_falls_and_makes_sources`,
+`water_keeps_spreading_over_waterlogged_scaffolding`,
+`bucket_source_removal_drains_spread_water`, `lava_meets_water`,
+`waterlogged_blocks_schedule_water`,
+`water_on_a_pillar_flows_off_the_edge_and_falls`) now pass, 8/8 with
+`water_douses_a_lit_campfire_with_the_extinguish_sound` (which passed
+before too). Regression test:
+`water_on_a_pillar_flows_off_the_edge_and_falls` (level/tests.rs)
+places a source on a one-block pillar and pins the falling column
+beside it (level 8 at the pillar's side down to the floor) and the
+spread on the floor. 26.1.2 inherits the fix through the overlay chain
+(no own-overlay edits). Known adjacent gap, not fixed here:
+`hooks.rs:539` (`ice_destroyed_by_player`) still reads the
+`#blocks_motion` tag, which 26.1.1 also lacks (verified absent from
+both jars), so ice over a solid block does not melt into water; 26.1's
+overlay already carries the `blocks_motion()` form of that line — a
+separate fix. The `blocks_motion` / `blocks_fluid_flow` tag entries
+stay in this tree's `data.rs` because `hooks.rs` still references
+`tags.blocks_motion`; removing them belongs with that fix.

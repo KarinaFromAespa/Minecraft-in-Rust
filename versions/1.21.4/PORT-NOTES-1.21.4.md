@@ -8042,3 +8042,27 @@ that vanilla 1.21.4's TrimMaterial DIRECT_CODEC does not have
 (asset_name, ingredient, override_armor_assets, description) — inline
 materials fail to parse; the named-holder path the renderer uses is
 unaffected.
+
+Water never spreads: `canHoldAnyFluid` read a tag 1.21.4 does not have
+(2026-12-02, fix queue item 3). Same defect as 1.21.7's (2026-11-22):
+the effective `fluids.rs` for 1.21.4 is 1.21.6's overlay file, and it
+carried the 26.3 form, `is_liquid_container(state) ||
+in_set(state, #washed_away_by_fluids)` — but the `#washed_away_by_fluids`
+tag is a 26.3 addition, so `Tags::resolve` gave it an empty set and
+water could not spread. The fix flows from 1.21.6's overlay, which now
+carries vanilla's list form (a liquid container, or a state that does
+not block motion and is none of door, #signs, ladder, sugar cane,
+bubble column, nether/end portal, end gateway, structure void).
+Vanilla 1.21.4's own `FlowingFluid.canHoldAnyFluid` was verified by
+javap against `1.21.4-client-named.jar` (byte-identical instruction
+sequence to 1.21.6's/1.21.7's). This version's own overlay adds
+`Behaviours::blocks_motion` (solid unless cobweb or bamboo sapling) to
+`mod.rs`, the `cobweb` named block to `data.rs`, and the regression
+test `water_on_a_pillar_flows_off_the_edge_and_falls` to `tests.rs`.
+`LavaFluid.randomTick`'s `#blocks_lava_fire_spread` read is
+deliberately NOT fixed here (parity sweep defect G3, separate
+follow-up). Verification: `cargo check -p horizon-world --lib` clean
+(0 errors, 0 warnings) in the assembled 1.21.4 tree. The water tests
+could not be executed locally — no prepared 1.21.4 data exists on the
+VM, so the level tests skip without resources; execution is for CI.
+Before/after pass counts are therefore pending CI, not claimed here.

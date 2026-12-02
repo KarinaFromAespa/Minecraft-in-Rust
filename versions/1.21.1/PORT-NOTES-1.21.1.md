@@ -2032,3 +2032,30 @@ passes more tests than the baseline (last
 test-result lines per log: horizon-client 1276 vs
 1273, horizon-client-lib 2508 vs 2499,
 horizon-items 121 vs 114, horizon-world 439 = 439).
+
+Water never spreads: `canHoldAnyFluid` read a tag 1.21.1 does not have
+(2026-12-02, fix queue item 3). Same defect as 1.21.7's (2026-11-22).
+No own-overlay edits were made for 1.21.1: the fix flows through the
+overlay chain — the effective `fluids.rs` is 1.21.6's overlay file,
+which now carries vanilla's list form (a liquid container, or a state
+that does not block motion and is none of door, #signs, ladder, sugar
+cane, bubble column, nether/end portal, end gateway, structure void),
+and the effective `mod.rs`/`data.rs`/`tests.rs` are 1.21.2's overlay
+files, which now add `Behaviours::blocks_motion`, the `cobweb` named
+block, and the regression test
+`water_on_a_pillar_flows_off_the_edge_and_falls`. Verified by
+assembling 1.21.1: `blocks_motion`, `cobweb` and the pillar test are
+all present in its effective tree, and `cargo check -p horizon-world
+--lib` is clean (0 errors, 0 warnings) there. Vanilla 1.21.1 has NO
+separate `canHoldAnyFluid` method — the same exclusion list is inline
+in `FlowingFluid.canHoldFluid` (verified by javap against
+`1.21.1-client-named.jar` and `server-game-named.jar`, which agree),
+and `BlockStateBase.blocksMotion` there is solid unless cobweb or
+bamboo sapling; the Rust's separate `can_hold_any_fluid` with the list
+form is behaviourally the same predicate, factored out (the method
+appeared as its own function in 1.21.2). `LavaFluid.randomTick`'s
+`#blocks_lava_fire_spread` read is deliberately NOT fixed here
+(parity sweep defect G3, separate follow-up). The water tests could
+not be executed locally — no prepared 1.21.1 data exists on the VM, so
+the level tests skip without resources; execution is for CI.
+Before/after pass counts are therefore pending CI, not claimed here.

@@ -643,3 +643,34 @@ stays unmounted and the later draws shift); its values are
 1.21.6's `FluidResources::from_registry` still takes
 `&BTreeSet<String>`, so the original `&BTreeSet::new()` call is
 correct — only 1.21.7 changed the signature to `&[bool]`.)
+
+Water never spreads: `canHoldAnyFluid` read a tag 1.21.6 does not have
+(2026-12-02, fix queue item 3). Same defect as 1.21.7's (2026-11-22):
+`FlowingFluid.canHoldAnyFluid` in `crates/horizon-world/src/level/fluids.rs`
+was the 26.3 form, `is_liquid_container(state) ||
+in_set(state, #washed_away_by_fluids)`, but the `#washed_away_by_fluids`
+tag is a 26.3 addition: 1.21.6 has no such tag, so `Tags::resolve` gave
+it an empty set and `can_hold_any_fluid` was false for every
+non-container block — water could not spread down or sideways, and a
+placed source never moved. Vanilla 1.21.6's `FlowingFluid.canHoldAnyFluid`
+(verified by javap against `leakage-audit/jars/1.21.6-client-named.jar`,
+byte-identical instruction sequence to 1.21.7's) is the list form: a
+liquid container, or a state that does not block motion and is none of
+door, #signs, ladder, sugar cane, bubble column, nether/end portal,
+end gateway, structure void. The fix restores that form in this
+version's own overlay (`fluids.rs`), adds `Behaviours::blocks_motion`
+(solid unless cobweb or bamboo sapling — `BlockStateBase.blocksMotion`
+verified the same in the 1.21.6 jar) to the overlay `mod.rs` and the
+`cobweb` named block to the overlay `data.rs`, and adds the regression
+test `water_on_a_pillar_flows_off_the_edge_and_falls` to the overlay
+`tests.rs`. This is the per-state `blocks_motion` rule, not the
+`blocks_motion` tag — the tag gap noted above for the structure-mobs
+tests is separate and still open. `LavaFluid.randomTick`'s
+`#blocks_lava_fire_spread` read is deliberately NOT fixed here (parity
+sweep defect G3, separate follow-up). Verification: `cargo check -p
+horizon-world --lib` clean (0 errors, 0 warnings) in the assembled
+1.21.6 tree. The water tests could not be executed locally — no
+prepared 1.21.6 data exists on the VM, so the level tests skip without
+resources (the 1.21.7 prepared resources cannot substitute: they fail
+to load with a DataVersion mismatch); execution is for CI.
+Before/after pass counts are therefore pending CI, not claimed here.

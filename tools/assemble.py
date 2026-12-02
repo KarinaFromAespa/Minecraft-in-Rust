@@ -457,10 +457,19 @@ def _prune_overlay(version, repo, parent_map, actual, changes):
     for rel, abspath in list_source_files(overlay_dir, repo):
         if rel == DELETIONS:
             continue
-        if rel not in actual:
+        if rel not in actual and not _ignored(rel):
             # Gone from the assembled tree: drop the overlay copy (the
             # .deletions manifest, reconciled below, records it if the
             # parent chain has it).
+            # NOTE: `actual` is built by a filesystem walk that skips
+            # ignored paths (IGNORE_DIRS / IGNORE_SUFFIXES), while
+            # assemble() copies tracked-but-ignored files (lang JSON,
+            # jars, ...) via `git ls-files`. An ignored overlay file is
+            # therefore absent from `actual` even when it is present in
+            # the assembled tree, so its absence proves nothing and must
+            # never delete it (a no-op extract deleted 87 lang files
+            # from 1.21.11's overlay, Dec 2 2026). Same guard as the
+            # .deletions computation below.
             os.remove(abspath)
             changes["overlay_delete"].append(rel)
         elif parent_map.get(rel) == _disk_entry(abspath):

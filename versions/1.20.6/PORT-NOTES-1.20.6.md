@@ -306,3 +306,28 @@ jar's EndIslandDensityFunction bytecode. The end-to-end worldgen
 test (`prepared_world_builds_and_generates_chunks`, run by the
 worldgen-verify CI job) now generates two chunks per dimension
 and dumps them as JSON; it caught this gap.
+
+Water never spreads: `canHoldAnyFluid` read a tag 1.20.6 does not have
+(2026-12-02, fix queue item 3). Same defect as 1.21.7's (2026-11-22).
+No own-overlay edits were made for 1.20.6: the fix flows through the
+overlay chain — the effective `fluids.rs` is 1.21.6's overlay file,
+which now carries vanilla's list form (a liquid container, or a state
+that does not block motion and is none of door, #signs, ladder, sugar
+cane, bubble column, nether/end portal, end gateway, structure void),
+and the effective `mod.rs`/`data.rs`/`tests.rs` are 1.21.2's overlay
+files, which now add `Behaviours::blocks_motion`, the `cobweb` named
+block, and the regression test
+`water_on_a_pillar_flows_off_the_edge_and_falls`. No game jar exists
+for 1.20.6 (the `leakage-audit` 1.20.6-server.jar is a 134-file bundler
+jar with no game classes), so the list form rests on the named-jar
+evidence from the nearest versions — 1.21.1's `canHoldFluid` carries
+the same exclusion list inline, and 1.21.2's `canHoldAnyFluid` is the
+same list as its own method — plus the identical form across the era.
+Only 1.21.1 was assembled and cargo-checked as the representative
+inheritor (`cargo check -p horizon-world --lib` clean there); this
+version was not separately assembled or checked.
+`LavaFluid.randomTick`'s `#blocks_lava_fire_spread` read is
+deliberately NOT fixed here (parity sweep defect G3, separate
+follow-up). The water tests could not be executed locally — no
+prepared 1.20.6 data exists on the VM; execution is for CI.
+Before/after pass counts are therefore pending CI, not claimed here.
