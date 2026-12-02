@@ -2937,8 +2937,18 @@ mod tests {
     }
     impl FinalizeHarness {
         fn new() -> Self {
-            let root =
-                std::env::temp_dir().join(format!("horizon-finalize-46-{}", std::process::id()));
+            // One directory per harness: the eight tests run in one process
+            // and share the process id, so a shared path races one test's
+            // truncate-write of items.json against another's read — CI
+            // caught two EOF failures on the empty read. (Same pattern as
+            // the item-48 smelting fixture.)
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let root = std::env::temp_dir().join(format!(
+                "horizon-finalize-46-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
             std::fs::create_dir_all(&root).unwrap();
             std::fs::write(root.join("items.json"), "{}").unwrap();
             let items = Items::catalog(&root, &horizon_world::loot::PackOverlay::default())
