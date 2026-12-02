@@ -1819,9 +1819,44 @@ the one real deletion recorded).
   follow) in 1.21.2. 1 new pinning test
   (CI-owed; standalone binary proof).
 
-CI (batch 8): [to be filled by the coordinator
-after the crate-tests dispatch — run id, baseline
-comparison, failing-test sets].
+CI (batch 8): crate-tests run 46881495582 on docs head
+8e78e98a FAILED — not failure-identical to the
+baseline: 45 failing tests vs 42, the 3 extras all
+new pinning tests from this batch, all test bugs
+(no port bug). (1) Item 46's finalize harness
+shared one temp dir across all 8 tests (keyed only
+by process id): one test's truncate-write of
+`items.json` raced another's read, EOF at line 1
+column 0 — fixed by a per-harness unique directory
+(static `AtomicUsize` counter, same pattern as the
+item-48 smelting fixture). (2) Item 50's goals
+test asserted `Some(false)` unconditionally, but
+`with_built_test_world` returns false without
+running the closure when prepared data is missing
+(CI has none) — fixed with the established
+`let Some(...) else { return; }` early return
+(as in `a_silent_mob_makes_no_ambient_sound`).
+Both fixes verified locally first
+(`mobs::finalize::tests` 20 passed, 0 failed;
+`mobs::goals::nearest_target_search_area_tests` 1
+passed, 0 failed), committed as 344f4fbb. Re-run
+46887763536 on 344f4fbb FAILED — failure-identical
+to the baseline run 46881506052 on main 6d9bb56d
+(the Mojang republish lock-accept commit; main
+moved during the batch). Both fail exactly one
+job (`crate tests 1.21.1 (linux)`); the named
+failing-test sets are identical (38 = 38, zero
+differences either way). The branch passes 21
+more tests than the baseline in the horizon-client
+suite (2499 vs 2478) and 1 more in horizon-items
+(114 vs 113); lib, world and render counts match
+exactly. Note: main moved to 6d9bb56d while this
+batch ran (the republish lock accept); the branch
+base is ba146ead and the baseline is on that
+post-move main, which touches no files under
+`versions/1.21.1/` or `pins/1.21.1/` beyond the
+research locks, so the 1.21.1 failure set is the
+same as at the batch base.
 Local `cargo check -j 1 -p horizon-items -p
 horizon-world -p horizon-client --lib` clean, 0 errors
 / 0 warnings (9m05s); `cargo check -j 1 -p
