@@ -1193,6 +1193,21 @@ mod tests {
         }
         s
     }
+
+    /// A diamond sword carrying the item facts the 1.21.1
+    /// `is_enchantable` gate reads (max stack 1 + MAX_DAMAGE 1561):
+    /// the `sample_items()` catalog is empty, so the sword carries
+    /// them as stack data — the same values the real catalog would
+    /// supply. The plain `sword()` helper stays patch-free so the
+    /// anvil/grindstone tests keep their max-damage-0 behaviour.
+    fn enchantable_sword(ench: &[(&str, u32)]) -> ItemStack {
+        let mut s = sword(ench);
+        s.data_mut()
+            .set_other("minecraft:max_damage", Some(Tag::Int(1561)));
+        s.data_mut()
+            .set_other("minecraft:max_stack_size", Some(Tag::Int(1)));
+        s
+    }
     fn book(ench: &[(&str, u32)]) -> ItemStack {
         let mut s = ItemStack::new("minecraft:enchanted_book", 1);
         for (id, l) in ench {
@@ -1337,7 +1352,7 @@ mod tests {
     fn enchanting_ignores_the_1_21_2_enchantable_component() {
         let e = sample();
         let items = sample_items();
-        let plain = ItemStack::new("minecraft:diamond_sword", 1);
+        let plain = enchantable_sword(&[]);
         let offers = enchant_offers(&e, &items, 1234, 15, Some(&plain));
         assert_eq!(offers.costs, [5, 13, 30]);
         let clue = |i: usize| offers.clues[i].as_ref().map(|(id, l)| (&**id, *l));
@@ -1345,13 +1360,13 @@ mod tests {
         assert_eq!(clue(1), Some(("minecraft:sharpness", 2)));
         assert_eq!(clue(2), Some(("minecraft:sharpness", 3)));
         // A patched ENCHANTABLE value and a removal both leave the offers alone.
-        let mut patched = ItemStack::new("minecraft:diamond_sword", 1);
+        let mut patched = enchantable_sword(&[]);
         patched.data_mut().set_other(
             "minecraft:enchantable",
             Some(Tag::compound([("value", Tag::Int(1))])),
         );
         assert_eq!(enchant_offers(&e, &items, 1234, 15, Some(&patched)), offers);
-        let mut removed = ItemStack::new("minecraft:diamond_sword", 1);
+        let mut removed = enchantable_sword(&[]);
         removed.data_mut().set_other(
             "!minecraft:enchantable",
             Some(Tag::compound(Vec::<(&str, Tag)>::new())),
@@ -1554,7 +1569,7 @@ mod tests {
     fn enchant_offers_are_deterministic_per_seed() {
         let e = sample();
         let items = sample_items();
-        let s = ItemStack::new("minecraft:diamond_sword", 1);
+        let s = enchantable_sword(&[]);
         let a = enchant_offers(&e, &items, 1234, 15, Some(&s));
         let b = enchant_offers(&e, &items, 1234, 15, Some(&s));
         assert_eq!(a, b);
@@ -1808,7 +1823,7 @@ mod tests {
     fn enchanting_needs_the_stacks_enchantments_component() {
         let e = sample();
         let items = sample_items();
-        let mut removed = sword(&[]);
+        let mut removed = enchantable_sword(&[]);
         removed.data_mut().set_other(
             "!minecraft:enchantments",
             Some(Tag::compound(Vec::<(&str, Tag)>::new())),
@@ -1818,7 +1833,7 @@ mod tests {
             [0, 0, 0]
         );
         assert_ne!(
-            enchant_offers(&e, &items, 1234, 15, Some(&sword(&[]))).costs,
+            enchant_offers(&e, &items, 1234, 15, Some(&enchantable_sword(&[]))).costs,
             [0, 0, 0]
         );
     }
