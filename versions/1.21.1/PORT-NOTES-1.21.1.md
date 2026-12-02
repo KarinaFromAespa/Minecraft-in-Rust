@@ -1691,4 +1691,47 @@ nothing.
   `maps/live_frame_tests.rs` (2-line follow-up outside
   the assigned file).
 
-CI (batch 7): [to be filled after the crate-tests run]
+CI (batch 7): crate-tests run 46818970589 on docs head
+17ec5669 FAILURE — 40 failing tests vs the main baseline
+run 46819023108 on main 1b5b62e0 (38 failing): the two
+extra failures were both new pinning tests from this
+batch, and both were real catches. (1)
+`mobs::bee::tests::a_bee_draws_one_cooldown_when_it_spawns`
+(27 vs 34): a test bug, not a port bug — `register`
+already draws the flower cooldown at construction
+(`ai::register` dispatches `Family::Bee` →
+`bee::register`, which ends in `draw_cooldowns`), so
+the test's explicit `draw_cooldowns` call drew a
+second value (LegacyRandom(1234) draws 34, then 27).
+Fixed test-only by dropping the extra draw (commit
+eaf2e929); the test now passes locally. (2)
+`game::maps::tests::an_off_map_player_marker_has_no_rotation`
+(rot 4 vs 0): a real port bug — the rot-0 fix checked
+`sprite == PLAYER` after the off-map replacement had
+already shadowed `sprite` with `PLAYER_OFF_MAP`, so
+the condition never fired. Fixed by remembering
+`was_player` before the replacement (commit eaf2e929);
+the test now passes locally. Re-run 46825019037 on
+eaf2e929 FAILURE — failure-identical to the baseline
+run 46819023108 on main 1b5b62e0. Both fail exactly one
+job (`crate tests 1.21.1 (linux)`); the failing-test
+sets are identical (38 = 38, zero differences either
+way). The branch passes 4 more tests than the baseline
+in the horizon-client suite (2478 vs 2474) and 4 more
+in the lib suite (1273 vs 1269), with 10 more ignored
+(the 10 ignored bee tests); horizon-items passes 2
+more (113 vs 111, the goat-horn tests). Both fixed
+tests show `... ok` in the re-run log. Note: main moved
+to 1b5b62e0 while this batch ran (the RReturn 1.21.7
+port merged as dfc39d35); the baseline is on that
+post-merge main, which changed 0 files under
+`versions/1.21.1/` or `pins/1.21.1/`, so the 1.21.1
+failure set is the same as at the batch base bb0e066b.
+Local `cargo check -j 1 -p horizon-items -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (9m10s); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean (4m01s);
+`cargo check -j 1 -p horizon-client --tests` clean
+(3m44s); rustfmt clean on boats.rs (items.rs, bee.rs,
+maps.rs were already clean; mobs.rs is a module root,
+not reformatted).
