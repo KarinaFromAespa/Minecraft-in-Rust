@@ -694,8 +694,8 @@ impl Menu {
                     role: Role::CombineResult,
                 });
                 player(&mut slots);
-                // hasRecipeError.
-                data = 1;
+                // 1.21.1's SmithingMenu adds no data slot; hasRecipeError
+                // is 1.21.2's.
             }
             Kind::Enchanting => {
                 containers[MAIN] = vec![None; 2];
@@ -887,14 +887,13 @@ impl Menu {
             return self.enchant_click(id);
         }
         if self.kind == Kind::Stonecutter {
-            // StonecutterMenu.clickMenuButton: an invalid index is taken too.
-            if self.data[0] == id {
+            // StonecutterMenu.clickMenuButton: only a valid recipe index is
+            // taken; re-pressing the selected recipe re-runs setupResultSlot.
+            if id < 0 || (id as usize) >= self.stone.recipes.len() {
                 return false;
             }
-            if id >= 0 && (id as usize) < self.stone.recipes.len() {
-                self.data[0] = id;
-                self.stone_setup_result(env, id);
-            }
+            self.data[0] = id;
+            self.stone_setup_result(env, id);
             return true;
         }
         if self.kind != Kind::Loom || id < 0 || id as usize >= self.loom_patterns.len() {
@@ -1079,11 +1078,6 @@ impl Menu {
             self.merchant_update(env);
             return;
         }
-        // SmithingMenu.slotsChanged runs for its result container too.
-        if self.kind == Kind::Smithing && self.slots[s].container == RESULT {
-            self.smith_error();
-            return;
-        }
         // CartographyTableMenu: its result container calls slotsChanged too.
         if self.kind == Kind::Cartography && self.slots[s].container != PLAYER {
             self.carto_changed(env);
@@ -1107,10 +1101,10 @@ impl Menu {
             Kind::CrafterBlock => self.crafter_result(env),
             Kind::Anvil => self.anvil_result(env),
             Kind::Enchanting => self.enchant_changed(env),
-            Kind::Smithing => {
-                self.smith_result(env);
-                self.smith_error();
-            }
+            // 1.21.1 has no SmithingMenu.slotsChanged override and no
+            // hasRecipeError: the base ItemCombinerMenu.slotsChanged only
+            // runs createResult.
+            Kind::Smithing => self.smith_result(env),
             _ => {}
         }
     }
@@ -1125,9 +1119,6 @@ impl Menu {
             Kind::Stonecutter => self.stone_changed(env),
             Kind::Cartography => self.carto_changed(env),
             Kind::Merchant => self.merchant_update(env),
-            // ItemCombinerMenu.slotsChanged only for its inputs; the
-            // smithing table's hasRecipeError always.
-            Kind::Smithing => self.smith_error(),
             _ => {}
         }
     }
@@ -1256,13 +1247,6 @@ impl Menu {
         self.containers[RESULT][0] = env
             .station_recipes
             .smithing_result(env.enchantments, a, b, c);
-    }
-
-    /// `SmithingMenu.slotsChanged`'s `hasRecipeError`: every input filled and no result.
-    fn smith_error(&mut self) {
-        let error = self.containers[MAIN].iter().all(Option::is_some)
-            && self.containers[RESULT][0].is_none();
-        self.data[0] = i32::from(error);
     }
 
     /// `CartographyTableMenu.slotsChanged` and `setupResultSlot`: a result
@@ -1465,7 +1449,9 @@ impl Menu {
                         .is_some_and(|m| m.contains(&*stack.item))
             }
             Role::Ingredient => env.brewing.is_reagent(stack),
-            Role::BrewFuel => crate::brewing::brewing_fuel(env.items, stack).is_some(),
+            // BrewingStandMenu$FuelSlot.mayPlaceItem in 1.21.1 takes blaze
+            // powder only; the brewing_fuel tag is 1.21.2's.
+            Role::BrewFuel => &*stack.item == "minecraft:blaze_powder",
             Role::LoomBanner => Self::is_banner(stack),
             Role::LoomDye => env.banners.loom_dye(env.items, stack).is_some(),
             Role::LoomPattern => env.banners.is_pattern_item(env.items, stack),
@@ -1785,7 +1771,10 @@ impl Menu {
                     a
                 });
             self.put(env, 1, addition);
-        } else if !self.anvil.only_renaming {
+        } else {
+            // 1.21.1's onTake clears the right input whenever no material
+            // was spent, even for a rename-only take; the onlyRenaming
+            // exemption is 1.21.2's.
             self.put(env, 1, None);
         }
         self.data[0] = 0;
@@ -1955,7 +1944,9 @@ impl Menu {
             .find_with(&grid, n, &map_scale)
             .map(|(id, _)| env.recipes.remainders(id, &grid, n))
             .unwrap_or_else(|| {
-                // CraftingRecipe.defaultCraftingReminder
+                // Recipe.getRemainingItems: 1.21.1 has no
+                // CraftingRecipe.defaultCraftingReminder; the per-item
+                // remainder is the base recipe default.
                 grid.iter()
                     .map(|cell| {
                         cell.as_ref().and_then(|stack| {
@@ -2054,9 +2045,8 @@ impl Menu {
         let have = self.slot(s).map_or(0, |c| c.count);
         let max = self.slot_max(env, s, stack);
         let transferable = amount.min(stack.count).min(max.saturating_sub(have));
-        if transferable == 0 {
-            return;
-        }
+        // 1.21.1's safeInsert has no early return: even when nothing moves
+        // it still calls setByPlayer, which re-runs setChanged on the slot.
         match self.slot(s).cloned() {
             None => {
                 let part = split(stack, transferable);
@@ -2323,7 +2313,7 @@ impl Menu {
                     if !self.move_to(env, &mut stack, 5, 41, true) {
                         return None;
                     }
-                } else if crate::brewing::brewing_fuel(env.items, &clicked).is_some() {
+                } else if &*clicked.item == "minecraft:blaze_powder" {
                     let moved = self.move_to(env, &mut stack, 4, 5, false);
                     if moved
                         || (env.brewing.is_reagent(&stack)
@@ -3509,9 +3499,11 @@ pub(crate) mod tests {
         test(&env, &mut menu);
     }
 
-    /// `BrewingStandMenu.FuelSlot` and `quickMoveStack` use the same component.
+    /// `BrewingStandMenu.FuelSlot.mayPlaceItem` in 1.21.1 takes blaze powder
+    /// only: a `minecraft:brewing_fuel` component on another item does not
+    /// count (the tag is 1.21.2's).
     #[test]
-    fn brewing_fuel_slot_and_quick_move_use_stack_components() {
+    fn brewing_fuel_slot_takes_blaze_powder_only() {
         let items = Items::for_tests(Default::default());
         let root = std::path::Path::new("");
         let recipes = Recipes::empty();
@@ -3533,18 +3525,18 @@ pub(crate) mod tests {
             limited_crafting: false,
             known_recipes: None,
         };
+        let powder = ItemStack::new("minecraft:blaze_powder", 2);
+        let mut menu = Menu::new(Kind::Brewing);
+        assert!(menu.may_place(&env, 4, &powder));
+        menu.set_slot(&env, 5, Some(powder));
+        assert_eq!(menu.quick_move_landing(&env, 5), vec![4]);
         let mut fuel = ItemStack::new("minecraft:stone", 2);
         fuel.data_mut().set_loot_component(
             "minecraft:brewing_fuel",
             &serde_json::json!({"uses": 7, "speed_multiplier": 2.5}),
         );
-        let mut menu = Menu::new(Kind::Brewing);
-        assert!(menu.may_place(&env, 4, &fuel));
+        assert!(!menu.may_place(&env, 4, &fuel));
         menu.set_slot(&env, 5, Some(fuel));
-        assert_eq!(menu.quick_move_landing(&env, 5), vec![4]);
-        let ordinary = ItemStack::new("minecraft:stone", 2);
-        assert!(!menu.may_place(&env, 4, &ordinary));
-        menu.set_slot(&env, 5, Some(ordinary));
         assert!(!menu.quick_move_landing(&env, 5).contains(&4));
     }
 
@@ -3738,6 +3730,52 @@ pub(crate) mod tests {
                 .sum();
             assert_eq!(made, 60);
             assert_eq!(menu.sounds, ["minecraft:ui.stonecutter.take_result"]);
+        });
+    }
+
+    /// `StonecutterMenu.clickMenuButton`: only a valid recipe index is
+    /// taken, and re-pressing the selected recipe takes it again.
+    #[test]
+    fn stonecutter_button_takes_only_valid_recipe_indices() {
+        with_menu(Kind::Stonecutter, |env, menu| {
+            menu.creative = false;
+            menu.set_slot(env, 0, stack("granite", 60));
+            assert_eq!(menu.data[0], -1);
+            let polished = menu
+                .stone
+                .recipes
+                .iter()
+                .position(|&r| {
+                    &*env.station_recipes.stonecutting[r].result.item
+                        == "minecraft:polished_granite"
+                })
+                .expect("granite cuts into polished granite");
+            let count = menu.stone.recipes.len() as i32;
+            assert!(!menu.button(env, count));
+            assert!(!menu.button(env, -1));
+            assert_eq!(menu.data[0], -1);
+            assert!(menu.button(env, polished as i32));
+            assert_eq!(menu.data[0], polished as i32);
+            // Re-pressing the selected recipe takes it again.
+            assert!(menu.button(env, polished as i32));
+            assert_eq!(menu.data[0], polished as i32);
+        });
+    }
+
+    /// 1.21.1 has no `SmithingMenu.slotsChanged` override and no
+    /// `hasRecipeError`: the menu has no data slot at all, and filling the
+    /// inputs without a result changes nothing.
+    #[test]
+    fn smithing_filled_inputs_without_a_result_change_no_data_slot() {
+        with_menu(Kind::Smithing, |env, menu| {
+            menu.creative = false;
+            menu.set_slot(env, 0, stack("netherite_upgrade_smithing_template", 1));
+            menu.set_slot(env, 1, stack("diamond_sword", 1));
+            menu.set_slot(env, 2, stack("diamond", 1));
+            // No recipe matches: the trim needs an armour base and the
+            // transform needs a netherite ingot.
+            assert_eq!(menu.slot(3), None);
+            assert!(menu.data.is_empty());
         });
     }
 
@@ -3989,6 +4027,34 @@ pub(crate) mod tests {
             assert!((0..36).all(|i| menu.player_item(i).is_none()));
             assert!(menu.anvil_craft.is_none() && menu.dropped.is_empty());
         }
+    }
+
+    /// `AnvilMenu.onTake` in 1.21.1 clears the right input even for a
+    /// rename-only take, when no material was spent.
+    #[test]
+    fn a_rename_only_anvil_take_consumes_the_right_input() {
+        with_menu(Kind::Anvil, |env, menu| {
+            menu.creative = false;
+            menu.levels = 10;
+            menu.set_slot(env, 0, stack("diamond_sword", 1));
+            menu.set_slot(env, 1, stack("diamond_sword", 1));
+            assert!(menu.rename(env, "Excalibur"));
+            assert_eq!(menu.data[0], 1);
+            assert!(menu.anvil.only_renaming);
+            assert_eq!(menu.anvil.repair_count, 0);
+            assert_eq!(
+                menu.slot(2).and_then(|s| s.custom_name()).as_deref(),
+                Some("Excalibur")
+            );
+            menu.click(env, 2, 0, Input::Pickup).unwrap();
+            assert_eq!(menu.slot(0), None);
+            assert_eq!(menu.slot(1), None);
+            assert_eq!(menu.data[0], 0);
+            assert_eq!(
+                menu.carried.as_ref().map(|s| &*s.item),
+                Some("minecraft:diamond_sword")
+            );
+        });
     }
 
     /// A mod menu type: three slots, then a result (slot 3).

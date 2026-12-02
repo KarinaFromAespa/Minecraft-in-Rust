@@ -389,10 +389,13 @@ fn handle_eating(m: &mut Mob, w: &MobWorld, events: &mut Vec<MobEvent>) {
     }
     let count = st(m).eat;
     if count > 80 && rnd(m, 20) == 1 {
+        // `Panda.isFoodOrCake`: bamboo (the `panda_food` tag) or cake.
+        // 1.21.1 has no `panda_eats_from_ground` tag — that is 1.21.2's.
         let eats_from_ground = m.extra.main_hand.as_deref().is_some_and(|item| {
-            w.items
-                .and_then(|i| i.item_tags.get("minecraft:panda_eats_from_ground"))
-                .is_some_and(|tag| tag.contains(item))
+            item == "minecraft:cake"
+                || w.items
+                    .and_then(|i| i.item_tags.get("minecraft:panda_food"))
+                    .is_some_and(|tag| tag.contains(item))
         });
         if count > 100 && eats_from_ground {
             super::drops::clear_slot(m, "mainhand");
@@ -534,7 +537,10 @@ pub fn texture(m: &Mob) -> String {
         (true, g) => format!("entity/panda/{g}_panda_baby"),
     }
 }
-/// What `PandaRenderState` gives `PandaModel.setupAnim`.
+/// What `PandaModel.setupAnim` reads: the unhappy, sneeze, eat and scared
+/// flags and the three amounts `prepareMobModel` takes from the panda.
+/// (1.21.1 has no `PandaRenderState` — that is 1.21.2's; the model reads
+/// the entity directly.)
 pub fn pose(m: &Mob, partial: f32) -> Pose {
     let Some(s) = get(m) else {
         return Pose::default();
@@ -563,7 +569,9 @@ pub fn rotations(m: &Mob, partial: f32) -> glam::Mat4 {
         return Mat4::IDENTITY;
     };
     let baby = m.is_baby();
-    let x_rot = m.previous_head_pitch + (m.head_pitch - m.previous_head_pitch) * partial;
+    // `PandaRenderer.setupRotations` reads the live pitch (`getXRot()`),
+    // not the lerped one (the lerp is 1.21.2's `extractRenderState` form).
+    let x_rot = m.head_pitch;
     let mut t = Mat4::IDENTITY;
     let translate = |y: f32| Mat4::from_translation(Vec3::new(0.0, y, 0.0));
     let tilt = |degrees: f32| Mat4::from_rotation_x(degrees.to_radians());
@@ -600,7 +608,10 @@ pub fn rotations(m: &Mob, partial: f32) -> glam::Mat4 {
     if sit > 0.0 {
         t = t * translate(0.8 * sit) * tilt(lerp(sit, x_rot, x_rot + 90.0)) * translate(-sit);
         if s.scared {
-            let age = m.age as f32 + partial;
+            // `tickCount`, not the age in ticks: 1.21.1 shakes on the whole
+            // tick count, with no partial tick (1.21.2's `ageInTicks` form
+            // adds it).
+            let age = m.age as f32;
             let shake = (jmath::cos(f64::from(age * 1.25))
                 * std::f64::consts::PI
                 * f64::from(0.05_f32)) as f32;
@@ -1108,6 +1119,93 @@ mod freeze_panic_tests {
             );
             m.last_damage = Some((super::super::Damage::of(cause), i64::from(m.age)));
             assert!(environmental(&m), "{cause:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod setup_rotations_1211_tests {
+    use super::*;
+    use crate::mobs::world::with_test_world;
+
+    fn sitting_panda() -> Mob {
+        let kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        let mut m = Mob::new(
+            1,
+            std::sync::Arc::new(kind),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        let mut s = State::default();
+        s.sit_amount = [1.0, 1.0];
+        m.extra.panda = Some(Box::new(s));
+        m
+    }
+
+    /// `PandaRenderer.setupRotations` (1.21.1) reads the live `getXRot()`:
+    /// the previous tick's pitch must not move the sit tilt.
+    #[test]
+    fn sit_tilt_uses_the_live_pitch() {
+        let mut m = sitting_panda();
+        m.head_pitch = 30.0;
+        m.previous_head_pitch = 10.0;
+        let tilted = rotations(&m, 0.5);
+        m.previous_head_pitch = 30.0;
+        assert_eq!(tilted, rotations(&m, 0.5));
+    }
+
+    /// `PandaRenderer.setupRotations` (1.21.1) shakes on `tickCount`, with
+    /// no partial tick: the scared matrix at partial 0.5 is the one at 0.
+    #[test]
+    fn scared_shake_uses_the_whole_tick_count() {
+        let mut m = sitting_panda();
+        m.age = 0;
+        m.head_pitch = 0.0;
+        m.previous_head_pitch = 0.0;
+        st(&mut m).scared = true;
+        assert_eq!(rotations(&m, 0.0), rotations(&m, 0.5));
+    }
+
+    /// `Panda.handleEating` (1.21.1) ends a meal of bamboo or cake past 100
+    /// ticks with an empty mouth and the panda up; anything else stays held.
+    /// Needs the prepared 1.21.1 data (the `panda_food` tag); without it
+    /// there is nothing to run against.
+    #[test]
+    fn a_meal_of_bamboo_or_cake_ends_with_an_empty_mouth() {
+        let ran = with_test_world(&[], |w, types| {
+            for (item, clears) in [
+                ("minecraft:bamboo", true),
+                ("minecraft:cake", true),
+                ("minecraft:stone", false),
+            ] {
+                let mut m = Mob::new(
+                    1,
+                    std::sync::Arc::new(types.types["minecraft:panda"].clone()),
+                    horizon_core::geometry::Vec3::ZERO,
+                    0.0,
+                );
+                sit(&mut m, true);
+                hold(&mut m, item, 1, false);
+                st(&mut m).eat = 101;
+                let mut events = Vec::new();
+                for _ in 0..500 {
+                    handle_eating(&mut m, w, &mut events);
+                    if !is_eating(&m) {
+                        break;
+                    }
+                }
+                assert!(!is_eating(&m), "{item}: the meal never ended");
+                assert_eq!(
+                    m.extra.main_hand.is_none(),
+                    clears,
+                    "{item}: mouth cleared = {}, expected {clears}",
+                    m.extra.main_hand.is_none()
+                );
+                assert_eq!(!is_sitting(&m), clears, "{item}: sitting");
+            }
+        });
+        if !ran {
+            return;
         }
     }
 }

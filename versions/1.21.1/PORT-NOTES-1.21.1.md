@@ -1286,3 +1286,168 @@ worker also executed `cargo test -p
 horizon-client-lib --lib mobs::anim` locally: 22
 passed, 0 failed. The item-33 pinning test was
 executed locally too (1 passed) after the fix.
+
+## Rank 2, batch 6: items 36–40 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported; rank 2 is 30/407. Verdicts and evidence live
+in `versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar claim
+of every item. Setup: worker worktrees were created
+with full detached checkouts (the batch-4 lesson —
+all five verified 0 status lines); a branch can only
+be checked out in one worktree, so the workers are
+detached and the coordinator worktree holds the
+branch.
+
+- **Item 36 (menu.rs, ported — 5 changes).**
+  Stonecutter `clickMenuButton` returns false on an
+  invalid index and true + `setupResultSlot` on a
+  valid one (re-pressing the selected recipe re-runs
+  it); the old code had the returns backwards, which
+  also fired a bogus native hook in
+  `lan_stations.rs` on invalid clicks. Smithing
+  `hasRecipeError` removed entirely (absent in 1.21.1;
+  the 1.21.2 ctor adds the `DataSlot`) and smithing
+  menus now have zero data slots (every remaining
+  `data[0]` access in the crate is kind-gated).
+  Anvil rename-only take always clears the right
+  input (1.21.2 gates the clear on `!onlyRenaming`).
+  Brewing fuel slot is blaze-powder-only
+  (`brewing_fuel` tag exists only in the 1.21.2 jar;
+  blaze powder has no `brewing_fuel` component in
+  1.21.1 data, so the old check rejected it outright).
+  `safeInsert` dropped the 1.21.2 transferable==0
+  early return. Doc: `defaultCraftingReminder` is
+  1.21.2-only; the 1.21.1 equivalent is
+  `Recipe.getRemainingItems`. `CraftingRecipe$1`
+  removed flag correct (absent in 1.21.1). Tests:
+  brewing fuel test updated to the id form; 3 new
+  pinning tests (stonecutter indices, smithing no
+  data slot, anvil rename take). Carried:
+  `stations.rs` anvil `only_renaming` output +
+  `isValidRepairItem` call shape; brewing stand-tick
+  fuel via component-based `brewing_fuel()`
+  (`brewing.rs` + game brewing code); `items.rs`/
+  `enchant.rs` `brewing_fuel` field.
+- **Item 37 (dedicated.rs, ported — 1 change).**
+  Pause-when-empty removed: 1.21.1 `MinecraftServer`
+  has no `emptyTicks`/`pauseWhileEmptySeconds` and
+  `DedicatedServerProperties` has no
+  `pauseWhenEmptySeconds` (all present in 1.21.2);
+  the dedicated loop now always ticks the world.
+  `pause_when_empty_seconds` and `paused` are kept
+  (read by `management.rs`/`status.rs`, now inert).
+  Doc corrections: `isAutoSave`/`setAutoSave` exist
+  in neither jar (save-off/on set per-level
+  `ServerLevel.noSave`); `autoSave` is a 1.21.2-only
+  private extraction of 1.21.1's inline `tickServer`
+  block; `tickConnection` is 1.21.2's name for
+  1.21.1 `tickChildren`'s console-input step. Test:
+  `save_off_and_on_report_whether_the_flag_changed`.
+  Carried: spawn-animals/spawn-npcs not honoured
+  (1.21.1 properties + `isSpawningAnimals`/
+  `areNpcsEnabled`, removed in 1.21.2; fix in
+  `game/natural_spawning.rs` + `horizon-server-files`
+  properties); save-off still suppresses player saves
+  (needs per-level `noSave` in `autosave.rs`/
+  `levels.rs`); the pause property + management
+  endpoint are now inert.
+- **Item 38 (piglins.rs, ported — 3 changes).**
+  `wearing_gold` now matches the four golden armour
+  ids directly — the `piglin_safe_armor` tag does not
+  exist in 1.21.1 data, so it always returned false
+  and piglins attacked gold-armored players.
+  `canReplaceCurrentItem` now uses loved OR crossbow
+  (`PIGLIN_PREFERRED_WEAPONS`/`getPreferredWeaponType`
+  appear in neither jar) with the adult
+  crossbow-retention rule. `piglin_slot` derives
+  armour slots from the `minecraft:armor` modifier
+  slot group (`equippable` component absent from
+  1.21.1 `DataComponents`), elytra = chest, shield =
+  offhand. Coordinator fix: two E0308s in
+  `keeps_crossbow` (`Arc<str>` vs `&str`) fixed by
+  deref. Tests: 4 `piglin_replace` tests updated; new
+  `an_adult_keeps_its_crossbow`; 2 new ignored tests
+  (`wearing_gold`, armor slot). Carried:
+  `mobs/piglin.rs` `stop_admiring` misses `wasHurtBy`
+  `stopHoldingOffHandItem(piglin, false)`; the shared
+  `equip::can_replace_current_item` MainHand branch
+  is damage-only (vanilla has Sword/Bow/Crossbow/
+  Digger branches); `mob_looting.rs`
+  `preferred_weapon_tag` is the same 26.3-only
+  concept for skeletons/drowned; tree-wide: 1.21.1
+  `items.json` has no `equippable`/`glider`/
+  `blocks_attacks` components.
+- **Item 39 (explosion.rs, ported — 1 change).**
+  The 1.21.2-only blast gates are gone:
+  `BlockAttachedEntity.ignoreExplosion` and
+  `VehicleEntity.ignoreExplosion` exist only in
+  1.21.2, and 1.21.1 `ArmorStand.hurt` has no
+  mob-griefing gate. `blast_spares_decorations` now
+  always returns false and `vehicles_ignore` is
+  false, so a mob-caused blast with mobGriefing off
+  breaks paintings/frames/stands and wrecks boats/
+  carts in reach, as in 1.21.1. The test pinning the
+  1.21.2 behaviour was deleted (same precedent as
+  item 24). Doc: `ServerExplosion.*` cites corrected
+  to `Explosion.*`. New ignored test
+  `a_mob_blast_breaks_decorations_and_wrecks_boats_
+  with_griefing_off`. This settles item 24's carried
+  question (the `vehicles_ignore` override does go).
+  Carried: `wind.rs:303` still sets `vehicles_ignore`
+  for wind bursts (field in `game/entity.rs:50`;
+  remove when both sites are false);
+  `explosion_breaks_frames` guard now dead;
+  pre-existing: the entity loop skips an entity at
+  the exact blast centre in vanilla but Rust hurts
+  it, and Rust uses a <1e-4 threshold where vanilla
+  normalises any non-zero direction.
+- **Item 40 (panda.rs, ported — 3 changes).**
+  `handle_eating`'s end-of-meal predicate is now
+  `isFoodOrCake` (cake or the `panda_food` tag) — the
+  `panda_eats_from_ground` tag does not exist in
+  1.21.1 data, so a panda eating past 100 ticks never
+  dropped the item or stopped sitting. Sit/back tilt
+  uses the live pitch (1.21.1 `setupRotations` reads
+  raw `getXRot()`); the scared shake uses the whole
+  tick count (`cos(tickCount * 1.25)`). Doc:
+  `PandaRenderState` does not exist in 1.21.1
+  (removed flag correct). Tests: 3 new pinning tests
+  (live pitch, whole-tick shake, meal ends with an
+  empty mouth; the last needs prepared data, CI-only).
+  Carried: `game/pandas.rs` uses the same 1.21.2-only
+  tag for pickup and the SitGoal food scan (pandas
+  never pick up bamboo/cake from the ground at this
+  pin); baby panda texture paths have no jar
+  counterpart (pre-existing).
+
+CI (batch 6): crate-tests run 46790781319 on docs head
+0ba5af6d FAILURE — failure-identical to the main
+baseline run 46790795663 on main c6b5a61b. Both fail
+exactly one job (`crate tests 1.21.1 (linux)`); the
+failing-test sets are identical (38 = 38, zero
+differences either way, same 4 suites: 10 + 3 + 4 +
+21). The branch passes 7 more tests than the baseline
+(2474 vs 2468 in the horizon-client suite, 1269 vs
+1268 in the lib suite) with 3 more ignored: all 8
+runnable new pinning tests pass in CI (including the
+meal test, which runs with prepared resources there),
+the 3 new ignored tests are ignored as designed, and
+the deleted 1.21.2-pinning explosion test accounts
+for +7 rather than +8. Local `cargo check -j 1 -p
+horizon-world -p horizon-client --lib` clean, 0 errors
+/ 0 warnings (first run caught 2 E0308s in the
+item-38 `keeps_crossbow` comparisons, fixed by the
+coordinator by deref); `cargo check -j 1 -p
+horizon-client-lib --lib --tests` clean, 0 errors / 0
+warnings; `cargo check -j 1 -p horizon-client --tests`
+clean, 0 errors / 0 warnings (the game test target,
+covering the new dedicated/piglins/explosion tests).
+rustfmt clean on the three touched leaf files
+(piglins.rs, explosion.rs, panda.rs); menu.rs and
+dedicated.rs are module roots (pre-existing drift,
+not reformatted).
