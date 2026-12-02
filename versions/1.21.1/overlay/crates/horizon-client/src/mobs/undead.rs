@@ -1404,7 +1404,9 @@ mod conversion_tests {
 mod trident_tests {
     use super::ranged_attack_uncertainty;
     use super::{Cx, Mob, MobEvent, Who, drowned_throw};
+    use crate::mobs::gear;
     use crate::mobs::world::{test_player, with_test_world};
+    use horizon_core::geometry::Vec3;
     use horizon_core::random::LegacyRandom;
     use std::sync::Arc;
 
@@ -1430,9 +1432,9 @@ mod trident_tests {
             let kind = Arc::new(types.types["minecraft:drowned"].clone());
             let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
             m.extra.set_main_hand(Some("minecraft:trident".into()));
-            super::gear::set(
+            gear::set(
                 &mut m,
-                super::gear::MAIN,
+                gear::MAIN,
                 vec![(Arc::from("minecraft:loyalty"), 3)],
             );
             m.ai.target = Some(Who::Player);
@@ -1451,7 +1453,7 @@ mod trident_tests {
                     _ => None,
                 })
                 .expect("the drowned threw a trident");
-            let stack = thrown.item.as_ref().expect("the trident carries its stack");
+            let stack = &thrown.pickup_item;
             assert_eq!(&*stack.item, "minecraft:trident");
             assert!(
                 stack.enchantments().is_empty(),
