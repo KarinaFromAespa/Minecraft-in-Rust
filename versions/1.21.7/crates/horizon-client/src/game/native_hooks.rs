@@ -3174,6 +3174,12 @@ impl Game<'_> {
     /// Button `button` of mod `mod_id`'s settings page was clicked.
     pub(super) fn native_settings_click(&mut self, mod_id: &str, button: usize) {
         mod_api::dispatch_settings_click(self, mod_api::mods(), mod_id, button);
+        // RReturn's settings page writes through `Host::set_setting`; reload
+        // the runtime state so the in-memory settings follow the click. There
+        // is no `native_setting_changed` hook in 1.21.7.
+        if mod_id == "rreturn" {
+            super::autosave::rreturn::load_saved_settings(self);
+        }
     }
     /// The player did `event` on mod `mod_id`'s panel (`native_panel_items`):
     /// act on it when it is yours. API 2.

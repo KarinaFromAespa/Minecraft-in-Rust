@@ -3777,6 +3777,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rreturn-api"
+version = "0.2.0"
+dependencies = [
+ "horizon-client",
+ "serde_json",
+]
+
+[[package]]
 name = "rusqlite"
 version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

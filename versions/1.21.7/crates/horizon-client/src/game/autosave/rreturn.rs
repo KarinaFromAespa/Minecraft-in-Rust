@@ -11,7 +11,8 @@ use crate::game::{
     minecarts::Minecart,
     tnt::PrimedTnt,
 };
-use mod_api::{KeyAction, WorldPhase};
+use crate::mod_api::WorldPhase;
+use horizon_client_input::keymapping::KeyAction;
 use crate::game::dragon::rreturn_dragon::{DragonExt, FightExt};
 use crate::game::end::rreturn_end::EndExt;
 use crate::game::fishing::rreturn_fishing::{GameFishingExt, HookExt};
@@ -9890,32 +9891,32 @@ pub fn load_saved_settings(game: &Game<'_>) {
         s.parse::<f64>().ok().map(|v| v as i32).or_else(|| s.parse::<i32>().ok())
     };
     let auto_save = game
-        .setting(MOD_ID, "auto_save")
+        .native_setting(MOD_ID, "auto_save")
         .map(|v| v != "false");
     let adaptive = game
-        .setting(MOD_ID, "adaptive_mode")
+        .native_setting(MOD_ID, "adaptive_mode")
         .map(|v| v != "false");
     let interval = game
-        .setting(MOD_ID, "fixed_interval_sec")
+        .native_setting(MOD_ID, "fixed_interval_sec")
         .and_then(|v| parse_num(&v));
     let mode = game
-        .setting(MOD_ID, "anchor_mode")
+        .native_setting(MOD_ID, "anchor_mode")
         .map(|v| AnchorMode::by_id(&v));
     let cooldown = game
-        .setting(MOD_ID, "rollback_cooldown_sec")
+        .native_setting(MOD_ID, "rollback_cooldown_sec")
         .and_then(|v| parse_num(&v));
     let boss_save = game
-        .setting(MOD_ID, "save_on_boss_defeat")
+        .native_setting(MOD_ID, "save_on_boss_defeat")
         .map(|v| v != "false");
-    let logs = game.setting(MOD_ID, "logs").map(|v| v == "true");
+    let logs = game.native_setting(MOD_ID, "logs").map(|v| v == "true");
     let f3_hitboxes = game
-        .setting(MOD_ID, "f3_loop_hitboxes")
+        .native_setting(MOD_ID, "f3_loop_hitboxes")
         .map(|v| v != "false");
     let dev_mode = game
-        .setting(MOD_ID, "dev_mode")
+        .native_setting(MOD_ID, "dev_mode")
         .map(|v| v == "true");
     let scrub_enabled = game
-        .setting(MOD_ID, "scrub_enabled")
+        .native_setting(MOD_ID, "scrub_enabled")
         .map(|v| v == "true" || v == "1");
 
     let json_cfg = fs::read_to_string(Path::new("config").join("rreturn.json"))
@@ -10042,17 +10043,17 @@ pub fn load_saved_settings(game: &Game<'_>) {
 
 pub fn save_current_settings(game: &Game<'_>) {
     with_state(|st| {
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "auto_save",
             if st.auto_save { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "adaptive_mode",
             if st.adaptive_mode { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "fixed_interval_sec",
             &st.fixed_interval_sec.to_string(),
@@ -10063,13 +10064,13 @@ pub fn save_current_settings(game: &Game<'_>) {
             AnchorMode::Everyone => "2",
             AnchorMode::Rotating => "3",
         };
-        game.set_setting(MOD_ID, "anchor_mode", mode_idx);
-        game.set_setting(
+        game.native_set_setting(MOD_ID, "anchor_mode", mode_idx);
+        game.native_set_setting(
             MOD_ID,
             "rollback_cooldown_sec",
             &st.anchor.rollback_cooldown_seconds.to_string(),
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "save_on_boss_defeat",
             if st.save_on_boss_defeat {
@@ -10078,18 +10079,18 @@ pub fn save_current_settings(game: &Game<'_>) {
                 "false"
             },
         );
-        game.set_setting(MOD_ID, "logs", if st.logs { "true" } else { "false" });
-        game.set_setting(
+        game.native_set_setting(MOD_ID, "logs", if st.logs { "true" } else { "false" });
+        game.native_set_setting(
             MOD_ID,
             "f3_loop_hitboxes",
             if st.f3_loop_hitboxes { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "dev_mode",
             if st.dev_mode { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "scrub_enabled",
             if st.scrub_enabled { "true" } else { "false" },
@@ -20260,15 +20261,12 @@ pub fn get_perf_report_json() -> String {
 }
 
 
-pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
-    if !game.playing() {
+pub fn handle_key(game: &mut Game<'_>, key: &str, action: KeyAction) {
+    if !game.native_playing() {
         return;
     }
 
-    let scrub_key = game
-        .mod_key(MOD_ID, "scrub")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.u".to_owned());
+    let scrub_key = game.native_mod_key(MOD_ID, "scrub", "key.keyboard.u");
 
     let is_scrub_key = key == scrub_key
         || key.eq_ignore_ascii_case("key.keyboard.u")
@@ -20276,13 +20274,13 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
 
     if is_scrub_key {
         if !with_state(|st| st.scrub_enabled) {
-            if matches!(action, mod_api::KeyAction::Press) {
+            if matches!(action, KeyAction::Press) {
                 mod_chat(game, &tr("command.rreturn.scrub.disabled"));
             }
             return;
         }
         match action {
-            mod_api::KeyAction::Press => {
+            KeyAction::Press => {
                 if is_scrubbing() {
                     commit_scrub(game);
                 } else {
@@ -20290,7 +20288,7 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
                 }
                 return;
             }
-            mod_api::KeyAction::Release => {
+            KeyAction::Release => {
                 if is_held_scrub(300) {
                     commit_scrub(game);
                 }
@@ -20302,23 +20300,23 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
 
     if is_scrubbing() {
         if (key == "key.keyboard.enter" || key == "key.keyboard.keypad_enter")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             commit_scrub(game);
             return;
         }
-        if key == "key.keyboard.escape" && matches!(action, mod_api::KeyAction::Press) {
+        if key == "key.keyboard.escape" && matches!(action, KeyAction::Press) {
             cancel_scrub(game);
             return;
         }
         if (key == "key.keyboard.left" || key == "key.keyboard.a")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             step_scrub_ticks(-1.0);
             return;
         }
         if (key == "key.keyboard.right" || key == "key.keyboard.d")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             step_scrub_ticks(1.0);
             return;
@@ -20327,22 +20325,13 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
         return;
     }
 
-    let pressed = matches!(action, mod_api::KeyAction::Press);
+    let pressed = matches!(action, KeyAction::Press);
     if !pressed {
         return;
     }
-    let save_key = game
-        .mod_key(MOD_ID, "save")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f6".to_owned());
-    let load_key = game
-        .mod_key(MOD_ID, "load")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f7".to_owned());
-    let mode_key = game
-        .mod_key(MOD_ID, "anchor_menu")
-        .map(|(k, _)| k)
-        .unwrap_or_else(|| "key.keyboard.f8".to_owned());
+    let save_key = game.native_mod_key(MOD_ID, "save", "key.keyboard.f6");
+    let load_key = game.native_mod_key(MOD_ID, "load", "key.keyboard.f7");
+    let mode_key = game.native_mod_key(MOD_ID, "anchor_menu", "key.keyboard.f8");
 
     if key == save_key {
         if let Some(server) = &game.integrated {

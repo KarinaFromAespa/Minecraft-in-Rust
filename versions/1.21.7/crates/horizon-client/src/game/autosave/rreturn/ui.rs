@@ -13,32 +13,32 @@ pub fn load_saved_settings(game: &Game<'_>) {
         s.parse::<f64>().ok().map(|v| v as i32).or_else(|| s.parse::<i32>().ok())
     };
     let auto_save = game
-        .setting(MOD_ID, "auto_save")
+        .native_setting(MOD_ID, "auto_save")
         .map(|v| v != "false");
     let adaptive = game
-        .setting(MOD_ID, "adaptive_mode")
+        .native_setting(MOD_ID, "adaptive_mode")
         .map(|v| v != "false");
     let interval = game
-        .setting(MOD_ID, "fixed_interval_sec")
+        .native_setting(MOD_ID, "fixed_interval_sec")
         .and_then(|v| parse_num(&v));
     let mode = game
-        .setting(MOD_ID, "anchor_mode")
+        .native_setting(MOD_ID, "anchor_mode")
         .map(|v| AnchorMode::by_id(&v));
     let cooldown = game
-        .setting(MOD_ID, "rollback_cooldown_sec")
+        .native_setting(MOD_ID, "rollback_cooldown_sec")
         .and_then(|v| parse_num(&v));
     let boss_save = game
-        .setting(MOD_ID, "save_on_boss_defeat")
+        .native_setting(MOD_ID, "save_on_boss_defeat")
         .map(|v| v != "false");
-    let logs = game.setting(MOD_ID, "logs").map(|v| v == "true");
+    let logs = game.native_setting(MOD_ID, "logs").map(|v| v == "true");
     let f3_hitboxes = game
-        .setting(MOD_ID, "f3_loop_hitboxes")
+        .native_setting(MOD_ID, "f3_loop_hitboxes")
         .map(|v| v != "false");
     let dev_mode = game
-        .setting(MOD_ID, "dev_mode")
+        .native_setting(MOD_ID, "dev_mode")
         .map(|v| v == "true");
     let scrub_enabled = game
-        .setting(MOD_ID, "scrub_enabled")
+        .native_setting(MOD_ID, "scrub_enabled")
         .map(|v| v == "true" || v == "1");
 
     let json_cfg = fs::read_to_string(Path::new("config").join("rreturn.json"))
@@ -165,17 +165,17 @@ pub fn load_saved_settings(game: &Game<'_>) {
 
 pub fn save_current_settings(game: &Game<'_>) {
     with_state(|st| {
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "auto_save",
             if st.auto_save { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "adaptive_mode",
             if st.adaptive_mode { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "fixed_interval_sec",
             &st.fixed_interval_sec.to_string(),
@@ -186,13 +186,13 @@ pub fn save_current_settings(game: &Game<'_>) {
             AnchorMode::Everyone => "2",
             AnchorMode::Rotating => "3",
         };
-        game.set_setting(MOD_ID, "anchor_mode", mode_idx);
-        game.set_setting(
+        game.native_set_setting(MOD_ID, "anchor_mode", mode_idx);
+        game.native_set_setting(
             MOD_ID,
             "rollback_cooldown_sec",
             &st.anchor.rollback_cooldown_seconds.to_string(),
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "save_on_boss_defeat",
             if st.save_on_boss_defeat {
@@ -201,18 +201,18 @@ pub fn save_current_settings(game: &Game<'_>) {
                 "false"
             },
         );
-        game.set_setting(MOD_ID, "logs", if st.logs { "true" } else { "false" });
-        game.set_setting(
+        game.native_set_setting(MOD_ID, "logs", if st.logs { "true" } else { "false" });
+        game.native_set_setting(
             MOD_ID,
             "f3_loop_hitboxes",
             if st.f3_loop_hitboxes { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "dev_mode",
             if st.dev_mode { "true" } else { "false" },
         );
-        game.set_setting(
+        game.native_set_setting(
             MOD_ID,
             "scrub_enabled",
             if st.scrub_enabled { "true" } else { "false" },

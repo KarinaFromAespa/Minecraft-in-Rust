@@ -1,4 +1,5 @@
 use crate::game::Game;
-fn hook_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
+use horizon_client_input::keymapping::KeyAction;
+fn hook_key(game: &mut Game<'_>, key: &str, action: KeyAction) {
     crate::game::autosave::rreturn::handle_key(game, key, action);
 }

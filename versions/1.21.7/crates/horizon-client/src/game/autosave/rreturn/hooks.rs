@@ -1,4 +1,5 @@
 use super::super::{native_lifecycle::WorldPhase, Game};
+use horizon_client_input::keymapping::KeyAction;
 use super::adaptive::tick_autosave_on_server;
 use super::capture::create_checkpoint_on_server;
 use super::hydration::hydrate_slot_from_disk_on_server;
@@ -21,7 +22,7 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
+pub fn handle_key(game: &mut Game<'_>, key: &str, action: KeyAction) {
     if !game.native_playing() {
         return;
     }
@@ -34,13 +35,13 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
 
     if is_scrub_key {
         if !with_state(|st| st.scrub_enabled) {
-            if matches!(action, mod_api::KeyAction::Press) {
+            if matches!(action, KeyAction::Press) {
                 mod_chat(game, &tr("command.rreturn.scrub.disabled"));
             }
             return;
         }
         match action {
-            mod_api::KeyAction::Press => {
+            KeyAction::Press => {
                 if is_scrubbing() {
                     commit_scrub(game);
                 } else {
@@ -48,7 +49,7 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
                 }
                 return;
             }
-            mod_api::KeyAction::Release => {
+            KeyAction::Release => {
                 if is_held_scrub(300) {
                     commit_scrub(game);
                 }
@@ -60,23 +61,23 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
 
     if is_scrubbing() {
         if (key == "key.keyboard.enter" || key == "key.keyboard.keypad_enter")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             commit_scrub(game);
             return;
         }
-        if key == "key.keyboard.escape" && matches!(action, mod_api::KeyAction::Press) {
+        if key == "key.keyboard.escape" && matches!(action, KeyAction::Press) {
             cancel_scrub(game);
             return;
         }
         if (key == "key.keyboard.left" || key == "key.keyboard.a")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             step_scrub_ticks(-1.0);
             return;
         }
         if (key == "key.keyboard.right" || key == "key.keyboard.d")
-            && matches!(action, mod_api::KeyAction::Press)
+            && matches!(action, KeyAction::Press)
         {
             step_scrub_ticks(1.0);
             return;
@@ -85,7 +86,7 @@ pub fn handle_key(game: &mut Game<'_>, key: &str, action: mod_api::KeyAction) {
         return;
     }
 
-    let pressed = matches!(action, mod_api::KeyAction::Press);
+    let pressed = matches!(action, KeyAction::Press);
     if !pressed {
         return;
     }

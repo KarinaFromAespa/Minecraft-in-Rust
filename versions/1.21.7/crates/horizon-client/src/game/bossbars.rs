@@ -732,7 +732,7 @@ struct Viewer {
     view_chunks: i32,
 }
 /// A boss event as one viewer should see it, and as it was last sent.
-struct Offer {
+pub(super) struct Offer {
     id: u128,
     name: Tag,
     progress: f32,
