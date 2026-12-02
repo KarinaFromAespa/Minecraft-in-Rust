@@ -270,3 +270,28 @@ and server-packs), all in areas this port does not touch and all
 previously hidden behind the compile errors. They are the line's next
 test-health work, not this port's.
 
+## Water never spreads: fixed via the 26.1.1 overlay chain (2026-12-02)
+
+26.1.2's effective `can_hold_any_fluid` was the 26.3 tag form from
+commons (via 26.1.1, which had no overlay for it), and 26.1.2's jars
+likewise lack the `#washed_away_by_fluids` tag (verified absent from
+the named 26.1.2 `client.jar` / `server-game.jar`; vanilla 26.1.2's
+`FlowingFluid.canHoldAnyFluid` is the same list form and its
+`BlockStateBase.blocksMotion` is solid unless cobweb / bamboo
+sapling, both javap-verified against the named 26.1.2 client jar).
+The fix lands in 26.1.1's new overlay (`fluids.rs` list form, `mod.rs`
+`blocks_motion`, `data.rs` `cobweb`, `tests.rs` pillar regression
+test) and flows into 26.1.2 through the overlay chain (`commons +
+26.1.1 + 26.1.2`); this version has no own-overlay edits for it.
+Verified in the assembled 26.1.2 tree: `cargo check -p
+horizon-world --lib` 0 errors / 0 warnings, and with prepared 26.1.2
+resources (horizon-prepare run locally from the version store's jars)
+the same seven water tests that failed before the fix
+(`water_spreads_on_a_floor`, `water_falls_and_makes_sources`,
+`water_keeps_spreading_over_waterlogged_scaffolding`,
+`bucket_source_removal_drains_spread_water`, `lava_meets_water`,
+`waterlogged_blocks_schedule_water`,
+`water_on_a_pillar_flows_off_the_edge_and_falls`) now pass, 8/8 with
+`water_douses_a_lit_campfire_with_the_extinguish_sound`. No
+`status.json` change: it carries no water/fluid line.
+
