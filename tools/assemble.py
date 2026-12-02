@@ -511,6 +511,17 @@ def extract_all(repo, ref="HEAD"):
             if deletions:
                 with open(os.path.join(overlay_dir, DELETIONS), "w") as f:
                     f.write("\n".join(deletions) + "\n")
+            # Stage the rewritten overlay at once: _apply_overlay_to_map
+            # enumerates parent overlays from the git index
+            # (list_source_files), so a later version chained through
+            # this one would otherwise read the stale committed overlay
+            # list while the disk files are already the fresh ones —
+            # that crashed the first post-rebase re-extraction on
+            # 1.21.6's window_handler.rs (present in the old overlay,
+            # gone from the new one).
+            subprocess.run(
+                ["git", "-C", repo, "add", "-A", overlay_dir],
+                check=True)
             report[version] = {"files": len(written),
                                "deletions": len(deletions)}
     finally:
