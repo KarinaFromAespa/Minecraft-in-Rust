@@ -1106,3 +1106,59 @@ warnings (7m39s) — this is what caught the E0061 at
 after the fix, both fixed on the branch before CI.
 rustfmt clean on all five touched leaf files
 (`gfx.rs` not formatted — it is a module root).
+
+## Rabbit hop duration 15 → 10 (cross-tree fix, Dec 2)
+
+Pre-existing defect, not a version delta: every 1.21.x tree
+carried hop duration 15 in `mobs/rabbit.rs`
+(`start_jumping` sets `JUMP_DURATION`, `hop_event`
+sets `CLIENT_JUMP_DURATION`) while vanilla is 10. Found by
+the rank-2 batch-4 coordinator (javap-verified) and fixed
+here across all nine 1.21.x trees that carried it
+(1.21.1–1.21.9). The pinning tests in each tree now assert
+10, and the landing test carries a comment citing vanilla
+`Rabbit.startJumping` (jumpDuration = 10).
+
+Per-tree jar evidence (javap, `bipush 10` in both
+`startJumping` and `handleEntityEvent(1)`):
+1.21.1 server-game-named.jar, 1.21.2
+server-game-named.jar, 1.21.3 server-game-named.jar,
+1.21.4 1.21.4-server-named.jar, 1.21.5
+1.21.5-client-named.jar, 1.21.6
+1.21.6-client-named.jar, 1.21.7
+1.21.7-server-named.jar, 1.21.8
+1.21.8-server-named.jar, 1.21.9
+1.21.9-server-named.jar. 1.21.10 and 1.21.11 already
+carried 10 (with the comment "the hop lasts 10 ticks in
+1.21.10/1.21.11 (15 in 26.1)").
+
+Left alone, deliberately: 26.1, 26.1.1, 26.1.2, 26.2 and
+26.3 are genuinely 15 — javap on each version's named
+game jar shows `bipush 15` in both methods (26.1/26.1.1/
+26.1.2 server-game.jar, 26.2
+26.1-adapters/versions/26.2/jars/server-game.jar, 26.3
+client-26.3.jar — the server Rabbit class lives there
+under `animal/rabbit/`), so their trees are correct
+as-is. The change 10 → 15 happened at 26.1. No version
+was left unverified.
+
+Verification (branch `fix/rabbit-hop-duration-10`, head
+08ef7116; baselines on main f45ead10). Local `cargo
+check -j 1 -p horizon-client --lib` clean for all nine
+trees, 0 errors / 0 warnings, full output captured
+(1.21.3's first attempt died on an OOM SIGKILL of the
+`horizon-client` rustc under multi-stream load — no
+rustc diagnostic — and passed clean on retry once the
+cell quieted). Crate-tests: SUCCESS on the exact head
+for 1.21.3 (46740955700), 1.21.4 (46740972955) and 1.21.7
+(46741020915); the other six runs fail exactly one job
+(`crate tests <v> (linux)`) with failing-test sets
+identical to their main baselines — 1.21.1 38 = 38
+(46740925444 vs 46743712678), 1.21.2 24 = 24
+(46740939413 vs 46743727368), 1.21.5 25 = 25
+(46740989047 vs 46743742207), 1.21.6 23 = 23
+(46741004194 vs 46743756665), 1.21.8 31 = 31
+(46741035420 vs 46743907480), 1.21.9 15 = 15
+(46741049559 vs 46743770177) — zero new failures, zero
+rabbit failures in any run; all 11 rabbit tests pass
+per tree.
