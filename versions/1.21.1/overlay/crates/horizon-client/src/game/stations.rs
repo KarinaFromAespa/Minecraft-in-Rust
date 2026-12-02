@@ -273,15 +273,15 @@ const EMPTY_TEMPLATE_ICONS: [&str; 2] = [
     "smithing_template_netherite_upgrade",
 ];
 /// The base and additions slot icons of the template in the smithing table:
-/// `SmithingTemplateItem.createNetheriteUpgradeTemplate` (the 11 tools and
+/// `SmithingTemplateItem.createNetheriteUpgradeTemplate` (the nine tools and
 /// armour of `SmithingTemplateItem.createNetheriteUpgradeIconList`, then the
 /// ingot) and `SmithingTemplateItem.createArmorTrimTemplate` (the four armour
 /// pieces, then the seven trim materials), as `getBaseSlotEmptyIcons` and
 /// `getAdditionalSlotEmptyIcons` give them.
 fn smithing_slot_icons(
     template: Option<&str>,
-) -> ([&'static str; 11], usize, [&'static str; 7], usize) {
-    let none = ([""; 11], 0, [""; 7], 0);
+) -> ([&'static str; 9], usize, [&'static str; 7], usize) {
+    let none = ([""; 9], 0, [""; 7], 0);
     match template.map(|t| t.trim_start_matches("minecraft:")) {
         Some("netherite_upgrade_smithing_template") => (
             [
@@ -294,10 +294,8 @@ fn smithing_slot_icons(
                 "boots",
                 "hoe",
                 "shovel",
-                "nautilus_armor",
-                "spear",
             ],
-            11,
+            9,
             ["ingot", "", "", "", "", "", ""],
             1,
         ),
@@ -307,8 +305,6 @@ fn smithing_slot_icons(
                 "chestplate",
                 "leggings",
                 "boots",
-                "",
-                "",
                 "",
                 "",
                 "",
@@ -2739,8 +2735,8 @@ impl Game<'_> {
         }
     }
     /// A stack's tooltip: its lines, and under them a bundle's contents
-    /// (`ClientBundleTooltip`: the 4 wide grid, the `+N` of what it leaves
-    /// out, and the weight bar).
+    /// (`ClientBundleTooltip`: the background over the grid of 18 by 20
+    /// slots, the first slot washed white).
     pub(super) fn draw_stack_tooltip(
         &mut self,
         batch: &mut HudBatch,
@@ -2782,7 +2778,9 @@ impl Game<'_> {
         self.native_tooltip_component(stack, &mut component);
         let component = tooltip_component_size(component);
         let extra = bundle_extra + component.map_or(0.0, |size| size[1] + 2.0);
-        let min_width = (if probe.is_some() { 96.0_f32 } else { 0.0 })
+        let min_width = probe
+            .as_ref()
+            .map_or(0.0, |l| l.width)
             .max(component.map_or(0.0, |size| size[0]));
         let atlas = &self.gui.atlas;
         let (x, y, w, h) = Self::tooltip_geometry(
@@ -2803,7 +2801,6 @@ impl Game<'_> {
             w,
         ) {
             self.draw_bundle_tooltip(batch, &layout);
-            self.draw_bundle_selected_name(batch, &layout, x, y + text_h + 2.0, w);
         }
         if let Some(size) = component {
             self.native_tooltip_component_draw(
@@ -2814,140 +2811,71 @@ impl Game<'_> {
             );
         }
     }
-    /// `ClientBundleTooltip.extractSelectedItemTooltip`: the selected item's
-    /// name in a box of its own, centred over the grid (less 12) and 15 above
-    /// the component, placed by `DefaultTooltipPositioner` (+12, -12, kept on
-    /// screen). `x`, `y` and `w` are the component's.
-    fn draw_bundle_selected_name(
-        &self,
-        batch: &mut HudBatch,
-        layout: &horizon_client::bundle::TooltipLayout,
-        x: f32,
-        y: f32,
-        w: f32,
-    ) {
-        let Some((_, stack)) = layout.selected.and_then(|i| layout.slots.get(i)) else {
-            return;
-        };
-        let name =
-            horizon_client::item_tooltip::styled_name(stack, || self.stack_hover_name(stack));
-        let lines = Self::resolved(&[(name, self.rarity_color(stack))]);
-        let atlas = &self.gui.atlas;
-        let tw = atlas.font.width_text(&lines[0].0);
-        let center = x + (w / 2.0).floor() - 12.0;
-        let mut px = center - (tw / 2.0).floor() + 12.0;
-        let mut py = y - 15.0 - 12.0;
-        if px + tw > batch.width {
-            px = (px - 24.0 - tw).max(4.0);
-        }
-        if py + 8.0 + 3.0 > batch.height {
-            py = batch.height - 8.0 - 3.0;
-        }
-        self.tooltip_box(batch, Some(stack), px, py, tw, 8.0);
-        Self::tooltip_text(batch, atlas, &lines, px, py);
-    }
-    /// `ClientBundleTooltip.extractImage`: the slots, the count past them and
-    /// the progress bar.
+    /// `ClientBundleTooltip.renderImage`: the background over the grid, each
+    /// slot's icon and item, and the white wash over the first slot. There is
+    /// no progress bar, empty description or selected-item name in 1.21.1:
+    /// those are the 1.21.2 rework's.
     fn draw_bundle_tooltip(
         &mut self,
         batch: &mut HudBatch,
         layout: &horizon_client::bundle::TooltipLayout,
     ) {
-        for (i, (at, stack)) in layout.slots.iter().enumerate() {
-            let selected = layout.selected == Some(i);
-            let sprite = |name: &str| format!("gui/sprites/container/bundle/{name}");
-            // Each draw takes the atlas on its own: the item's needs `&mut self`.
-            horizon_client::ui::nine_slice(
-                batch,
-                &self.gui.atlas,
-                &sprite(if selected {
-                    "slot_highlight_back"
-                } else {
-                    "slot_background"
-                }),
-                at[0],
-                at[1],
-                24.0,
-                24.0,
-                u32::MAX,
-            );
-            let stack = stack.clone();
-            let [x, y] = *at;
-            self.draw_item(batch, &stack, x + 4.0, y + 4.0);
-            if selected {
-                horizon_client::ui::nine_slice(
-                    batch,
-                    &self.gui.atlas,
-                    &sprite("slot_highlight_front"),
-                    x,
-                    y,
-                    24.0,
-                    24.0,
-                    u32::MAX,
-                );
-            }
-        }
         let atlas = &self.gui.atlas;
-        if let Some((at, hidden)) = layout.overflow {
-            let label = horizon_client::text::Text::literal(format!("+{hidden}"));
-            let w = atlas.font.width_text(&label);
-            batch.text_styled(
-                atlas,
-                &label,
-                at[0] + 12.0 - (w / 2.0).floor(),
-                at[1] + 10.0,
-                u32::MAX,
-                true,
-            );
-        }
-        if let Some((at, description)) = layout
-            .empty_description
-            .zip(Some("item.minecraft.bundle.empty.description"))
-        {
-            let text = horizon_client::text::Text::translate(description, &[]);
-            let mut ty = at[1];
-            for line in atlas.font.split_lines(&text, layout.width) {
-                batch.text_styled(atlas, &line.0, at[0], ty, 0xFFAA_AAAA, false);
-                ty += 9.0;
+        // `BACKGROUND_SPRITE`, over `backgroundWidth` by `backgroundHeight`
+        // (`getHeight` adds `MARGIN_Y` below it).
+        horizon_client::ui::blit_sprite(
+            batch,
+            atlas,
+            "gui/sprites/container/bundle/background",
+            layout.origin[0],
+            layout.origin[1],
+            layout.width,
+            layout.height - 4.0,
+            u32::MAX,
+        );
+        for (i, (at, stack)) in layout.slots.iter().enumerate() {
+            let sprite = |name: &str| format!("gui/sprites/container/bundle/{name}");
+            let [x, y] = *at;
+            match stack {
+                Some(stack) => {
+                    horizon_client::ui::blit_sprite(
+                        batch,
+                        atlas,
+                        &sprite("slot"),
+                        x,
+                        y,
+                        18.0,
+                        20.0,
+                        u32::MAX,
+                    );
+                    let stack = stack.clone();
+                    self.draw_item(batch, &stack, x + 1.0, y + 1.0);
+                    // `renderSlot`: the first slot's item is highlighted.
+                    if i == 0 {
+                        batch.fill(
+                            atlas,
+                            x + 1.0,
+                            y + 1.0,
+                            16.0,
+                            16.0,
+                            rgba(255, 255, 255, 128),
+                        );
+                    }
+                }
+                // Past the contents: the slot, or the blocked one when full.
+                None => {
+                    horizon_client::ui::blit_sprite(
+                        batch,
+                        atlas,
+                        &sprite(if layout.full { "blocked_slot" } else { "slot" }),
+                        x,
+                        y,
+                        18.0,
+                        20.0,
+                        u32::MAX,
+                    );
+                }
             }
-        }
-        let [bx, by] = layout.bar;
-        let fill_sprite = if layout.full {
-            "gui/sprites/container/bundle/bundle_progressbar_full"
-        } else {
-            "gui/sprites/container/bundle/bundle_progressbar_fill"
-        };
-        horizon_client::ui::nine_slice(
-            batch,
-            atlas,
-            fill_sprite,
-            bx + 1.0,
-            by,
-            layout.fill,
-            13.0,
-            u32::MAX,
-        );
-        horizon_client::ui::nine_slice(
-            batch,
-            atlas,
-            "gui/sprites/container/bundle/bundle_progressbar_border",
-            bx,
-            by,
-            96.0,
-            13.0,
-            u32::MAX,
-        );
-        if let Some(key) = layout.label {
-            let label = horizon_client::text::Text::translate(key, &[]);
-            let w = atlas.font.width_text(&label);
-            batch.text_styled(
-                atlas,
-                &label,
-                bx + 48.0 - (w / 2.0).floor(),
-                by + 3.0,
-                u32::MAX,
-                true,
-            );
         }
     }
     /// `AbstractContainerScreen.renderTooltip` (1.21.1): a carried stack hides
@@ -3156,7 +3084,22 @@ mod cycling_tests {
     fn the_icons_of_a_smithing_slot_follow_the_template() {
         let (base, n, additions, m) =
             smithing_slot_icons(Some("minecraft:netherite_upgrade_smithing_template"));
-        assert_eq!(base[..n].len(), 11);
+        // `createNetheriteUpgradeIconList`: nine, in list order — no nautilus
+        // armour or spear, those are not netherite-upgradeable in 1.21.1.
+        assert_eq!(
+            base[..n],
+            [
+                "helmet",
+                "sword",
+                "chestplate",
+                "pickaxe",
+                "leggings",
+                "axe",
+                "boots",
+                "hoe",
+                "shovel",
+            ]
+        );
         assert_eq!(additions[..m], ["ingot"]);
         let (base, n, additions, m) =
             smithing_slot_icons(Some("minecraft:coast_armor_trim_smithing_template"));
