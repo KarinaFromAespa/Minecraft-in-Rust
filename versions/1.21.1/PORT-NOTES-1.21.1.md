@@ -2729,3 +2729,21 @@ pre-existing drift in the untouched
   not cleared; tick-close carried stack for a
   dead guest placed back instead of dropped;
   station inputs on disconnect placed back.
+
+CI record: crate-tests run 47103953360 on the
+docs head 1516d73f is failure-identical to the
+main baseline run 47104017244 on 996625ba —
+both fail exactly one job (`crate tests 1.21.1
+(linux)`), named failing-test sets identical,
+38 = 38, zero differences either way; the
+branch passes more tests (world 449 vs 447,
+client-lib 2554 vs 2548, client 1280 vs 1279;
+render equal at 2059). New tests executed `ok`
+in CI: the written-book title, candle smoke,
+command-block sided-success, horse body-slot,
+and all five equine model tests. Still
+`ignored` on the runner (no prepared 1.21.1
+resources): both lectern tests, the wind-charge
+cooldown, the command-block placed test, and
+the death-drop grids test — their assertions
+remain CI-owed.
