@@ -2828,7 +2828,16 @@ pub fn accepts_damage(m: &mut Mob, source: &Damage, _amount: f32) -> bool {
         // use accepts_damage_from_player instead (this is not UUID parity).
         Species::Allay if m.extra.tame && source.attacker == Some(Who::Player) => false,
         Species::Creaking => super::creaking::accepts_damage(m, source),
-        Species::Wither => super::wither::accepts(m, source.kind, source.attacker, false),
+        Species::Wither => super::wither::accepts(
+            m,
+            source.kind,
+            source.attacker,
+            // `WitherBoss.hurtServer`: nothing from a `#wither_friends`
+            // attacker (the undead, another wither included).
+            source
+                .attacker_species
+                .is_some_and(|s| super::wither::shielded_from(Species::Wither, s)),
+        ),
         Species::Warden => super::warden::accepts_damage(m, source),
         Species::Shulker => super::shulker::accepts(m, source),
         // Bat.hurtServer: a hit wakes it.
