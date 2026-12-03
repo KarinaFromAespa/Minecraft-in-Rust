@@ -529,4 +529,10 @@ baseline failures (launch_api reference, lan_particles vibration,
 item_sync painting/sign, projectiles mod-thrown, realms session cookie,
 three save upgrade tests, server_packs hash cache, title optimization,
 datapack/packs ×3) are pre-existing on main and untouched by this
-wave. Final verification run: to follow.
+wave. Final verification run 47107736706 (branch, 38187f08): the
+failing-test sets are a proven subset of the baseline's (47083333186):
+client-render identical (3 = 3: datapack, packs ×2), client-lib
+identical (9 = 9), client a strict subset (2 ⊂ 4 — wave 2 fixed the
+debug-options row-count and lan_screen guest-layout tests, so they no
+longer fail), world/core/items/protocol PASS on both. CI-green by the
+subset rule.
