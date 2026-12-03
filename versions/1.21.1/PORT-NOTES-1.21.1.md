@@ -2750,8 +2750,6 @@ remain CI-owed.
 
 ## Rank 2, batch 15: items 81–85 (5 of 407)
 
-## Rank 2, batch 16: items 86–90 (5 of 407)
-
 Method: per-class `javap` (`-p`, `-c` where a
 signature does not settle it) against the 1.21.1 and
 1.21.2 named jars for every named method, judged
@@ -2896,6 +2894,8 @@ tests (`brightness_override_packs_block_low_and_sky_high`,
 `ignored` on the runner (no prepared 1.21.1 resources): the jukebox
 disc-insert test — its assertion remains CI-owed (vacuous, not
 executed).
+
+## Rank 2, batch 16: items 86–90 (5 of 407)
 
 Method: per-class `javap` (`-p`, `-c` where a
 signature does not settle it) against the 1.21.1 and
