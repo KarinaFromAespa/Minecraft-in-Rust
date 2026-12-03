@@ -824,6 +824,16 @@ pub fn tick(
 /// or Z this tick) and the honey block (`honey_slide`). The blocks are those
 /// the mob's box touches anywhere along its move this tick, from where it
 /// started to where it ended.
+///
+/// A 1.21.1 strider feels those blocks three times a tick, where 1.21.2 (and
+/// every other mob) feels them once: `Strider.checkFallDamage` calls
+/// `Entity.checkInsideBlocks` before the lava check, `Entity.move` calls it
+/// again at the end of the move, and `Strider.tick` calls it once more after
+/// `floatStrider`. The two extra passes run here, around stepOn, in vanilla's
+/// order (fall-damage call, stepOn, move-end call, tick-tail call). The
+/// damage they would add is refused by the hurt cooldown (`lastHurt`), so
+/// what they change is the per-call draws — the powder-snow flakes and the
+/// honey-slide sound and event — not the damage.
 fn effects_from_blocks(
     m: &mut Mob,
     w: &MobWorld,
@@ -835,8 +845,29 @@ fn effects_from_blocks(
     // the scan on the path it had.
     let start = m.previous;
     let travel = m.position.subtract(start);
-    // Block.stepOn for the block under a mob on the ground (`getOnPosLegacy`):
-    // MagmaBlock.stepOn's hot floor, 1 damage (a mob never sneaks).
+    // `Strider.checkFallDamage`'s `checkInsideBlocks`, before stepOn.
+    if m.species() == Species::Strider {
+        inside_blocks_now(m, w, level_random, events);
+    }
+    step_on_blocks(m, w, level_random, events);
+    // `Entity.move`'s `tryCheckInsideBlocks`, after stepOn.
+    if m.species() == Species::Strider {
+        inside_blocks_now(m, w, level_random, events);
+    }
+    // `Strider.tick`'s tail `checkInsideBlocks`: its final-box effects run
+    // a third time inside the swept pass (which also sweeps the blocks along
+    // the move, as it already did for every mob).
+    inside_blocks_swept(m, w, level_random, events, start, travel);
+}
+
+/// `Block.stepOn` for the block under a mob on the ground (`getOnPosLegacy`):
+/// MagmaBlock.stepOn's hot floor, 1 damage (a mob never sneaks).
+fn step_on_blocks(
+    m: &mut Mob,
+    w: &MobWorld,
+    level_random: &mut LegacyRandom,
+    events: &mut Vec<MobEvent>,
+) {
     if m.on_ground && m.alive() {
         // 0.2 below the feet, or the supporting block when the centre is over
         // its edge.
@@ -865,6 +896,19 @@ fn effects_from_blocks(
             events.push(MobEvent::CrackTurtleEgg { pos: [x, y, z] });
         }
     }
+}
+
+/// The swept `Entity.applyEffectsFromBlocks`: the blocks the mob's box
+/// touches anywhere along its move this tick, from where it started to where
+/// it ended, each once.
+fn inside_blocks_swept(
+    m: &mut Mob,
+    w: &MobWorld,
+    level_random: &mut LegacyRandom,
+    events: &mut Vec<MobEvent>,
+    start: Vec3,
+    travel: Vec3,
+) {
     let mut visited: Vec<[i32; 3]> = Vec::new();
     let longest = travel.x.abs().max(travel.y.abs()).max(travel.z.abs());
     let steps = ((longest / 0.2).ceil() as i32).clamp(1, 100);
@@ -891,97 +935,127 @@ fn effects_from_blocks(
                         },
                     ));
                     visited.push(p);
-                    // PowderSnowBlock.entityInside: a burning mob destroys the
-                    // block (with `mob_griefing`), then EXTINGUISH puts it out.
-                    if w.block_name(x, y, z) == "minecraft:powder_snow" {
-                        if m.is_on_fire() && w.mob_griefing {
-                            events.push(MobEvent::BreakBlock {
-                                pos: p,
-                                drop: false,
-                            });
-                        }
-                        m.extinguish_fire();
-                    }
-                    match w.block_name(x, y, z) {
-                        "minecraft:cactus" => {
-                            hurt(m, w, events, 1.0, Damage::of(DamageKind::Cactus));
-                        }
-                        // CampfireBlock.entityInside: a lit campfire hurts a
-                        // living entity by its fire damage (1, soul 2).
-                        name @ ("minecraft:campfire" | "minecraft:soul_campfire")
-                            if w.prop(x, y, z, "lit") == Some("true") =>
-                        {
-                            let damage = if name == "minecraft:campfire" {
-                                1.0
-                            } else {
-                                2.0
-                            };
-                            hurt(m, w, events, damage, Damage::of(DamageKind::Campfire));
-                        }
-                        // WebBlock.entityInside -> makeStuckInBlock, which a
-                        // spider ignores for cobwebs and a wither always.
-                        "minecraft:cobweb"
-                            if !matches!(
-                                m.species(),
-                                Species::Spider | Species::CaveSpider | Species::Wither
-                            ) =>
-                        {
-                            m.fall_distance = 0.0;
-                            m.stuck_multiplier = if m.has_effect("minecraft:weaving") {
-                                Vec3::new(0.5, 0.25, 0.5)
-                            } else {
-                                Vec3::new(0.25, f64::from(0.05_f32), 0.25)
-                            };
-                        }
-                        "minecraft:sweet_berry_bush"
-                            if !matches!(m.species(), Species::Fox | Species::Bee) =>
-                        {
-                            if m.species() != Species::Wither {
-                                m.fall_distance = 0.0;
-                                m.stuck_multiplier =
-                                    Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32));
-                            }
-                            let moved = m.previous.subtract(m.position);
-                            if w.prop(x, y, z, "age") != Some("0")
-                                && moved.horizontal_distance_squared() > 0.0
-                                && (moved.x.abs() >= f64::from(0.003_f32)
-                                    || moved.z.abs() >= f64::from(0.003_f32))
-                            {
-                                hurt(m, w, events, 1.0, Damage::of(DamageKind::SweetBerryBush));
-                            }
-                        }
-                        // PowderSnowBlock.entityInside: a living entity is stuck
-                        // (and forgets its fall) only while the block at its
-                        // own feet is powder snow.
-                        "minecraft:powder_snow"
-                            if w.block_name(
-                                m.position.x.floor() as i32,
-                                m.position.y.floor() as i32,
-                                m.position.z.floor() as i32,
-                            ) == "minecraft:powder_snow" =>
-                        {
-                            if m.species() != Species::Wither {
-                                m.fall_distance = 0.0;
-                                m.stuck_multiplier =
-                                    Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32));
-                            }
-                            let known_movement =
-                                w.controlling_player_movement.unwrap_or(m.velocity);
-                            if let Some(velocity) =
-                                powder_snow_particle_velocity(known_movement, level_random)
-                            {
-                                events.push(MobEvent::PowderSnowParticle {
-                                    at: [m.position.x, f64::from(y + 1), m.position.z],
-                                    velocity,
-                                });
-                            }
-                        }
-                        "minecraft:honey_block" => honey_slide(m, p, level_random, events),
-                        _ => continue,
-                    }
+                    inside_block(m, w, level_random, events, p);
                 }
             }
         }
+    }
+}
+
+/// One `Entity.checkInsideBlocks` for the blocks in the mob's box now: the
+/// box deflated by 1e-7, as vanilla scans it, each block once. The
+/// `block_contact` Inside is not re-emitted: the swept pass already reports
+/// the contact once a tick, and these passes only re-apply the effects.
+fn inside_blocks_now(
+    m: &mut Mob,
+    w: &MobWorld,
+    level_random: &mut LegacyRandom,
+    events: &mut Vec<MobEvent>,
+) {
+    let b = m.bounds().deflate(Vec3::new(1e-7, 1e-7, 1e-7));
+    for x in b.min_position().x.floor() as i32..=b.max_position().x.floor() as i32 {
+        for y in b.min_position().y.floor() as i32..=b.max_position().y.floor() as i32 {
+            for z in b.min_position().z.floor() as i32..=b.max_position().z.floor() as i32 {
+                // `checkInsideBlocks` stops the scan when the entity dies.
+                if !m.alive() {
+                    return;
+                }
+                inside_block(m, w, level_random, events, [x, y, z]);
+            }
+        }
+    }
+}
+
+/// One block of `Entity.checkInsideBlocks`: the `entityInside` effects for
+/// the block at `p`. The stepOn effects (magma, turtle egg) are not here:
+/// vanilla runs those once per move, not once per `checkInsideBlocks`.
+fn inside_block(
+    m: &mut Mob,
+    w: &MobWorld,
+    level_random: &mut LegacyRandom,
+    events: &mut Vec<MobEvent>,
+    p: [i32; 3],
+) {
+    let [x, y, z] = p;
+    // PowderSnowBlock.entityInside: a burning mob destroys the
+    // block (with `mob_griefing`), then EXTINGUISH puts it out.
+    if w.block_name(x, y, z) == "minecraft:powder_snow" {
+        if m.is_on_fire() && w.mob_griefing {
+            events.push(MobEvent::BreakBlock {
+                pos: p,
+                drop: false,
+            });
+        }
+        m.extinguish_fire();
+    }
+    match w.block_name(x, y, z) {
+        "minecraft:cactus" => {
+            hurt(m, w, events, 1.0, Damage::of(DamageKind::Cactus));
+        }
+        // CampfireBlock.entityInside: a lit campfire hurts a
+        // living entity by its fire damage (1, soul 2).
+        name @ ("minecraft:campfire" | "minecraft:soul_campfire")
+            if w.prop(x, y, z, "lit") == Some("true") =>
+        {
+            let damage = if name == "minecraft:campfire" {
+                1.0
+            } else {
+                2.0
+            };
+            hurt(m, w, events, damage, Damage::of(DamageKind::Campfire));
+        }
+        // WebBlock.entityInside -> makeStuckInBlock, which a
+        // spider ignores for cobwebs and a wither always.
+        "minecraft:cobweb"
+            if !matches!(
+                m.species(),
+                Species::Spider | Species::CaveSpider | Species::Wither
+            ) =>
+        {
+            m.fall_distance = 0.0;
+            m.stuck_multiplier = if m.has_effect("minecraft:weaving") {
+                Vec3::new(0.5, 0.25, 0.5)
+            } else {
+                Vec3::new(0.25, f64::from(0.05_f32), 0.25)
+            };
+        }
+        "minecraft:sweet_berry_bush" if !matches!(m.species(), Species::Fox | Species::Bee) => {
+            if m.species() != Species::Wither {
+                m.fall_distance = 0.0;
+                m.stuck_multiplier = Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32));
+            }
+            let moved = m.previous.subtract(m.position);
+            if w.prop(x, y, z, "age") != Some("0")
+                && moved.horizontal_distance_squared() > 0.0
+                && (moved.x.abs() >= f64::from(0.003_f32) || moved.z.abs() >= f64::from(0.003_f32))
+            {
+                hurt(m, w, events, 1.0, Damage::of(DamageKind::SweetBerryBush));
+            }
+        }
+        // PowderSnowBlock.entityInside: a living entity is stuck
+        // (and forgets its fall) only while the block at its
+        // own feet is powder snow.
+        "minecraft:powder_snow"
+            if w.block_name(
+                m.position.x.floor() as i32,
+                m.position.y.floor() as i32,
+                m.position.z.floor() as i32,
+            ) == "minecraft:powder_snow" =>
+        {
+            if m.species() != Species::Wither {
+                m.fall_distance = 0.0;
+                m.stuck_multiplier = Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32));
+            }
+            let known_movement = w.controlling_player_movement.unwrap_or(m.velocity);
+            if let Some(velocity) = powder_snow_particle_velocity(known_movement, level_random) {
+                events.push(MobEvent::PowderSnowParticle {
+                    at: [m.position.x, f64::from(y + 1), m.position.z],
+                    velocity,
+                });
+            }
+        }
+        "minecraft:honey_block" => honey_slide(m, p, level_random, events),
+        _ => {}
     }
 }
 
@@ -5284,6 +5358,132 @@ mod wither_block_slowdown_tests {
                 assert_eq!(m.stuck_multiplier, Vec3::ZERO, "wither still not slowed");
             },
         );
+        let _ = ran;
+    }
+}
+
+#[cfg(test)]
+mod strider_inside_blocks_tests {
+    use super::*;
+    use crate::mobs::world::with_built_test_world;
+    use horizon_world::registry::BlockRegistry;
+    use std::sync::Arc;
+
+    fn build_with(block: &'static str) -> impl FnOnce(&mut crate::world::World, &BlockRegistry) {
+        move |world, registry| {
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            let state = registry.default_state(block).unwrap();
+            for cx in -1..1 {
+                for cz in -1..1 {
+                    world
+                        .chunks
+                        .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                }
+            }
+            for x in -4..4 {
+                for z in -4..4 {
+                    world.set(x, 63, z, stone).unwrap();
+                }
+            }
+            world.set(0, 64, 0, state).unwrap();
+        }
+    }
+
+    fn mob(types: &crate::mobs::MobTypes, id: &str) -> Mob {
+        let kind = Arc::new(types.types[id].clone());
+        let mut m = Mob::new(1, kind, Vec3::new(0.5, 64.0, 0.5), 0.0);
+        register(&mut m);
+        m
+    }
+
+    /// `Strider.tick` and `Strider.checkFallDamage` (1.21.1) each call
+    /// `Entity.checkInsideBlocks`, and `Entity.move` calls it again: a strider
+    /// moving through powder snow rolls the flake three times a tick, once per
+    /// pass, in vanilla's order. The expected flakes replay those three rolls
+    /// from the same seed, not the code under test.
+    #[test]
+    fn a_strider_in_powder_snow_rolls_the_flake_three_times_a_tick() {
+        let ran = with_built_test_world(&[], build_with("minecraft:powder_snow"), |w, types| {
+            let mut m = mob(types, "minecraft:strider");
+            m.previous = Vec3::new(0.48, 64.0, 0.5);
+            m.position = Vec3::new(0.5, 64.0, 0.5);
+            m.velocity = Vec3::new(0.2, 0.0, 0.0);
+            m.fall_distance = 4.5;
+            let mut random = LegacyRandom::new(42);
+            let mut events = Vec::new();
+            effects_from_blocks(&mut m, w, &mut random, &mut events);
+            let movement = Vec3::new(0.2, 0.0, 0.0);
+            let mut expected_random = LegacyRandom::new(42);
+            let mut expected = Vec::new();
+            for _ in 0..3 {
+                if let Some(v) = powder_snow_particle_velocity(movement, &mut expected_random) {
+                    expected.push(v);
+                }
+            }
+            let flakes: Vec<[f64; 3]> = events
+                .iter()
+                .filter_map(|event| match event {
+                    MobEvent::PowderSnowParticle { velocity, .. } => Some(*velocity),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(flakes, expected, "three flake rolls, in pass order");
+            assert_eq!(m.fall_distance, 0.0, "strider forgets its fall in snow");
+            assert_eq!(
+                m.stuck_multiplier,
+                Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)),
+                "strider stuck in snow"
+            );
+        });
+        let _ = ran;
+    }
+
+    /// The control: any other mob rolls the flake once a tick, as 1.21.2 does.
+    #[test]
+    fn a_cow_in_powder_snow_rolls_the_flake_once_a_tick() {
+        let ran = with_built_test_world(&[], build_with("minecraft:powder_snow"), |w, types| {
+            let mut m = mob(types, "minecraft:cow");
+            m.previous = Vec3::new(0.48, 64.0, 0.5);
+            m.position = Vec3::new(0.5, 64.0, 0.5);
+            m.velocity = Vec3::new(0.2, 0.0, 0.0);
+            m.fall_distance = 4.5;
+            let mut random = LegacyRandom::new(42);
+            let mut events = Vec::new();
+            effects_from_blocks(&mut m, w, &mut random, &mut events);
+            let movement = Vec3::new(0.2, 0.0, 0.0);
+            let mut expected_random = LegacyRandom::new(42);
+            let mut expected = Vec::new();
+            if let Some(v) = powder_snow_particle_velocity(movement, &mut expected_random) {
+                expected.push(v);
+            }
+            let flakes: Vec<[f64; 3]> = events
+                .iter()
+                .filter_map(|event| match event {
+                    MobEvent::PowderSnowParticle { velocity, .. } => Some(*velocity),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(flakes, expected, "one flake roll for a cow");
+        });
+        let _ = ran;
+    }
+
+    /// The extra passes do not triple the damage: the hurt cooldown
+    /// (`lastHurt`) refuses the second and third cactus hits in the tick.
+    #[test]
+    fn a_strider_in_a_cactus_takes_one_hit_not_three() {
+        let ran = with_built_test_world(&[], build_with("minecraft:cactus"), |w, types| {
+            let mut m = mob(types, "minecraft:strider");
+            let start = m.health;
+            let mut random = LegacyRandom::new(42);
+            let mut events = Vec::new();
+            effects_from_blocks(&mut m, w, &mut random, &mut events);
+            assert_eq!(
+                m.health,
+                start - 1.0,
+                "the hurt cooldown refuses the extra passes' cactus hits"
+            );
+        });
         let _ = ran;
     }
 }
