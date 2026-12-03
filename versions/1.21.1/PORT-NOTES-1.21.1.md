@@ -2313,3 +2313,18 @@ spawn records, never from ordinal position.
   scope; a `natural_spawning.rs` doc cites
   1.21.2-only `getSpawnCandidateChunks`
   (comment-only).
+- **CI record.** Crate-tests run 47022686558 on
+  53f57a8e FAILED — failure-identical to the main
+  baseline run 47022702989 on main e4276309 (the
+  batch base; main did not move during the batch).
+  Both fail exactly one job (`crate tests 1.21.1
+  (linux)`); the named failing-test sets are
+  identical (38 = 38, zero differences either way).
+  The branch passes more tests than the baseline
+  (last test-result lines per log: world 444 vs
+  441, client-lib 2530 vs 2522, client 1279 vs
+  1276; render equal at 2056). The defect-suite job
+  is success on both runs. The 10 datafix failures
+  flagged by the item-62 worker are in the
+  baseline's failing set too — confirmed
+  pre-existing, not a regression.
