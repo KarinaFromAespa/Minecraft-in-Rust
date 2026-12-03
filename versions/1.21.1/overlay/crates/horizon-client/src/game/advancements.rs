@@ -9,7 +9,6 @@ mod inventory_changed_tests;
 #[cfg(test)]
 #[path = "mod_toast_tests.rs"]
 mod mod_toast_tests;
-use horizon_client::actions::Action;
 use horizon_client::{
     advancements::{self as adv, EntityView, Frame, ItemView, Progress, Tree},
     hud::{HudBatch, rgba},
@@ -484,15 +483,13 @@ impl Game<'_> {
                 .find(|m| m.id == id)
                 .map(|m| self.mob_entity(m))
                 .unwrap_or_default(),
-            // A server's player: what its last `ServerboundPlayerInputPacket`
-            // held (shift 32) and its game mode.
+            // A server's player: its crouching and its game mode.
             Target::Guest(conn) if self.command_guest(conn).is_some() => {
                 let g = self.command_guest(conn).expect("checked");
                 EntityView {
                     kind: self.target_type(t),
                     position: g.position,
                     sneaking: g.sneaking,
-                    input_sneak: g.input & 32 != 0,
                     team: self
                         .score
                         .board
@@ -605,8 +602,6 @@ impl Game<'_> {
         let stats = (host.play.get(&conn).map(|p| &p.stats)).filter(|s| s.loaded);
         adv::PlayerFacts {
             level: asked.level.then_some(g.xp_level),
-            // The guest's food as last written back from its body.
-            food: Some((g.food, g.saturation)),
             stats: stats.filter(|_| asked.stats).map(|s| s.values.clone()),
             advancements: asked
                 .advancements
@@ -638,17 +633,13 @@ impl Game<'_> {
         me
     }
     /// The player's level, statistics, advancements and recipes that
-    /// `asked` names, and its food, for `PlayerPredicate`; records not
-    /// loaded stay `None`.
+    /// `asked` names, for `PlayerPredicate`; records not loaded stay `None`.
     fn player_facts(&self, asked: adv::FactsAsked) -> adv::PlayerFacts {
-        let Some(p) = self.player.as_ref() else {
+        if self.player.is_none() {
             return adv::PlayerFacts::default();
-        };
+        }
         adv::PlayerFacts {
             level: asked.level.then_some(self.experience.level),
-            // `ServerPlayer.getFoodData`, read by every player predicate:
-            // two numbers, so always filled.
-            food: Some((p.health.food.food, p.health.food.saturation)),
             stats: (asked.stats && self.stats.loaded).then(|| self.stats.values.clone()),
             advancements: (asked.advancements && self.adv.loaded)
                 .then(|| (self.adv.tree.clone(), self.adv.progress.clone())),
@@ -686,8 +677,6 @@ impl Game<'_> {
             // Entity.isOnFire on a server: remainingFireTicks (players aren't fire immune).
             on_fire: p.fire_ticks > 0,
             sneaking: p.pose == horizon_client::pose::Pose::Crouching,
-            // Input.shift: the held key, as `BlockItem.place`'s sneaking reads it.
-            input_sneak: self.keys.held(Action::Sneak),
             sprinting: p.sprinting,
             swimming: p.pose == horizon_client::pose::Pose::Swimming,
             flying: p.flying,
@@ -979,7 +968,7 @@ impl Game<'_> {
         for r in &allowed {
             let list = tree.recipe_criteria(r);
             self.trigger_criteria(&tree, &list, |c, _| {
-                c["recipes"]
+                c["recipe"]
                     .as_str()
                     .is_some_and(|id| adv::full(id) == r.as_str())
             });
@@ -2078,8 +2067,8 @@ impl Game<'_> {
             adv::conditions(&c["player"], &pctx, w)
         });
     }
-    /// `RecipeCraftedTrigger`: the recipe and the stacks that went into it
-    /// (`ServerPlayer.triggerRecipeCrafted`); an empty slot is air.
+    /// `RecipeCraftedTrigger`: the recipe (`recipe_id`) and the stacks that
+    /// went into it (`ServerPlayer.triggerRecipeCrafted`); an empty slot is air.
     pub(super) fn trigger_recipe_crafted(
         &mut self,
         recipe: &str,
@@ -2107,7 +2096,7 @@ impl Game<'_> {
                 block_pos: None,
             };
             adv::conditions(&c["player"], &pctx, w)
-                && adv::id_matches(&c["recipes"], "recipe", &recipe, w)
+                && adv::id_matches(&c["recipe_id"], "recipe", &recipe, w)
                 && adv::recipe_ingredients(&c["ingredients"], &used, w)
         });
     }
