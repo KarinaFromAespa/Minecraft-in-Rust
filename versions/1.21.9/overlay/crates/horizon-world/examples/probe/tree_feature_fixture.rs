@@ -433,7 +433,11 @@ fn survival_rule(rule: &str) -> SurvivalRule {
     use SurvivalRule::*;
     match rule {
         value if value.starts_with("TagBelow:") => TagBelow(value[9..].to_owned()),
+
+        value if value.starts_with("BlockBelow:") => BlockBelow(value[11..].to_owned()),
         "CactusFlower" => CactusFlower,
+
+        "Vegetation" => Vegetation,
         "Seagrass" => Seagrass,
         "BubbleColumn" => BubbleColumn,
         "RedstoneWire" => RedstoneWire,
@@ -468,6 +472,7 @@ fn survival_rule(rule: &str) -> SurvivalRule {
         "SporeBlossom" => SporeBlossom,
         "SmallDripleaf" => SmallDripleaf,
         "TallSeagrass" => TallSeagrass,
+        "WitherRose" => WitherRose,
         "Always" => Always,
         "SolidBelow" => SolidBelow,
         "SolidBehind" => SolidBehind,

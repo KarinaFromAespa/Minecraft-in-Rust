@@ -430,6 +430,99 @@ fn a_restored_draft_is_grey_italic_and_one_backspace_clears_it() {
     assert!(draft_style(&input_text(&mut screen)));
 }
 
+/// 1.21.11's `EditBox.moveCursorTo` ends in `onValueChange`, so every cursor
+/// move in the chat box runs `ChatScreen.onEdited`: the suggestions refresh
+/// for the new cursor position, and a restored draft stops being a draft
+/// (26.1's `moveCursorTo` ends in `updateTextPosition` only).
+#[test]
+fn a_cursor_move_in_the_chat_box_runs_on_edited() {
+    use crate::clipboard::{EditShortcut, MemoryClipboard};
+    use winit::keyboard::KeyCode::{ArrowLeft, Backspace};
+
+    let font = font();
+    let m = Measure(&font);
+    let registries = Registries {
+        players: vec!["Steve".into(), "Alex".into()],
+        ..Registries::default()
+    };
+    let c = Commands {
+        dispatcher: crate::command::vanilla::game_dispatcher(),
+        registries: &registries,
+    };
+    // The input's own text as the game draws it: x 4, y height - 12.
+    let input_text = |screen: &mut ChatScreen| -> Text {
+        screen
+            .draw(&m, (0, 0), 0, i32::MIN)
+            .into_iter()
+            .find_map(|draw| match draw {
+                Draw::Text {
+                    text, x: 4, y: 348, ..
+                } => Some(text),
+                _ => None,
+            })
+            .expect("the input draws its text")
+    };
+    let draft_style = |t: &Text| {
+        t.spans
+            .iter()
+            .all(|s| s.style.color == Some(text::GRAY) && s.style.is_italic())
+    };
+    // An arrow key ends the draft: Backspace then eats one character
+    // instead of clearing the whole draft.
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
+    assert_eq!(
+        screen.key(&m, &c, &[], ArrowLeft, false, false),
+        ChatAction::None
+    );
+    assert!(
+        !draft_style(&input_text(&mut screen)),
+        "an arrow key ends the draft"
+    );
+    assert_eq!(
+        screen.key(&m, &c, &[], Backspace, false, false),
+        ChatAction::None
+    );
+    assert_eq!(screen.value(), "half-writtn");
+    // A click in the box ends it the same way (`onClick` moves the cursor).
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
+    assert!(screen.click(&m, &c, 100.0, 350.0));
+    assert!(
+        !draft_style(&input_text(&mut screen)),
+        "a click ends the draft"
+    );
+    // Select All ends it too (`selectAll` moves the cursor to the end).
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
+    screen.shortcut(
+        &m,
+        &c,
+        EditShortcut::SelectAll,
+        &mut MemoryClipboard(String::new()),
+    );
+    assert!(
+        !draft_style(&input_text(&mut screen)),
+        "Select All ends the draft"
+    );
+    // The suggestions follow the cursor, not the last edit: "hi St" offers
+    // only Steve, but two arrow keys back to the empty word offer Alex too.
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+    screen.type_text(&m, &c, "hi St");
+    let pending = |screen: &ChatScreen| -> Vec<String> {
+        screen
+            .pending
+            .as_ref()
+            .expect("suggestions are pending")
+            .1
+            .iter()
+            .map(|s| s.text.clone())
+            .collect()
+    };
+    assert_eq!(pending(&screen), vec!["Steve".to_owned()]);
+    screen.key(&m, &c, &[], ArrowLeft, false, false);
+    screen.key(&m, &c, &[], ArrowLeft, false, false);
+    assert_eq!(screen.input.cursor, 3);
+    assert_eq!(pending(&screen), vec!["Alex".to_owned(), "Steve".to_owned()]);
+}
+
 #[test]
 fn mod_commands_are_coloured_and_complete_like_vanilla_ones() {
     let font = font();
@@ -708,11 +801,12 @@ fn restricted_input_says_why_it_will_not_send() {
     );
 }
 
-/// `ChatComponent.setVisibleMessageFilter`: a message the Chat option hides
-/// on arrival is dropped; one already in the chat leaves it while the option
-/// hides its kind and comes back when it shows it again.
+/// 1.21.9 has no `visibleMessageFilter`: the Chat option never drops a
+/// line or takes one out of the chat — a player message, a system message
+/// and the client's own all stay at every visibility, and changing the
+/// option re-wraps nothing. Only the draw is gated (Hidden draws nothing).
 #[test]
-fn the_chat_option_filters_the_lines_both_ways() {
+fn the_chat_option_never_filters_the_lines() {
     let font = font();
     let mut chat = Chat::default();
     let says = |chat: &mut Chat, text: &str, source| {
@@ -722,44 +816,39 @@ fn the_chat_option_filters_the_lines_both_ways() {
         |chat: &Chat| -> Vec<String> { chat.lines.iter().map(|l| l.content.plain()).collect() };
     says(&mut chat, "player", ChatSource::Player);
     says(&mut chat, "server", ChatSource::Server);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::System));
-    assert_eq!(shown(&chat), ["server"]);
-    says(&mut chat, "dropped", ChatSource::Player);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::Hidden));
+    chat.set_visibility(ChatVisibility::System);
+    assert_eq!(shown(&chat), ["server", "player"]);
+    says(&mut chat, "kept", ChatSource::Player);
+    chat.set_visibility(ChatVisibility::Hidden);
     says(&mut chat, "client", ChatSource::Client);
-    assert_eq!(shown(&chat), ["client"]);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::Full));
-    assert_eq!(shown(&chat), ["client", "server", "player"]);
+    assert_eq!(shown(&chat), ["client", "kept", "server", "player"]);
+    // Hidden draws nothing, but the lines are still there when it lifts.
+    assert!(chat.layout(361, 0.0, false).is_empty());
+    chat.set_visibility(ChatVisibility::Full);
+    assert_eq!(shown(&chat), ["client", "kept", "server", "player"]);
+    assert!(!chat.layout(361, 0.0, false).is_empty());
 }
 
-/// A server's own chat: a guest's line is a player message, so the
-/// Chat option's player-message permission hides it at Commands Only and
-/// Hidden; command feedback (`/list`, `/tp`) is a system message and stays
-/// at Commands Only.
+/// A server's own chat: a guest's line is a player message and command
+/// feedback (`/list`, `/tp`) is a system message, and 1.21.11 adds both
+/// whatever the Chat option says — there is no player-message or
+/// system-message permission left to hide either.
 #[test]
-fn a_guests_line_follows_the_player_message_permission() {
+fn a_guests_line_joins_at_every_visibility() {
     let font = font();
-    let shown = |visibility, source| {
+    let kept = |visibility, source| {
         let mut chat = Chat::default();
-        chat.set_abilities(&font, ChatAbilities::new(visibility));
+        chat.set_visibility(visibility);
         chat.add_message(&font, Text::literal("line"), None, source, 0, false);
         chat.messages.len()
     };
-    for (visibility, player, system) in [
-        (ChatVisibility::Full, 1, 1),
-        (ChatVisibility::System, 0, 1),
-        (ChatVisibility::Hidden, 0, 0),
+    for visibility in [
+        ChatVisibility::Full,
+        ChatVisibility::System,
+        ChatVisibility::Hidden,
     ] {
-        assert_eq!(
-            shown(visibility, ChatSource::Player),
-            player,
-            "{visibility:?}"
-        );
-        assert_eq!(
-            shown(visibility, ChatSource::Server),
-            system,
-            "{visibility:?}"
-        );
+        assert_eq!(kept(visibility, ChatSource::Player), 1, "{visibility:?}");
+        assert_eq!(kept(visibility, ChatSource::Server), 1, "{visibility:?}");
     }
 }
 

@@ -287,6 +287,116 @@ fn build_tags(
     }
     Ok(built.tags)
 }
+/// Synthesize the 1.21.11 `supports_*` tags 1.21.7 lacks, from their 1.21.7
+/// equivalents, verified against the 1.21.7 jar's bytecode. Only fills tags
+/// the bundle lacks, so a data pack (or a version that has the tags) keeps
+/// its own. An empty source leaves the tag absent rather than empty.
+fn synthesize_legacy_support_tags(
+    block_tags: &mut BTreeMap<String, Vec<String>>,
+    fluid_tags: &mut BTreeMap<String, Vec<String>>,
+) {
+    let members = |tags: &BTreeMap<String, Vec<String>>, name: &str| -> BTreeSet<String> {
+        tags.get(name).into_iter().flatten().cloned().collect()
+    };
+    let fill = |tags: &mut BTreeMap<String, Vec<String>>, name: &str, values: BTreeSet<String>| {
+        if !values.is_empty() {
+            tags.entry(name.to_owned())
+                .or_insert_with(|| values.into_iter().collect());
+        }
+    };
+    let dirt = members(block_tags, "minecraft:dirt");
+    let sand = members(block_tags, "minecraft:sand");
+    let nylium = members(block_tags, "minecraft:nylium");
+    let dry = members(block_tags, "minecraft:dry_vegetation_may_place_on");
+    let water = members(fluid_tags, "minecraft:water");
+    // VegetationBlock.mayPlaceOn: dirt or farmland.
+    let vegetation: BTreeSet<String> = dirt
+        .iter()
+        .cloned()
+        .chain(["minecraft:farmland".to_owned()])
+        .collect();
+    fill(
+        block_tags,
+        "minecraft:supports_vegetation",
+        vegetation.clone(),
+    );
+    // AzaleaBlock: clay or VegetationBlock.
+    fill(
+        block_tags,
+        "minecraft:supports_azalea",
+        vegetation
+            .iter()
+            .cloned()
+            .chain(["minecraft:clay".to_owned()])
+            .collect(),
+    );
+    // MangrovePropaguleBlock: clay or SaplingBlock; hanging: mangrove leaves.
+    fill(
+        block_tags,
+        "minecraft:supports_mangrove_propagule",
+        vegetation
+            .iter()
+            .cloned()
+            .chain(["minecraft:clay".to_owned()])
+            .collect(),
+    );
+    fill(
+        block_tags,
+        "minecraft:supports_hanging_mangrove_propagule",
+        BTreeSet::from(["minecraft:mangrove_leaves".to_owned()]),
+    );
+    // DryVegetationBlock: the dry_vegetation_may_place_on tag.
+    fill(block_tags, "minecraft:supports_dry_vegetation", dry);
+    // NetherSproutsBlock: nylium, soul soil, or VegetationBlock.
+    fill(
+        block_tags,
+        "minecraft:supports_nether_sprouts",
+        nylium
+            .iter()
+            .cloned()
+            .chain(["minecraft:soul_soil".to_owned()])
+            .chain(vegetation.iter().cloned())
+            .collect(),
+    );
+    // NetherWartBlock: soul sand.
+    fill(
+        block_tags,
+        "minecraft:supports_nether_wart",
+        BTreeSet::from(["minecraft:soul_sand".to_owned()]),
+    );
+    // WitherRoseBlock: FlowerBlock plus netherrack, soul sand, soul soil.
+    fill(
+        block_tags,
+        "minecraft:supports_wither_rose",
+        vegetation
+            .iter()
+            .cloned()
+            .chain([
+                "minecraft:netherrack".to_owned(),
+                "minecraft:soul_sand".to_owned(),
+                "minecraft:soul_soil".to_owned(),
+            ])
+            .collect(),
+    );
+    // CactusBlock: sand (cactus-on-cactus is the rule's own check).
+    fill(block_tags, "minecraft:supports_cactus", sand.clone());
+    // SugarCaneBlock: dirt or sand below; water or frosted ice beside.
+    fill(
+        block_tags,
+        "minecraft:supports_sugar_cane",
+        dirt.iter().cloned().chain(sand.iter().cloned()).collect(),
+    );
+    fill(
+        block_tags,
+        "minecraft:supports_sugar_cane_adjacently",
+        BTreeSet::from(["minecraft:frosted_ice".to_owned()]),
+    );
+    fill(
+        fluid_tags,
+        "minecraft:supports_sugar_cane_adjacently",
+        water,
+    );
+}
 /// Convert a data-generator `biome_parameters` report into the quantized
 /// preset table format, using vanilla's float `quantizeCoord`.
 pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorError> {
@@ -373,14 +483,14 @@ impl GeneratorData {
         if flags.len() != registry.len() {
             return Err(resource("block_flags.json does not match the registry"));
         }
-        let block_tags = build_tags(
+        let mut block_tags = build_tags(
             &read_bundle(dir, ov, "block_tags")?,
             ov,
             "block_tags",
             &mut warnings,
             |id| registry.default_state(id).is_some(),
         )?;
-        let fluid_tags = match read_optional_bundle(dir, ov, "fluid_tags")? {
+        let mut fluid_tags = match read_optional_bundle(dir, ov, "fluid_tags")? {
             Some(raw) => build_tags(&raw, ov, "fluid_tags", &mut warnings, |id| {
                 matches!(
                     id,
@@ -393,6 +503,12 @@ impl GeneratorData {
             })?,
             None => BTreeMap::new(),
         };
+        // 1.21.7 has no `supports_*` tags (1.21.11 added the family when it
+        // replaced the hardcoded `mayPlaceOn` checks with tags): without
+        // them the survival rules' `TagBelow` lookups resolve to empty sets
+        // and `would_survive` fails for saplings, so whole tree features
+        // vanish. Synthesize them from their 1.21.7 equivalents.
+        synthesize_legacy_support_tags(&mut block_tags, &mut fluid_tags);
         // The three biggest reads (the block tables, the structure templates
         // and the block behaviours) need only the tags: they run on threads of
         // their own while this one reads the rest. A new world's first chunks
@@ -2624,6 +2740,11 @@ trait SeededPipeline: Send + Sync {
         query: &JigsawQuery<'_>,
     ) -> Option<JigsawPieces>;
 }
+/// `NoiseRouterData.peaksAndValleys(float)`: the peaks-and-valleys transform
+/// of the ridges value, in f32 (`-((|x| - 2/3) - 1/3) * 3`).
+fn peaks_and_valleys(ridges: f32) -> f32 {
+    -((ridges.abs() - 0.6666667).abs() - 0.33333334) * 3.0
+}
 impl<R: RandomSource + 'static> SeededPipeline for Pipeline<R>
 where
     R::Positional: Clone + Send + Sync,
@@ -2831,18 +2952,47 @@ where
         let _ = self.old_world.set(world);
     }
     /// `NoiseBasedChunkGenerator.addDebugScreenInfo`: the labelled values of
-    /// the settings' `debug_functions` at `feet`, three decimals each.
+    /// the settings' `debug_functions` at `feet`, three decimals each — or,
+    /// when the settings carry none (1.21.11 has no `debug_functions`), the
+    /// hardcoded 1.21.11 line from the router: T V C E D W PV PS N, with N
+    /// the final density last (26.1 put the interpolated density first).
+    /// A superflat world has no noise generator, so no line.
     fn debug_density_line(&self, feet: [i32; 3]) -> Option<String> {
-        if self.debug_density.is_empty() {
+        let mut context = SamplerContext::cached();
+        if !self.debug_density.is_empty() {
+            let mut line = String::from("Density ");
+            for (label, sampler) in &self.debug_density {
+                let value = sampler.sample_value(&mut context, feet).ok()?;
+                line.push_str(&format!("{label}: {:.3} ", f64::from(value)));
+            }
+            line.pop();
+            return Some(line);
+        }
+        if self.flat.is_some() {
             return None;
         }
-        let mut context = SamplerContext::cached();
-        let mut line = String::from("Density ");
-        for (label, sampler) in &self.debug_density {
-            let value = sampler.sample_value(&mut context, feet).ok()?;
-            line.push_str(&format!("{label}: {:.3} ", f64::from(value)));
-        }
-        line.pop();
+        let surface = self.preliminary.sample_value(&mut context, feet).ok()?;
+        let mut sample =
+            |field: RouterField| self.router.get(field).sample_value(&mut context, feet).ok();
+        let temperature = sample(RouterField::Temperature)?;
+        let vegetation = sample(RouterField::Vegetation)?;
+        let continents = sample(RouterField::Continents)?;
+        let erosion = sample(RouterField::Erosion)?;
+        let depth = sample(RouterField::Depth)?;
+        let ridges = sample(RouterField::Ridges)?;
+        let density = sample(RouterField::FinalDensity)?;
+        let line = format!(
+            "Density T: {:.3} V: {:.3} C: {:.3} E: {:.3} D: {:.3} W: {:.3} PV: {:.3} PS: {:.3} N: {:.3}",
+            f64::from(temperature),
+            f64::from(vegetation),
+            f64::from(continents),
+            f64::from(erosion),
+            f64::from(depth),
+            f64::from(ridges),
+            f64::from(peaks_and_valleys(ridges)),
+            f64::from(surface),
+            f64::from(density),
+        );
         Some(line)
     }
     fn find_closest_biome(
@@ -3766,7 +3916,8 @@ impl OverworldGenerator {
         self.pipeline.region_random(center)
     }
     /// `NoiseBasedChunkGenerator.addDebugScreenInfo`: the `Density` line of
-    /// the noise settings' `debug_functions` at the feet (none without them).
+    /// the noise settings' `debug_functions` at the feet, or the hardcoded
+    /// 1.21.11 router line when the settings carry none.
     /// It reads the pipeline's samplers only, so it needs no worker.
     pub fn debug_density_line(&self, feet: [i32; 3]) -> Option<String> {
         self.pipeline.debug_density_line(feet)
@@ -3913,7 +4064,8 @@ impl GeneratorWorker {
         self.pipeline.noise_biomes(&mut self.state, quarts)
     }
     /// `NoiseBasedChunkGenerator.addDebugScreenInfo`: the `Density` line of
-    /// the noise settings' `debug_functions` at the feet (none without them).
+    /// the noise settings' `debug_functions` at the feet, or the hardcoded
+    /// 1.21.11 router line when the settings carry none.
     pub fn debug_density_line(&self, feet: [i32; 3]) -> Option<String> {
         self.pipeline.debug_density_line(feet)
     }
@@ -5183,6 +5335,16 @@ mod tests {
         assert_ne!(normal, surface("minecraft:large_biomes"));
     }
 
+    #[test]
+    fn peaks_and_valleys_matches_vanilla() {
+        // `NoiseRouterData.peaksAndValleys(float)`: -1 at the valley floor,
+        // 1 at the ridge crest, 0 at the far edge.
+        assert!((peaks_and_valleys(0.0) - -1.0).abs() < 1e-6);
+        assert!((peaks_and_valleys(0.6666667) - 1.0).abs() < 1e-6);
+        assert!(peaks_and_valleys(1.0).abs() < 1e-6);
+        assert!((peaks_and_valleys(-0.6666667) - 1.0).abs() < 1e-6);
+    }
+
     /// One generated chunk as JSON: the full block-name grid (a palette
     /// plus indices, index `(y - min_y) * 256 + z * 16 + x`), the quart
     /// biome grid, the surface heightmap, structure starts and block
@@ -5350,5 +5512,107 @@ mod tests {
                 .expect("write dump");
             eprintln!("worldgen dump: {}", path.display());
         }
+    }
+
+    /// The 1.21.11 `supports_*` tags don't exist in 1.21.9 data, so the
+    /// survival rules' `TagBelow` lookups resolved to empty sets and
+    /// `would_survive` failed for every sapling: whole tree features
+    /// (trees_taiga, trees_plains, trees_birch) vanished, leaving the
+    /// spawn's birch forest bare. The loader synthesizes the tags from
+    /// their 1.21.9 equivalents; this pins the synthesis itself.
+    #[test]
+    fn legacy_support_tags_synthesize_from_equivalents() {
+        let mut block_tags = BTreeMap::from([
+            (
+                "minecraft:dirt".to_owned(),
+                vec![
+                    "minecraft:dirt".to_owned(),
+                    "minecraft:grass_block".to_owned(),
+                ],
+            ),
+            (
+                "minecraft:sand".to_owned(),
+                vec!["minecraft:sand".to_owned(), "minecraft:red_sand".to_owned()],
+            ),
+            (
+                "minecraft:nylium".to_owned(),
+                vec!["minecraft:crimson_nylium".to_owned()],
+            ),
+            (
+                "minecraft:dry_vegetation_may_place_on".to_owned(),
+                vec!["minecraft:sand".to_owned()],
+            ),
+            // A tag the bundle already has keeps its own members.
+            (
+                "minecraft:supports_cactus".to_owned(),
+                vec!["minecraft:sand".to_owned()],
+            ),
+        ]);
+        let mut fluid_tags = BTreeMap::from([(
+            "minecraft:water".to_owned(),
+            vec![
+                "minecraft:water".to_owned(),
+                "minecraft:flowing_water".to_owned(),
+            ],
+        )]);
+        synthesize_legacy_support_tags(&mut block_tags, &mut fluid_tags);
+        let has = |tag: &str, member: &str| {
+            block_tags
+                .get(tag)
+                .is_some_and(|members| members.iter().any(|m| m == member))
+        };
+        assert!(has("minecraft:supports_vegetation", "minecraft:dirt"));
+        assert!(has(
+            "minecraft:supports_vegetation",
+            "minecraft:grass_block"
+        ));
+        assert!(has("minecraft:supports_vegetation", "minecraft:farmland"));
+        assert!(!has("minecraft:supports_vegetation", "minecraft:sand"));
+        assert!(has("minecraft:supports_azalea", "minecraft:clay"));
+        assert!(has("minecraft:supports_azalea", "minecraft:farmland"));
+        assert!(has(
+            "minecraft:supports_mangrove_propagule",
+            "minecraft:clay"
+        ));
+        assert!(has(
+            "minecraft:supports_hanging_mangrove_propagule",
+            "minecraft:mangrove_leaves"
+        ));
+        assert!(has("minecraft:supports_dry_vegetation", "minecraft:sand"));
+        assert!(has(
+            "minecraft:supports_nether_sprouts",
+            "minecraft:crimson_nylium"
+        ));
+        assert!(has(
+            "minecraft:supports_nether_sprouts",
+            "minecraft:soul_soil"
+        ));
+        assert!(has("minecraft:supports_nether_sprouts", "minecraft:dirt"));
+        assert!(has("minecraft:supports_nether_wart", "minecraft:soul_sand"));
+        assert!(has(
+            "minecraft:supports_wither_rose",
+            "minecraft:netherrack"
+        ));
+        assert!(has("minecraft:supports_wither_rose", "minecraft:soul_sand"));
+        assert!(has("minecraft:supports_wither_rose", "minecraft:dirt"));
+        assert_eq!(
+            block_tags["minecraft:supports_cactus"],
+            vec!["minecraft:sand".to_owned()],
+            "an existing tag keeps its own members"
+        );
+        assert!(has("minecraft:supports_sugar_cane", "minecraft:dirt"));
+        assert!(has("minecraft:supports_sugar_cane", "minecraft:red_sand"));
+        assert!(has(
+            "minecraft:supports_sugar_cane_adjacently",
+            "minecraft:frosted_ice"
+        ));
+        assert_eq!(
+            fluid_tags["minecraft:supports_sugar_cane_adjacently"],
+            // Members come out of a BTreeSet, so alphabetically sorted.
+            vec![
+                "minecraft:flowing_water".to_owned(),
+                "minecraft:water".to_owned()
+            ],
+        );
     }
 }

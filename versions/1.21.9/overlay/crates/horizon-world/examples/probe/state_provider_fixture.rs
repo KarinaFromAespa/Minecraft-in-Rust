@@ -387,7 +387,11 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             use SurvivalRule::*;
             let rule = match rule.as_str() {
                 value if value.starts_with("TagBelow:") => TagBelow(value[9..].to_owned()),
+
+                value if value.starts_with("BlockBelow:") => BlockBelow(value[11..].to_owned()),
                 "CactusFlower" => CactusFlower,
+
+                "Vegetation" => Vegetation,
                 "Seagrass" => Seagrass,
                 "BubbleColumn" => BubbleColumn,
                 "RedstoneWire" => RedstoneWire,
@@ -422,6 +426,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "SporeBlossom" => SporeBlossom,
                 "SmallDripleaf" => SmallDripleaf,
                 "TallSeagrass" => TallSeagrass,
+                "WitherRose" => WitherRose,
                 "Always" => Always,
                 "SolidBelow" => SolidBelow,
                 "SolidBehind" => SolidBehind,

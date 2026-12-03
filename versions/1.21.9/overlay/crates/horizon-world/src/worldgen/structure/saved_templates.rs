@@ -175,9 +175,8 @@ pub(crate) fn read(
         ignore,
         handler,
     );
-    if id == "shipwreck" && flag(tag, "height_adjusted") {
-        *piece.state.lock().unwrap() = Some(piece.position[1]);
-    }
+    // 1.21.9 writes no `height_adjusted` flag (a 26.1 addition): a loaded
+    // shipwreck re-adjusts on its next postProcess, as in vanilla.
     if id == "ecp" {
         return Some(Box::new(EndCityPiece(piece, int(tag, "GD"))));
     }
@@ -345,9 +344,14 @@ mod tests {
                         ignore,
                         handler,
                     );
-                    if id == "shipwreck" && on {
-                        *piece.state.lock().unwrap() = Some(60);
-                    }
+                    // `state` is a runtime-only cache (a shipwreck's settled
+                    // height, set by postProcess): it is not written by
+                    // `saved()` and a loaded piece re-adjusts on its next
+                    // postProcess, so the round-trip comparison below is
+                    // done on pieces whose state is None. (The 1.21.11
+                    // template's identical test still sets Some(60) here
+                    // and fails for the same reason — item 640 removed the
+                    // `height_adjusted` flag that used to carry it.)
                     piece.gen_depth = variant as i32 - 3;
                     let piece: Box<dyn LegacyPiece> = match id {
                         "nefos" => Box::new(NetherFossilPiece(piece)),

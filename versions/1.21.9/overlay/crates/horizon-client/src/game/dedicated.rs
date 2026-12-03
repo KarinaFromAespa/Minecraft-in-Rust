@@ -1284,9 +1284,9 @@ impl Game<'_> {
                 started.elapsed().as_secs_f64()
             ),
         );
-        // DedicatedServer.initServer ends with saveEverything(false, true, true).
-        self.save_game()?;
-        self.log_saved_levels();
+        // 1.21.9's initServer does not save at startup: the saveEverything
+        // 26.1 ends with is 26.x-only, so the first write is the first
+        // autosave or the stop.
         if let Some(host) = self.lan.as_mut() {
             host.hub.entity_range_percent = props.entity_broadcast_range_percentage;
         }
@@ -1411,7 +1411,7 @@ impl Game<'_> {
                 );
             }
             // Low disk space: a dedicated server has no window to drain the
-            // toast, and 1.21.11 has no packet to warn the operators with,
+            // toast, and 1.21.9 has no packet to warn the operators with,
             // so the console hears of it here instead.
             if horizon_client::chunk_io::take().low_disk_space {
                 ::log::warn!("low disk space: chunk saves are backing up");

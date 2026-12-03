@@ -146,18 +146,16 @@ fn saved_data_types_cover_both_layouts() {
         Some(Ty::SavedTickets)
     );
     assert_eq!(saved_data_type("minecraft/raids.dat"), Some(Ty::SavedRaids));
-    // 1.21.9 defines these saved-data types, so their names map (1.21.3 has
-    // no DataFixTypes entry for them and maps them to nothing).
-    assert_eq!(
-        saved_data_type("minecraft/ender_dragon_fight.dat"),
-        Some(Ty::SavedEnderDragonFight)
-    );
+    // Neither 1.21.9 nor 1.21.11 defines a DataFixTypes entry for the dragon
+    // fight: it is read through its codec with no data fix, so it maps to
+    // nothing (worker 2's file-fixer removal dropped it; this test still
+    // asserted the old form).
+    assert_eq!(saved_data_type("minecraft/ender_dragon_fight.dat"), None);
     assert_eq!(
         saved_data_type("minecraft/world_border.dat"),
         Some(Ty::SavedWorldBorder)
     );
-    assert_eq!(
-        saved_data_type("minecraft/stopwatches.dat"),
-        Some(Ty::SavedStopwatches)
-    );
+    // 1.21.9 has no SAVED_DATA_STOPWATCHES (1.21.11 added it): stopwatches
+    // are read through their codec with no data fix.
+    assert_eq!(saved_data_type("minecraft/stopwatches.dat"), None);
 }

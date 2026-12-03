@@ -531,7 +531,7 @@ fn debug_options_interrupts(screen: Screen, playing_overlay: bool) -> bool {
         | Screen::Mod => true,
         Screen::Chat
         | Screen::Options
-        | Screen::WorldOptions
+        | Screen::ShareToLan
         | Screen::CommandBlock
         | Screen::BlockEditor
         | Screen::Dead
@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn rows_put_a_category_before_each_section() {
         let all = rows("");
-        assert_eq!(all.len(), 48);
+        assert_eq!(all.len(), 47);
         assert!(matches!(all[0], Row::Category(Category::Text)));
         let renderer = all
             .iter()
@@ -601,7 +601,7 @@ mod tests {
             Screen::Dead,
             Screen::Chat,
             Screen::Options,
-            Screen::WorldOptions,
+            Screen::ShareToLan,
             Screen::CommandBlock,
             Screen::BlockEditor,
             Screen::Win,

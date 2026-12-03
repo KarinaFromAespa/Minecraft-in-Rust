@@ -1237,7 +1237,7 @@ class in the 1.21.10 jar); the `within_attack_range` active-item read
 (1.21.10 vanilla reads the main hand,
 `ServerGamePacketListenerImpl` reads `getItemInHand(MAIN_HAND)`).
 
-Nineteen stale overlay copies were deleted across the wave (their
+Twenty stale overlay copies were deleted across the wave (their
 assembled content had converged to the 1.21.11 parent chain, so the
 overlay copy only shadowed the parent on re-assembly; each deletion
 was verified by a fresh re-assembly showing the parent-chain content
