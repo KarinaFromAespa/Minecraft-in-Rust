@@ -3544,6 +3544,52 @@ fn an_empty_hand_snuffs_a_lit_candle() {
 }
 
 #[test]
+fn extinguishing_a_candle_emits_its_wick_smoke() {
+    // AbstractCandleBlock.extinguish: unlit, the wick smoke, the extinguish
+    // sound and the block-change game event. The smoke is part of extinguish
+    // itself, so every caller (a hand, a wind charge's burst, splash water)
+    // gets it, not only the hand that snuffs it.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    let lit = w.id("candle", &[("lit", "true")]);
+    let unlit = w.id("candle", &[("lit", "false")]);
+    w.put(pos, lit);
+    w.level.events.clear();
+    assert!(w.b().extinguish_candle(&mut w.level, &mut w.ticks, pos));
+    assert_eq!(w.get(pos), unlit);
+    assert!(
+        w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::BlockEvent {
+                kind: "candle_smoke",
+                ..
+            }
+        )),
+        "the wick smoke"
+    );
+    assert!(
+        w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::Sound { sound, .. } if &**sound == "minecraft:block.candle.extinguish"
+        )),
+        "the candle extinguish sound"
+    );
+    // Already out: nothing happens, and no smoke.
+    w.level.events.clear();
+    assert!(!w.b().extinguish_candle(&mut w.level, &mut w.ticks, pos));
+    assert!(
+        !w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::BlockEvent {
+                kind: "candle_smoke",
+                ..
+            }
+        )),
+        "no smoke for an unlit candle"
+    );
+}
+
+#[test]
 fn an_empty_hand_on_a_lit_candle_cake_eats_it_or_snuffs_its_candle() {
     // CandleCakeBlock.useWithoutItem below the candle eats the cake body
     // (CakeBlock.eat on a plain cake), so one bite is gone and the candle with
