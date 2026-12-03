@@ -483,11 +483,24 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 // JukeboxBlock.useWithoutItem: ejecting a disc is SUCCESS (the
                 // insert is useItemOn). An empty jukebox passes.
                 Class::Jukebox if table.bool(state, p.has_record) => Success,
-                Class::Command
-                | Class::Structure
-                | Class::Jigsaw
-                | Class::TestBlock
-                | Class::TestInstanceBlock => {
+                Class::Command => {
+                    // CommandBlock.useWithoutItem: a game master opens the
+                    // editor, and the answer is sided
+                    // (`InteractionResult.sidedSuccess`): SUCCESS on a client,
+                    // CONSUME on a server, so the server does not swing the
+                    // arm. 1.21.2 returns plain SUCCESS on both sides.
+                    if player.game_master {
+                        self.player_effect(pos, state, PlayerEffect::OpenMenu);
+                        if self.level.is_client_side() {
+                            Success
+                        } else {
+                            Consume
+                        }
+                    } else {
+                        Pass
+                    }
+                }
+                Class::Structure | Class::Jigsaw | Class::TestBlock | Class::TestInstanceBlock => {
                     if player.game_master {
                         self.player_effect(pos, state, PlayerEffect::OpenMenu);
                         Success

@@ -3146,6 +3146,68 @@ fn a_spectator_does_not_open_a_shulker_box() {
 }
 
 #[test]
+fn command_block_use_is_sided_success() {
+    // `CommandBlock.useWithoutItem` (1.21.1): a game master opens the editor
+    // and the answer is `sidedSuccess` — SUCCESS on a client (the swing),
+    // CONSUME on a server (the click ends, the arm stays down). 1.21.2
+    // returns plain SUCCESS on both sides. Without game master blocks it
+    // passes on both sides and opens nothing.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    w.put(pos, w.id("command_block", &[]));
+    let hit = horizon_core::geometry::Vec3::new(0.5, 1.5, 0.0);
+    let click = |w: &mut World<'_>, client: bool, game_master: bool| {
+        w.level.client_side = client;
+        w.level.events.clear();
+        let player = PlayerContext {
+            yaw: 0.0,
+            pitch: 0.0,
+            may_build: true,
+            can_eat: true,
+            game_master,
+            is_spectator: false,
+        };
+        w.f.behaviours.use_without_item(
+            &mut w.level,
+            &mut w.ticks,
+            pos,
+            Direction::North,
+            hit,
+            player,
+        )
+    };
+    let opens = |w: &World<'_>| {
+        w.level.events.iter().any(|e| {
+            matches!(
+                e,
+                LevelEvent::Player {
+                    effect: PlayerEffect::OpenMenu,
+                    ..
+                }
+            )
+        })
+    };
+    assert_eq!(
+        click(&mut w, true, true),
+        InteractionResult::Success,
+        "a game master opens the editor on a client"
+    );
+    assert!(opens(&w), "the editor opens on a client");
+    assert_eq!(
+        click(&mut w, false, true),
+        InteractionResult::Consume,
+        "the same click on a server consumes without swinging"
+    );
+    assert!(opens(&w), "the editor still opens on a server");
+    assert_eq!(
+        click(&mut w, true, false),
+        InteractionResult::Pass,
+        "without game master blocks the click passes"
+    );
+    assert!(!opens(&w), "no editor without game master blocks");
+}
+
+#[test]
 fn open_shulker_box_supports_only_through_its_base_plate() {
     let mut w = world!();
     let pos = BlockPos::new(0, 1, 0);
