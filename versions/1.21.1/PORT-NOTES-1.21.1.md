@@ -2482,6 +2482,26 @@ only by the intended changes — no collision).
   the swept `inside_blocks_swept` pass models
   1.21.2's `applyEffectsFromBlocks` for all mobs
   (Entity-delta job).
-- **CI record.** [To be filled after the
-  crate-tests dispatch: run id, baseline run id,
-  failing-test comparison.]
+- **CI record.** Crate-tests run 47048450130 on
+  1c5d109a FAILED — failure-identical to the main
+  baseline run 47048500922 on main 1c29ffdc (main
+  moved during the batch: the E6 re-base wave-1
+  merge, which touches no `commons/`, no
+  `versions/1.21.1/` and no `pins/1.21.1/` file,
+  so the 1.21.1 line is unaffected and the
+  baseline is valid). Both fail exactly one job
+  (`crate tests 1.21.1 (linux)`); the named
+  failing-test sets are identical (38 = 38, zero
+  differences either way). The branch passes more
+  tests than the baseline (last test-result lines
+  per log: world 446 vs 444, render 2058 vs 2056,
+  client 1279 vs 1279 with 3 more ignored — the
+  item-70 tests; client-lib 2535 vs 2530). The
+  defect-suite job is success on both runs. The
+  item-68 pinning tests pass on CI (both `... ok`
+  in the branch log; the world suite's +2 passed
+  is exactly those two tests) — the worker's local
+  fixture-load panic was the 1.21.7 resources on
+  the VM tripping the DataVersion gate, and CI has
+  no `.local` to trip it. The item-69 camera tests
+  passed locally (12/12).
