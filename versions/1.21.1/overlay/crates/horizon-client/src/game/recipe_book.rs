@@ -10,7 +10,6 @@ use horizon_client::{
     hud::{HudBatch, Rect, rgba},
     items::ItemStack,
     menu::place::{PostPlace, Stacked},
-    random_source,
     recipe_book::{Book, BookType, ClientBook, Collection, Entry, GhostTarget, Tab},
     recipe_book_screen::{
         self as screen, ButtonView, Call, Drawn, GhostView, ItemCall, OverlayRecipe, OverlayView,
@@ -248,9 +247,7 @@ impl Game<'_> {
         let book = self.recipe_ui.book.as_ref();
         // 1.21.1 has no SlotDisplay: `SmithingTrimRecipe.getResultItem`
         // is a fixed demo (an iron chestplate, the first trim pattern,
-        // redstone material), not a random draw. The random demo below is
-        // the 1.21.2 form, still owed in `stations.rs` `trim_demo`.
-        let mut random = random_source::entity();
+        // redstone material), not a random draw.
         let mut items = Vec::new();
         let mut first = None;
         for id in recipes {
@@ -266,19 +263,7 @@ impl Game<'_> {
                             .map(|i| b.entries[i].result.clone())
                     })
                     .or_else(|| index.result(id).map(|r| ItemStack::new(r, 1)))
-                    .or_else(|| {
-                        self.stations().recipes.trim_demo(
-                            &self.stations().enchantments,
-                            id,
-                            &mut |n| {
-                                horizon_core::random::RandomSource::next_int_bound(
-                                    &mut random,
-                                    n as i32,
-                                )
-                                .unwrap_or(0) as usize
-                            },
-                        )
-                    });
+                    .or_else(|| self.stations().recipes.trim_result_item());
                 if let Some(result) = result {
                     first.get_or_insert(id);
                     items.push((station.to_owned(), result));

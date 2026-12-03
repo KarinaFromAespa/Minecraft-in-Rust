@@ -43,9 +43,6 @@ pub struct State {
     pub banner_at: Option<[f64; 3]>,
     /// The item entity of `banner_at`.
     pub banner_item: u32,
-    /// Banners with no path to them, and until when (game time):
-    /// `unreachableBannerCache`.
-    pub unreachable_banners: Vec<(u32, i64)>,
     /// `PathfindToRaidGoal.tick` ran its 20 tick recruitment: the game
     /// recruits the raiders around this one.
     pub recruit_due: bool,
@@ -111,6 +108,32 @@ pub fn state(m: &Mob) -> Option<&State> {
 pub fn state_mut(m: &mut Mob) -> &mut State {
     m.extra.raider.get_or_insert_with(Box::default)
 }
+/// `ItemStack.matches(head, Raid.getLeaderBannerInstance(...))`: the worn
+/// head stack is the ominous banner (a white banner with the raid patterns).
+/// A plain white banner does not match, so its wearer may still chase a
+/// fallen one.
+pub fn wears_leader_banner(m: &Mob) -> bool {
+    m.extra.head.as_deref() == Some(BANNER)
+        && m.extra.armor[0]
+            .as_ref()
+            .is_some_and(|s| s.data().is_some_and(|d| d.ominous_banner))
+}
+
+/// `Raider.pickUpItem`: the head stack the ominous banner displaces, when
+/// vanilla drops it — a non-empty old head, and the mob's draw
+/// `max(random.nextFloat() - 0.1, 0) < getEquipmentDropChance(HEAD)`. The
+/// draw happens only for a non-empty old head. The caller spawns the stack
+/// (`Entity.spawnAtLocation`) and then wears the banner.
+pub fn displaced_head(m: &mut Mob) -> Option<crate::items::ItemStack> {
+    let old = m.extra.armor[0].clone().filter(|s| s.count > 0)?;
+    let chance = super::finalize::stored_drop_chance(m, super::finalize::HEAD);
+    if (m.random.next_float() - 0.1).max(0.0) < chance {
+        Some(old)
+    } else {
+        None
+    }
+}
+
 /// `Raider.getCurrentRaid() != null`.
 pub fn in_raid(m: &Mob) -> bool {
     state(m).is_some_and(|s| s.raid_id.is_some())
@@ -370,17 +393,25 @@ fn close_to_center(p: [i32; 3], at: Vec3, distance: f64) -> bool {
         < distance * distance
 }
 
-/// `Raider.ObtainRaidLeaderBannerGoal`: walk to a fallen ominous banner when
-/// the wave has no living leader (the game finds the banner and picks it up).
+/// `Raider.ObtainRaidLeaderBannerGoal` in 1.21.1: walk to a fallen ominous
+/// banner when the wave has no living leader. 1.21.1 has no
+/// `canContinueToUse`, `cannotPickUpBanner`, `start` or `stop` here, and no
+/// unreachable-banner cache: `canUse` itself issues the move
+/// (`PathNavigation.moveTo`, speed 1.15) and reports whether a path was
+/// found, the goal continues while `canUse` holds (the `Goal` default), and
+/// the pickup is the goal's `tick` — done by `Game::sync_raiders` here,
+/// which scans the banners and picks one up within 1.414 blocks.
 #[derive(Clone, Debug, Default)]
-pub struct ObtainBanner {
-    path_to_banner: Option<super::path::Path>,
-}
+pub struct ObtainBanner;
 impl ObtainBanner {
-    /// `ObtainRaidLeaderBannerGoal.cannotPickUpBanner`, less the head-banner
-    /// and living-leader checks.
+    /// `ObtainRaidLeaderBannerGoal.canUse` less the head-banner check: an
+    /// active raid that is not over, for a raider that can lead. Whether the
+    /// wave already has a living leader, and which banner is in reach, are
+    /// the per-tick scan's (`Game::sync_raiders` sets `banner_at` only for
+    /// a leaderless wave with a banner in reach).
     fn can_pick_up_banner(m: &Mob) -> bool {
         state(m).is_some_and(|s| s.active_raid && !s.raid_over && can_be_leader(m.species()))
+            && !wears_leader_banner(m)
     }
 }
 impl Goal for ObtainBanner {
@@ -392,30 +423,12 @@ impl Goal for ObtainBanner {
         if !Self::can_pick_up_banner(m) {
             return false;
         }
-        let Some((at, item)) = state(m).and_then(|s| s.banner_at.map(|at| (at, s.banner_item)))
-        else {
+        let Some(at) = state(m).and_then(|s| s.banner_at) else {
             return false;
         };
-        // A banner with no path to it is skipped for 600 ticks.
-        let path = m.create_path_to_entity(cx.w, at, 1);
-        if path.as_ref().is_some_and(|p| p.reached) {
-            self.path_to_banner = path;
-            return true;
-        }
-        let now = cx.w.game_time;
-        let s = state_mut(m);
-        s.unreachable_banners.retain(|&(_, until)| now < until);
-        s.unreachable_banners.push((item, now + 600));
-        false
-    }
-    fn can_continue(&mut self, m: &mut Mob, _cx: &mut Cx) -> bool {
-        !m.ai.nav.is_done()
-            && state(m).is_some_and(|s| {
-                s.banner_at.is_some() && s.active_raid && !s.raid_over && can_be_leader(m.species())
-            })
-    }
-    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
-        m.nav_move_to_path(cx.w, self.path_to_banner.take(), 1.15);
+        // 1.21.1 has no `start`: `canUse` issues the move itself and
+        // returns whether a path was found.
+        m.nav_move_to_entity(cx.w, at, 1, 1.15)
     }
 }
 
@@ -843,8 +856,156 @@ mod tests {
         });
     }
 
-    /// `ObtainRaidLeaderBannerGoal.canContinueToUse` ends with
-    /// `!cannotPickUpBanner()`: a raid that is over stops the banner chase.
+    /// `ItemStack.matches(head, Raid.getLeaderBannerInstance(...))`: only
+    /// the ominous stack matches, not a plain white banner.
+    #[test]
+    fn wears_leader_banner_matches_the_ominous_stack() {
+        use crate::mobs::sensor_scan_tests::kind;
+        use std::sync::Arc;
+        let mut k = (*kind()).clone();
+        k.id = "minecraft:pillager".into();
+        k.species = Species::Pillager;
+        let mut m = Mob::new(1, Arc::new(k), Vec3::ZERO, 0.0);
+        m.extra.raider = Some(Box::default());
+        assert!(!wears_leader_banner(&m));
+        m.extra.head = Some(BANNER.into());
+        m.extra.armor[0] = Some(crate::items::ItemStack::new(BANNER, 1));
+        assert!(
+            !wears_leader_banner(&m),
+            "a plain white banner is not the leader banner"
+        );
+        m.extra.armor[0] = Some(ominous_banner());
+        assert!(wears_leader_banner(&m));
+    }
+
+    /// `Raider.pickUpItem`: the displaced head drops only when the roll
+    /// passes, and an empty head takes no draw from the mob's random.
+    #[test]
+    fn displaced_head_drops_only_on_a_passing_roll() {
+        use crate::mobs::sensor_scan_tests::kind;
+        use horizon_core::random::LegacyRandom;
+        use std::sync::Arc;
+        let mut k = (*kind()).clone();
+        k.id = "minecraft:pillager".into();
+        k.species = Species::Pillager;
+        let mut m = Mob::new(1, Arc::new(k), Vec3::ZERO, 0.0);
+        m.extra.raider = Some(Box::default());
+        // An empty head takes no draw.
+        m.random = LegacyRandom::new(7);
+        assert!(displaced_head(&mut m).is_none());
+        assert_eq!(
+            m.random.next_float(),
+            LegacyRandom::new(7).next_float(),
+            "no draw for an empty head"
+        );
+        m.extra.armor[0] = Some(crate::items::ItemStack::new("minecraft:iron_helmet", 1));
+        super::super::finalize::set_drop_chance(&mut m, super::super::finalize::HEAD, 2.0);
+        assert!(displaced_head(&mut m).is_some(), "chance 2.0 always drops");
+        super::super::finalize::set_drop_chance(&mut m, super::super::finalize::HEAD, 0.0);
+        assert!(displaced_head(&mut m).is_none(), "chance 0.0 never drops");
+    }
+
+    /// `ObtainRaidLeaderBannerGoal.canUse` in 1.21.1: no chase without a
+    /// banner in reach, and none for a raider already wearing the leader
+    /// banner (`!ItemStack.matches(head, getLeaderBannerInstance)`).
+    #[test]
+    fn a_banner_chase_does_not_start_without_a_banner_or_for_a_bearer() {
+        use crate::mobs::world::with_built_test_world;
+        use std::sync::Arc;
+        let mut outcomes = Vec::new();
+        if !with_built_test_world(
+            &[],
+            |world, registry| {
+                for (cx, cz) in [
+                    (-1, -1),
+                    (-1, 0),
+                    (-1, 1),
+                    (0, -1),
+                    (0, 0),
+                    (0, 1),
+                    (1, -1),
+                    (1, 0),
+                    (1, 1),
+                ] {
+                    world
+                        .chunks
+                        .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                }
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                for x in -16..32 {
+                    for z in -16..32 {
+                        world.set(x, 0, z, stone).unwrap();
+                    }
+                }
+            },
+            |w, types| {
+                let run =
+                    |w: &crate::mobs::MobWorld<'_>, types: &crate::mobs::MobTypes, bearer: bool| {
+                        let mut m = Mob::new(
+                            1,
+                            Arc::new(types.types["minecraft:pillager"].clone()),
+                            Vec3::new(0.5, 1.0, 0.5),
+                            0.0,
+                        );
+                        m.on_ground = true;
+                        m.extra.raider = Some(Box::default());
+                        let s = state_mut(&mut m);
+                        s.active_raid = true;
+                        s.banner_at = Some([5.5, 1.0, 0.5]);
+                        s.banner_item = 9;
+                        if bearer {
+                            wear_banner(&mut m);
+                        }
+                        m.ai.goals.add(1, ObtainBanner);
+                        let mut lr = horizon_core::random::LegacyRandom::new(0);
+                        let mut events = Vec::new();
+                        let mut cx = Cx {
+                            w,
+                            lr: &mut lr,
+                            events: &mut events,
+                        };
+                        let mut goals = std::mem::take(&mut m.ai.goals);
+                        goals.tick(&mut m, &mut cx);
+                        let running = goals.is_running("ObtainBanner");
+                        m.ai.goals = goals;
+                        running
+                    };
+                // No banner in reach: the scan leaves `banner_at` unset.
+                let mut m = Mob::new(
+                    1,
+                    Arc::new(types.types["minecraft:pillager"].clone()),
+                    Vec3::new(0.5, 1.0, 0.5),
+                    0.0,
+                );
+                m.on_ground = true;
+                m.extra.raider = Some(Box::default());
+                state_mut(&mut m).active_raid = true;
+                m.ai.goals.add(1, ObtainBanner);
+                let mut lr = horizon_core::random::LegacyRandom::new(0);
+                let mut events = Vec::new();
+                let mut cx = Cx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                let mut goals = std::mem::take(&mut m.ai.goals);
+                goals.tick(&mut m, &mut cx);
+                outcomes.push(goals.is_running("ObtainBanner"));
+                m.ai.goals = goals;
+                outcomes.push(run(w, types, true));
+            },
+        ) {
+            return;
+        }
+        assert_eq!(
+            outcomes,
+            vec![false, false],
+            "no banner, or already wearing it: no chase"
+        );
+    }
+
+    /// `ObtainRaidLeaderBannerGoal.canUse` in 1.21.1: the goal continues
+    /// only while `canUse` holds, so a raid that ends stops the chase.
     #[test]
     fn a_banner_chase_stops_when_the_raid_ends() {
         use crate::mobs::world::with_built_test_world;
@@ -888,12 +1049,7 @@ mod tests {
                 s.active_raid = true;
                 s.banner_at = Some([5.5, 1.0, 0.5]);
                 s.banner_item = 9;
-                m.ai.goals.add(
-                    1,
-                    ObtainBanner {
-                        path_to_banner: None,
-                    },
-                );
+                m.ai.goals.add(1, ObtainBanner);
                 let mut lr = horizon_core::random::LegacyRandom::new(0);
                 let mut events = Vec::new();
                 let mut cx = Cx {

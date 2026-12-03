@@ -551,6 +551,85 @@ fn tall_flowers_and_seagrass() {
     )));
 }
 
+/// 1.21.1 `SeaPickleBlock.isValidBonemealTarget` always returns true: the
+/// dead/coral gate lives in `performBonemeal`, so the meal is used up even
+/// when nothing spreads. (1.21.2 moved the gate into the validity check, so
+/// a dead pickle or one off coral would refuse the meal there.)
+#[test]
+fn sea_pickle_bone_meal_is_always_valid_in_1_21_1() {
+    let Some(f) = fixture() else { return };
+    // A live pickle on coral grows to four pickles.
+    let mut w = World::new(f, 5);
+    w.floor("stone", 2);
+    let pos = BlockPos::new(0, 64, 0);
+    w.put(BlockPos::new(0, 63, 0), w.id("tube_coral_block", &[]));
+    let live = w.id("sea_pickle", &[("waterlogged", "true"), ("pickles", "1")]);
+    w.put(pos, live);
+    assert!(w.bone_meal(pos));
+    assert_eq!(
+        w.level.block_state(pos),
+        w.id("sea_pickle", &[("waterlogged", "true"), ("pickles", "4")]),
+        "a live pickle on coral grows to four"
+    );
+    // A live pickle off coral: the meal is used up, nothing changes.
+    let mut w = World::new(f, 5);
+    w.floor("stone", 2);
+    w.put(pos, live);
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), live, "off coral, no spread");
+    // A dead (non-waterlogged) pickle on coral: the meal is used up, the
+    // pickle stays dead with one pickle.
+    let dead = w.id("sea_pickle", &[("waterlogged", "false"), ("pickles", "1")]);
+    w.put(BlockPos::new(0, 63, 0), w.id("tube_coral_block", &[]));
+    w.put(pos, dead);
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), dead, "a dead pickle stays dead");
+    // The client predicts the use too: validity is unconditional.
+    assert!(
+        f.behaviours
+            .bone_meal_succeeds_on_client(&mut w.level, pos, Direction::Up)
+    );
+}
+
+/// 1.21.1 `TallGrassBlock.isValidBonemealTarget` always returns true: the
+/// survive/empty gate lives in `performBonemeal`, so the meal is used up
+/// even when the grown plant cannot go in. (1.21.2 moved the gate into the
+/// validity check, so a blocked tall grass would refuse the meal there.)
+#[test]
+fn tall_grass_bone_meal_is_always_valid_in_1_21_1() {
+    let Some(f) = fixture() else { return };
+    let mut w = World::new(f, 5);
+    w.floor("grass_block", 4);
+    let pos = BlockPos::new(0, 64, 0);
+    let short = w.id("short_grass", &[]);
+    // Blocked above: no tall grass appears, but the meal is used up.
+    w.put(pos, short);
+    w.put(BlockPos::new(0, 65, 0), w.id("stone", &[]));
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), short, "blocked, stays short");
+    assert_eq!(w.name(BlockPos::new(0, 65, 0)), "minecraft:stone");
+    // On soil that cannot support the grown plant: same, meal used up.
+    let mut w = World::new(f, 5);
+    w.floor("stone", 4);
+    w.put(pos, short);
+    assert!(w.bone_meal(pos));
+    assert_eq!(w.level.block_state(pos), short, "unsupported, stays short");
+    // Unblocked on grass: the gate inside `performBonemeal` passes and the
+    // short grass grows into tall grass.
+    let mut w = World::new(f, 5);
+    w.floor("grass_block", 4);
+    w.put(pos, short);
+    assert!(w.bone_meal(pos));
+    assert_eq!(
+        w.level.block_state(pos),
+        w.id("tall_grass", &[("half", "lower")])
+    );
+    assert_eq!(
+        w.level.block_state(BlockPos::new(0, 65, 0)),
+        w.id("tall_grass", &[("half", "upper")])
+    );
+}
+
 #[test]
 fn snowy_biomes_freeze_and_snow() {
     let Some(f) = fixture() else { return };

@@ -844,17 +844,13 @@ impl Game<'_> {
             .filter(|m| m.species() == Species::IronGolem)
             .map(|m| m.id)
             .collect();
-        // Living leaders and carried riders.
-        let mut leaders: HashSet<(i32, i32)> = HashSet::new();
+        // Carried riders.
         let mut ridden: HashSet<u32> = HashSet::new();
         let mut positions: Vec<(u32, Vec3, bool)> = Vec::new();
         for m in &self.mobs {
             let Some(s) = raider::state(m) else { continue };
             if !m.alive() {
                 continue;
-            }
-            if let (Some(id), true) = (s.raid_id, s.patrol_leader) {
-                leaders.insert((id, s.wave));
             }
             if let Some(v) = m.extra.mount {
                 ridden.insert(v);
@@ -874,6 +870,12 @@ impl Game<'_> {
             .collect();
         let mut taken: Vec<usize> = Vec::new();
         let mut collectors: Vec<(usize, u32)> = Vec::new();
+        // Waves whose banner was picked up already this tick: one raider
+        // per wave becomes its leader.
+        let mut claimed: HashSet<(i32, i32)> = HashSet::new();
+        // Head stacks a banner pickup displaces (`Raider.pickUpItem`),
+        // spawned after the loop.
+        let mut dropped_heads = Vec::new();
         let mut recruit: Vec<(i32, Vec3)> = Vec::new();
         let mut joins: Vec<(u32, i32, f32)> = Vec::new();
         let mut new_leaders: Vec<(i32, i32, u32)> = Vec::new();
@@ -890,7 +892,10 @@ impl Game<'_> {
             let has_rider = ridden.contains(&m.id);
             let target_golem = matches!(m.ai.target, Some(horizon_client::mobs::Who::Mob(t)) if golems.contains(&t));
             let target_player = m.ai.target == Some(horizon_client::mobs::Who::Player);
-            let (health, range) = (m.health, m.attrs.follow_range);
+            let health = m.health;
+            // Before `s` borrows the raider state: the head stack the
+            // banner goal compares (`ItemStack.matches`).
+            let wearing_banner = raider::wears_leader_banner(m);
             let raids = &mut self.raiding.raids;
             let s = m.extra.raider.get_or_insert_with(Box::default);
             s.rider = has_rider;
@@ -942,52 +947,59 @@ impl Game<'_> {
             {
                 recruit.push((id, position));
             }
-            // ObtainRaidLeaderBannerGoal.
+            // ObtainRaidLeaderBannerGoal: 1.21.1 has no unreachable-banner
+            // cache and no `cannotPickUpBanner` — every tick re-scans the
+            // banners in reach and re-tries the nearest one.
             s.banner_at = None;
+            // `Raid.getLeader(wave) == null || !getLeader(wave).isAlive()`:
+            // the raid's recorded leader for the wave. A patrol leader that
+            // joined the raid mid-wave does not count — `joinRaid` never
+            // records one — so a living joiner does not block the chase.
+            let leaderless = s.raid_id.is_some_and(|id| {
+                raids.get(id).is_some_and(|r| {
+                    r.leader(s.wave)
+                        .is_none_or(|lid| !positions.iter().any(|(mid, _, _)| *mid == lid))
+                })
+            });
             if let Some(id) = s.raid_id
                 && s.active_raid
                 && !s.raid_over
                 && raider::can_be_leader(species)
-                && m.extra.head.as_deref() != Some(raider::BANNER)
-                && raids.get(id).is_some_and(|r| r.leader(s.wave).is_none())
-                && !leaders.contains(&(id, s.wave))
+                && !wearing_banner
+                && leaderless
+                && !claimed.contains(&(id, s.wave))
             {
+                // `getEntitiesOfClass`, the mob's box inflated by 16, 8, 16.
                 let in_reach = |(i, _, p): &&(usize, u32, Vec3)| {
                     !taken.contains(i)
-                        && (p.x - position.x).abs() <= range
-                        && (p.z - position.z).abs() <= range
+                        && (p.x - position.x).abs() <= 16.0
+                        && (p.z - position.z).abs() <= 16.0
                         && (p.y - position.y).abs() <= 8.0
                 };
                 let by_distance = |a: &&(usize, u32, Vec3), b: &&(usize, u32, Vec3)| {
                     a.2.distance_squared(position)
                         .total_cmp(&b.2.distance_squared(position))
                 };
-                // The unreachable cache only picks the navigation target;
-                // a banner next to the raider is still picked up.
-                let near = banners
-                    .iter()
-                    .filter(in_reach)
-                    .filter(|(_, item, _)| {
-                        !s.unreachable_banners
-                            .iter()
-                            .any(|&(b, until)| b == *item && now < until)
-                    })
-                    .min_by(by_distance);
                 let nearest = banners.iter().filter(in_reach).min_by(by_distance);
                 let adjacent =
                     nearest.filter(|(_, _, p)| p.distance_squared(position) < 1.414 * 1.414);
-                if let Some((i, item, p)) = adjacent.or(near) {
+                if let Some((i, item, p)) = adjacent.or(nearest) {
                     s.banner_at = Some([p.x, p.y, p.z]);
                     s.banner_item = *item;
                     if p.distance_squared(position) < 1.414 * 1.414 {
                         // pickUpItem: the banner becomes the wave's leader.
                         taken.push(*i);
                         collectors.push((*i, m.id));
-                        leaders.insert((id, s.wave));
+                        claimed.insert((id, s.wave));
                         new_leaders.push((id, s.wave, m.id));
                         s.banner_at = None;
                         s.patrol_leader = true;
                         s.patrolling = true;
+                        // pickUpItem: the displaced head drops first, on its
+                        // own roll (after the last use of `s` above).
+                        if let Some(old) = raider::displaced_head(m) {
+                            dropped_heads.push((m.position, old));
+                        }
                         // wear_banner: head id + ominous stack for SetEquipment (#4567).
                         raider::wear_banner(m);
                     }
@@ -1000,6 +1012,11 @@ impl Game<'_> {
                 super::pickups::Taken::Item(Box::new(item)),
                 super::pickups::Collector::Mob(mob),
             );
+        }
+        // `Raider.pickUpItem`: the displaced heads drop where their raiders
+        // stand (`Entity.spawnAtLocation`, delay 10).
+        for (at, stack) in dropped_heads {
+            self.spawn_at_location(at, 0.0, stack);
         }
         taken.sort_unstable();
         for i in taken.into_iter().rev() {
