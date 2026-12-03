@@ -2748,15 +2748,289 @@ cooldown, the command-block placed test, and
 the death-drop grids test — their assertions
 remain CI-owed.
 
+## Rank 2, batch 15: items 81–85 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four ported,
+one no-change; rank 2 is 75/407. Verdicts
+and evidence live in
+`versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap` (the wither
+difficulty gate `NORMAL || HARD` and the
+`wither_immune_to = [drown]` / `wither_friends =
+[#undead]` tag JSONs in the 1.21.1 jar; the 1.21.2
+`-999` gate on the creative carried-drop branch,
+absent in 1.21.1; `tryInsertIntoJukebox` posting
+`BLOCK_CHANGE` at offsets 104–115 in 1.21.1; the
+`AvoidEntityGoal(Creaking)` at priority 1 in 1.21.2
+and 0 creaking entries in the 1.21.1 jar;
+`DisplayRenderer` having no `affectedByCulling` /
+`getBlockLightLevel` / `getSkyLightLevel` in 1.21.1).
+The item-81 worker was killed by a restart drain
+mid-task; its unextracted edits (two files) were
+recovered by the coordinator with `diff -rq`
+against a fresh assembly, and the replacement
+re-derived every claim against fresh `javap`
+before extracting — no re-assembly over the
+recovered tree. A service restart later killed
+the coordinator's own re-run of the item-83 cargo
+check; the collected files are byte-identical to
+the files the workers forced-checked, so the
+commits stand on the workers' checks plus the
+coordinator's jar spot-verification, with CI as
+the final gate. Combined forced checks (workers,
+in their assembled trees): `horizon-items` +
+`horizon-world` + `horizon-client --lib`,
+`horizon-client-lib --lib --tests` (where it
+built), `horizon-client --tests` — all 0 errors /
+0 warnings. `rustfmt --check` clean on all touched
+leaf files.
+
+- **81 Wither — ported.** No 1.21.1-vs-1.21.2
+  behavioural difference in the flagged methods;
+  the gaps were 1.21.1-vs-Rust-base. Idle skull
+  volleys only on Normal/Hard; nothing from a
+  `#wither_friends` attacker; drown immunity
+  (`#wither_immune_to` holds only `drown`).
+  Renderer scale/texture and model `setupAnim`
+  already the 1.21.1 form, now test-pinned.
+  `dropCustomDeathLoot` already ported (nether
+  star). Seven pinning tests, CI-owed (test
+  execution OOMs on the VM; tests 6–7 need
+  prepared resources). Carried flags:
+  `getBlockLightLevel` constant 15 not ported (no
+  per-entity block-light override mechanism);
+  `setExtendedLifetime` on the dropped nether star
+  has no Rust equivalent; `shielded_from`
+  includes `Parched` (1.21.6+ species, harmless
+  in 1.21.1).
+- **82 Creative screen — ported.** Three real
+  THROW differences in `slotClicked`: the
+  inventory tab drops the carried stack for any
+  slot (1.21.2 gates on slotId == -999); an
+  item-tab hotbar slot with a carried stack drops
+  a copy (1 or max) and leaves the slot alone;
+  an empty-hand throw goes out as
+  `SetCreativeModeSlot(-1)`, including the 1.21.1
+  Ctrl+Q quirk (full 64-copy of a 32-stack). New
+  pure `throw_click()` plus a reworked
+  `creative_throw`; the remote gate is kept.
+  `CreativeModeTabs` rename-only; bootstrap
+  content diffs are 1.21.2-only additions;
+  mouse-scroll / effects-panel / render diffs are
+  screen chrome, not ported. Four pinning tests
+  (pure unit tests), CI-owed. Carried flags: Q
+  over the trash slot not verified; local
+  (non-remote) creative THROW still via the menu
+  engine; creative parity harness not run.
+- **83 Registry / jukebox — ported.** Inserting a
+  disc posts player-sourced `BLOCK_CHANGE`
+  (`tryInsertIntoJukebox`, 1.21.1 offsets
+  104–115); Rust posted nothing on that path, so
+  a sculk sensor never heard a disc go in.
+  `Registry.get` / `getRandomElementOf` and
+  `JukeboxBlock` use methods are rename-only. One
+  new pinning test + two updated (ignored, need
+  prepared resources — CI must show them executed,
+  not vacuous). Carried flags: the sourceless
+  `BLOCK_CHANGE` from
+  `JukeboxBlockEntity.notifyItemChangedInJukebox`
+  is item 226's territory, not added here.
+- **84 Illagers — ported.** The Creaking does
+  not exist in 1.21.1 (0 entries in the named
+  1.21.1 jar vs 22 in 1.21.2); 1.21.2 inserts the
+  creaking-avoid goal at priority 1 for pillager
+  and vindicator. Removed from both, renumbering
+  the vindicator goals up by one. `IllagerModel`
+  pose-identical; the Evoker spell goals,
+  `customServerAiStep` and the Johnny goal are
+  logic-identical, rename-only. Four pinning
+  tests, CI-owed (two need prepared resources).
+  Carried flags: `Evoker.registerGoals` NOT
+  fixed here — item 122 owns the evoker's
+  priority-3 creaking-avoid removal; Johnny goal
+  modelling pre-existing, version-independent.
+- **85 Display renderer — no-change.** The whole
+  delta is the 1.21.2 render-state refactor plus
+  culling delegation, identical effective
+  behaviour. Two doc comments corrected to the
+  1.21.1 form; two pinning tests (compile-verified,
+  CI-owed, no prepared resources needed). Carried
+  flags: the on-fire light nuance — render-only,
+  left as-is; 1.21.2 `Display` gains `hurtServer` /
+  `cancelLerp`, out of scope.
+
+CI record: the first crate-tests run 47154236988 on the docs head
+a8030e69 failed 40 tests (38 pre-existing + 2 new-test failures):
+`mobs::wither::tests::wither_model_setup_anim_poses_heads_ribcage_and_tail`
+(tail y got 16.254549, want 16.25444) and
+`mobs::illager::tests::pillagers_and_vindicators_do_not_avoid_creakings`
+("pillager lost Stroll"). Both were test-only bugs, fixed in
+b1077b86: the wither test used std f32 cos/sin where the production
+code uses vanilla's quantized Mth sine table (mcos/msin), which
+differs by ~1e-4 here; the illager test expected the goal name
+"Stroll" where a plain `Stroll::new` names itself "RandomStroll"
+("Stroll" is only the water-avoiding form's name). The re-run
+47158439793 on b1077b86 is failure-identical to the baseline run
+47158555633 on the pre-wave-2 main 552dade6 (temp branch
+`tmp/baseline-552dade6`) — both fail exactly one job (`crate tests
+1.21.1 (linux)`), resolve success and defect suite success on both,
+named failing-test sets identical, 38 = 38, zero differences either
+way; the branch passes more tests (client-lib 2570 vs 2554, client
+1281 vs 1280; world equal at 449, render equal at 2059). The current
+main 8fbcde5d could not serve as the baseline: E6 wave 2 deleted
+`versions/1.21.9/overlay/crates/horizon-world/src/worldgen/spike.rs`
+as "converged to parent" while the 1.21.11 `.deletions` removes it
+from the chain, so main fails at compile (`file not found for module
+'spike'`, baseline run 47154385772) — restoring that file on the E6
+side is owed, not this batch's territory. New tests executed `ok` in
+CI: all seven wither tests including setupAnim, all four creative
+throw tests, the pillager/vindicator test, and both display pinning
+tests (`brightness_override_packs_block_low_and_sky_high`,
+`display_light_uses_the_brightness_override_when_set`). Still
+`ignored` on the runner (no prepared 1.21.1 resources): the jukebox
+disc-insert test — its assertion remains CI-owed (vacuous, not
+executed).
+
+## Rank 2, batch 16: items 86–90 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Three ported
+(86, 88, 90), two no-change (87, 89); rank 2 is
+80/407. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap` (the
+`recipe_id` / `recipe` keys in real 1.21.1 data;
+`PlayerPredicate` with no `input` field in 1.21.1
+vs `Optional<InputPredicate>` in 1.21.2;
+`EndPortalFrameBlock` only retyped, not
+rebehaved; the 1.21.2 write-back guard in
+`TripWireHookBlock.calculateState`, absent in
+1.21.1; `Frog.updateWalkAnimation` 2-arg in
+1.21.1 vs 3-arg with the baby factor in 1.21.2;
+`IOWorker.isOldChunk` at `sipush 3441` with
+`contains("blending_data", 10)` in both jars).
+No file overlaps between workers, so collection
+was a straight copy, verified byte-identical.
+Combined forced checks in a fresh assembled tree:
+`horizon-items` + `horizon-world` + `horizon-client
+--lib`, `horizon-client-lib --lib --tests`,
+`horizon-client --tests` — all 0 errors / 0
+warnings (the first combined run was SIGTERM'd
+mid-way through the third check by a runtime
+restart; the third check was re-run alone, RC 0).
+`rustfmt --check` clean on all touched leaf files
+(the only diff is pre-existing drift in the
+untouched `boat_holder_movement_tests.rs`, which
+`lan_actions.rs` declares as a submodule).
+
+Item 86 found two real bugs in the same
+advancement functions: `trigger_recipe_crafted`
+read `c["recipes"]` while real 1.21.1 data uses
+`"recipe_id"`, so crafting anything completed
+trim advancements; `recipe_unlocked` read
+`c["recipes"]` while real data uses `"recipe"`,
+so no `recipe_unlocked` criterion could ever
+grant. The second is adjacent to item 86's
+classes, not one of them; it is kept in this
+batch's commit because it is the same one-word
+root cause in the same functions. `PlayerPredicate`
+also lost its 1.21.2-only `input` arm and the
+`food` arm (`FoodPredicate` exists in neither
+version). Item 88 removed the 1.21.2 write-back
+guard and the vanished-hook early return from
+`calculateState` — both were template leakage
+into the 1.21.1 port. Item 90 fixed
+`record_is_old` from the 26.3 threshold 4997 to
+3441, compound-only `blending_data` — more 26.3
+leakage.
+
+Item 87 changed nothing: all six End classes
+verified no-change, and no pinning test was added
+because the only addable tests would live in
+`commons/.../game/end.rs` and fork that file into
+the overlay for a no-change item. Item 87 has no
+per-item commit for the same reason; its verdict
+lives in the ledger and here.
+
+Test-execution honesty: item 86's 5 targeted lib
+tests pass; item 90's reworked `record_is_old`
+test passes genuinely on temp-dir fixtures (no
+prepared resources needed). Item 88's 2 new
+tripwire tests and item 89's 2 fixture-gated frog
+tests are vacuous locally (no prepared 1.21.1
+resources on the VM) and remain CI-owed; item
+89's baby-walk test is resource-free but still
+needs the CI lib-test run (the lib test binary
+OOMs on the VM). Full `save::tests`: 73 passed,
+2 failed — both proven pre-existing (they fail
+identically with the base 4997 form): they assert
+26.x-era upgrade outcomes that do not run when
+upgrading to 1.21.1 `CURRENT` 3955.
+
+Carried flags: item 86's `PlayerInput` wire
+format is the 1.21.2 form on protocol 767
+(`ServerboundPlayerInputPacket` is `float xxa,
+float zza, byte flags` with jump bit 1 / shift bit
+2 in 1.21.1) — needs a protocol item, no rank-2
+item covers it. Item 87's three template-level
+flags in `commons/.../game/end.rs` (portal ring
+misses tangential facings; `resolve_gateway`
+allows 16 moves vs vanilla's 15; portal lighting
+destroys interior blocks with drops). Item 88's
+tripwire leakage likely in 1.21.9 down to 1.20.5
+(E6 territory). Item 89's spawn-reason enum
+follows 1.21.2 and `ShootTongue`/sensor fidelity
+gaps common to both versions. Item 90's two
+pre-existing save-test failures need a decision
+on whether they should assert the 1.21.1 upgrade
+outcome instead; `poi_type` carries a dead
+`test_instance_block` arm in 1.21.1.
+
+CI: crate-tests re-run 47188862473 on 5e247688
+is a proven strict subset of the baseline run
+47188878296 on 552dade6 (via
+`tmp/baseline-552dade6`, since deleted) — both
+fail exactly one job (`crate tests 1.21.1
+(linux)`); failing-test sets 37 ⊂ 38, one fixed,
+zero new. The fixed test is item 90's
+`save::tests::old_chunks_are_found_in_the_saved_records_and_old_poi_upgrade`:
+the old code's 4997 threshold made even a
+current-version chunk "old" (the baseline
+failure asserts `!nether.is_old_chunk(1, 0)`),
+and the 3441 fix makes it pass. Per-suite:
+world 451 vs 449 passed (the 2 tripwire tests,
+executed `ok`); lib 2558 vs 2554 passed and 20
+vs 21 failed (1 new advancement test + 3 frog
+tests executed `ok`, the save test fixed);
+protocol, items, core, render, client identical.
+New tests executed `ok` in CI: the advancement
+`recipe_id` / `recipe` tests and
+`player_predicate_ignores_food_and_input`, both
+tripwire tests, the baby-walk frog test, and the
+reworked `record_is_old` test. Still vacuous on
+the runner (no prepared 1.21.1 resources): the
+2 frog fixture tests (`with_built_test_world`
+returns false without `entity-types.json` /
+`movement-properties.nbt`) — their `ok` proves
+nothing. The 2 remaining `save::tests` failures
+are pre-existing in both sets (26.x-era upgrade
+expectations).
+
 ## Rank 2, batch 17: items 91–95 (5 of 407)
 
 Method: per-class `javap` (`-p`, `-c` where a
 signature does not settle it) against the 1.21.1 and
 1.21.2 named jars for every named method, judged
 against what the Rust module mirrors. Five ported,
-none no-change; rank 2 is 75/407 in this branch's
-ledger (85/407 once batches 15–16 land — this branch
-is based on `552dade6`, deliberately pre-wave-2:
+none no-change; rank 2 is 85/407. This branch is
+based on `552dade6`, deliberately pre-wave-2:
 current main `6114e5e0` cannot compile 1.21.1, the
 second wave-2 breakage — see below). Verdicts and
 evidence live in `versions/1.21.1/rank2-progress.json`.
