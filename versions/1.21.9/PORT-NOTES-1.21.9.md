@@ -493,4 +493,40 @@ Cargo checks on the VM (assembled tree, `-j 1`): `horizon-core` /
 warnings; `horizon-client-core --lib` 0/0; `horizon-client --lib` 0/0;
 `horizon-client-lib --lib --tests` 0/0 (25m49s under parallel load from
 the 1.21.1 batch workers). `horizon-client --lib --tests` (game tests)
-is owed to CI. Crate-tests runs: to follow.
+is owed to CI.
+
+Crate-tests runs (all `version=1.21.9`): head 47083308933 (branch,
+b8a6df56) FAILED; main baseline 47083333186 (main, 996625ba) FAILED.
+Job-level, both failed the same three suites (client-render, client,
+client-lib) — but the failing-test sets differed, so the head was not
+CI-green by comparison. The head had two extra horizon-world failures
+and five more elsewhere, all fixed in 06d03dce and 01c384f4:
+- horizon-world: `saved_data_types_cover_both_layouts` (the test still
+  asserted the pre-wave-2 form; jar-verified, 1.21.9 has no
+  SAVED_DATA_STOPWATCHES and neither version has a dragon-fight
+  DataFixTypes entry) and `saved_templates` round-trip (the test set a
+  shipwreck's runtime `state` before comparing, but item 640 removed
+  the `height_adjusted` flag that carried it; the 1.21.11 template's
+  identical test fails there too, verified live — 1.21.11 out of
+  territory, flag only). Re-run 47092140020: horizon-world PASS
+  (480 passed, 0 failed).
+- client-render would not compile (E0061): four `chat_tests.rs` call
+  sites missed the new `abilities` parameter on `ChatScreen::new`.
+- client-lib: rabbit baby eye (test helper kept the stale 0.4;
+  vanilla default is height * 0.85 = 0.425), turtle egg belly (the
+  baby gate the 1.21.9 jar does not have), crafting specials (two
+  tests shared one temp dir and raced; the loader also wrongly had
+  standalone `crafting_dye` / `crafting_imbue` arms, 26.x types
+  absent from the 1.21.11 final).
+- client: pause additions (Share to LAN is singleplayer-only since
+  worker 2, but the test looked for it with remote=true) and the new
+  bossbars test (needs prepared resources; now ignored per the repo
+  convention).
+Wave 2 also fixed two baseline failures outright: the debug-options
+row-count test (worker 2's sound_cache removal) and the lan_screen
+guest-layout test (worker 2's lan_screen rebuild). The remaining
+baseline failures (launch_api reference, lan_particles vibration,
+item_sync painting/sign, projectiles mod-thrown, realms session cookie,
+three save upgrade tests, server_packs hash cache, title optimization,
+datapack/packs ×3) are pre-existing on main and untouched by this
+wave. Final verification run: to follow.
