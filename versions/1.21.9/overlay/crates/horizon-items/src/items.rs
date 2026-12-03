@@ -965,7 +965,10 @@ impl Items {
                         .as_str()
                         .map(str::to_owned),
                     jukebox_song: c["minecraft:jukebox_playable"].as_str().map(str::to_owned),
-                    dye: c["minecraft:dye"].as_str().map(str::to_owned),
+                    dye: c["minecraft:dye"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .or_else(|| dye_from_name(name).map(str::to_owned)),
                     cushion_color: c["minecraft:cushion/color"].as_str().map(str::to_owned),
                     block_transformer: c["minecraft:block_transformer"].as_str().map(str::to_owned),
                     bundle: c.get("minecraft:bundle_contents").is_some(),

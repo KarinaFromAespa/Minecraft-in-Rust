@@ -325,10 +325,6 @@ pub struct SpawnRegistries {
     pub wolf: VariantRegistry,
     pub frog: VariantRegistry,
     pub zombie_nautilus: VariantRegistry,
-    pub pig_sound: VariantRegistry,
-    pub cow_sound: VariantRegistry,
-    pub chicken_sound: VariantRegistry,
-    pub cat_sound: VariantRegistry,
     pub wolf_sound: VariantRegistry,
 }
 impl SpawnRegistries {
@@ -359,10 +355,6 @@ impl SpawnRegistries {
             wolf: r("wolf_variant"),
             frog: r("frog_variant"),
             zombie_nautilus: r("zombie_nautilus_variant"),
-            pig_sound: r("pig_sound_variant"),
-            cow_sound: r("cow_sound_variant"),
-            chicken_sound: r("chicken_sound_variant"),
-            cat_sound: r("cat_sound_variant"),
             wolf_sound: r("wolf_sound_variant"),
         }
     }
@@ -957,7 +949,16 @@ pub fn set_age(m: &mut Mob, age: i32) {
 fn age_boundary_reached(m: &mut Mob) {
     let baby = m.is_baby();
     match m.species() {
-        Species::Goat | Species::Hoglin => {
+        Species::Goat => {
+            if let Some(damage) = age_attack_damage(m.species(), baby) {
+                set_base(m, Attr::AttackDamage, damage);
+            }
+            // Goat.ageBoundaryReached: a baby loses its horns, an adult
+            // grows them back (1.21.9; 26.1 keeps the horns and gates
+            // dropHorn on babies instead).
+            m.extra.lost_horns = [baby; 2];
+        }
+        Species::Hoglin => {
             if let Some(damage) = age_attack_damage(m.species(), baby) {
                 set_base(m, Attr::AttackDamage, damage);
             }
@@ -1841,22 +1842,19 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
         let s = m.species();
         match s {
             S::Pig | S::Cow | S::Chicken => {
-                let (v, sound): (
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                ) = match s {
-                    S::Pig => (|r| &r.pig, |r| &r.pig_sound),
-                    S::Cow => (|r| &r.cow, |r| &r.cow_sound),
-                    _ => (|r| &r.chicken, |r| &r.chicken_sound),
+                // 1.21.9 has no pig/cow/chicken sound variants (only wolves
+                // do), so finalizeSpawn picks the variant alone.
+                let v: fn(&SpawnRegistries) -> &VariantRegistry = match s {
+                    S::Pig => |r| &r.pig,
+                    S::Cow => |r| &r.cow,
+                    _ => |r| &r.chicken,
                 };
                 self.variant(m, v);
-                self.sound(m, sound);
                 self.ageable(m, g)
             }
             S::Cat => {
                 let g = self.ageable(m, g);
                 self.variant(m, |r| &r.cat);
-                self.sound(m, |r| &r.cat_sound);
                 g
             }
             S::Wolf => {
@@ -2383,11 +2381,7 @@ pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
     use std::{collections::HashMap, sync::Mutex};
     let species = m.species();
     let name = match species {
-        Species::Pig => "pig",
-        Species::Cow => "cow",
-        Species::Chicken => "chicken",
         Species::Wolf => "wolf",
-        Species::Cat => "cat",
         _ => return None,
     };
     let variant = m

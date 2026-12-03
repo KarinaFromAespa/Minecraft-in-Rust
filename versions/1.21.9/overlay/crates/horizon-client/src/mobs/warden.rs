@@ -352,10 +352,11 @@ pub fn register(m: &mut Mob) {
     // Brain.Provider.makeBrain: the sensors start on a random phase.
     delay_sensors(m);
 }
-/// `Sensor.randomlyDelayStart` for the warden's two sensors, from its random.
+/// The warden's two sensors start on a random phase (`Sensor`'s
+/// constructor draws it from the static `Sensor.RANDOM` in 1.21.9).
 pub fn delay_sensors(m: &mut Mob) {
     if let Some(mut st) = m.extra.warden.take() {
-        st.brain.delay_sensors(&mut m.random);
+        st.brain.delay_sensors();
         m.extra.warden = Some(st);
     }
 }

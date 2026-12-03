@@ -2637,7 +2637,7 @@ struct Game<'a> {
     level_events: Vec<LevelEvent>,
     falling: horizon_client::join_seq::JoinList<FallingBlock>,
     /// Blocks the server shows for a moment (the transient-block packet is a
-    /// later addition; in 1.21.11 the queue stays empty).
+    /// later addition; in 1.21.9 the queue stays empty).
     transient_blocks: transient_blocks::TransientBlocks,
     paintings: Vec<horizon_client::entities::Painting>,
     painting_variants: paintings::PaintingVariants,
@@ -2667,7 +2667,7 @@ struct Game<'a> {
     /// none when it drew from vanilla's.
     posed_rotation: Option<(f32, f32)>,
     /// `LocalPlayer.postEffects`: the chains the server has the screen run
-    /// (the packet that carries them is a later addition; in 1.21.11 no
+    /// (the packet that carries them is a later addition; in 1.21.9 no
     /// server sends any, so the list stays empty), in order.
     post_effects: Vec<String>,
     /// The game time (ticks and partial) of the last frame, for `PolyDeltaTime`.
@@ -4155,7 +4155,7 @@ impl Game<'_> {
                     .collect(),
                 // Filled from the `PORTAL` tickets by `update`.
                 portal: Vec::new(),
-                // EnderDragonFight.tick: while a player watches the fight, the
+                // EndDragonFight.tick: while a player watches the fight, the
                 // arena holds a `DRAGON` ticket of radius 9 at (0, 0), so its
                 // island ticks out to 7 chunks whatever the watcher's
                 // simulation distance. The fight lives where the type has one.
@@ -4398,7 +4398,7 @@ impl Game<'_> {
                     pos,
                     data,
                 } => self.destroy_particles([pos.x, pos.y, pos.z], BlockStateId(data as u32)),
-                // EnderDragonFight.spawnNewGateway: an always-visible burst
+                // EndDragonFight.spawnNewGateway: an always-visible burst
                 // and a sound at the gateway for every nearby player.
                 LevelEvent::LevelEvent { id: 3000, pos, .. } => {
                     let at = [
@@ -9980,7 +9980,7 @@ impl Game<'_> {
                 .sprites
                 .get("block/destroy_stage_0")
                 .map_or([0.0; 4], |r| [r.u0, r.v0, r.u1 - r.u0, r.v1 - r.v0]),
-            end_portal_sprites: ["environment/end_sky", "entity/end_portal/end_portal"].map(|n| {
+            end_portal_sprites: ["environment/end_sky", "entity/end_portal"].map(|n| {
                 self.gui
                     .atlas
                     .sprites

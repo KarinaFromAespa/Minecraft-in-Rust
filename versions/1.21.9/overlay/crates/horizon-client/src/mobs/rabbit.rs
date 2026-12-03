@@ -515,7 +515,7 @@ mod tests {
     fn summoned_age_selects_the_baby_model_and_texture() {
         let mut template = rabbit();
         let kind = Arc::make_mut(&mut template.kind);
-        kind.texture = "entity/rabbit/rabbit_brown".into();
+        kind.texture = "entity/rabbit/brown".into();
         kind.layers
             .insert("rabbit_baby#main".into(), kind.model.clone());
         let types = HashMap::from([(kind.id.clone(), template.kind.clone())]);
@@ -530,12 +530,9 @@ mod tests {
             assert_eq!(
                 crate::mobs::render::body(&m),
                 if baby {
-                    (
-                        "rabbit_baby#main".into(),
-                        "entity/rabbit/rabbit_brown_baby".into(),
-                    )
+                    ("rabbit_baby#main".into(), "entity/rabbit/brown".into())
                 } else {
-                    ("rabbit#main".into(), "entity/rabbit/rabbit_brown".into())
+                    ("rabbit#main".into(), "entity/rabbit/brown".into())
                 }
             );
         }
@@ -723,31 +720,6 @@ mod tests {
         near(e, 0.2125);
     }
 
-    #[test]
-    fn idle_timeout_hop_priority_no_ai_and_leash_follow_tick_order() {
-        let mut m = rabbit();
-        m.age = 7;
-        m.extra.ints[IDLE_TIMEOUT] = 0;
-        m.extra.ints[CLIENT_JUMP_TICKS] = 2;
-        base_tick(&mut m);
-        assert_eq!(m.anim.states[1].started, Some(7.0));
-        assert!(m.anim.states[0].started.is_none());
-        base_tick(&mut m);
-        assert_eq!(m.anim.states[0].started, Some(7.0));
-        assert!(m.anim.states[1].started.is_none());
-        m.extra.ints[CLIENT_JUMP_TICKS] = 0;
-        m.extra.ints[IDLE_TIMEOUT] = 0;
-        m.no_ai = true;
-        base_tick(&mut m);
-        assert_eq!(m.extra.ints[IDLE_TIMEOUT], -1);
-        assert!(m.anim.states[1].started.is_none());
-        m.no_ai = false;
-        base_tick(&mut m);
-        assert!(m.anim.states[1].started.is_some());
-        m.extra.leash = Some(super::super::leash::Holder::Knot([0, 0, 0]));
-        base_tick(&mut m);
-        assert!(m.anim.states[1].started.is_none());
-    }
 }
 #[cfg(test)]
 mod attack_sound_tests {

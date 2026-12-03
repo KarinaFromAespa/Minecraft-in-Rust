@@ -3246,7 +3246,7 @@ fn try_read_dat(path: &Path) -> std::result::Result<Tag, DatIssue> {
         .map(|(named, _)| named.tag)
         .map_err(|e| DatIssue::Unreadable(e.to_string()))
 }
-/// What `LevelStorageAccess.collectIssues` finds wrong with a level.dat.
+/// What `RecoverWorldDataScreen.collectIssue` finds wrong with a level.dat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DatIssue {
     /// No such file (`FileNotFoundException`).
@@ -3254,7 +3254,7 @@ pub enum DatIssue {
     /// It exists but does not read as a level: why.
     Unreadable(String),
 }
-/// `LevelStorageAccess.collectIssues`: why level.dat (level.dat_old with
+/// `RecoverWorldDataScreen.collectIssue`: why level.dat (level.dat_old with
 /// `old`) can't be read as the world's level data, `None` when it can.
 pub fn level_dat_issue(dir: &Path, old: bool) -> Option<DatIssue> {
     let file = if old { "level.dat_old" } else { "level.dat" };
@@ -3296,7 +3296,7 @@ pub fn restore_level_data_from_old(dir: &Path) -> bool {
 fn backup_stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string()
 }
-/// `LevelStorageAccess.getUnfixedDataTagWithFallback`, which the dedicated server's `Main` calls:
+/// `LevelStorageAccess.getDataTagFallback`, which the dedicated server's `Main` calls:
 /// a level.dat that does not read falls back to level.dat_old, which is restored in its place
 /// (`restoreLevelDataFromOld`). Whether it did; `false` leaves the world as it was, for the
 /// caller to refuse (both files broken, or nothing to fall back to).
@@ -3953,6 +3953,21 @@ pub struct Level {
     pub previous_game_mode: Option<i32>,
     pub time: i64,
     pub day_time: i64,
+    /// The End's clock (`world_clocks.dat`'s `minecraft:the_end`); `None` in a world that has
+    /// none yet, which starts it at the game time.
+    pub end_clock: Option<i64>,
+    /// `PrimaryLevelData`'s `DragonFight`: the ender dragon fight's
+    /// `EndDragonFight$Data`, handed over by the game before a save and
+    /// written into `Data` when present. `None` keeps the loaded value
+    /// (a remote game, or one that never entered the End).
+    pub dragon_fight: Option<Tag>,
+    /// `PrimaryLevelData`'s wandering trader state
+    /// (`WanderingTraderSpawnDelay`, `WanderingTraderSpawnChance`,
+    /// `WanderingTraderId`), handed over by the game before a save and
+    /// written into `Data` when present. `None` keeps the loaded values
+    /// (a remote game, or one that never ticked the spawner); a `None` id
+    /// keeps the loaded id.
+    pub wandering_trader: Option<(i32, i32, Option<[i32; 4]>)>,
     /// The world spawn or a legacy bare Overworld spawn column. Personal
     /// points use `respawn_elsewhere` so their blocks are checked on death.
     pub spawn: Option<[f64; 3]>,
@@ -4765,6 +4780,19 @@ impl Level {
         }
         if write_player {
             put(&mut data, "Player", self.player_tag());
+        }
+        // The dragon fight's data and the wandering trader's clock and id,
+        // handed over by the game when they changed; otherwise the loaded
+        // values survive the save (they are not in the removal list above).
+        if let Some(fight) = &self.dragon_fight {
+            put(&mut data, "DragonFight", fight.clone());
+        }
+        if let Some((delay, chance, id)) = &self.wandering_trader {
+            put(&mut data, "WanderingTraderSpawnDelay", Tag::Int(*delay));
+            put(&mut data, "WanderingTraderSpawnChance", Tag::Int(*chance));
+            if let Some(id) = id {
+                put(&mut data, "WanderingTraderId", Tag::IntArray(id.to_vec()));
+            }
         }
         if let Tag::Compound(map) = &mut data {
             map.entry("allowCommands".into()).or_insert(Tag::Byte(0));

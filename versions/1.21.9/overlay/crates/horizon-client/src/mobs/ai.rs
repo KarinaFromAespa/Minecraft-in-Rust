@@ -2935,8 +2935,8 @@ pub fn ate(m: &mut Mob, events: &mut Vec<MobEvent>) {
     });
     if m.species() == Species::Sheep {
         m.extra.sheared = false;
-        // Sheep.ate: only a baby grows (1.21.11 checks `isBaby`; 26.1's
-        // `canAgeUp` also refuses an age-locked baby, and 1.21.11 has no
+        // Sheep.ate: only a baby grows (1.21.9 checks `isBaby`; 26.1's
+        // `canAgeUp` also refuses an age-locked baby, and 1.21.9 has no
         // age locking).
         if m.is_baby() {
             // AgeableMob.ageUp(60)

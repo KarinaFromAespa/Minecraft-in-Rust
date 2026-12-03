@@ -525,15 +525,15 @@ pub fn client_tick(m: &mut Mob, thundering: bool) {
 
 // ---- drawing ---------------------------------------------------------------
 
-/// `PandaRenderer.getTextureLocation`.
+/// `PandaRenderer.getTextureLocation`: 1.21.9 names the gene textures
+/// `{gene}_panda` and has no baby panda textures — babies wear the adult
+/// coat (26.x names them `panda_{gene}` and adds `{gene}_panda_baby`).
 pub fn texture(m: &Mob) -> String {
     let v = usize::from(variant(m)).min(GENES.len() - 1);
     let gene = GENES[v];
-    match (m.is_baby(), gene) {
-        (false, "normal") => "entity/panda/panda".into(),
-        (false, g) => format!("entity/panda/panda_{g}"),
-        (true, "normal") => "entity/panda/panda_baby".into(),
-        (true, g) => format!("entity/panda/{g}_panda_baby"),
+    match gene {
+        "normal" => "entity/panda/panda".into(),
+        g => format!("entity/panda/{g}_panda"),
     }
 }
 /// What `PandaRenderState` gives `PandaModel.setupAnim`.
@@ -1142,13 +1142,13 @@ mod crumbs_tests {
 mod freeze_panic_tests {
     use super::*;
 
-    /// `#panic_environmental_causes` holds freeze and sulfur_cube_hot too.
+    /// `#panic_environmental_causes` holds freeze and a hot floor too.
     #[test]
-    fn freezing_and_a_hot_sulfur_cube_are_environmental() {
+    fn freezing_and_a_hot_floor_are_environmental() {
         let kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
         for cause in [
             super::super::DamageKind::Freeze,
-            super::super::DamageKind::SulfurCubeHot,
+            super::super::DamageKind::HotFloor,
         ] {
             let mut m = Mob::new(
                 1,
