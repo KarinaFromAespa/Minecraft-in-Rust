@@ -766,8 +766,16 @@ biome file only (worker 1 had ported the test but not the code
 change), and the two banner test atlases now use the jar-correct
 flat `entity/banner_base` path (worker 4's path change had left them
 on the stale 26.x path, so the pole and flag rendered nothing).
-Re-run 47191077029 dispatched on 57b7ddd4; expected result is the 5
-pre-existing failures only.
+Re-run 47191077029 on 57b7ddd4: resolve and defect suite pass;
+crate tests show exactly the 5 pre-existing failures (horizon-world
+481 passed / 2 failed — the documented datafix tests;
+horizon-client-lib 2063 passed / 3 failed — the packs/datapack
+tests) and nothing else. The 2 wave-introduced failures are gone.
+Wave 3 is therefore CI-green by the subset rule for this line: the
+failing-test set is exactly the 1.21.6 line's known pre-existing
+set (the main baseline never ran tests — it failed to compile — so
+there is no baseline set to compare against; each remaining failure
+is proven pre-existing above).
 
 Flags carried, not fixed in this wave: c5a81126 tint_tests
 unused-mut (`let mut layered`, `mesher/tint_tests.rs:311`) — not in
