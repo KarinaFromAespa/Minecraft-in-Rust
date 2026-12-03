@@ -2747,3 +2747,103 @@ resources): both lectern tests, the wind-charge
 cooldown, the command-block placed test, and
 the death-drop grids test — their assertions
 remain CI-owed.
+
+## Rank 2, batch 16: items 86–90 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Three ported
+(86, 88, 90), two no-change (87, 89); rank 2 is
+75/407 in this branch's ledger (80/407 once batch
+15's entries land — this branch is based on
+552dade6, before batch 15 merged). Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap` (the
+`recipe_id` / `recipe` keys in real 1.21.1 data;
+`PlayerPredicate` with no `input` field in 1.21.1
+vs `Optional<InputPredicate>` in 1.21.2;
+`EndPortalFrameBlock` only retyped, not
+rebehaved; the 1.21.2 write-back guard in
+`TripWireHookBlock.calculateState`, absent in
+1.21.1; `Frog.updateWalkAnimation` 2-arg in
+1.21.1 vs 3-arg with the baby factor in 1.21.2;
+`IOWorker.isOldChunk` at `sipush 3441` with
+`contains("blending_data", 10)` in both jars).
+No file overlaps between workers, so collection
+was a straight copy, verified byte-identical.
+Combined forced checks in a fresh assembled tree:
+`horizon-items` + `horizon-world` + `horizon-client
+--lib`, `horizon-client-lib --lib --tests`,
+`horizon-client --tests` — all 0 errors / 0
+warnings (the first combined run was SIGTERM'd
+mid-way through the third check by a runtime
+restart; the third check was re-run alone, RC 0).
+`rustfmt --check` clean on all touched leaf files
+(the only diff is pre-existing drift in the
+untouched `boat_holder_movement_tests.rs`, which
+`lan_actions.rs` declares as a submodule).
+
+Item 86 found two real bugs in the same
+advancement functions: `trigger_recipe_crafted`
+read `c["recipes"]` while real 1.21.1 data uses
+`"recipe_id"`, so crafting anything completed
+trim advancements; `recipe_unlocked` read
+`c["recipes"]` while real data uses `"recipe"`,
+so no `recipe_unlocked` criterion could ever
+grant. The second is adjacent to item 86's
+classes, not one of them; it is kept in this
+batch's commit because it is the same one-word
+root cause in the same functions. `PlayerPredicate`
+also lost its 1.21.2-only `input` arm and the
+`food` arm (`FoodPredicate` exists in neither
+version). Item 88 removed the 1.21.2 write-back
+guard and the vanished-hook early return from
+`calculateState` — both were template leakage
+into the 1.21.1 port. Item 90 fixed
+`record_is_old` from the 26.3 threshold 4997 to
+3441, compound-only `blending_data` — more 26.3
+leakage.
+
+Item 87 changed nothing: all six End classes
+verified no-change, and no pinning test was added
+because the only addable tests would live in
+`commons/.../game/end.rs` and fork that file into
+the overlay for a no-change item. Item 87 has no
+per-item commit for the same reason; its verdict
+lives in the ledger and here.
+
+Test-execution honesty: item 86's 5 targeted lib
+tests pass; item 90's reworked `record_is_old`
+test passes genuinely on temp-dir fixtures (no
+prepared resources needed). Item 88's 2 new
+tripwire tests and item 89's 2 fixture-gated frog
+tests are vacuous locally (no prepared 1.21.1
+resources on the VM) and remain CI-owed; item
+89's baby-walk test is resource-free but still
+needs the CI lib-test run (the lib test binary
+OOMs on the VM). Full `save::tests`: 73 passed,
+2 failed — both proven pre-existing (they fail
+identically with the base 4997 form): they assert
+26.x-era upgrade outcomes that do not run when
+upgrading to 1.21.1 `CURRENT` 3955.
+
+Carried flags: item 86's `PlayerInput` wire
+format is the 1.21.2 form on protocol 767
+(`ServerboundPlayerInputPacket` is `float xxa,
+float zza, byte flags` with jump bit 1 / shift bit
+2 in 1.21.1) — needs a protocol item, no rank-2
+item covers it. Item 87's three template-level
+flags in `commons/.../game/end.rs` (portal ring
+misses tangential facings; `resolve_gateway`
+allows 16 moves vs vanilla's 15; portal lighting
+destroys interior blocks with drops). Item 88's
+tripwire leakage likely in 1.21.9 down to 1.20.5
+(E6 territory). Item 89's spawn-reason enum
+follows 1.21.2 and `ShootTongue`/sensor fidelity
+gaps common to both versions. Item 90's two
+pre-existing save-test failures need a decision
+on whether they should assert the 1.21.1 upgrade
+outcome instead; `poi_type` carries a dead
+`test_instance_block` arm in 1.21.1.
