@@ -3146,6 +3146,68 @@ fn a_spectator_does_not_open_a_shulker_box() {
 }
 
 #[test]
+fn command_block_use_is_sided_success() {
+    // `CommandBlock.useWithoutItem` (1.21.1): a game master opens the editor
+    // and the answer is `sidedSuccess` — SUCCESS on a client (the swing),
+    // CONSUME on a server (the click ends, the arm stays down). 1.21.2
+    // returns plain SUCCESS on both sides. Without game master blocks it
+    // passes on both sides and opens nothing.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    w.put(pos, w.id("command_block", &[]));
+    let hit = horizon_core::geometry::Vec3::new(0.5, 1.5, 0.0);
+    let click = |w: &mut World<'_>, client: bool, game_master: bool| {
+        w.level.client_side = client;
+        w.level.events.clear();
+        let player = PlayerContext {
+            yaw: 0.0,
+            pitch: 0.0,
+            may_build: true,
+            can_eat: true,
+            game_master,
+            is_spectator: false,
+        };
+        w.f.behaviours.use_without_item(
+            &mut w.level,
+            &mut w.ticks,
+            pos,
+            Direction::North,
+            hit,
+            player,
+        )
+    };
+    let opens = |w: &World<'_>| {
+        w.level.events.iter().any(|e| {
+            matches!(
+                e,
+                LevelEvent::Player {
+                    effect: PlayerEffect::OpenMenu,
+                    ..
+                }
+            )
+        })
+    };
+    assert_eq!(
+        click(&mut w, true, true),
+        InteractionResult::Success,
+        "a game master opens the editor on a client"
+    );
+    assert!(opens(&w), "the editor opens on a client");
+    assert_eq!(
+        click(&mut w, false, true),
+        InteractionResult::Consume,
+        "the same click on a server consumes without swinging"
+    );
+    assert!(opens(&w), "the editor still opens on a server");
+    assert_eq!(
+        click(&mut w, true, false),
+        InteractionResult::Pass,
+        "without game master blocks the click passes"
+    );
+    assert!(!opens(&w), "no editor without game master blocks");
+}
+
+#[test]
 fn open_shulker_box_supports_only_through_its_base_plate() {
     let mut w = world!();
     let pos = BlockPos::new(0, 1, 0);
@@ -3541,6 +3603,52 @@ fn an_empty_hand_snuffs_a_lit_candle() {
     assert_eq!(w.get(pos), lit);
     w.put(pos, unlit);
     assert_eq!(w.use_empty_hand(pos), InteractionResult::Pass);
+}
+
+#[test]
+fn extinguishing_a_candle_emits_its_wick_smoke() {
+    // AbstractCandleBlock.extinguish: unlit, the wick smoke, the extinguish
+    // sound and the block-change game event. The smoke is part of extinguish
+    // itself, so every caller (a hand, a wind charge's burst, splash water)
+    // gets it, not only the hand that snuffs it.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    let lit = w.id("candle", &[("lit", "true")]);
+    let unlit = w.id("candle", &[("lit", "false")]);
+    w.put(pos, lit);
+    w.level.events.clear();
+    assert!(w.b().extinguish_candle(&mut w.level, &mut w.ticks, pos));
+    assert_eq!(w.get(pos), unlit);
+    assert!(
+        w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::BlockEvent {
+                kind: "candle_smoke",
+                ..
+            }
+        )),
+        "the wick smoke"
+    );
+    assert!(
+        w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::Sound { sound, .. } if &**sound == "minecraft:block.candle.extinguish"
+        )),
+        "the candle extinguish sound"
+    );
+    // Already out: nothing happens, and no smoke.
+    w.level.events.clear();
+    assert!(!w.b().extinguish_candle(&mut w.level, &mut w.ticks, pos));
+    assert!(
+        !w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::BlockEvent {
+                kind: "candle_smoke",
+                ..
+            }
+        )),
+        "no smoke for an unlit candle"
+    );
 }
 
 #[test]

@@ -3891,6 +3891,15 @@ impl Game<'_> {
         }
         // PlayerList.respawn removes the dead player (Player.remove).
         self.guest_drop_carried(host, i);
+        // `AbstractContainerMenu.clearContainer` (`removed`): a dead player's
+        // grids drop (1.21.1 drops when the player is not alive; 1.21.2's
+        // `dropOrPlaceInInventory` drops only a removed or disconnected
+        // player, so a merely dead player's grids go back there). The table's
+        // grid and the inventory's 2x2 grid go with the dead player, like the
+        // cursor above; the furnace keeps its own (its slots are the block
+        // entity's, and `AbstractFurnaceMenu` clears nothing on close).
+        self.lan_crafting_removed(host, conn, None, MenuRemoval::Disconnected);
+        self.lan_crafting_removed(host, conn, Some(0), MenuRemoval::Disconnected);
         // AbstractContainerScreen.tick / ServerPlayer.closeContainer: the dead
         // player's open container goes with it, so a chest's lid (its opener
         // count) falls instead of staying up for a player who is gone.

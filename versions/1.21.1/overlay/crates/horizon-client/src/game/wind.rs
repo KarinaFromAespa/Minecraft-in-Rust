@@ -608,7 +608,7 @@ impl Game<'_> {
         else {
             return;
         };
-        // `EntityRenderState.ageInTicks`: the tick count plus the partial tick.
+        // `WindChargeRenderer.render`: the tick count plus the partial tick.
         let age = p.age as f32 + partial;
         let mut poses = horizon_client::mobs::anim::Poses::new(model);
         poses.yrot("wind_charge", -age * 16.0_f32.to_radians());
@@ -690,5 +690,91 @@ mod tests {
         reverse(&mut p, 0.5);
         assert!((p.velocity.x + 1.0).abs() < 1e-9 && (p.velocity.y - 0.5).abs() < 1e-9);
         assert!((p.yaw - 180.0).abs() < 1e-4);
+    }
+
+    use super::super::{Audio, Options, Progress, Settings, execution_role, load_resources};
+    use horizon_client::{chunk::Chunk, items::ItemStack, motion::PlayerMotion};
+    use horizon_core::position::ChunkPos;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    /// A host on a stone floor, the player holding one wind charge.
+    fn game() -> Game<'static> {
+        let root = PathBuf::from(
+            std::env::var_os("HORIZON_TEST_RESOURCES")
+                .expect("set HORIZON_TEST_RESOURCES to prepared resources"),
+        );
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = execution_role::ExecutionRole::IntegratedServer;
+        let res: &'static _ = Box::leak(Box::new(loaded.resources));
+        let mut game = Game::new(
+            res,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.build_registries();
+        game.set_allow_commands(true);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        game.block_ticks
+            .add_empty_chunk(ChunkPos::new(0, 0))
+            .unwrap();
+        for command in ["forceload add 0 0", "fill 0 63 0 15 63 15 stone"] {
+            assert!(game.run_command(command), "{command}");
+        }
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 8.5)).unwrap());
+        game.selected = 0;
+        game.set_mode_id(0);
+        game.inventory[0] = Some(ItemStack::new("minecraft:wind_charge", 1));
+        game
+    }
+
+    /// `WindChargeItem.use` (1.21.1): throwing a wind charge starts a 10-tick
+    /// cooldown on the item, which 1.21.1 adds in code (`COOLDOWN = 10`); the
+    /// `use_cooldown` component carrying it only exists from 1.21.2.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_thrown_wind_charge_cools_down_for_ten_ticks() {
+        let mut game = game();
+        let stack = game.held().cloned().expect("held wind charge");
+        assert!(game.throw_item(&stack).unwrap(), "the throw");
+        assert!(game.inventory[0].is_none(), "the charge is spent");
+        assert!(
+            game.cooldowns.is_on_cooldown("minecraft:wind_charge"),
+            "the throw starts the cooldown"
+        );
+        for _ in 0..9 {
+            game.cooldowns.tick();
+        }
+        assert!(
+            game.cooldowns.is_on_cooldown("minecraft:wind_charge"),
+            "still on cooldown after 9 ticks"
+        );
+        game.cooldowns.tick();
+        assert!(
+            !game.cooldowns.is_on_cooldown("minecraft:wind_charge"),
+            "off cooldown after 10 ticks"
+        );
     }
 }

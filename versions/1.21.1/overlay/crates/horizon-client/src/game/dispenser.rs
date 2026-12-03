@@ -213,17 +213,16 @@ pub(super) fn mob_slot_item(m: &Mob, slot: Slot) -> Option<Arc<str>> {
         Slot::Saddle => m.saddle_item().map(|s| s.item),
     }
 }
-/// `LivingEntity.canUseSlot` and its overrides.
+/// `LivingEntity.canUseSlot` and its overrides. 1.21.1's `Mob.canUseSlot`
+/// is `slot != BODY`; only `Horse` overrides it (to true for every slot) —
+/// a donkey, mule or undead horse cannot use the body slot, and neither can
+/// any other mob.
 fn mob_can_use_slot(m: &Mob, slot: Slot) -> bool {
     let s = m.species();
     let grown = m.alive() && !m.is_baby();
     match s {
         Species::Pig | Species::Strider if slot == Slot::Saddle => grown,
-        Species::Horse
-        | Species::SkeletonHorse
-        | Species::ZombieHorse
-        | Species::Llama
-        | Species::TraderLlama => true,
+        Species::Horse => true,
         _ if equine(s) && slot == Slot::Saddle => grown && m.extra.tame,
         _ if horizon_client::mobs::nautilus::is_nautilus(s)
             && matches!(slot, Slot::Saddle | Slot::Body) =>
@@ -231,7 +230,7 @@ fn mob_can_use_slot(m: &Mob, slot: Slot) -> bool {
             grown && m.extra.tame
         }
         Species::SulfurCube | Species::HappyGhast if slot == Slot::Body => grown,
-        _ => true,
+        _ => slot != Slot::Body,
     }
 }
 /// `Mob.canTakeItem` in 1.21.1 (the dispenser gate; 1.21.2 renamed the
@@ -662,6 +661,12 @@ impl Game<'_> {
             "minecraft:glowstone" => self.dispense_glowstone(pos, facing, stack)?,
             "minecraft:shears" => self.dispense_shears(pos, facing, stack)?,
             "minecraft:brush" => self.dispense_brush(pos, facing, stack),
+            // 1.21.1 has no `equippable` component, so horse armour never
+            // reaches `dispense_equipment`: it has its own behaviour.
+            "minecraft:leather_horse_armor"
+            | "minecraft:iron_horse_armor"
+            | "minecraft:golden_horse_armor"
+            | "minecraft:diamond_horse_armor" => self.dispense_horse_armor(pos, facing, stack),
             "minecraft:honeycomb" => self.dispense_honeycomb(pos, facing, stack)?,
             "minecraft:potion" => self.dispense_potion(pos, facing, stack)?,
             _ if item.ends_with("shulker_box") => self.dispense_shulker_box(pos, facing, stack)?,
@@ -1213,6 +1218,43 @@ impl Game<'_> {
         (
             self.default_execute(pos, facing, stack),
             optional_event("chest"),
+        )
+    }
+    /// 1.21.1 `DispenseItemBehavior$4`: horse armour goes onto a horse, not
+    /// through the equippable path — 1.21.1 has no `equippable` component, so
+    /// `dispense_equipment` never fires for it. The first `AbstractHorse` in
+    /// front that is alive, can use the body slot (only a `Horse` can: a
+    /// donkey, mule or undead horse cannot), takes this armour and is not
+    /// already wearing it, and is tamed, gets one. `setBodyArmorItem` is
+    /// `setItemSlotAndDropWhenKilled`: the armour always drops (the port's
+    /// `drop_chance` already gives a horse's body slot 2.0) and the horse
+    /// stays persistent; no equip sound plays.
+    fn dispense_horse_armor(&mut self, pos: Pos, facing: Direction, stack: ItemStack) -> Dispensed {
+        let front = offset(pos, facing);
+        for target in self.targets_at(front) {
+            let Target::Mob(i) = target else { continue };
+            let m = &mut self.mobs[i];
+            if m.species() == Species::Horse
+                && m.alive()
+                && m.extra.tame
+                && mob_slot_item(m, Slot::Body).is_none()
+            {
+                mob_set_slot(
+                    m,
+                    Slot::Body,
+                    ItemStack {
+                        count: 1,
+                        ..stack.clone()
+                    },
+                );
+                m.persistent = true;
+                set_success("horse_armor", true);
+                return (shrink(stack), CLICK);
+            }
+        }
+        (
+            self.default_execute(pos, facing, stack),
+            optional_event("horse_armor"),
         )
     }
     /// `BoatDispenseItemBehavior`.
@@ -2321,5 +2363,79 @@ mod tests {
             mod_dispensed(Some((Some(ItemStack { count: 0, ..stack }), 0))),
             Some((None, 0))
         );
+    }
+
+    /// 1.21.1 `Mob.canUseSlot` is `slot != BODY`; only `Horse` overrides it
+    /// (to true for every slot) — a donkey, mule or undead horse cannot use
+    /// the body slot, and neither can any other mob.
+    #[test]
+    fn only_a_horse_can_use_the_body_slot() {
+        use horizon_client::mobs::{Anim, Brain, MobType, Part};
+        let base = std::sync::Arc::new(MobType {
+            id: "minecraft:cow".into(),
+            species: Species::Cow,
+            width: 0.9,
+            height: 1.4,
+            eye_height: 1.3,
+            category: "creature".into(),
+            max_health: 10.0,
+            speed: 0.2,
+            flying_speed: 0.4,
+            attack_damage: 0.0,
+            attack_knockback: 0.0,
+            follow_range: 16.0,
+            step_height: 0.6,
+            armor: 0.0,
+            armor_toughness: 0.0,
+            knockback_resistance: 0.0,
+            jump_strength: 0.42,
+            attributes: Default::default(),
+            item_stack_limits: Default::default(),
+            gravity: 0.08,
+            safe_fall_distance: 3.0,
+            fall_damage_multiplier: 1.0,
+            water_efficiency: 0.0,
+            water_slowdown: 0.8,
+            air_speed: 0.02,
+            baby_scale: 0.5,
+            head_rot_speed: 10.0,
+            max_head_x_rot: 40.0,
+            max_head_y_rot: 75.0,
+            ambient_interval: 80,
+            flags: Default::default(),
+            model: std::sync::Arc::new(Part {
+                name: "root".into(),
+                pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                polygons: Vec::new(),
+                children: Vec::new(),
+            }),
+            layers: Default::default(),
+            texture: String::new(),
+            brain: Brain::Passive,
+            anim: Anim::Horse,
+            sounds: ["", "", ""],
+            step_sound: None,
+            food: Default::default(),
+            tempt: Default::default(),
+        });
+        let mob = |species: Species| {
+            let mut kind = (*base).clone();
+            kind.species = species;
+            Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0)
+        };
+        for s in [
+            Species::Donkey,
+            Species::Mule,
+            Species::SkeletonHorse,
+            Species::ZombieHorse,
+            Species::Pig,
+            Species::Cow,
+        ] {
+            assert!(
+                !mob_can_use_slot(&mob(s), Slot::Body),
+                "no body slot but a horse"
+            );
+        }
+        assert!(mob_can_use_slot(&mob(Species::Horse), Slot::Body));
     }
 }

@@ -483,11 +483,24 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 // JukeboxBlock.useWithoutItem: ejecting a disc is SUCCESS (the
                 // insert is useItemOn). An empty jukebox passes.
                 Class::Jukebox if table.bool(state, p.has_record) => Success,
-                Class::Command
-                | Class::Structure
-                | Class::Jigsaw
-                | Class::TestBlock
-                | Class::TestInstanceBlock => {
+                Class::Command => {
+                    // CommandBlock.useWithoutItem: a game master opens the
+                    // editor, and the answer is sided
+                    // (`InteractionResult.sidedSuccess`): SUCCESS on a client,
+                    // CONSUME on a server, so the server does not swing the
+                    // arm. 1.21.2 returns plain SUCCESS on both sides.
+                    if player.game_master {
+                        self.player_effect(pos, state, PlayerEffect::OpenMenu);
+                        if self.level.is_client_side() {
+                            Success
+                        } else {
+                            Consume
+                        }
+                    } else {
+                        Pass
+                    }
+                }
+                Class::Structure | Class::Jigsaw | Class::TestBlock | Class::TestInstanceBlock => {
                     if player.game_master {
                         self.player_effect(pos, state, PlayerEffect::OpenMenu);
                         Success
@@ -794,9 +807,9 @@ impl Behaviours {
     /// `AbstractCandleBlock.isLit` (a lit block of `#candles` or `#candle_cakes`) then
     /// `AbstractCandleBlock.extinguish(null, ...)`:
     /// a lit candle or candle cake at `pos` goes out (`setBlock` with flags 11), with
-    /// the extinguish sound and the block-change game event, which has no source
-    /// entity. The smoke is drawn by a client's own `addParticle`, never by the
-    /// server. False when the block is not a lit candle.
+    /// the extinguish sound, the block-change game event, and the wick smoke
+    /// (`level.addParticle`, which the server sends to nearby clients).
+    /// False when the block is not a lit candle.
     pub fn extinguish_candle<L: LevelAccess + ?Sized>(
         &self,
         level: &mut L,
@@ -812,13 +825,17 @@ impl Behaviours {
             return false;
         }
         let mut sim = self.sim(level, ticks);
-        sim.set_block(
-            pos,
-            self.table.set_bool(state, self.props.lit, false),
-            super::flags::UPDATE_ALL_IMMEDIATE,
-        );
+        let next = self.table.set_bool(state, self.props.lit, false);
+        sim.set_block(pos, next, super::flags::UPDATE_ALL_IMMEDIATE);
         sim.sound(pos, &"minecraft:block.candle.extinguish".into(), 1.0, 1.0);
         sim.game_event(pos, "minecraft:block_change");
+        // AbstractCandleBlock.extinguish: the wick smoke is a `level.addParticle`,
+        // which only a client draws: the client gets it as an event.
+        sim.emit(LevelEvent::BlockEvent {
+            pos,
+            state: next,
+            kind: "candle_smoke",
+        });
         true
     }
     /// `BlockState.useItemOn` with `item` in the main hand, then, when the
@@ -984,15 +1001,6 @@ impl Behaviours {
             && self.table.bool(state, self.props.lit)
             && self.extinguish_candle(level, ticks, pos)
         {
-            // AbstractCandleBlock.extinguish's wick smoke is a `level.addParticle`,
-            // which only a client draws: the clicking client gets it as an event.
-            let next = self.table.set_bool(state, self.props.lit, false);
-            let mut sim = self.sim(level, ticks);
-            sim.emit(LevelEvent::BlockEvent {
-                pos,
-                state: next,
-                kind: "candle_smoke",
-            });
             return Some(InteractionResult::Success);
         }
         None

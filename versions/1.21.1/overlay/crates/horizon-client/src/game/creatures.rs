@@ -7395,6 +7395,9 @@ impl Game<'_> {
                 let thrown = self.throw_wind_charge()?;
                 if thrown {
                     self.apply_use_cooldown(stack);
+                    // WindChargeItem.use: a 10-tick cooldown, which 1.21.1 adds in code;
+                    // the `use_cooldown` component carrying it only exists from 1.21.2.
+                    self.add_cooldown(Arc::from("minecraft:wind_charge"), 10);
                 }
                 return Ok(thrown);
             }

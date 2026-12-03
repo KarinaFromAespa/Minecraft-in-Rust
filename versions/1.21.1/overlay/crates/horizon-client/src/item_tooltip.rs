@@ -265,6 +265,18 @@ pub fn name_line(stack: &ItemStack, translate: &dyn Fn(&str) -> Option<String>) 
     if let Some(head) = player_head_name(stack) {
         return head.title(translate);
     }
+    if &*stack.item == "minecraft:written_book"
+        && let Some(title) = stack
+            .data()
+            .and_then(|d| d.written.as_ref())
+            .map(|w| &w.title)
+            .filter(|t| !t.trim().is_empty())
+    {
+        // `WrittenBookItem.getName` (1.21.1): a written book is titled
+        // after its non-blank title; 1.21.2 dropped the override, so a
+        // written book there reads as "Written Book".
+        return title.clone();
+    }
     let key = if contents.is_some() {
         contents
     } else if let Some(pattern) = path.strip_suffix("_armor_trim_smithing_template") {
@@ -1794,6 +1806,33 @@ mod tests {
 
         named.data_mut().custom_name = Some(Tag::String("Trophy".into()));
         assert_eq!(name_line(&named, &translate), "Trophy");
+    }
+
+    #[test]
+    fn written_books_are_titled_after_their_title() {
+        let translate = |key: &str| match key {
+            "item.minecraft.written_book" => Some("Written Book".to_owned()),
+            _ => None,
+        };
+        let mut titled = ItemStack::new("minecraft:written_book", 1);
+        titled.data_mut().written = Some(crate::item_data::WrittenBook {
+            title: "My Tale".into(),
+            author: "A".into(),
+            pages: vec!["one".into()],
+            ..Default::default()
+        });
+        // `WrittenBookItem.getName` (1.21.1): the non-blank title is the name.
+        assert_eq!(name_line(&titled, &translate), "My Tale");
+        // A blank title falls back to the item's own name.
+        let mut blank = ItemStack::new("minecraft:written_book", 1);
+        blank.data_mut().written = Some(crate::item_data::WrittenBook {
+            title: "   ".into(),
+            ..Default::default()
+        });
+        assert_eq!(name_line(&blank, &translate), "Written Book");
+        // A custom name still wins over the title.
+        titled.data_mut().custom_name = Some(Tag::String("Kept".into()));
+        assert_eq!(name_line(&titled, &translate), "Kept");
     }
 
     #[test]
