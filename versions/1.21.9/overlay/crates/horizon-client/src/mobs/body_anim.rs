@@ -1019,6 +1019,60 @@ mod tests {
     }
 
     #[test]
+    fn a_turtles_egg_belly_shows_at_either_age() {
+        let m = model(&[
+            "head",
+            "body",
+            "egg_belly",
+            "right_front_leg",
+            "left_front_leg",
+            "right_hind_leg",
+            "left_hind_leg",
+        ]);
+        // An adult with an egg shows the belly and sinks one unit.
+        let mut p = Poses::new(&m);
+        turtle(
+            &mut p,
+            &state(false),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: true,
+            },
+        );
+        assert!(!p.is_hidden_named("egg_belly"));
+        near(p.get("root")[1], -1.0);
+        // Without an egg the belly hides and the root stays put.
+        let mut p = Poses::new(&m);
+        turtle(
+            &mut p,
+            &state(false),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: false,
+            },
+        );
+        assert!(p.is_hidden_named("egg_belly"));
+        near(p.get("root")[1], 0.0);
+        // 1.21.11's `TurtleModel.setupAnim` has no baby gate: a baby
+        // with an egg set shows the belly too (unreachable in play —
+        // only a bred adult carries one).
+        let mut p = Poses::new(&m);
+        turtle(
+            &mut p,
+            &state(true),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: true,
+            },
+        );
+        assert!(!p.is_hidden_named("egg_belly"));
+        near(p.get("root")[1], -1.0);
+    }
+
+    #[test]
     fn a_baby_polar_bears_head_stands_by_four_ninths() {
         let m = model(&[
             "head",

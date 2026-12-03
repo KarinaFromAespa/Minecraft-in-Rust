@@ -1733,7 +1733,6 @@ impl Recipes {
                 "minecraft:crafting_special_bookcloning" => special((|| {
                     let (min, max) = bounds(v.get("allowed_generations"), (0, 1), (0, 2));
                     Some(Special::BookCloning {
-                        source: ing_or("source", "minecraft:written_book")?,
                         material: ing_or("material", "#minecraft:book_cloning_target")?,
                         min: min as i32,
                         max: max as i32,

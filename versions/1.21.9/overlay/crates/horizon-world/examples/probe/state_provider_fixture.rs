@@ -426,6 +426,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "SporeBlossom" => SporeBlossom,
                 "SmallDripleaf" => SmallDripleaf,
                 "TallSeagrass" => TallSeagrass,
+                "WitherRose" => WitherRose,
                 "Always" => Always,
                 "SolidBelow" => SolidBelow,
                 "SolidBehind" => SolidBehind,

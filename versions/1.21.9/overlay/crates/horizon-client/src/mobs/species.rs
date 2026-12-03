@@ -291,7 +291,7 @@ pub const ALL: &[Def] = &[
         Llama,
         "llama",
         "llama#main",
-        "entity/llama/llama_creamy",
+        "entity/llama/creamy",
         A::Llama,
         [
             "entity.llama.ambient",
@@ -305,7 +305,7 @@ pub const ALL: &[Def] = &[
         TraderLlama,
         "trader_llama",
         "trader_llama#main",
-        "entity/llama/llama_creamy",
+        "entity/llama/creamy",
         A::Llama,
         [
             "entity.llama.ambient",
@@ -914,7 +914,7 @@ pub const ALL: &[Def] = &[
         Phantom,
         "phantom",
         "phantom#main",
-        "entity/phantom/phantom",
+        "entity/phantom",
         A::Phantom,
         [
             "entity.phantom.ambient",
@@ -1186,7 +1186,9 @@ pub const ALL: &[Def] = &[
             "entity.zombified_piglin.death"
         ],
         None,
-        Baby::Abs(0.49, 0.98, 0.78)
+        // 1.21.11: ZOMBIFIED_PIGLIN 0.6 x 1.95 scaled 0.5, eye 0.97.
+        // 26.1's own 0.49 x 0.99 / eye 0.78 BABY_DIMENSIONS is gone.
+        Baby::Abs(0.3, 0.975, 0.97)
     ),
     def!(
         Hoglin,

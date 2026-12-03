@@ -3618,16 +3618,6 @@ impl ParticleEngine {
                 q.set = set;
                 q
             }
-            // SimpleVerticalParticle.
-            T::PauseMobGrowth | T::ResetMobGrowth => {
-                let mut q = Particle::moving(r, ty, p, v);
-                q.velocity = v;
-                q.gravity = 0.0;
-                q.velocity[1] += if ty == T::ResetMobGrowth { 0.03 } else { -0.03 };
-                q.size *= r.next_float() * 0.6 + 0.5;
-                q.lifetime = 8;
-                q
-            }
             // BlockMarker: the block's particle sprite, half a block wide, 80 ticks.
             T::BlockMarker => {
                 let (sprite, _) = o.block.clone()?;

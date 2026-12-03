@@ -3504,7 +3504,7 @@ impl Game<'_> {
             .and_then(sprite);
         if let Some(glow) = glow.filter(|_| mask.is_none()) {
             let full = horizon_client::mobs::render::FULL_BRIGHT;
-            horizon_client::mobs::render::draw(model, base, &poses, glow, color, full, 0, out);
+            horizon_client::mobs::render::draw(model, base, &poses, glow, 0xFFFF_FFFF, full, 0, out);
         }
         // RenderTypes.eyes: the glowing eyes, added on top.
         let mut eye_quads = Vec::new();
@@ -4527,7 +4527,8 @@ impl Game<'_> {
     }
 
     /// `EntityType.create` for an Ender Dragon from a spawn egg, by hand or from a dispenser
-    /// (`SpawnEggItem.spawnMob`, `SpawnEggItemBehavior`). Unlike the End fight's dragon, this
+    /// (`SpawnEggItem.spawnMob`, the spawn-egg behaviour registered in
+    /// `DispenseItemBehavior.bootstrap`). Unlike the End fight's dragon, this
     /// one is not the fight's (`EnderDragon.aiStep` adopts it only when its UUID is the fight's),
     /// so it can be spawned in any dimension. Horizon keeps one dragon per level, as `/summon`
     /// and loading do: with one already there, nothing spawns and the egg stays.

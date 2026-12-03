@@ -74,6 +74,7 @@ fn rule(name: &str) -> Option<SurvivalRule> {
         "SporeBlossom" => SporeBlossom,
         "SmallDripleaf" => SmallDripleaf,
         "TallSeagrass" => TallSeagrass,
+        "WitherRose" => WitherRose,
         "Always" => Always,
         "SolidBelow" => SolidBelow,
         "SolidBehind" => SolidBehind,

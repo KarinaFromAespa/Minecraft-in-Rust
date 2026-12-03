@@ -1152,6 +1152,12 @@ impl Game<'_> {
     pub(super) fn chat_abilities(&self) -> ChatAbilities {
         ChatAbilities::new(ChatVisibility::from_option(self.settings.chat_visibility))
     }
+    /// The Chat option's visibility, for the draw and the social screen.
+    /// 1.21.9 keeps `ChatAbilities` (above) for the send-side gates; this
+    /// accessor only reads the option, it filters nothing at add time.
+    pub(super) fn chat_visibility(&self) -> ChatVisibility {
+        ChatVisibility::from_option(self.settings.chat_visibility)
+    }
     /// A chat message from the game (ChatComponent.addServerSystemMessage).
     pub(super) fn system_message(&mut self, text: Text) {
         if let Some(capture) = self.chat_capture.as_mut() {
