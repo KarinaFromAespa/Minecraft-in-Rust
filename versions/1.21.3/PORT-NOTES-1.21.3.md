@@ -2737,3 +2737,18 @@ and the build would still fail. The 1.21.4 copy was fixed the same way,
 keeping its ceil form. The 1.21.1 overlay's two 2-argument call sites
 (`wind.rs:426`, the `creatures.rs` test) were converted to the
 1-argument form in the same fix.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (the fluid-height base is now the deflated interaction box's bottom,
+`a.y`), but this version's `arrows.rs` still defined the method in its
+`impl FluidInteractionWorld for Ticker`, so the 1.21.1/1.21.2/1.21.3
+builds failed (E0407). Vanilla 1.21.1 measures from the deflated box's
+bottom (javap on `1.21.1-server-game-named.jar`:
+`Entity.updateFluidHeightAndDoFluidPushing` reads `AABB.minY` after
+deflating by 0.001), so the removal is behaviour-correct, and no caller
+of the method remains in the tree. Fixed by deleting the 3-line method.
+Same deletion in 1.21.1/1.21.4; the same stale method sits in
+1.21.5/1.21.7/1.21.8's `arrows.rs` overlays too (flagged for their
+waves).

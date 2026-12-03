@@ -2230,3 +2230,20 @@ sites to the 1-argument form: `game/wind.rs:426` (now sets
 waiver hunks were applied to it. The same fix also heals the 1.21.4
 and 1.21.5 chains, whose `mace.rs` is the 1.21.9 copy (1-arg call)
 against the 1.21.4 2-arg `ImpulseContext`.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (wave 2, commit d8506dff: the fluid-height base is now the deflated
+interaction box's bottom, `a.y`), but this version's `arrows.rs` still
+defined the method in its `impl FluidInteractionWorld for Ticker`, so
+the build failed (E0407 at `arrows.rs:1453`, CI run 47221379394). Vanilla
+1.21.1 measures from the deflated box's bottom (`Entity.
+updateFluidHeightAndDoFluidPushing` bytecode: `getBoundingBox`,
+deflate 0.001, then `AABB.minY`) — exactly the wave-2 form — and the
+arrow consumer already supplies that box (`interaction_box` is
+`bounds(...)` deflated by 0.001, min-y `at.y`), so `a.y` equals the old
+`position.y` for arrows. No caller of the method remains anywhere in
+the tree. Fixed by deleting the 3-line method. Same deletion in
+1.21.3/1.21.4 (the same stale method sits in 1.21.5/1.21.7/1.21.8's
+`arrows.rs` overlays too — flagged for their waves, not fixed here).

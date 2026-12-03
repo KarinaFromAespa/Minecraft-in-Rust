@@ -8127,3 +8127,16 @@ test hunks only. This version's own ceil-based `calculate_fall_damage`
 (1.21.4 ceils the fall over the safe distance; 1.21.5 floors it) and its
 `fall_damage_ceils_the_excess` test are kept unchanged; the file now
 differs from the 1.21.9 copy only by that ceil form and its test.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (the fluid-height base is now the deflated interaction box's bottom,
+`a.y`), but this version's `arrows.rs` still defined the method in its
+`impl FluidInteractionWorld for Ticker`, so the 1.21.4/1.21.5 builds
+failed (E0407). Vanilla 1.21.1 measures from the deflated box's bottom
+(javap on `1.21.1-server-game-named.jar`), so the removal is
+behaviour-correct, and no caller of the method remains in the tree.
+Fixed by deleting the 3-line method. Same deletion in 1.21.1/1.21.3;
+the same stale method sits in 1.21.5/1.21.7/1.21.8's `arrows.rs`
+overlays too (flagged for their waves).
