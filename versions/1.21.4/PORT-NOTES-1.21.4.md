@@ -8109,3 +8109,21 @@ layer. Vanilla 1.21.1 samples the upper half at `pos.below()` (javap on
 `1.21.1-client-named.jar`, `BlockColors.lambda$createDefault$0`). Fixed by
 taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same one-line
 fix in 1.21.3.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form (a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, a `LivingFallWorld::ignoring_fall_damage`
+trait method, flag-gated `cause_living_fall_damage`) and wave 3 added
+the matching trait impl to 1.21.6's `landing.rs`. But this version's
+`living_fall.rs` still had the 26.x form, and it is the most specific
+copy for the 1.21.4/1.21.5 chains, so those builds failed too (E0407 at
+`landing.rs:648`; their `mace.rs` is the 1.21.9 copy, whose 1-arg call
+would have failed next, E0061). Vanilla 1.21.1 has the flag form (javap
+on `1.21.1-server-game-named.jar`), and the same holds for 1.21.4, so
+the 1.21.9 form is correct here. Fixed by applying the wave-2 diff
+(commit e442a668) to this file — the ImpulseContext, trait, waiver and
+test hunks only. This version's own ceil-based `calculate_fall_damage`
+(1.21.4 ceils the fall over the safe distance; 1.21.5 floors it) and its
+`fall_damage_ceils_the_excess` test are kept unchanged; the file now
+differs from the 1.21.9 copy only by that ceil form and its test.

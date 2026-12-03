@@ -2203,3 +2203,30 @@ worker files collided this batch.
   The branch passes more tests than the baseline
   (last test-result lines per log: 441 vs 440, 2522
   vs 2508; the other two suites equal).
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form: a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, and a `LivingFallWorld::ignoring_fall_damage`
+trait method — and wave 3 added the matching trait impl to 1.21.6's
+`landing.rs`. But the 1.21.1 tree's most specific `living_fall.rs` was
+this chain's 1.21.3 copy, still the 26.x form (2-argument setter, waiver
+on the impact position alone, no trait method), so the build failed
+(E0407 at `landing.rs:648`; the 1.21.9 layer's `game/mace.rs:369` 1-arg
+call would have failed next, E0061). Vanilla 1.21.1 has the flag form:
+`Player` carries `ignoreFallDamageFromCurrentImpulse` and
+`currentImpulseImpactPos`, and `causeFallDamage` requires both the flag
+and a position — a non-wind-charge burst sets the position and clears
+the flag, so waiving on the position alone is a behaviour error, not
+just a compile error. Fixed by applying the wave-2 diff to the 1.21.3
+(and 1.21.4) `living_fall.rs` — the 1.21.3 copy is now byte-identical to
+the 1.21.9 copy — and converting this version's two 2-argument call
+sites to the 1-argument form: `game/wind.rs:426` (now sets
+`impact_position` then calls the setter, identical to 1.21.6's
+`wind.rs:426-427`) and the `creatures.rs` test (identical to 1.21.9's
+`creatures.rs:8782-8783`). The 1.21.4 copy keeps its own ceil-based
+`calculate_fall_damage` (1.21.4 ceils, 1.21.5 floors) and its
+`fall_damage_ceils_the_excess` test; only the ImpulseContext/trait/
+waiver hunks were applied to it. The same fix also heals the 1.21.4
+and 1.21.5 chains, whose `mace.rs` is the 1.21.9 copy (1-arg call)
+against the 1.21.4 2-arg `ImpulseContext`.

@@ -2713,3 +2713,27 @@ Fixed by taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same
 one-line fix in 1.21.4; 1.21.7's copy is fixed at the wave-4 collection and
 1.21.8's is flagged for its wave. The test itself is right; the stale
 overlay copy was wrong.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form (a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, a `LivingFallWorld::ignoring_fall_damage`
+trait method, flag-gated `cause_living_fall_damage`) and wave 3 added
+the matching trait impl to 1.21.6's `landing.rs`. But this version's
+`living_fall.rs` was byte-identical to commons — the 26.x form, with a
+2-argument setter and the waiver on the impact position alone — and it
+is the most specific copy for the 1.21.1/1.21.2/1.21.3 chains, so those
+builds failed (E0407 at `landing.rs:648`; the 1.21.9 layer's
+`game/mace.rs:369` 1-arg call would have failed next, E0061). Vanilla
+1.21.1 has the flag form (javap on `1.21.1-server-game-named.jar`:
+`Player.ignoreFallDamageFromCurrentImpulse` plus
+`currentImpulseImpactPos`; `causeFallDamage` requires both), so the
+1.21.9 form is correct for this version and the 26.x form is wrong.
+Fixed by applying the wave-2 diff (commit e442a668) to this file; it is
+now byte-identical to the 1.21.9 copy. Do not delete this overlay: the
+1.21.4 copy also lacks the method (and carries its own ceil-based
+`calculate_fall_damage`), so deleting it would expose the 1.21.4 copy
+and the build would still fail. The 1.21.4 copy was fixed the same way,
+keeping its ceil form. The 1.21.1 overlay's two 2-argument call sites
+(`wind.rs:426`, the `creatures.rs` test) were converted to the
+1-argument form in the same fix.
