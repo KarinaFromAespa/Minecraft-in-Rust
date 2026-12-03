@@ -537,6 +537,11 @@ fn neighbor_observation_follows_dispatch_order() {
 #[test]
 fn a_viewed_copper_chest_does_not_weather() {
     let Some(f) = fixture() else { return };
+    // Copper chest arrived in 1.21.9; a 1.21.1 registry has no such
+    // block, and `w.id` would panic resolving it.
+    if f.registry.default_state("minecraft:copper_chest").is_none() {
+        return;
+    }
     let mut w = World::new(f);
     let pos = BlockPos::new(0, 64, 0);
     let chest = w.id("copper_chest", &[("type", "single")]);
@@ -1415,12 +1420,18 @@ impl World<'_> {
             .place_block(&mut self.level, &mut self.ticks, &ctx)
     }
     fn use_block(&mut self, pos: BlockPos) -> InteractionResult {
+        self.use_block_as(pos, false)
+    }
+
+    /// Right-click the north face of `pos` as a spectator or not.
+    fn use_block_as(&mut self, pos: BlockPos, spectator: bool) -> InteractionResult {
         let player = PlayerContext {
             yaw: 0.0,
             pitch: 0.0,
             may_build: true,
             can_eat: true,
             game_master: false,
+            is_spectator: spectator,
         };
         let hit = horizon_core::geometry::Vec3::new(
             f64::from(pos.x) + 0.5,
@@ -1455,6 +1466,7 @@ impl World<'_> {
             may_build: true,
             can_eat: false,
             game_master: false,
+            is_spectator: false,
         };
         let [nx, ny, nz] = face.normal();
         let hit = horizon_core::geometry::Vec3::new(
@@ -1492,6 +1504,7 @@ impl World<'_> {
             may_build: true,
             can_eat: true,
             game_master: false,
+            is_spectator: false,
         };
         let hit = horizon_core::geometry::Vec3::new(
             f64::from(pos.x) + 0.5,
@@ -2800,6 +2813,15 @@ fn clicked_bucket_pours_beside_a_refusing_block() {
 #[test]
 fn creaking_heart_follows_its_logs_and_the_night() {
     let mut w = world!();
+    // Creaking heart arrived in 1.21.2; a 1.21.1 registry has no such
+    // block, and `w.id` would panic resolving it.
+    if w.f
+        .registry
+        .default_state("minecraft:creaking_heart")
+        .is_none()
+    {
+        return;
+    }
     let heart_at = BlockPos::new(0, 10, 0);
     let log = |w: &World, axis: &str| w.id("pale_oak_log", &[("axis", axis)]);
     let heart = w.id(
@@ -2953,6 +2975,47 @@ fn using_storage_and_interactable_blocks_succeeds() {
         w.use_block(pos),
         InteractionResult::Pass,
         "an empty jukebox passes"
+    );
+}
+
+#[test]
+fn a_spectator_does_not_open_a_shulker_box() {
+    // `ShulkerBoxBlock.useWithoutItem` (1.21.1): a spectator's click is
+    // CONSUME and opens nothing; 1.21.2 drops the spectator check, so a
+    // spectator opens the box. A non-spectator still opens it (SUCCESS,
+    // the client swing).
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    w.put(pos, w.id("shulker_box", &[("facing", "up")]));
+    assert_eq!(
+        w.use_block_as(pos, true),
+        InteractionResult::Consume,
+        "a spectator's click on a shulker box consumes without opening"
+    );
+    assert!(
+        !w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::Player {
+                effect: PlayerEffect::OpenMenu,
+                ..
+            }
+        )),
+        "no menu opens for a spectator"
+    );
+    assert_eq!(
+        w.use_block(pos),
+        InteractionResult::Success,
+        "a non-spectator still opens the box"
+    );
+    assert!(
+        w.level.events.iter().any(|e| matches!(
+            e,
+            LevelEvent::Player {
+                effect: PlayerEffect::OpenMenu,
+                ..
+            }
+        )),
+        "the box opens for a non-spectator"
     );
 }
 

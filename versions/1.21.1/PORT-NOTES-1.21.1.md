@@ -2203,3 +2203,128 @@ worker files collided this batch.
   The branch passes more tests than the baseline
   (last test-result lines per log: 441 vs 440, 2522
   vs 2508; the other two suites equal).
+## Rank 2, batch 11: items 61–65 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported; rank 2 is 55/407. Verdicts and evidence
+live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item (`validateLootRegistries` a
+1.21.2 addition, `reload` returning plain registry
+access in 1.21.1 vs `LoadResult` in 1.21.2;
+`ShulkerBoxBlock.useWithoutItem` calling
+`Player.isSpectator` in 1.21.1, zero such references
+in 1.21.2; `SlimeBlock.fallOn` calling
+`HalfTransparentBlock.fallOn` in 1.21.1, returning
+outright in 1.21.2; `getPortalTransitionTime`
+pushing 1 in 1.21.1 vs 0 in 1.21.2; `Warden` having
+no `FOLLOW_RANGE` in 1.21.1 vs `private static final
+int FOLLOW_RANGE = 24` in 1.21.2;
+`MAX_ACTIVE_CHUNK_WRITES` / `chunksToEagerlySave` /
+`saveChunksEagerly` present only in 1.21.2).
+
+Fourth batch on the commons + overlay layout. Two
+runtime restart drains killed workers mid-task this
+batch; unextracted edits survived in the workers'
+assembled trees and were recovered with `diff -rq`
+against the coordinator's assembled tree (the
+extract listing is a full re-write, not a diff, so
+it cannot show unextracted work). Lesson: worker
+ordinals in completion handoffs do NOT map to spawn
+order — verify the agent-to-item mapping from the
+spawn records, never from ordinal position.
+
+- **Item 61 (game/dedicated/predicate_graph.rs,
+  ported).** New 1.21.1 overlay (277 lines): the
+  1.21.1 predicate path forms (`{minecraft:predicate/id}`,
+  `.{id}`, `.term[i]`, no `.term` for inverted
+  predicates, "Condition <id> is recursively
+  called", warn-only validation).
+  `validateLootRegistries` is a 1.21.2 addition.
+  Carried flags: 1.21.2 needs the same overlay;
+  the cycle gate is stricter than vanilla (refuses
+  on `Recursive`, vanilla warns) — deliberately
+  left.
+- **Item 62 (level/interact.rs, block_landing.rs,
+  ported).** Two real deltas. (1) Shulker box: a
+  spectator's click is CONSUME in 1.21.1 and opens
+  nothing; 1.21.2 drops the check. Ported with
+  `PlayerContext.is_spectator` and a pinning test
+  (fails on the 1.21.2 form). (2) Slime block: a
+  bounce-suppressing entity falls through to
+  `Block.fallOn` and takes the whole fall in 1.21.1;
+  1.21.2 returns outright with no damage. Ported
+  with `Rule::Slime`; 3 pinning tests, 3/3 pass
+  (fail on the 1.21.2 form). Creaking heart is
+  1.21.2-only (class absent from the 1.21.1 jar):
+  its test is kept but guarded on the registry
+  entry instead of deleted, matching the pale-oak
+  guard in the same item; the copper-chest test
+  (1.21.9+ content) is guarded the same way.
+  Carried flags: 10 datafix tests fail
+  deterministically in this tree, pre-existing,
+  outside this item; no 1.21.1 prepared resources
+  exist on the VM, so level/growth tests skip
+  everywhere.
+- **Item 63 (game/nether_portal.rs,
+  game/server_travel.rs, nether_portal.rs,
+  level/portal_travel.rs, ported).** 1.21.1
+  `DimensionTransition` forms: portal transition
+  time is max(1), nether velocity turns with yaw.
+  Provenance flag: the two `game/` files were
+  found pre-staged uncommitted in the assembled
+  tree with no git history anywhere, most likely
+  the first item-63 worker killed by a restart
+  drain before extracting; the replacement
+  verified the rework line-by-line against the
+  jars. Keep-or-drop is the parent's call at
+  merge. Carried flags: player portal arrival
+  zeroes motion (vs vanilla keeping pre-portal
+  velocity — needs a separate decision);
+  `spawn_monsters` is not a vanilla gamerule
+  (Horizon-side, defaults true); `TeleportTransition.*`
+  mentions in comments are template-era naming
+  drift.
+- **Item 64 (mobs/warden.rs, mobs/warden_brain.rs,
+  ported).** The one behavioural change is the
+  follow range: 1.21.1 leaves it at the mob
+  default 16.0, 1.21.2 raises it to 24.0 in
+  `Warden.createAttributes`. The hardcoded 24.0
+  is removed; the fight's look target now reads
+  the attribute. `setupAnim`, `doHurtTarget`,
+  `customServerAiStep` and `clientDiggingParticles`
+  are behaviourally identical between the
+  versions. Carried flags: test execution is
+  CI-owed; shared `AnimationState` is 1.21.2-form
+  vs 1.21.1's accumulated-time model —
+  cross-cutting, likely another diff item's
+  territory.
+- **Item 65 (game.rs, saving.rs, game_tests.rs,
+  save.rs, loot_tests.rs, modified.rs, ported).**
+  1.21.1 `processUnloads` save scan restored
+  (max 20 saves, per-candidate `has_time`, 10 s
+  cooldown, no eager set, no 128-cap); the
+  1.21.2 eager-save machinery removed. Carried
+  flags: CI lib-test execution owed; a
+  pre-existing forced-save cooldown gap is out of
+  scope; a `natural_spawning.rs` doc cites
+  1.21.2-only `getSpawnCandidateChunks`
+  (comment-only).
+- **CI record.** Crate-tests run 47022686558 on
+  53f57a8e FAILED — failure-identical to the main
+  baseline run 47022702989 on main e4276309 (the
+  batch base; main did not move during the batch).
+  Both fail exactly one job (`crate tests 1.21.1
+  (linux)`); the named failing-test sets are
+  identical (38 = 38, zero differences either way).
+  The branch passes more tests than the baseline
+  (last test-result lines per log: world 444 vs
+  441, client-lib 2530 vs 2522, client 1279 vs
+  1276; render equal at 2056). The defect-suite job
+  is success on both runs. The 10 datafix failures
+  flagged by the item-62 worker are in the
+  baseline's failing set too — confirmed
+  pre-existing, not a regression.
