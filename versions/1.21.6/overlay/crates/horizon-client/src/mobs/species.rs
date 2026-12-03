@@ -202,7 +202,10 @@ pub const ALL: &[Def] = &[
             "entity.rabbit.death"
         ],
         None,
-        Baby::Abs(0.24, 0.4, 0.39)
+        // 1.21.11 has no `Rabbit.BABY_DIMENSIONS`: babies scale the adult
+        // box by the 0.5 age scale (26.1 overrode it with 0.24 x 0.4,
+        // eye 0.39).
+        Baby::Scale(0.5, None)
     ),
     def!(
         ZombieHorse,
@@ -362,7 +365,7 @@ pub const ALL: &[Def] = &[
         A::Fox,
         ["entity.fox.ambient", "entity.fox.hurt", "entity.fox.death"],
         None,
-        Baby::Scale(0.6, Some(0.34375))
+        Baby::Scale(0.5, Some(0.2975))
     ),
     def!(
         Wolf,
@@ -480,7 +483,9 @@ pub const ALL: &[Def] = &[
             "entity.axolotl.death"
         ],
         None,
-        Baby::Abs(0.375, 0.21, 0.09375)
+        // 1.21.11 dropped Axolotl.getDefaultDimensions and BABY_DIMENSIONS:
+        // a baby axolotl is the type dims scaled by getAgeScale (0.5).
+        Baby::Scale(0.5, None)
     ),
     def!(
         Squid,
@@ -666,7 +671,9 @@ pub const ALL: &[Def] = &[
             "entity.zombie.death"
         ],
         Some("entity.zombie.step"),
-        Baby::Abs(0.49, 0.98, 0.775)
+        // 1.21.11: Zombie.BABY_DIMENSIONS is ZOMBIE 0.6 x 1.95 scaled
+        // 0.5, eye 0.93. 26.1's own 0.49 x 0.99 / eye 0.775 is gone.
+        Baby::Abs(0.3, 0.975, 0.93)
     ),
     def!(
         Husk,
@@ -694,7 +701,10 @@ pub const ALL: &[Def] = &[
             "entity.drowned.death"
         ],
         Some("entity.drowned.step"),
-        Baby::Abs(0.49, 0.98, 0.775)
+        // 1.21.11 has no Drowned BABY_DIMENSIONS: a baby drowned inherits
+        // Zombie's (ZOMBIE 0.6 x 1.95 scaled 0.5, eye 0.93). 26.1's
+        // own 0.49 x 0.99 / eye 0.775 override is gone.
+        Baby::Abs(0.3, 0.975, 0.93)
     ),
     def!(
         ZombieVillager,
@@ -708,7 +718,10 @@ pub const ALL: &[Def] = &[
             "entity.zombie_villager.death"
         ],
         Some("entity.zombie_villager.step"),
-        Baby::Abs(0.49, 0.98, 0.67)
+        // 1.21.11 has no ZombieVillager BABY_DIMENSIONS: a baby zombie
+        // villager inherits Zombie's (ZOMBIE 0.6 x 1.95 scaled 0.5,
+        // eye 0.93). 26.1's own 0.49 x 0.99 / eye 0.67 override is gone.
+        Baby::Abs(0.3, 0.975, 0.93)
     ),
     def!(
         Skeleton,
