@@ -465,7 +465,9 @@ mod tests {
             species: Species::Rabbit,
             width: 0.4,
             height: 0.5,
-            eye_height: 0.4,
+            // height * 0.85 (0.5 * 0.85 = 0.425); 26.1 overrode it
+            // with 0.59 alongside its larger 0.49 x 0.6 box.
+            eye_height: 0.425,
             category: "creature".into(),
             max_health: 3.0,
             speed: 0.3,

@@ -469,7 +469,7 @@ fn a_cursor_move_in_the_chat_box_runs_on_edited() {
     };
     // An arrow key ends the draft: Backspace then eats one character
     // instead of clearing the whole draft.
-    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360);
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
     assert_eq!(
         screen.key(&m, &c, &[], ArrowLeft, false, false),
         ChatAction::None
@@ -484,14 +484,14 @@ fn a_cursor_move_in_the_chat_box_runs_on_edited() {
     );
     assert_eq!(screen.value(), "half-writtn");
     // A click in the box ends it the same way (`onClick` moves the cursor).
-    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360);
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
     assert!(screen.click(&m, &c, 100.0, 350.0));
     assert!(
         !draft_style(&input_text(&mut screen)),
         "a click ends the draft"
     );
     // Select All ends it too (`selectAll` moves the cursor to the end).
-    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360);
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
     screen.shortcut(
         &m,
         &c,
@@ -504,7 +504,7 @@ fn a_cursor_move_in_the_chat_box_runs_on_edited() {
     );
     // The suggestions follow the cursor, not the last edit: "hi St" offers
     // only Steve, but two arrow keys back to the empty word offer Alex too.
-    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
     screen.type_text(&m, &c, "hi St");
     let pending = |screen: &ChatScreen| -> Vec<String> {
         screen

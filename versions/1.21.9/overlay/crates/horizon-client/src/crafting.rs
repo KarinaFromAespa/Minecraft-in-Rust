@@ -1714,20 +1714,6 @@ impl Recipes {
                         result: result()?,
                     })
                 })()),
-                "minecraft:crafting_dye" => special((|| {
-                    Some(Special::Dye {
-                        target: ing("target")?,
-                        dye: ing("dye")?,
-                        result: result()?,
-                    })
-                })()),
-                "minecraft:crafting_imbue" => special((|| {
-                    Some(Special::Imbue {
-                        source: ing("source")?,
-                        material: ing("material")?,
-                        result: result()?,
-                    })
-                })()),
                 "minecraft:crafting_special_tippedarrow" => special((|| {
                     // 1.21.9's TippedArrowRecipe: 8 arrows around one
                     // lingering potion, 8 tipped arrows out; 26.2 made
@@ -2985,7 +2971,9 @@ mod tests {
     /// data-driven types do not.
     #[test]
     fn the_1_21_11_specials_load_from_category_only_files() {
-        let root = std::env::temp_dir().join(format!("horizon-specials-{}", std::process::id()));
+        // A distinct temp dir from `special_recipes_load_from_type_and_category_only_jsons`:
+        // both tests run in one process (one pid), so sharing the dir races.
+        let root = std::env::temp_dir().join(format!("horizon-specials-11-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
         let mut tags: HashMap<String, HashSet<String>> = HashMap::new();

@@ -221,11 +221,12 @@ pub fn turtle(p: &mut Poses, s: &State, t: &Turtle) {
         p.zrot("right_front_leg", -swing);
         p.zrot("left_front_leg", swing);
     }
-    if !s.baby {
-        p.visible("egg_belly", t.has_egg);
-        if t.has_egg {
-            adds(p, "root", 1, -1.0);
-        }
+    // `TurtleModel.setupAnim` has no baby gate: the egg belly shows
+    // whenever the turtle carries an egg (26.1 split the model into
+    // `AdultTurtleModel` / `BabyTurtleModel`).
+    p.visible("egg_belly", t.has_egg);
+    if t.has_egg {
+        adds(p, "root", 1, -1.0);
     }
 }
 
