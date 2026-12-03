@@ -407,3 +407,124 @@ fn firework_explosion(r: &mut Reader) -> Result<()> {
     boolean(r)?;
     boolean(r)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buf::Writer;
+
+    /// A can_break predicate's bytes: blocks, then properties, then NBT.
+    fn can_break_with_properties(matcher: &[u8]) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.varint(1); // one predicate
+        w.bool(true); // blocks present
+        w.varint(2); // holder set: one id
+        w.varint(5);
+        w.bool(true); // properties present
+        w.varint(1); // one matcher
+        w.data.extend_from_slice(matcher);
+        w.bool(false); // no NBT
+        w.data
+    }
+
+    #[test]
+    fn either_reads_the_exact_matcher_on_true_and_the_range_on_false() {
+        // 1.21.1's ValueMatcher.STREAM_CODEC is
+        // `ByteBufCodecs.either(ExactMatcher.STREAM_CODEC, RangedMatcher.STREAM_CODEC)`,
+        // and either decodes `readBoolean() ? left : right`: true is the exact
+        // string, false is the ranged pair of optional bounds. Each shape must
+        // consume exactly its bytes: the branches have different layouts, so a
+        // swapped flag reads short or runs past the end.
+        for matcher in [
+            // name "facing", exact "north".
+            {
+                let mut w = Writer::new();
+                w.string("facing");
+                w.bool(true);
+                w.string("north");
+                w.data
+            },
+            // name "axis", ranged min "lo", no max.
+            {
+                let mut w = Writer::new();
+                w.string("axis");
+                w.bool(false);
+                w.bool(true);
+                w.string("lo");
+                w.bool(false);
+                w.data
+            },
+            // name "axis", no min, ranged max "hi".
+            {
+                let mut w = Writer::new();
+                w.string("axis");
+                w.bool(false);
+                w.bool(false);
+                w.bool(true);
+                w.string("hi");
+                w.data
+            },
+        ] {
+            let bytes = can_break_with_properties(&matcher);
+            let mut r = Reader::new(&bytes);
+            component(10, &mut r).unwrap();
+            assert_eq!(r.remaining(), 0);
+        }
+        // A ranged matcher cut off before its max flag is refused, not read short.
+        let mut cut = can_break_with_properties(&{
+            let mut w = Writer::new();
+            w.string("axis");
+            w.bool(false);
+            w.bool(true);
+            w.string("lo");
+            w.data
+        });
+        cut.truncate(cut.len() - 2);
+        assert!(component(10, &mut Reader::new(&cut)).is_err());
+    }
+
+    #[test]
+    fn holder_set_reads_a_tag_on_zero_and_ids_otherwise() {
+        // ByteBufCodecs.holderSet: 0 and a tag id, or the size plus one and the ids.
+        let mut w = Writer::new();
+        w.varint(0);
+        w.string("minecraft:logs");
+        let mut r = Reader::new(&w.data);
+        holder_set(&mut r).unwrap();
+        assert_eq!(r.remaining(), 0);
+        // 1 is an empty list; 3 is two ids.
+        for bytes in [vec![1], vec![3, 5, 7]] {
+            let mut r = Reader::new(&bytes);
+            holder_set(&mut r).unwrap();
+            assert_eq!(r.remaining(), 0);
+        }
+        // A list cut off before its last id is refused.
+        assert!(holder_set(&mut Reader::new(&[3, 5])).is_err());
+    }
+
+    #[test]
+    fn counts_and_byte_arrays_refuse_over_the_max() {
+        // ByteBufCodecs.list: a VarInt count, then the elements; the count
+        // cannot pass what is left, and readCount refuses a negative count.
+        let mut w = Writer::new();
+        w.varint(2);
+        w.varint(7);
+        assert!(list(&mut Reader::new(&w.data), |r| r.varint().map(drop)).is_err());
+        let mut w = Writer::new();
+        w.varint(-1);
+        assert!(list(&mut Reader::new(&w.data), |r| r.varint().map(drop)).is_err());
+        // ByteBufCodecs.byteArray(N): the count must fit N.
+        let mut w = Writer::new();
+        w.byte_array(&[1, 2, 3]);
+        assert_eq!(Reader::new(&w.data).byte_array(3).unwrap(), [1, 2, 3]);
+        assert!(Reader::new(&w.data).byte_array(2).is_err());
+        // ByteBufCodecs.readCount: over the max is refused, as is a negative count.
+        assert!(Reader::new(&[5]).count(4).is_err());
+        assert_eq!(Reader::new(&[5]).count(5).unwrap(), 5);
+        assert!(
+            Reader::new(&[0xff, 0xff, 0xff, 0xff, 0x0f])
+                .count(10)
+                .is_err()
+        );
+    }
+}
