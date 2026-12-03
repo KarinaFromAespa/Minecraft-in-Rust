@@ -366,3 +366,13 @@ variants, so the build failed (E0599). Vanilla 1.21.2 has no such particles
 overlay `particle_type.rs` and the 26.3 commons base). Fixed by removing the
 arm — the 1.21.11-final form has no such arm, and the match's `_ => {}`
 catch-all covers the rest. Same removal in 1.21.3/1.21.4/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), but this version's `sign_edit.rs`
+still called `horizon_client::preedit::report_caret` at line 844, so the
+executable test target failed at compile once the library compiled. The
+1.21.11-final form has no such call (the OS shows the composition
+window itself). Fixed by deleting the single line — the same removal
+commit 60ef36bb made in `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`.
+The 1.21.7 copy is deferred to the wave-4 collection.

@@ -2247,3 +2247,27 @@ arrow consumer already supplies that box (`interaction_box` is
 the tree. Fixed by deleting the 3-line method. Same deletion in
 1.21.3/1.21.4 (the same stale method sits in 1.21.5/1.21.7/1.21.8's
 `arrows.rs` overlays too — flagged for their waves, not fixed here).
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), and commit 60ef36bb removed the
+`report_caret` calls from `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`,
+but three more call sites in this version's gameplay code still used it,
+so the executable test target failed at compile once the library
+compiled: `game.rs:10109` (`should_suppress_key`), `game.rs:10472`
+(`set_preedit(None)`), `game/ime.rs` (the whole `ime_preedit`/`flush_ime`
+machinery) and `game/sign_edit.rs:844` (`report_caret`). The
+1.21.11-final forms are preedit-free (the OS shows the composition
+window itself; only committed text reaches the game). Fixed by taking
+the 1.21.11 form in this version's files: the `should_suppress_key`
+guard is deleted outright (it has no 1.21.11 counterpart — removing
+only the condition would have swallowed every key press in a text
+field), the `Ime::Preedit`/`Ime::Disabled` arms are deleted (only the
+`Commit` arm remains, with the 1.21.11 comment), `ime.rs` loses
+`ime_preedit`/`flush_ime`/`mark_committed` and the `preedit` import
+(its `WorldOptions` lines are kept — that screen is 1.21.3's, not
+1.21.11's `ShareToLan`), the now-dead `ime_area` field and its
+initializer are removed, and `sign_edit.rs` loses the single
+`report_caret` line. The `client_lib.rs` import (1.21.3 overlay) is
+deleted in the same fix. The 1.21.7 copies of these three files are
+deferred to the wave-4 collection.

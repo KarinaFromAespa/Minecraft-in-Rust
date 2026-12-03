@@ -2752,3 +2752,21 @@ of the method remains in the tree. Fixed by deleting the 3-line method.
 Same deletion in 1.21.1/1.21.4; the same stale method sits in
 1.21.5/1.21.7/1.21.8's `arrows.rs` overlays too (flagged for their
 waves).
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), but this version's `client_lib.rs`
+still imported it (line 24, a pure re-export) and this version's
+`game/ime.rs` still carried the whole `ime_preedit`/`flush_ime`
+machinery, so the build failed (E0432 at `client_lib.rs:24`, CI run
+47221379394; the gameplay uses would have failed next in the
+executable test target). The 1.21.11-final forms are preedit-free.
+Fixed by deleting the import and by taking the 1.21.11 form in
+`ime.rs`: `ime_preedit`/`flush_ime`/`mark_committed` and the `preedit`
+import are removed (the file now differs from 1.21.11's only by its
+doc wording and the two `WorldOptions` lines — that screen is 1.21.3's,
+not 1.21.11's `ShareToLan`). The 1.21.1 `game.rs` call sites
+(`should_suppress_key` guard, `Ime::Preedit`/`Disabled` arms,
+`flush_ime` call, dead `ime_area` field) were removed in the same fix;
+the 1.21.7 copies of these three files are deferred to the wave-4
+collection.
