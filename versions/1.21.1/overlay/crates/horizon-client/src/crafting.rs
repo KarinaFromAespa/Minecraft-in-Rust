@@ -110,7 +110,22 @@ impl Ingredient {
         };
         match v {
             Value::String(s) => add(s),
-            Value::Array(a) => a.iter().filter_map(Value::as_str).for_each(&mut add),
+            Value::Array(a) => {
+                for element in a {
+                    match element {
+                        Value::String(s) => add(s),
+                        Value::Object(_) => {
+                            let sub = Self::parse(element, items)?;
+                            // `add` dedups, as the direct push below it did;
+                            // routing through it keeps `list`'s one borrow.
+                            for i in sub.order {
+                                add(&i);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+            }
             Value::Object(o) => return Self::parse_object(o, items),
             _ => return None,
         }
@@ -121,6 +136,19 @@ impl Ingredient {
     /// list it matches. A kind outside these still fails the file: a mod's
     /// own ingredient types come with their own hook, not the loader.
     fn parse_object(o: &serde_json::Map<String, Value>, items: &Items) -> Option<Self> {
+        // 1.21.1 `Ingredient$Value`: a bare `{"item": id}` or `{"tag": id}`
+        // object, with no `type` key. The 1.21.2 string form and the
+        // NeoForge typed shapes go through the `type` key below.
+        if o.get("neoforge:ingredient_type").is_none() && o.get("type").is_none() {
+            if let Some(item) = o.get("item").and_then(Value::as_str) {
+                return Some(Self::of(vec![item.to_owned()]));
+            }
+            if let Some(tag) = o.get("tag").and_then(Value::as_str) {
+                let list = items.item_tag_order.get(tag).cloned().unwrap_or_default();
+                return (!list.is_empty()).then(|| Self::of(list));
+            }
+            return None;
+        }
         // Current NeoForge marks a custom ingredient with
         // `neoforge:ingredient_type`; `type` is the older packs' key.
         let kind = o

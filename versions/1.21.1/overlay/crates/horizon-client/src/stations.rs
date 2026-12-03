@@ -692,12 +692,17 @@ pub enum Smithing {
         addition: Option<Ingredient>,
         result: SmithingResult,
     },
+    /// 1.21.1 `SmithingTrimRecipe` stores no pattern: the recipe file
+    /// names only template, base and addition, and `assemble` resolves
+    /// the pattern from the template item (`TrimPatterns.getFromTemplate`)
+    /// and the material from the addition (`TrimMaterials.getFromIngredient`).
+    /// A `pattern` key in a file is not a field of the 1.21.1 codec and is
+    /// ignored, as vanilla's `RecordCodecBuilder` ignores unknown fields.
     Trim {
         id: String,
         template: Ingredient,
         base: Ingredient,
         addition: Ingredient,
-        pattern: crate::item_data::trim::Holder<crate::item_data::trim::Pattern>,
     },
 }
 /// A smithing transform's `ItemStackTemplate`, retaining the patch as well as
@@ -810,6 +815,15 @@ pub struct StationRecipes {
     pub stonecutting: Vec<Stonecutting>,
     /// `trim_material` registry: id -> (asset name, description).
     pub trim_materials: Vec<(String, String)>,
+    /// `trim_pattern` registry in id order: pattern id -> template item.
+    /// `TrimPatterns.getFromTemplate` takes the first entry whose template
+    /// item is the template stack's item; template items are unique per
+    /// pattern in vanilla data, so the order only matters for duplicates.
+    pub trim_patterns: Vec<(String, String)>,
+    /// `trim_material` registry in id order: material id -> ingredient item.
+    /// `TrimMaterials.getFromIngredient` takes the first entry whose
+    /// ingredient is the addition stack's item.
+    pub trim_material_ingredients: Vec<(String, String)>,
 }
 fn ingredient(v: &Value, items: &Items) -> Ingredient {
     Ingredient::parse(v, items).unwrap_or_else(|| Ingredient::of(Vec::new()))
@@ -827,38 +841,39 @@ fn parse_recipe_sources<'a>(
     for (id, v) in sources {
         match v["type"].as_str().unwrap_or("") {
             "minecraft:smithing_transform" => {
-                // Only omitted optional ingredients mean an empty slot;
-                // malformed present ingredients must not become optional.
-                let parse_optional = |key: &str| match v.get(key) {
-                    None => Some(None),
-                    Some(value) => Ingredient::parse(value, items).map(Some),
-                };
+                // 1.21.1's codec requires all three ingredients (`fieldOf`):
+                // a missing or malformed one fails the recipe. Optional
+                // ingredients are 1.21.2's (`Optional<Ingredient>`).
                 if let (Some(template), Some(base), Some(addition), Some(result)) = (
-                    parse_optional("template"),
+                    Ingredient::parse(&v["template"], items),
                     Ingredient::parse(&v["base"], items),
-                    parse_optional("addition"),
+                    Ingredient::parse(&v["addition"], items),
                     SmithingResult::parse(&v["result"], defaults),
                 ) {
                     smithing.push(Smithing::Transform {
                         id,
-                        template,
+                        template: Some(template),
                         base,
-                        addition,
+                        addition: Some(addition),
                         result,
                     });
                 }
             }
             "minecraft:smithing_trim" => {
-                // TrimPattern.CODEC: one holder, named or inline; a missing
-                // or malformed pattern fails the recipe.
-                let pattern = crate::scoreboard::json_to_tag(&v["pattern"]);
-                if let Some(pattern) = crate::item_data::trim::pattern_from_nbt(&pattern) {
+                // 1.21.1's codec requires all three ingredients (`fieldOf`)
+                // and names no pattern: the pattern resolves from the
+                // template item at assemble time, so a `pattern` key in the
+                // file is ignored, as vanilla's codec ignores unknown fields.
+                if let (Some(template), Some(base), Some(addition)) = (
+                    Ingredient::parse(&v["template"], items),
+                    Ingredient::parse(&v["base"], items),
+                    Ingredient::parse(&v["addition"], items),
+                ) {
                     smithing.push(Smithing::Trim {
                         id,
-                        template: ingredient(&v["template"], items),
-                        base: ingredient(&v["base"], items),
-                        addition: ingredient(&v["addition"], items),
-                        pattern,
+                        template,
+                        base,
+                        addition,
                     });
                 }
             }
@@ -911,6 +926,37 @@ fn load_trim_materials(root: &Path) -> Vec<(String, String)> {
     trim_materials
 }
 
+/// A trim registry's entries in id order: (id, the item the entry names).
+/// `data/minecraft/trim_pattern/<id>.json` names its template item in
+/// `template_item`; `data/minecraft/trim_material/<id>.json` names its
+/// ingredient item in `ingredient`. A file without the item is skipped:
+/// vanilla's codec requires the field.
+fn load_trim_registry(root: &Path, dir: &str, key: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut paths: Vec<_> = fs::read_dir(root.join(format!("data/minecraft/{dir}")))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    paths.sort();
+    for p in paths {
+        if let Ok(bytes) = fs::read(&p)
+            && let Ok(v) = serde_json::from_slice::<Value>(&bytes)
+            && let Some(item) = v[key].as_str()
+        {
+            out.push((
+                format!(
+                    "minecraft:{}",
+                    p.file_stem().and_then(|s| s.to_str()).unwrap_or("")
+                ),
+                item.to_owned(),
+            ));
+        }
+    }
+    out
+}
+
 impl StationRecipes {
     pub fn load(root: &Path, items: &Items, overlay: &PackOverlay) -> Self {
         Self::load_with_defaults(root, items, overlay, None)
@@ -941,6 +987,8 @@ impl StationRecipes {
             smithing,
             stonecutting,
             trim_materials: load_trim_materials(root),
+            trim_patterns: load_trim_registry(root, "trim_pattern", "template_item"),
+            trim_material_ingredients: load_trim_registry(root, "trim_material", "ingredient"),
         }
     }
     pub(crate) fn load_with_defaults(
@@ -1015,6 +1063,8 @@ impl StationRecipes {
             smithing,
             stonecutting,
             trim_materials: load_trim_materials(root),
+            trim_patterns: load_trim_registry(root, "trim_pattern", "template_item"),
+            trim_material_ingredients: load_trim_registry(root, "trim_material", "ingredient"),
         }
     }
     /// Recipes whose input accepts `stack`, in display order.
@@ -1097,7 +1147,6 @@ impl StationRecipes {
                     template: t,
                     base: b,
                     addition: a,
-                    pattern,
                     ..
                 } => {
                     if let (Some(template), Some(addition)) = (template, addition)
@@ -1105,81 +1154,99 @@ impl StationRecipes {
                         && b.test(base)
                         && a.test(addition)
                     {
-                        return apply_trim(e, base, addition, pattern).map(|r| (id.as_str(), r));
+                        return self
+                            .apply_trim(e, template, base, addition)
+                            .map(|r| (id.as_str(), r));
                     }
                 }
             }
         }
         None
     }
-    /// `SmithingTrimDemoSlotDisplay.resolveForFirstStack` of a trim recipe:
-    /// a random base trimmed with a random material (`pick(n)` draws below n).
-    pub fn trim_demo(
+    /// `SmithingTrimRecipe.getResultItem`: the recipe book's fixed demo, an
+    /// iron chestplate carrying the first trim pattern in registry order
+    /// with the redstone material (untrimmed when either is absent).
+    /// 1.21.1 has no `SlotDisplay`: the random demo draw is 1.21.2's
+    /// `SmithingTrimDemoSlotDisplay`.
+    pub fn trim_result_item(&self) -> Option<ItemStack> {
+        let mut out = ItemStack::new("minecraft:iron_chestplate", 1);
+        if let (Some((pattern, _)), Some((material, _))) = (
+            self.trim_patterns.first(),
+            self.trim_material_ingredients
+                .iter()
+                .find(|(id, _)| id == "minecraft:redstone"),
+        ) {
+            out.data_mut().trim = Some((
+                crate::item_data::trim::Holder::Named(Arc::from(material.as_str())),
+                crate::item_data::trim::Holder::Named(Arc::from(pattern.as_str())),
+            ));
+        }
+        Some(out)
+    }
+
+    /// The trim material `stack` provides, in 1.21.1's order: its
+    /// `provides_trim_material` entry when one is set (a 1.21.5 component, so
+    /// only a test or a newer save can carry it here), else the item's default
+    /// of the same component, else the first `trim_material` registry entry
+    /// whose ingredient is the stack's item (`TrimMaterials.getFromIngredient`).
+    /// The component does not exist in 1.21.1, so the registry is the only
+    /// path real 1.21.1 data takes.
+    fn trim_material(
         &self,
         e: &Enchantments,
-        id: &str,
-        pick: &mut dyn FnMut(usize) -> usize,
-    ) -> Option<ItemStack> {
-        let (base, addition, pattern) = self.smithing.iter().find_map(|r| match r {
-            Smithing::Trim {
-                id: i,
-                base,
-                addition,
-                pattern,
-                ..
-            } if i == id => Some((&base.order, &addition.order, pattern)),
-            _ => None,
-        })?;
-        if base.is_empty() || addition.is_empty() {
+        stack: &ItemStack,
+    ) -> Option<crate::item_data::trim::Holder<crate::item_data::trim::Material>> {
+        let data = stack.data();
+        if data.is_some_and(|d| d.other("!minecraft:provides_trim_material").is_some()) {
             return None;
         }
-        // applyDemoTransformation: up to 256 draws, the first that isn't empty.
-        (0..256).find_map(|_| {
-            let base = ItemStack::new(&base[pick(base.len())], 1);
-            let material = ItemStack::new(&addition[pick(addition.len())], 1);
-            apply_trim(e, &base, &material, pattern)
-        })
+        if let Some(tag) = data.and_then(|d| d.other("minecraft:provides_trim_material")) {
+            return crate::item_data::trim::material_from_nbt(tag);
+        }
+        if let Some(id) = e.props(&stack.item).and_then(|p| p.trim_material.clone()) {
+            return Some(crate::item_data::trim::Holder::Named(id.into()));
+        }
+        self.trim_material_ingredients
+            .iter()
+            .find(|(_, ingredient)| ingredient == &*stack.item)
+            .map(|(id, _)| crate::item_data::trim::Holder::Named(Arc::from(id.as_str())))
+    }
+    /// The trim pattern the template `stack` names: the first `trim_pattern`
+    /// registry entry whose template item is the stack's item
+    /// (`TrimPatterns.getFromTemplate`).
+    fn trim_pattern(
+        &self,
+        template: &ItemStack,
+    ) -> Option<crate::item_data::trim::Holder<crate::item_data::trim::Pattern>> {
+        self.trim_patterns
+            .iter()
+            .find(|(_, item)| item == &*template.item)
+            .map(|(id, _)| crate::item_data::trim::Holder::Named(Arc::from(id.as_str())))
+    }
+    /// `SmithingTrimRecipe.assemble` (1.21.2's static `applyTrim` is the same
+    /// body): none when the material provides no trim, the template names no
+    /// pattern, or the base already has this one.
+    fn apply_trim(
+        &self,
+        e: &Enchantments,
+        template: &ItemStack,
+        base: &ItemStack,
+        material: &ItemStack,
+    ) -> Option<ItemStack> {
+        let material = self.trim_material(e, material)?;
+        let pattern = self.trim_pattern(template)?;
+        let trim: crate::item_data::Trim = (material, pattern);
+        if base.data().and_then(|d| d.trim.as_ref()) == Some(&trim) {
+            return None;
+        }
+        let mut out = ItemStack {
+            count: 1,
+            ..base.clone()
+        };
+        out.data_mut().trim = Some(trim);
+        Some(out)
     }
 }
-/// The trim material `stack` provides: its `provides_trim_material` entry
-/// when one is set (a 1.21.5 component, so only a test or a newer save can
-/// carry it here), else the item's default.
-fn trim_material(
-    e: &Enchantments,
-    stack: &ItemStack,
-) -> Option<crate::item_data::trim::Holder<crate::item_data::trim::Material>> {
-    let data = stack.data();
-    if data.is_some_and(|d| d.other("!minecraft:provides_trim_material").is_some()) {
-        return None;
-    }
-    if let Some(tag) = data.and_then(|d| d.other("minecraft:provides_trim_material")) {
-        return crate::item_data::trim::material_from_nbt(tag);
-    }
-    e.props(&stack.item)
-        .and_then(|p| p.trim_material.clone())
-        .map(|id| crate::item_data::trim::Holder::Named(id.into()))
-}
-/// `SmithingTrimRecipe.applyTrim`: none when the material provides no trim
-/// or the base already has this one.
-fn apply_trim(
-    e: &Enchantments,
-    base: &ItemStack,
-    material: &ItemStack,
-    pattern: &crate::item_data::trim::Holder<crate::item_data::trim::Pattern>,
-) -> Option<ItemStack> {
-    let material = trim_material(e, material)?;
-    let trim: crate::item_data::Trim = (material, pattern.clone());
-    if base.data().and_then(|d| d.trim.as_ref()) == Some(&trim) {
-        return None;
-    }
-    let mut out = ItemStack {
-        count: 1,
-        ..base.clone()
-    };
-    out.data_mut().trim = Some(trim);
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1292,8 +1359,12 @@ mod tests {
         assert!(!out.has_any_enchantments());
     }
 
-    /// Smithing: `SmithingTrimRecipe.applyTrim` reads the addition's
-    /// trim material, a named material or an inline definition.
+    /// Smithing (1.21.1): `SmithingTrimRecipe.assemble` reads the
+    /// addition's trim material and the template's trim pattern. A stack
+    /// carrying `provides_trim_material` (a 1.21.5 component) names its
+    /// material directly; otherwise the `trim_material` registry answers
+    /// by the addition's item, and the `trim_pattern` registry answers by
+    /// the template's item.
     #[test]
     fn smithing_trim_reads_the_additions_trim_material() {
         let e = sample();
@@ -1305,20 +1376,41 @@ mod tests {
                 ]),
                 base: Ingredient::of(vec!["minecraft:diamond_chestplate".into()]),
                 addition: Ingredient::of(vec!["minecraft:gold_ingot".into()]),
-                pattern: "minecraft:coast".into(),
             }],
+            trim_patterns: vec![(
+                "minecraft:coast".into(),
+                "minecraft:coast_armor_trim_smithing_template".into(),
+            )],
+            trim_material_ingredients: vec![(
+                "minecraft:gold".into(),
+                "minecraft:gold_ingot".into(),
+            )],
             ..Default::default()
         };
         let template = ItemStack::new("minecraft:coast_armor_trim_smithing_template", 1);
         let base = ItemStack::new("minecraft:diamond_chestplate", 1);
-        let mut gold = ItemStack::new("minecraft:gold_ingot", 1);
-        gold.data_mut().set_other(
+        // The registry answers the material for a plain 1.21.1 gold ingot:
+        // no `provides_trim_material` component exists in this version.
+        let gold = ItemStack::new("minecraft:gold_ingot", 1);
+        let out = recipes
+            .smithing_result(&e, Some(&template), Some(&base), Some(&gold))
+            .expect("the gold ingot provides a trim material");
+        assert_eq!(
+            crate::item_data::trim::named(
+                out.data().and_then(|d| d.trim.as_ref()).expect("a trim")
+            ),
+            Some(("minecraft:gold", "minecraft:coast"))
+        );
+        // A stack carrying `provides_trim_material` names its material
+        // directly, as a newer save would.
+        let mut copper = ItemStack::new("minecraft:gold_ingot", 1);
+        copper.data_mut().set_other(
             "minecraft:provides_trim_material",
             Some(Tag::String("minecraft:copper".into())),
         );
         let out = recipes
-            .smithing_result(&e, Some(&template), Some(&base), Some(&gold))
-            .expect("the gold ingot provides a trim material");
+            .smithing_result(&e, Some(&template), Some(&base), Some(&copper))
+            .expect("the copper component provides a trim material");
         assert_eq!(
             crate::item_data::trim::named(
                 out.data().and_then(|d| d.trim.as_ref()).expect("a trim")
@@ -2096,8 +2188,14 @@ mod tests {
         assert!(!out.has_any_enchantments());
     }
 
+    /// Smithing (1.21.1): a transform recipe names all three ingredients
+    /// (`fieldOf` in the codec) and its result is the base transmuted to
+    /// the result item with the result's component patch applied
+    /// (`assemble`: `transmuteCopy` + `applyComponents`). A file omitting
+    /// or nulling an ingredient fails the codec: optional ingredients are
+    /// 1.21.2's.
     #[test]
-    fn smithing_transform_overlay_matches_optional_inputs_and_takes_template_result() {
+    fn smithing_transform_needs_all_three_ingredients_and_takes_template_result() {
         use crate::{banner::Banners, brewing::Brewing, crafting::Recipes, creative::Names, menu};
         let root = std::env::temp_dir().join(format!("horizon-smithing-{}", std::process::id()));
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
@@ -2113,6 +2211,7 @@ mod tests {
         .unwrap();
         let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
         let recipe = serde_json::json!({"type":"minecraft:smithing_transform",
+            "template":"minecraft:diamond",
             "base":"minecraft:stick", "addition":"minecraft:diamond",
             "result":{"id":"minecraft:emerald","count":3,
                 "components":{"minecraft:custom_name":"Upgraded","minecraft:repair_cost":0}}});
@@ -2123,6 +2222,7 @@ mod tests {
         let overlay = PackOverlay { files: &files };
         let stations = StationRecipes::load(&root, &items, &overlay);
         let e = sample();
+        let template = ItemStack::new("minecraft:diamond", 2);
         let mut base = ItemStack::new("minecraft:stick", 2);
         base.data_mut()
             .set_loot_name("minecraft:custom_name", &serde_json::json!("Original"));
@@ -2131,8 +2231,8 @@ mod tests {
             .set_loot_component("minecraft:custom_data", &serde_json::json!({"kept":1}));
         let addition = ItemStack::new("minecraft:diamond", 2);
         let result = stations
-            .smithing_result(&e, None, Some(&base), Some(&addition))
-            .expect("omitted template accepts an empty slot");
+            .smithing_result(&e, Some(&template), Some(&base), Some(&addition))
+            .expect("all three ingredients match");
         assert_eq!(
             (&*result.item, result.count, result.repair_cost()),
             ("minecraft:emerald", 3, 0)
@@ -2150,12 +2250,12 @@ mod tests {
         );
         assert!(
             stations
-                .smithing_result(&e, Some(&addition), Some(&base), Some(&addition))
+                .smithing_result(&e, None, Some(&base), Some(&addition))
                 .is_none()
         );
         assert!(
             stations
-                .smithing_result(&e, None, Some(&base), None)
+                .smithing_result(&e, Some(&template), Some(&base), None)
                 .is_none()
         );
         let recipes = Recipes::load(&root, &items, &PackOverlay::NONE).unwrap();
@@ -2176,12 +2276,13 @@ mod tests {
             known_recipes: None,
         };
         let mut menu = menu::Menu::new(menu::Kind::Smithing);
+        menu.set_slot(&env, 0, Some(template.clone()));
         menu.set_slot(&env, 1, Some(base));
         menu.set_slot(&env, 2, Some(addition));
         assert_eq!(menu.slot(3), Some(&result));
         menu.click(&env, 3, 0, menu::Input::Pickup).unwrap();
         assert_eq!(menu.carried.as_ref(), Some(&result));
-        assert!(menu.slot(0).is_none());
+        assert_eq!(menu.slot(0).unwrap().count, 1);
         assert_eq!(menu.slot(1).unwrap().count, 1);
         assert_eq!(menu.slot(2).unwrap().count, 1);
         assert_eq!(menu.crafted[0].0, "test:upgrade");
@@ -2200,7 +2301,7 @@ mod tests {
             let stations = StationRecipes::load(&root, &items, &PackOverlay { files: &files });
             assert!(
                 stations
-                    .smithing_result(&e, None, menu.slot(1), menu.slot(2))
+                    .smithing_result(&e, Some(&template), menu.slot(1), menu.slot(2))
                     .is_none(),
                 "{invalid}"
             );
@@ -2215,19 +2316,49 @@ mod tests {
             let stations = StationRecipes::load(&root, &items, &PackOverlay { files: &files });
             assert!(
                 stations.smithing.is_empty(),
-                "malformed {key} must not become optional"
+                "malformed {key} must not load"
+            );
+            let mut missing = recipe.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            let files = vec![(
+                "recipe/test:invalid".to_owned(),
+                vec![serde_json::to_vec(&missing).unwrap()],
+            )];
+            let stations = StationRecipes::load(&root, &items, &PackOverlay { files: &files });
+            assert!(
+                stations.smithing.is_empty(),
+                "a missing {key} must not load: 1.21.1 requires it"
             );
         }
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// Smithing (1.21.1): a trim recipe file names only template, base and
+    /// addition — no `pattern`. The pattern resolves from the template
+    /// item through the `trim_pattern` registry and the material from the
+    /// addition through the `trim_material` registry; a stray `pattern`
+    /// key in the file is ignored, as vanilla's codec ignores unknown
+    /// fields. The gold ingot carries no `provides_trim_material` here:
+    /// that component does not exist in 1.21.1.
     #[test]
-    fn smithing_trim_reads_an_inline_pattern() {
+    fn smithing_trim_resolves_pattern_and_material_from_the_registries() {
         let root = std::env::temp_dir().join(format!("horizon-trim-{}", std::process::id()));
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/trim_pattern")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/trim_material")).unwrap();
         fs::write(
             root.join("items.json"),
-            r#"{"minecraft:gold_ingot":{"minecraft:max_stack_size":64,"minecraft:provides_trim_material":"minecraft:gold"}}"#,
+            r#"{"minecraft:gold_ingot":{"minecraft:max_stack_size":64}}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_pattern/coast.json"),
+            r#"{"asset_id":"minecraft:coast","decal":false,"description":{"translate":"trim_pattern.minecraft.coast"},"template_item":"minecraft:coast_armor_trim_smithing_template"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_material/gold.json"),
+            r#"{"asset_name":"gold","description":{"translate":"trim_material.minecraft.gold"},"ingredient":"minecraft:gold_ingot","item_model_index":0.6}"#,
         )
         .unwrap();
         fs::write(
@@ -2237,9 +2368,10 @@ mod tests {
                 "template": "minecraft:coast_armor_trim_smithing_template",
                 "base": "minecraft:diamond_chestplate",
                 "addition": "minecraft:gold_ingot",
+                // Not a 1.21.1 field: the codec ignores it.
                 "pattern": {
-                    "asset_id": "minecraft:coast",
-                    "description": { "text": "Coast" },
+                    "asset_id": "minecraft:sentry",
+                    "description": { "text": "Sentry" },
                     "decal": false
                 }
             })
@@ -2259,15 +2391,173 @@ mod tests {
                 Some(&ItemStack::new("minecraft:diamond_chestplate", 1)),
                 Some(&ItemStack::new("minecraft:gold_ingot", 1)),
             )
-            .expect("the inline pattern applies");
-        let trim = out.data().and_then(|d| d.trim.as_ref()).unwrap();
+            .expect("the registries resolve the trim");
         assert_eq!(
-            trim.1,
-            crate::item_data::trim::Holder::Direct(crate::item_data::trim::Pattern {
-                asset_id: "minecraft:coast".into(),
-                description: Tag::String("Coast".into()),
-                decal: false,
-            })
+            crate::item_data::trim::named(
+                out.data().and_then(|d| d.trim.as_ref()).expect("a trim")
+            ),
+            Some(("minecraft:gold", "minecraft:coast"))
+        );
+        // The recipe book's fixed demo: an iron chestplate with the first
+        // pattern in registry order and the redstone material.
+        let demo = recipes.trim_result_item().expect("a demo");
+        assert_eq!(&*demo.item, "minecraft:iron_chestplate");
+        assert_eq!(demo.count, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Smithing (1.21.1): the exact recipe files from the 1.21.1 jar load
+    /// and match. Their ingredients are `Ingredient$Value` objects
+    /// (`{"item": ...}` / `{"tag": ...}`), and the trim file names no
+    /// pattern; the items carry no `provides_trim_material` component,
+    /// which does not exist in 1.21.1.
+    #[test]
+    fn smithing_loads_the_real_1_21_1_vanilla_recipes() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-smithing-1-21-1-{}", std::process::id()));
+        fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/tags/item")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/trim_pattern")).unwrap();
+        fs::create_dir_all(root.join("data/minecraft/trim_material")).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{
+            "minecraft:coast_armor_trim_smithing_template":{"minecraft:max_stack_size":64},
+            "minecraft:diamond_chestplate":{"minecraft:max_stack_size":1,"minecraft:max_damage":528},
+            "minecraft:gold_ingot":{"minecraft:max_stack_size":64},
+            "minecraft:netherite_upgrade_smithing_template":{"minecraft:max_stack_size":64},
+            "minecraft:diamond_sword":{"minecraft:max_stack_size":1,"minecraft:max_damage":1561},
+            "minecraft:netherite_ingot":{"minecraft:max_stack_size":64},
+            "minecraft:netherite_sword":{"minecraft:max_stack_size":1,"minecraft:max_damage":2031},
+            "minecraft:redstone":{"minecraft:max_stack_size":64}
+        }"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/item/trim_materials.json"),
+            r#"{"values":["minecraft:gold_ingot"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/tags/item/trimmable_armor.json"),
+            r#"{"values":["minecraft:diamond_chestplate"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_pattern/bolt.json"),
+            r#"{"asset_id":"minecraft:bolt","decal":false,"description":{"translate":"trim_pattern.minecraft.bolt"},"template_item":"minecraft:bolt_armor_trim_smithing_template"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_pattern/coast.json"),
+            r#"{"asset_id":"minecraft:coast","decal":false,"description":{"translate":"trim_pattern.minecraft.coast"},"template_item":"minecraft:coast_armor_trim_smithing_template"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_material/gold.json"),
+            r#"{"asset_name":"gold","description":{"translate":"trim_material.minecraft.gold"},"ingredient":"minecraft:gold_ingot","item_model_index":0.6}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/trim_material/redstone.json"),
+            r#"{"asset_name":"redstone","description":{"translate":"trim_material.minecraft.redstone"},"ingredient":"minecraft:redstone","item_model_index":0.4}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/recipe/coast_armor_trim_smithing_template_smithing_trim.json"),
+            r#"{"type":"minecraft:smithing_trim","addition":{"tag":"minecraft:trim_materials"},"base":{"tag":"minecraft:trimmable_armor"},"template":{"item":"minecraft:coast_armor_trim_smithing_template"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("data/minecraft/recipe/netherite_sword_smithing.json"),
+            r#"{"type":"minecraft:smithing_transform","addition":{"item":"minecraft:netherite_ingot"},"base":{"item":"minecraft:diamond_sword"},"result":{"count":1,"id":"minecraft:netherite_sword"},"template":{"item":"minecraft:netherite_upgrade_smithing_template"}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay::NONE).unwrap();
+        let stations = StationRecipes::load(&root, &items, &PackOverlay::NONE);
+        assert_eq!(stations.smithing.len(), 2);
+        let e = sample();
+        let out = stations
+            .smithing_result(
+                &e,
+                Some(&ItemStack::new(
+                    "minecraft:coast_armor_trim_smithing_template",
+                    1,
+                )),
+                Some(&ItemStack::new("minecraft:diamond_chestplate", 1)),
+                Some(&ItemStack::new("minecraft:gold_ingot", 1)),
+            )
+            .expect("the coast trim applies");
+        assert_eq!(&*out.item, "minecraft:diamond_chestplate");
+        assert_eq!(out.count, 1);
+        assert_eq!(
+            crate::item_data::trim::named(
+                out.data().and_then(|d| d.trim.as_ref()).expect("a trim")
+            ),
+            Some(("minecraft:gold", "minecraft:coast"))
+        );
+        // A base already carrying this exact trim has no result
+        // (`assemble` returns `ItemStack.EMPTY`).
+        let trimmed = out.clone();
+        assert!(
+            stations
+                .smithing_result(
+                    &e,
+                    Some(&ItemStack::new(
+                        "minecraft:coast_armor_trim_smithing_template",
+                        1,
+                    )),
+                    Some(&trimmed),
+                    Some(&ItemStack::new("minecraft:gold_ingot", 1)),
+                )
+                .is_none()
+        );
+        // A template or material the registries do not know trims nothing.
+        assert!(
+            stations
+                .smithing_result(
+                    &e,
+                    Some(&ItemStack::new("minecraft:stick", 1)),
+                    Some(&ItemStack::new("minecraft:diamond_chestplate", 1)),
+                    Some(&ItemStack::new("minecraft:gold_ingot", 1)),
+                )
+                .is_none()
+        );
+        assert!(
+            stations
+                .smithing_result(
+                    &e,
+                    Some(&ItemStack::new(
+                        "minecraft:coast_armor_trim_smithing_template",
+                        1,
+                    )),
+                    Some(&ItemStack::new("minecraft:diamond_chestplate", 1)),
+                    Some(&ItemStack::new("minecraft:stick", 1)),
+                )
+                .is_none()
+        );
+        let out = stations
+            .smithing_result(
+                &e,
+                Some(&ItemStack::new(
+                    "minecraft:netherite_upgrade_smithing_template",
+                    1,
+                )),
+                Some(&ItemStack::new("minecraft:diamond_sword", 1)),
+                Some(&ItemStack::new("minecraft:netherite_ingot", 1)),
+            )
+            .expect("the netherite transform applies");
+        assert_eq!(&*out.item, "minecraft:netherite_sword");
+        assert_eq!(out.count, 1);
+        // `getResultItem`: an iron chestplate with the first pattern in
+        // registry order (bolt) and the redstone material.
+        let demo = stations.trim_result_item().expect("a demo");
+        assert_eq!(&*demo.item, "minecraft:iron_chestplate");
+        assert_eq!(
+            crate::item_data::trim::named(
+                demo.data().and_then(|d| d.trim.as_ref()).expect("a trim")
+            ),
+            Some(("minecraft:redstone", "minecraft:bolt"))
         );
         let _ = fs::remove_dir_all(&root);
     }
