@@ -4541,7 +4541,6 @@ impl Game<'_> {
             kind: "minecraft:player".into(),
             position: at,
             sneaking: g.sneaking,
-            input_sneak: g.input & 32 != 0,
             gamemode: Some(
                 match g.game_mode {
                     1 => "creative",
@@ -4670,7 +4669,6 @@ impl Game<'_> {
                 kind: "minecraft:player".into(),
                 position: g.position,
                 sneaking: g.sneaking,
-                input_sneak: g.input & 32 != 0,
                 ..Default::default()
             })
             .or_else(|| {

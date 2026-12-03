@@ -247,7 +247,9 @@ impl Tree {
             .flatten()
         {
             // `read`: the index alone keeps none of the criteria read.
-            match self.list[ai].criteria[ci].conditions.read()["recipes"].as_str() {
+            // `RecipeUnlockedTrigger` names its recipe `recipe` in 1.21.1
+            // (a `ResourceLocation`; 1.21.2's `ResourceKey` reads the same id).
+            match self.list[ai].criteria[ci].conditions.read()["recipe"].as_str() {
                 Some(r) => self
                     .by_recipe
                     .entry(full(r).into_owned())
@@ -684,9 +686,6 @@ pub struct EntityView {
     pub effects: Vec<(String, i32, i32)>,
     /// Player: game mode name.
     pub gamemode: Option<String>,
-    /// Player: the sneak input is held (`Input.shift`, what `input.sneak`
-    /// asks; not the sneaking pose).
-    pub input_sneak: bool,
     /// Player: its level, statistics, advancements and recipes, as far as
     /// they were filled.
     pub player_facts: PlayerFacts,
@@ -713,16 +712,14 @@ pub struct EntityView {
     pub scores: Option<BTreeMap<String, i32>>,
 }
 /// What `PlayerPredicate` reads of a player beyond its entity. Each record
-/// is filled only when a criterion may ask for it (`Tree::player_facts_asked`),
-/// the food always (two numbers); a predicate that asks for a part left
-/// `None` fails.
+/// is filled only when a criterion may ask for it (`Tree::player_facts_asked`);
+/// a predicate that asks for a part left `None` fails. 1.21.1's predicate
+/// has no `food` and no `input` (both are later versions'), so neither is
+/// read here at all.
 #[derive(Clone, Default)]
 pub struct PlayerFacts {
     /// `Player.experienceLevel`.
     pub level: Option<i32>,
-    /// `Player.getFoodData`: `FoodData.getFoodLevel` and
-    /// `FoodData.getSaturationLevel`.
-    pub food: Option<(i32, f32)>,
     /// `ServerStatsCounter`: stat type -> stat id -> value, both namespaced.
     pub stats: Option<BTreeMap<String, BTreeMap<String, i32>>>,
     /// `PlayerAdvancements`: the loaded advancements and the player's
@@ -735,7 +732,6 @@ impl std::fmt::Debug for PlayerFacts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PlayerFacts")
             .field("level", &self.level)
-            .field("food", &self.food)
             .field("stats", &self.stats)
             .field(
                 "advancements",
@@ -1144,7 +1140,9 @@ pub fn entity(v: &Value, e: &EntityView, w: &dyn World, origin: [f64; 3]) -> boo
             }),
             "minecraft:type_specific/player" => {
                 // `PlayerPredicate.matches`: `instanceof ServerPlayer` first,
-                // then the game mode, what it looks at and its `input`.
+                // then the game mode and what it looks at. 1.21.1 has no
+                // `input` (`InputPredicate` is 1.21.2) and no `food`, so a
+                // predicate naming either is read without it.
                 e.kind == "minecraft:player"
                     && p["gamemode"].as_array().is_none_or(|modes| {
                         e.gamemode
@@ -1155,7 +1153,6 @@ pub fn entity(v: &Value, e: &EntityView, w: &dyn World, origin: [f64; 3]) -> boo
                         || e.looking_at
                             .as_ref()
                             .is_some_and(|t| entity(&p["looking_at"], t, w, origin)))
-                    && (p["input"].is_null() || input(&p["input"], e))
                     && player_facts(p, &e.player_facts)
             }
             "minecraft:type_specific/lightning" => {
@@ -1184,28 +1181,14 @@ pub fn entity(v: &Value, e: &EntityView, w: &dyn World, origin: [f64; 3]) -> boo
     true
 }
 /// The rest of `PlayerPredicate.matches` (expected from it): the experience
-/// level in the `level` bounds; the food (`FoodPredicate.matches`); each
-/// `stats` entry's value (0 when never counted) in its bounds; each listed
-/// recipe known or not as asked; each listed advancement loaded, and done or
-/// not, or each named criterion of it granted or not. A field asked of facts
-/// that weren't filled fails.
+/// level in the `level` bounds; each `stats` entry's value (0 when never
+/// counted) in its bounds; each listed recipe known or not as asked; each
+/// listed advancement loaded, and done or not, or each named criterion of it
+/// granted or not. A field asked of facts that weren't filled fails.
 fn player_facts(p: &Value, f: &PlayerFacts) -> bool {
     let level = &p["level"];
     if !level.is_null() && !f.level.is_some_and(|l| range_i(level, i64::from(l))) {
         return false;
-    }
-    // `FoodPredicate.matches`: the food level in `level`, then the
-    // saturation (a float, compared as a double) in `saturation`.
-    let food = &p["food"];
-    if !food.is_null() {
-        let Some((level, saturation)) = f.food else {
-            return false;
-        };
-        if !range_i(&food["level"], i64::from(level))
-            || !range_f(&food["saturation"], f64::from(saturation))
-        {
-            return false;
-        }
     }
     let stats = &p["stats"];
     if !stats.is_null() {
@@ -1279,14 +1262,6 @@ fn player_facts(p: &Value, f: &PlayerFacts) -> bool {
         }
     }
     true
-}
-/// `InputPredicate.matches`: the player's held inputs. The sneak input is
-/// what the game holds; the other inputs have no source here yet and count
-/// as unconstrained.
-fn input(p: &Value, e: &EntityView) -> bool {
-    p["sneak"]
-        .as_bool()
-        .is_none_or(|want| want == e.input_sneak)
 }
 /// `KilledByCrossbowTrigger.TriggerInstance.matches`: each listed victim
 /// condition matched by a distinct victim, and the count of entity types.
@@ -2191,21 +2166,22 @@ mod tests {
             &Flat
         ));
     }
-    /// A `recipe_crafted` criterion names `minecraft:x`; the craft hands
+    /// A `recipe_crafted` criterion names its recipe `recipe_id`
+    /// (`RecipeCraftedTrigger$TriggerInstance.CODEC`); the craft hands
     /// the recipe book and the trigger the same whole id (`award_crafted`
     /// qualifies). The bare name the crafting copy uses never matched —
     /// the second half of #7186.
     #[test]
     fn a_recipe_crafted_criterion_matches_the_whole_id_only() {
         let w = Flat;
-        let criterion = serde_json::json!({"recipes": "minecraft:folder_recipe"});
+        let criterion = serde_json::json!({"recipe_id": "minecraft:folder_recipe"});
         assert!(
-            !id_matches(&criterion["recipes"], "recipe", "folder_recipe", &w),
+            !id_matches(&criterion["recipe_id"], "recipe", "folder_recipe", &w),
             "the crafting copy's bare name never matched the criterion"
         );
         assert!(
             id_matches(
-                &criterion["recipes"],
+                &criterion["recipe_id"],
                 "recipe",
                 &crate::crafting::qualified("folder_recipe"),
                 &w
@@ -2696,10 +2672,10 @@ mod tests {
     fn recipe_index_keeps_the_criteria_of_the_recipe() {
         let mut tree = Tree::default();
         for (i, conditions) in [
-            serde_json::json!({"recipes": "minecraft:oak_planks"}),
-            serde_json::json!({"recipes": "minecraft:stick"}),
+            serde_json::json!({"recipe": "minecraft:oak_planks"}),
+            serde_json::json!({"recipe": "minecraft:stick"}),
             serde_json::json!({}),
-            serde_json::json!({"recipes": "minecraft:oak_planks"}),
+            serde_json::json!({"recipe": "minecraft:oak_planks"}),
         ]
         .into_iter()
         .enumerate()
@@ -2878,7 +2854,7 @@ mod tests {
             &serde_json::json!({"criteria": {
                 "items": {"trigger": "inventory_changed",
                     "conditions": {"items": [{"items": ["cobblestone", "#planks"]}]}},
-                "recipe": {"trigger": "recipe_unlocked", "conditions": {"recipes": "stick"}}
+                "recipe": {"trigger": "recipe_unlocked", "conditions": {"recipe": "stick"}}
             }}),
         )
         .unwrap();
@@ -3074,57 +3050,36 @@ mod tests {
         ));
         assert!(player_matches(json!({}), &PlayerFacts::default()));
     }
+    /// 1.21.1's `PlayerPredicate` has neither a `food` field nor an `input`
+    /// field: its CODEC names `level`, `gamemode`, `stats`, `recipes`,
+    /// `advancements` and `looking_at` only (`FoodPredicate` does not exist
+    /// in 1.21.1, `InputPredicate` is 1.21.2). A codec reads a predicate
+    /// without the fields it does not know, so a predicate naming either
+    /// never fails on it — even asking for food the player does not have,
+    /// or a sneak input the player does not hold.
     #[test]
-    fn player_food_tests_level_and_saturation_in_their_bounds() {
-        let fed = PlayerFacts {
-            food: Some((17, 3.0)),
+    fn player_predicate_ignores_food_and_input_it_has_no_fields_for() {
+        let five = PlayerFacts {
+            level: Some(5),
             ..PlayerFacts::default()
         };
-        for (food, expected) in [
-            (json!({}), true),
-            (json!({"level": {"min": 17}}), true),
-            (json!({"level": {"min": 18}}), false),
-            (json!({"level": {"max": 16}}), false),
-            (json!({"level": 17}), true),
-            (json!({"saturation": {"min": 3.0}}), true),
-            (json!({"saturation": {"min": 3.5}}), false),
-            (json!({"saturation": {"max": 2.9}}), false),
-            (
-                json!({"level": {"min": 17}, "saturation": {"max": 3.0}}),
-                true,
-            ),
-            (
-                json!({"level": {"min": 17}, "saturation": {"min": 3.5}}),
-                false,
-            ),
-            (
-                json!({"level": {"min": 18}, "saturation": {"min": 3.0}}),
-                false,
-            ),
+        for p in [
+            json!({"food": {"level": {"min": 18}}}),
+            json!({"food": {"level": 17, "saturation": {"min": 3.0}}}),
+            json!({"input": {"sneak": true}}),
+            json!({"input": {"forward": true, "sprint": true}}),
+            json!({"food": {"level": {"min": 18}}, "input": {"sneak": true}}),
         ] {
-            assert_eq!(
-                player_matches(json!({"food": food}), &fed),
-                expected,
-                "{food}"
-            );
+            assert!(player_matches(p.clone(), &five), "{p}");
         }
-        // The saturation float widens to a double: 1.2f is 1.2000000476837158.
-        let widened = PlayerFacts {
-            food: Some((20, 1.2)),
-            ..PlayerFacts::default()
-        };
+        // The fields the 1.21.1 predicate does have still decide.
+        assert!(!player_matches(
+            json!({"level": {"min": 6}, "food": {"level": {"min": 18}}}),
+            &five
+        ));
         assert!(player_matches(
-            json!({"food": {"saturation": {"min": 1.2}}}),
-            &widened
-        ));
-        assert!(!player_matches(
-            json!({"food": {"saturation": {"max": 1.2}}}),
-            &widened
-        ));
-        // No food known: food asked fails, even unbounded.
-        assert!(!player_matches(
-            json!({"food": {}}),
-            &PlayerFacts::default()
+            json!({"level": {"min": 5}, "input": {"sneak": true}}),
+            &five
         ));
     }
     #[test]

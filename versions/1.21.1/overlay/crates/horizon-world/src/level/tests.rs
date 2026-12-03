@@ -4533,6 +4533,149 @@ fn a_rail_riding_on_slime_stays_on_it() {
 }
 
 #[test]
+fn breaking_two_wires_in_an_attached_line_writes_the_second_back() {
+    // 1.21.1 `TripWireHookBlock.calculateState` writes the scanned wire
+    // states back unconditionally: a wire broken while the line is already
+    // broken comes back (with `attached` cleared). 1.21.2 guards the write
+    // with an is-tripwire/is-hook check, so the wire stays broken there.
+    let mut w = world!();
+    w.floor(0, 10, "stone");
+    // Hooks need a sturdy face behind them.
+    let stone = w.id("stone", &[]);
+    w.set(BlockPos::new(-1, 1, 0), stone);
+    w.set(BlockPos::new(5, 1, 0), stone);
+    let hook_east = w.id(
+        "tripwire_hook",
+        &[
+            ("facing", "east"),
+            ("attached", "false"),
+            ("powered", "false"),
+        ],
+    );
+    let hook_west = w.id(
+        "tripwire_hook",
+        &[
+            ("facing", "west"),
+            ("attached", "false"),
+            ("powered", "false"),
+        ],
+    );
+    let wire = w.id(
+        "tripwire",
+        &[
+            ("powered", "false"),
+            ("attached", "false"),
+            ("disarmed", "false"),
+        ],
+    );
+    let air = w.b().air();
+    w.set(BlockPos::new(0, 1, 0), hook_east);
+    w.set(BlockPos::new(4, 1, 0), hook_west);
+    for x in 1..=3 {
+        w.set(BlockPos::new(x, 1, 0), wire);
+    }
+    // Placing the last wire completes the line and attaches it.
+    for x in [0, 4] {
+        assert_eq!(w.prop(BlockPos::new(x, 1, 0), "attached"), "true");
+    }
+    for x in 1..=3 {
+        assert_eq!(w.prop(BlockPos::new(x, 1, 0), "attached"), "true");
+    }
+    // Breaking one wire powers the line (the break pulse) but leaves it
+    // attached; the detach lands on the hooks' scheduled tick.
+    w.set(BlockPos::new(2, 1, 0), air);
+    assert_eq!(w.get(BlockPos::new(2, 1, 0)), air);
+    assert_eq!(w.prop(BlockPos::new(0, 1, 0), "attached"), "true");
+    assert_eq!(w.prop(BlockPos::new(0, 1, 0), "powered"), "true");
+    assert_eq!(w.prop(BlockPos::new(4, 1, 0), "powered"), "true");
+    // Breaking a second wire detaches the line — and the second wire comes
+    // back with `attached` cleared, because 1.21.1 writes the scanned state
+    // back whatever is at the position now.
+    w.set(BlockPos::new(1, 1, 0), air);
+    assert_eq!(w.prop(BlockPos::new(0, 1, 0), "attached"), "false");
+    assert_eq!(w.prop(BlockPos::new(0, 1, 0), "powered"), "false");
+    assert_eq!(w.prop(BlockPos::new(4, 1, 0), "attached"), "false");
+    let back = w.name(BlockPos::new(1, 1, 0));
+    assert!(back.starts_with("tripwire["), "resurrected: got {back}");
+    assert_eq!(w.prop(BlockPos::new(1, 1, 0), "attached"), "false");
+    assert_eq!(w.prop(BlockPos::new(1, 1, 0), "powered"), "true");
+    assert_eq!(w.get(BlockPos::new(2, 1, 0)), air);
+    assert_eq!(w.prop(BlockPos::new(3, 1, 0), "attached"), "false");
+    // The resurrected wire survives the hooks' detach tick: the line is
+    // already detached, so nothing writes it away again.
+    for _ in 0..12 {
+        w.tick();
+    }
+    let still = w.name(BlockPos::new(1, 1, 0));
+    assert!(still.starts_with("tripwire["), "after ticks: got {still}");
+    assert_eq!(w.prop(BlockPos::new(1, 1, 0), "attached"), "false");
+}
+
+#[test]
+fn hook_replaced_during_calculation_is_written_back() {
+    // 1.21.1 `TripWireHookBlock.calculateState` has no check for the near
+    // hook having vanished during the far hook's notification (that early
+    // return arrived in a later version): the near hook's state is still
+    // written back. The direct call below stands in for the hook being
+    // replaced mid-calculation, e.g. by a piston moved by the notification.
+    let mut w = world!();
+    w.floor(0, 10, "stone");
+    let stone = w.id("stone", &[]);
+    w.set(BlockPos::new(-1, 1, 0), stone);
+    w.set(BlockPos::new(3, 1, 0), stone);
+    let hook_east = w.id(
+        "tripwire_hook",
+        &[
+            ("facing", "east"),
+            ("attached", "false"),
+            ("powered", "false"),
+        ],
+    );
+    let hook_west = w.id(
+        "tripwire_hook",
+        &[
+            ("facing", "west"),
+            ("attached", "false"),
+            ("powered", "false"),
+        ],
+    );
+    let wire = w.id(
+        "tripwire",
+        &[
+            ("powered", "false"),
+            ("attached", "false"),
+            ("disarmed", "false"),
+        ],
+    );
+    let near = BlockPos::new(0, 1, 0);
+    let far = BlockPos::new(2, 1, 0);
+    w.set(near, hook_east);
+    w.set(far, hook_west);
+    w.set(BlockPos::new(1, 1, 0), wire);
+    assert_eq!(w.prop(near, "attached"), "true");
+    // The near hook is replaced (raw write, no updates) before the
+    // calculation runs, as if the far hook's notification removed it.
+    w.put(near, stone);
+    let state = w.id(
+        "tripwire_hook",
+        &[
+            ("facing", "east"),
+            ("attached", "true"),
+            ("powered", "false"),
+        ],
+    );
+    w.b()
+        .sim(&mut w.level, &mut w.ticks)
+        .tripwire_hook_calculate(near, state, false, true, -1, None);
+    // 1.21.1 carries on: the near hook is written back attached.
+    let name = w.name(near);
+    assert!(name.starts_with("tripwire_hook["), "near hook: got {name}");
+    assert_eq!(w.prop(near, "attached"), "true");
+    assert_eq!(w.prop(far, "attached"), "true");
+    assert_eq!(w.prop(BlockPos::new(1, 1, 0), "attached"), "true");
+}
+
+#[test]
 fn fresh_chunk_block_events_do_not_wait_for_ticking_readiness() {
     for (ticketed, ready) in [(true, false), (false, true), (true, true), (false, false)] {
         let mut w = world!();

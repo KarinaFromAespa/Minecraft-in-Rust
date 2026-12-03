@@ -2773,7 +2773,7 @@ impl SaveDir {
     }
     /// The chunks of a region file that an older version generated, as
     /// `IOWorker.createOldDataForRegion` finds them (bit `x + z * 32`): saved
-    /// before DataVersion 4997, or with `blending_data`.
+    /// before DataVersion 3441, or with a `blending_data` compound.
     pub fn old_chunk_bits(&self, rx: i32, rz: i32) -> [u64; 16] {
         let mut bits = [0u64; 16];
         let Ok(region) = RegionFile::open(self.region_path("region", rx, rz)) else {
@@ -5473,14 +5473,14 @@ impl<G: ChunkGenerator> ChunkGenerator for Persistent<G> {
     }
 }
 
-/// `IOWorker.createOldDataForRegion`'s test of one record: saved before DataVersion 4997, or
-/// with `blending_data`.
+/// `IOWorker.isOldChunk`'s test of one record (1.21.1): saved before DataVersion 3441, or
+/// with a `blending_data` compound. The 4997 threshold is the 26.3 tree's, not this version's.
 fn record_is_old(root: &NamedTag) -> bool {
     let before_blending = match root.tag.get("DataVersion") {
-        Some(Tag::Int(version)) => *version < 4997,
+        Some(Tag::Int(version)) => *version < 3441,
         _ => true,
     };
-    before_blending || root.tag.get("blending_data").is_some()
+    before_blending || matches!(root.tag.get("blending_data"), Some(Tag::Compound(_)))
 }
 
 /// `MobEffectInstance.Details` read under its effect's `id`, the
@@ -8586,14 +8586,14 @@ mod tests {
             super::dimension_dir(&world, "minecraft:the_nether"),
             LevelShape::NETHER,
         );
-        // A 1.20.1 Nether chunk: upgraded it has no `blending_data` (only Overworld
-        // chunks blend) and the current DataVersion, so only the saved record says
-        // it is older than blending (4997), as `IOWorker.isOldChunk` reads it.
+        // A Nether chunk saved just before DataVersion 3441, when `blending_data` began:
+        // old whatever it holds. Upgraded it has no `blending_data` (only Overworld
+        // chunks blend) and the current DataVersion.
         write_old_record(
             &nether,
             "region",
             Tag::compound([
-                ("DataVersion", Tag::Int(3465)),
+                ("DataVersion", Tag::Int(3440)),
                 ("xPos", Tag::Int(0)),
                 ("zPos", Tag::Int(0)),
                 ("yPos", Tag::Int(0)),
@@ -8605,7 +8605,10 @@ mod tests {
         assert!(upgraded.tag.get("blending_data").is_none());
         assert_ne!(nether.old_chunk_bits(0, 0)[0] & 1, 0);
         // One chunk's record tells the same, without the region's other chunks; a chunk this
-        // version saved, and one not saved, are not old.
+        // version saved, and one not saved, are not old. A 1.20.1 chunk (3465) is past the
+        // 3441 threshold, so without `blending_data` it is not old either; with a
+        // `blending_data` compound it is old — and a `blending_data` of another tag
+        // type does not count.
         let current = Record::Tag(Arc::new(NamedTag {
             name: "".into(),
             tag: Tag::compound([
@@ -8617,17 +8620,63 @@ mod tests {
                 ("sections", Tag::List(Vec::new())),
             ]),
         }));
+        let blended = Record::Tag(Arc::new(NamedTag {
+            name: "".into(),
+            tag: Tag::compound([
+                ("DataVersion", Tag::Int(3465)),
+                ("xPos", Tag::Int(3)),
+                ("zPos", Tag::Int(0)),
+                ("yPos", Tag::Int(0)),
+                ("Status", string("minecraft:full")),
+                ("sections", Tag::List(Vec::new())),
+                (
+                    "blending_data",
+                    Tag::compound([("min_section", Tag::Int(-4)), ("max_section", Tag::Int(19))]),
+                ),
+            ]),
+        }));
+        let not_blended = Record::Tag(Arc::new(NamedTag {
+            name: "".into(),
+            tag: Tag::compound([
+                ("DataVersion", Tag::Int(3465)),
+                ("xPos", Tag::Int(4)),
+                ("zPos", Tag::Int(0)),
+                ("yPos", Tag::Int(0)),
+                ("Status", string("minecraft:full")),
+                ("sections", Tag::List(Vec::new())),
+                ("blending_data", Tag::Int(0)),
+            ]),
+        }));
+        let plain_1201 = Record::Tag(Arc::new(NamedTag {
+            name: "".into(),
+            tag: Tag::compound([
+                ("DataVersion", Tag::Int(3465)),
+                ("xPos", Tag::Int(5)),
+                ("zPos", Tag::Int(0)),
+                ("yPos", Tag::Int(0)),
+                ("Status", string("minecraft:full")),
+                ("sections", Tag::List(Vec::new())),
+            ]),
+        }));
         super::write_region_records(
             &nether.root,
             &nether.regions,
             "region",
-            &[((1, 0), &current)],
+            &[
+                ((1, 0), &current),
+                ((3, 0), &blended),
+                ((4, 0), &not_blended),
+                ((5, 0), &plain_1201),
+            ],
         )
         .unwrap();
         assert!(nether.is_old_chunk(0, 0));
         assert!(!nether.is_old_chunk(1, 0));
         assert!(!nether.is_old_chunk(2, 0));
-        assert_eq!(nether.old_chunk_bits(0, 0)[0] & 0b110, 0);
+        assert!(nether.is_old_chunk(3, 0));
+        assert!(!nether.is_old_chunk(4, 0));
+        assert!(!nether.is_old_chunk(5, 0));
+        assert_eq!(nether.old_chunk_bits(0, 0)[0] & 0b110110, 0);
         // A POI record of before 1.14.4 (no DataVersion, read as 1945): its
         // sections at the root, which 1946 moved under `Sections`.
         let overworld = SaveDir::new(
