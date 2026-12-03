@@ -2414,10 +2414,11 @@ impl Game<'_> {
                 MobEvent::ArmorHurt { mob, amount, kind } => self.hurt_mob_armor(mob, amount, kind),
                 MobEvent::GliderWear { mob, slot } => self.wear_mob_glider(mob, slot),
                 MobEvent::EntityEvent { mob, event, at } => {
-                    // Ravager.roar (event 69 ends it): with mob_griefing on,
-                    // ROAR_TARGET_WITH_GRIEFING also takes the armor stands.
+                    // Ravager.roar (event 69 ends it): 1.21.1's
+                    // NO_RAVAGER_AND_ALIVE takes the armor stands with or
+                    // without mobGriefing — the griefing-gated stand is
+                    // 1.21.2's ROAR_TARGET_WITHOUT_GRIEFING.
                     if event == 69
-                        && self.ui.rules.bool("mob_griefing")
                         && let Some(area) = self
                             .mobs
                             .iter()
