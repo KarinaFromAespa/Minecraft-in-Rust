@@ -74,8 +74,9 @@ const INTRO_TICKS: f32 = 5.0;
 const INTRO_WIDTH: f32 = 12.0;
 
 /// `ChatVisiblity`: the Chat option's three values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ChatVisibility {
+    #[default]
     Full,
     System,
     Hidden,
@@ -336,8 +337,11 @@ pub struct Chat {
     pub log: bool,
     /// Messages added since the start, for the control socket's events.
     pub received: u64,
-    /// The Chat option's `visibleMessageFilter` (`set_abilities`).
-    abilities: ChatAbilities,
+    /// The Chat option's visibility. 1.21.11 has no `ChatAbilities` and no
+    /// `visibleMessageFilter`: every accepted message is added and logged,
+    /// and the visibility only gates the draw — Hidden draws nothing
+    /// (`ChatComponent.isChatHidden`). Changing it re-wraps nothing.
+    visibility: ChatVisibility,
     /// `ChatComponent.messageDeletionQueue`: deletions of messages still
     /// too new to replace, with the tick from which they may be.
     deletions: Vec<(Box<Signature>, u64)>,
@@ -358,8 +362,9 @@ impl Chat {
     fn max_width(&self) -> i32 {
         (f64::from(self.options.width_px()) / self.options.scale).floor() as i32
     }
-    /// ChatComponent.addMessage: wrap, prepend and trim to 100 lines. A
-    /// message the Chat option hides is dropped, unlogged.
+    /// ChatComponent.addMessage: wrap, prepend and trim to 100 lines.
+    /// Every accepted message is added and logged — 1.21.11 has no
+    /// visibility filter at add time; Hidden only stops the draw.
     pub fn add(
         &mut self,
         atlas: &HudAtlas,
@@ -446,10 +451,7 @@ impl Chat {
         );
     }
     fn push_message(&mut self, font: &crate::font::Font, mut message: Message, focused: bool) {
-        if !self.abilities.shows(message.source) {
-            return;
-        }
-        // ChatComponent.logChatMessage: every message shown is in the log.
+        // ChatComponent.logChatMessage: every message added is in the log.
         let plain = message.content.plain();
         crate::logging::write_only(log::Level::Info, &format!("[CHAT] {plain}"));
         if self.log {
@@ -599,8 +601,7 @@ impl Chat {
     pub fn searching(&self) -> bool {
         self.search.is_some()
     }
-    /// Re-wrap after a width or scale change (ChatComponent.rescaleChat),
-    /// keeping only the messages the Chat option shows.
+    /// Re-wrap after a width or scale change (ChatComponent.rescaleChat).
     pub fn rescale(&mut self, atlas: &HudAtlas) {
         self.rewrap(&atlas.font);
     }
@@ -610,25 +611,15 @@ impl Chat {
         self.lines.clear();
         let mut messages = std::mem::take(&mut self.messages);
         for m in messages.iter_mut().rev() {
-            m.wrapped = if self.abilities.shows(m.source) {
-                self.add_lines(font, m, false)
-            } else {
-                0
-            };
+            m.wrapped = self.add_lines(font, m, false);
         }
         self.messages = messages;
     }
-    /// `ChatComponent.setVisibleMessageFilter`: the Chat option changed;
-    /// the messages it now hides leave the chat, those it shows again return.
-    pub fn set_abilities(&mut self, font: &crate::font::Font, abilities: ChatAbilities) {
-        if self.abilities != abilities {
-            self.abilities = abilities;
-            self.rewrap(font);
-        }
-    }
-    /// Whether a message from `source` would show (`visibleMessagesFilter`).
-    pub fn shows(&self, source: ChatSource) -> bool {
-        self.abilities.shows(source)
+    /// The Chat option changed. 1.21.11 has no `setVisibleMessageFilter`:
+    /// the messages stay whatever the option says, so this only stores
+    /// the visibility for the draw gate (`isChatHidden`).
+    pub fn set_visibility(&mut self, visibility: ChatVisibility) {
+        self.visibility = visibility;
     }
     pub fn clear(&mut self) {
         self.messages.clear();
@@ -749,9 +740,13 @@ impl Chat {
             self.scroll = pos as usize;
         }
     }
-    /// `ChatComponent.extractRenderState` (background mode unless `focused`)
-    /// on a screen `height` GUI pixels tall at `Hud.tickCount` `ticks`.
+    /// `ChatComponent.render` (background mode unless `focused`) on a
+    /// screen `height` GUI pixels tall at `Hud.tickCount` `ticks`. Hidden
+    /// draws nothing at all (`isChatHidden`), even with the screen open.
     pub fn layout(&self, height: i32, ticks: f32, focused: bool) -> Vec<GuiDraw> {
+        if self.visibility == ChatVisibility::Hidden {
+            return Vec::new();
+        }
         let total = self.lines.len();
         if total == 0 {
             return Vec::new();
@@ -885,7 +880,11 @@ impl Chat {
     pub fn draw(&self, batch: &mut HudBatch, atlas: &HudAtlas, ticks: f32, focused: bool) {
         let draws = self.layout(batch.height as i32, ticks, focused);
         hud_layout::paint(batch, atlas, &draws);
-        let restricted = focused && self.abilities.any_restriction();
+        // `ChatAbilities.hasAnyRestrictions`: the abilities derive from the
+        // visibility alone, so a restriction is exactly a non-Full visibility.
+        // 1.21.9 keeps the restricted prompt (its send-gating is still here;
+        // 1.21.11 dropped the prompt with the gating).
+        let restricted = focused && self.visibility != ChatVisibility::Full;
         if restricted {
             let prompt = self.restricted_prompt(&atlas.font, batch.height as i32);
             hud_layout::paint(batch, atlas, &prompt);
@@ -2064,7 +2063,7 @@ impl ChatScreen {
         out.push(Text::styled(piece(unformatted, len), gray));
         out
     }
-    /// `ChatScreen.extractRenderState` without the chat lines: the input's
+    /// `ChatScreen.render` without the chat lines: the input's
     /// background (`background`, `Options.getBackgroundColor`), the input,
     /// then the suggestion list or the usage lines.
     pub fn draw(

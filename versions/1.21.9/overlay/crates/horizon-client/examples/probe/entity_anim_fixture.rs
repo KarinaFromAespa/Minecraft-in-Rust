@@ -505,6 +505,8 @@ pub fn main() -> horizon_client::Result<()> {
                     in_water: num("inWaterFactor"),
                     on_ground: num("onGroundFactor"),
                     moving: num("movingFactor"),
+                    // The baby pose still reads these (item 779 removes the
+                    // baby branch first); the struct fields stay until then.
                     swim: started("swimAnimation"),
                     walk: started("walkAnimationState"),
                     idle_on_ground: started("idleOnGroundAnimationState"),

@@ -78,6 +78,19 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         state,
                     );
                 }
+                Class::SoulSand => {
+                    // SoulSandBlock.tick: BubbleColumnBlock.updateColumn
+                    // above, so soul sand placed under water starts (or
+                    // stops) the bubble column there.
+                    let above_pos = above(pos);
+                    let above_state = self.state(above_pos);
+                    self.bubble_column_update_for(
+                        b.named.bubble_column,
+                        above_pos,
+                        above_state,
+                        state,
+                    );
+                }
                 Class::Button => self.button_tick(pos, state),
                 Class::Diode => self.diode_tick(pos, state),
                 Class::Composter => {
@@ -922,11 +935,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let relative = rel(pos, direction);
         let data = b.data(state);
         let below_state = self.below_state(relative);
+        // `StemBlock.randomTick`: the fruit lands on farmland or the dirt tag
+        // in 1.21.11 (the `fruitSupportBlocks` tag field is gone).
         if b.is_air(self.state(relative))
-            && data
-                .support_tag2
-                .as_ref()
-                .is_some_and(|tag| b.in_set(below_state, tag))
+            && (b.in_set(below_state, &b.tags.dirt) || b.is_block(below_state, b.named.farmland))
             && let (Some(fruit), Some(stem)) = (data.link, data.link2)
         {
             self.set_block_and_update(relative, b.default_of(fruit));

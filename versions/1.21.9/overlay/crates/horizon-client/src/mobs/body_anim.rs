@@ -974,7 +974,8 @@ impl Axolotl {
             in_water: x.factor(1, partial),
             on_ground: x.factor(2, partial),
             moving: x.factor(3, partial),
-            // Native baby model deliberately reads walkAnimationState, not its underwater counterpart.
+            // The baby pose still reads these (item 779 removes the baby
+            // branch first); a51665f6's struct-field removal waits on it.
             walk: x.states[0],
             swim: x.states[1],
             idle_on_ground: x.states[3],

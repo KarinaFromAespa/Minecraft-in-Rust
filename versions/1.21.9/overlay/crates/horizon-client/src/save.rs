@@ -2636,10 +2636,10 @@ impl SaveDir {
     pub fn calculated_blending(&self, x: i32, z: i32) -> Option<Arc<BlendingData>> {
         self.blending_lookup.get().and_then(|lookup| lookup(x, z))
     }
-    /// 26.3's TicketStorage: persistent tickets live in each dimension's
-    /// data/minecraft/chunk_tickets.dat, with ChunkPos.CODEC's [x, z] int array.
+    /// 1.21.9's TicketStorage: persistent tickets live in each dimension's
+    /// data/chunks.dat, with ChunkPos.CODEC's [x, z] int array.
     pub fn load_forced_chunks(&self) -> HashSet<(i32, i32)> {
-        let Some(data) = read_saved_data(&self.root, "chunk_tickets") else {
+        let Some(data) = read_saved_data(&self.root, "chunks") else {
             return HashSet::new();
         };
         let Some(Tag::List(tickets)) = data.get("tickets") else {
@@ -2658,7 +2658,7 @@ impl SaveDir {
     /// (`Ticket.CODEC`: a non-negative level, `ticks_left` 0 when missing).
     pub fn load_portal_tickets(&self) -> Vec<crate::ticket_levels::PortalTicket> {
         let Some(Tag::List(tickets)) =
-            read_saved_data(&self.root, "chunk_tickets").and_then(|d| d.get("tickets").cloned())
+            read_saved_data(&self.root, "chunks").and_then(|d| d.get("tickets").cloned())
         else {
             return Vec::new();
         };
@@ -2697,13 +2697,11 @@ impl SaveDir {
         forced: &HashSet<(i32, i32)>,
         portal: &[crate::ticket_levels::PortalTicket],
     ) -> Result<()> {
-        if forced.is_empty()
-            && portal.is_empty()
-            && !saved_data_path(&self.root, "chunk_tickets").exists()
+        if forced.is_empty() && portal.is_empty() && !saved_data_path(&self.root, "chunks").exists()
         {
             return Ok(());
         }
-        let mut data = compound_or_empty(read_saved_data(&self.root, "chunk_tickets"));
+        let mut data = compound_or_empty(read_saved_data(&self.root, "chunks"));
         // Preserve persistent tickets Horizon does not simulate.
         let mut tickets = match data.get("tickets") {
             Some(Tag::List(tickets)) => tickets
@@ -2735,7 +2733,7 @@ impl SaveDir {
             ticket
         }));
         put(&mut data, "tickets", Tag::List(tickets));
-        write_saved_data(&self.root, "chunk_tickets", data)
+        write_saved_data(&self.root, "chunks", data)
     }
     /// Whether chunk `x z` is in its region file, from a chunk list kept
     /// `LOD_REGION_TTL`. Far terrain asks for every column of the view: it
@@ -3413,12 +3411,12 @@ fn write_dat_as(path: &Path, tag: Tag, durable: bool) -> Result<()> {
     }
     Ok(())
 }
-/// `SavedDataStorage`: `{data: ..., DataVersion}` under `data/minecraft/`.
+/// `SavedDataStorage`: `{data: ..., DataVersion}` under `data/`.
+/// A dimension's saved-data file: 1.21.11 stores it flat under `data/`
+/// (`data/chunks.dat`); 26.x nests it under the namespace
+/// (`data/minecraft/chunk_tickets.dat`).
 fn saved_data_path(world: &Path, name: &str) -> PathBuf {
-    world
-        .join("data")
-        .join("minecraft")
-        .join(format!("{name}.dat"))
+    world.join("data").join(format!("{name}.dat"))
 }
 fn read_saved_data(world: &Path, name: &str) -> Option<Tag> {
     read_dat(&saved_data_path(world, name))?
@@ -4133,18 +4131,25 @@ impl Level {
             _ => 0.0,
         };
         level.world_spawn_angle = [angle("yaw"), angle("pitch")];
-        // `PrimaryLevelData.parse`: the flat `Difficulty` (a byte id), `hardcore` and
-        // `DifficultyLocked`, all in `Data`. A missing or out-of-range id is normal.
-        let difficulty_id = number(data.get("Difficulty")).unwrap_or(2);
-        level.difficulty = if (0..4).contains(&difficulty_id) {
-            crate::title::DIFFICULTIES[difficulty_id as usize]
-        } else {
-            "normal"
+        if let Some(d) = data.get("difficulty_settings") {
+            level.difficulty = text(d.get("difficulty")).unwrap_or_else(|| "normal".into());
+            level.hardcore = n(d.get("hardcore")) != 0;
+            level.difficulty_locked = n(d.get("locked")) != 0;
         }
-        .into();
+        // `PrimaryLevelData.parse`: the flat `Difficulty` byte id. A missing
+        // id is normal; an out-of-range id wraps (`Difficulty.byId`,
+        // `ByIdMap` WRAP). 1.21.9 writes no `difficulty_settings` compound.
+        let difficulty_id = number(data.get("Difficulty")).unwrap_or(2);
+        level.difficulty = crate::title::DIFFICULTIES[difficulty_id.rem_euclid(4) as usize].into();
         level.hardcore = n(data.get("hardcore")) != 0;
         level.difficulty_locked = n(data.get("DifficultyLocked")) != 0;
-        level.allow_commands = Some(n(data.get("allowCommands")) != 0);
+        // `LevelSettings.parse`: commands default on for Creative when the key
+        // is absent.
+        level.allow_commands = Some(
+            data.get("allowCommands")
+                .map(|t| n(Some(t)) != 0)
+                .unwrap_or(level.creative),
+        );
         // WorldDataConfiguration.MAP_CODEC's `enabled_features`, flat in the
         // Data compound and omitted when the flags are vanilla's default.
         if let Some(Tag::List(flags)) = data.get("enabled_features") {
@@ -5583,6 +5588,53 @@ mod tests {
         // A readable level.dat is left alone.
         assert!(!fall_back_to_level_dat_old(&world));
         let _ = fs::remove_dir_all(&world);
+    }
+
+    #[test]
+    fn level_settings_parse_wraps_difficulty_and_defaults_commands_to_creative() {
+        // `LevelSettings.parse`: `Difficulty` wraps through `Difficulty.byId`
+        // (a missing id is normal); `allowCommands` defaults to creative.
+        let level = |data: Tag| Level::read_root(Tag::compound([("Data", data)])).unwrap();
+        assert_eq!(
+            level(Tag::compound([("LevelName", Tag::String("World".into()))])).difficulty,
+            "normal"
+        );
+        assert_eq!(
+            level(Tag::compound([("Difficulty", Tag::Byte(4))])).difficulty,
+            "peaceful"
+        );
+        assert_eq!(
+            level(Tag::compound([("Difficulty", Tag::Byte(-1))])).difficulty,
+            "hard"
+        );
+        assert_eq!(
+            level(Tag::compound([("Difficulty", Tag::Byte(3))])).difficulty,
+            "hard"
+        );
+        assert_eq!(
+            level(Tag::compound([("GameType", Tag::Int(1))])).allow_commands,
+            Some(true)
+        );
+        assert_eq!(
+            level(Tag::compound([("GameType", Tag::Int(0))])).allow_commands,
+            Some(false)
+        );
+        assert_eq!(
+            level(Tag::compound([
+                ("GameType", Tag::Int(1)),
+                ("allowCommands", Tag::Byte(0)),
+            ]))
+            .allow_commands,
+            Some(false)
+        );
+        assert_eq!(
+            level(Tag::compound([
+                ("GameType", Tag::Int(0)),
+                ("allowCommands", Tag::Byte(1)),
+            ]))
+            .allow_commands,
+            Some(true)
+        );
     }
 
     #[test]
@@ -8353,6 +8405,11 @@ mod tests {
             assert!(save.load_forced_chunks().is_empty());
             let forced = HashSet::from([(i as i32, -17), (-23, i as i32), (-1, -1)]);
             save.save_chunk_tickets(&forced, &[]).unwrap();
+            // 1.21.9's `TicketStorage` type id is "chunks", flat under
+            // `data/` — not 26.x's `data/minecraft/chunk_tickets.dat`.
+            let dir = dimension_dir(&root, dim);
+            assert!(dir.join("data/chunks.dat").exists());
+            assert!(!dir.join("data/minecraft/chunk_tickets.dat").exists());
         }
         for (i, dim) in dimensions.iter().enumerate() {
             let path = dimension_dir(&root, dim);
@@ -8362,7 +8419,7 @@ mod tests {
                 forced,
                 HashSet::from([(i as i32, -17), (-23, i as i32), (-1, -1)])
             );
-            let mut data = read_saved_data(&path, "chunk_tickets").unwrap();
+            let mut data = read_saved_data(&path, "chunks").unwrap();
             let other = Tag::compound([
                 ("type", Tag::String("example:loader".into())),
                 ("level", Tag::Int(30)),
@@ -8377,7 +8434,7 @@ mod tests {
                 );
                 tickets.push(other.clone());
             }
-            write_saved_data(&path, "chunk_tickets", data).unwrap();
+            write_saved_data(&path, "chunks", data).unwrap();
             forced.remove(&(-1, -1));
             save.save_chunk_tickets(&forced, &[]).unwrap();
             drop(save);
@@ -8390,9 +8447,7 @@ mod tests {
                     .is_empty()
             );
             assert_eq!(
-                read_saved_data(&path, "chunk_tickets")
-                    .unwrap()
-                    .get("tickets"),
+                read_saved_data(&path, "chunks").unwrap().get("tickets"),
                 Some(&Tag::List(vec![other]))
             );
         }
