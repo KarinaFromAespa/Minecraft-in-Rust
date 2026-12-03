@@ -1275,6 +1275,66 @@ fn lava_meets_water() {
 }
 
 #[test]
+fn lava_flowing_down_into_a_water_pool_makes_cobblestone_not_stone() {
+    // 1.21.1's `FlowingFluid.spreadTo` has no lava-to-stone path: the lava
+    // is placed and `LiquidBlock.shouldSpreadLiquid` turns flowing lava
+    // beside water into cobblestone (a source would make obsidian).
+    let mut w = world!();
+    w.floor(0, 6, "stone");
+    let water = w.id("water", &[]);
+    for x in -2..=2 {
+        for z in -2..=2 {
+            w.set(BlockPos::new(x, 1, z), water);
+        }
+    }
+    let lava = w.id("lava", &[]);
+    w.set(BlockPos::new(0, 3, 0), lava);
+    for _ in 0..100 {
+        w.tick();
+    }
+    assert_eq!(
+        w.get(BlockPos::new(0, 1, 0)),
+        w.id("cobblestone", &[]),
+        "contact cell: {}",
+        w.name(BlockPos::new(0, 1, 0))
+    );
+    assert_eq!(w.get(BlockPos::new(0, 3, 0)), lava);
+}
+
+#[test]
+fn lava_flowing_down_a_water_column_replaces_it_without_stone() {
+    // The same rule in a 1-wide column: with no water beside the falling
+    // lava, `shouldSpreadLiquid` leaves it flowing, so the lava replaces
+    // the water cell by cell and no stone is ever produced.
+    let mut w = world!();
+    w.floor(0, 4, "stone");
+    let stone = w.id("stone", &[]);
+    for y in 1..=3 {
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            w.put(BlockPos::new(dx, y, dz), stone);
+        }
+    }
+    let water = w.id("water", &[]);
+    w.set(BlockPos::new(0, 1, 0), water);
+    w.set(BlockPos::new(0, 2, 0), water);
+    let lava = w.id("lava", &[]);
+    w.set(BlockPos::new(0, 4, 0), lava);
+    for _ in 0..150 {
+        w.tick();
+    }
+    for y in 1..=2 {
+        let pos = BlockPos::new(0, y, 0);
+        assert_eq!(
+            w.prop(pos, "level"),
+            "8",
+            "column cell {pos:?} is falling lava: {}",
+            w.name(pos)
+        );
+        assert_ne!(w.get(pos), stone, "column cell {pos:?} is stone");
+    }
+}
+
+#[test]
 fn waterlogged_blocks_schedule_water() {
     let mut w = world!();
     w.floor(0, 4, "stone");
