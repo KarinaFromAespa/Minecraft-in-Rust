@@ -1,0 +1,942 @@
+{
+ "worker": 5,
+ "version": "1.21.7",
+ "units": [
+  {
+   "unit_id": "336b4355:random_patch.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/random_patch.rs"
+   ],
+   "reason": "Restores the 1.21.11 RandomPatchFeature form. RandomPatchFeature exists with its RandomPatchConfiguration in all E6 jars.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "657b693f:bee.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/bee.rs"
+   ],
+   "reason": "PathType rename to the 1.21.11 fire/damage family (DANGER_FIRE etc.). All six E6 jars have the same PathType constants (javap in 1.21.6-1.21.10, string scan in 1.21.5).",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "657b693f:fox.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/fox.rs"
+   ],
+   "reason": "PathType rename to the 1.21.11 fire/damage family (DANGER_FIRE etc.); the fox goal rename follows PathType. All six E6 jars have the same PathType constants (javap in 1.21.6-1.21.10, string scan in 1.21.5).",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "657b693f:nav.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/nav.rs"
+   ],
+   "reason": "PathType rename to the 1.21.11 fire/damage family (DANGER_FIRE etc.). All six E6 jars have the same PathType constants (javap in 1.21.6-1.21.10, string scan in 1.21.5).",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "657b693f:sniffer.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/sniffer.rs"
+   ],
+   "reason": "PathType rename to the 1.21.11 fire/damage family (DANGER_FIRE etc.). All six E6 jars have the same PathType constants (javap in 1.21.6-1.21.10, string scan in 1.21.5).",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "657b693f:seeded.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-core/src/density/graph/seeded.rs"
+   ],
+   "reason": "Legacy noise wiring gated on useLegacyRandomSource, with hardcoded NoiseParameters(-7, [1.0, 1.0]) temperature/vegetation samplers recreated per lookup. RandomState$1NoiseWiringHelper in 1.21.6 and 1.21.10 has the identical legacy branch, and nether.json has legacy_random_source: true in all six versions.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "3310abc4:json.rs",
+   "sha": "3310abc4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/registry/json.rs"
+   ],
+   "reason": "BlockStateJsonCodec reads the NBT field names (Name/Properties) in the full form. StateHolder's codec uses only Name/Properties in 1.21.6 and 1.21.10 (no bare 'id' string).",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "2e1d3532",
+   "sha": "2e1d3532",
+   "item": 11,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/first_person.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/hand.rs"
+   ],
+   "reason": "Spectator spectate-hit-entity behaviour restored; ancient vanilla behaviour, version-independent across E6.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "fcfc9094",
+   "sha": "fcfc9094",
+   "item": 13,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/realms.rs"
+   ],
+   "reason": "Realms slot-name truncation to 64px (plainSubstrByWidth + '...') and the row-based SlotOptions layout. RealmsWorldSlotButton has WORLD_NAME_MAX_WIDTH/DOTS with bipush 64 in 1.21.6 and 1.21.10, and RealmsSlotOptionsScreen has no HeaderAndFooterLayout in any E6 jar.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "e9feb4d7",
+   "sha": "e9feb4d7",
+   "item": 17,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/chat.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/chat_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/chat.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/render_settings.rs"
+   ],
+   "reason": "Removes the 26.x-only ChatAbilities handling from chat. The ChatAbilities class is absent from all five named E6 jars.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "3418c47f",
+   "sha": "3418c47f",
+   "item": 22,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/screen_narrator.rs",
+    "versions/1.21.11/crates/horizon-prepare/src/survival.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/block_survival_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/simple_block_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/state_provider_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/tree_feature_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/src/block_survival.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/data.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/survive.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/generator_blocks.rs"
+   ],
+   "reason": "Vegetation on dirt-or-farmland and stems on farmland (supports_vegetation/supports_small_dripleaf tags absent in all six E6 jars; small_dripleaf_placeable present), plus the narration hint after the title: Screen.updateNarrationState in 1.21.6/1.21.10 narrates TITLE, then USAGE when shouldNarrateNavigation, then the widget - the same order.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "5006a736",
+   "sha": "5006a736",
+   "item": 26,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/scene_motion_probe.rs",
+    "versions/1.21.11/crates/horizon-client/src/arrows.rs",
+    "versions/1.21.11/crates/horizon-client/src/entities.rs",
+    "versions/1.21.11/crates/horizon-client/src/entities/fluids.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/boats.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/creatures/projectile_world.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/explosion.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/hand.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan_vehicles.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/minecarts.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/names.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/living.rs",
+    "versions/1.21.11/crates/horizon-client/src/motion.rs",
+    "versions/1.21.11/crates/horizon-client/src/motion/fluids.rs",
+    "versions/1.21.11/crates/horizon-client/src/projectiles.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/entity_fluid_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/src/entity_fluid.rs",
+    "versions/1.21.11/crates/horizon-world/src/entity_fluid_tick.rs",
+    "versions/1.21.11/crates/horizon-world/src/registry_fluid.rs"
+   ],
+   "reason": "Restores the classic fluid-pushing forms (updateInWaterStateAndDoFluidPushing / updateFluidHeightAndDoFluidPushing). Entity has both methods in 1.21.6 and 1.21.10, with no 26.x updateFluidInteraction/getFluidInteractionBox/belowNameDisplay.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "applies",
+    "applies",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "5f790b10",
+   "sha": "5f790b10",
+   "item": 28,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-core/src/particle_type.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/particles.rs"
+   ],
+   "reason": "Glowing-particle light is the constant 240, flame emission goes to the block channel, GlowParticle is translucent. ShriekParticle.getLightColor returns 240, FlameParticle adds the age fraction to the block channel, and GlowParticle is TRANSLUCENT in all E6 versions (explicit render type in 1.21.6-1.21.8, Layer.TRANSLUCENT in 1.21.9-1.21.10).",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "70228bd3",
+   "sha": "70228bd3",
+   "item": 33,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/fox.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs"
+   ],
+   "reason": "Fox baby scale 0.5 with 0.2975 eye height, crouch cap 3.0, plain pounce pitch (signum/acos, no 6.5x bias). Fox BABY_DIMENSIONS is 0.5f/0.2975f, the crouch clamps at 3.0f, and FoxPounceGoal uses Math.signum/Math.acos with no 6.5 constant in 1.21.6 and 1.21.10.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "eaf77a3a",
+   "sha": "eaf77a3a",
+   "item": 38,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/animal_brain.rs"
+   ],
+   "reason": "Temptation sets the IS_TEMPTED memory. MemoryModuleType.IS_TEMPTED exists and FollowTemptation references it in 1.21.6 and 1.21.10.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "9f0ce9b3",
+   "sha": "9f0ce9b3",
+   "item": 43,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote_mob_data.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/finalize.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/spawning.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/tame.rs"
+   ],
+   "reason": "Cat lie/sit tags replaced by their 1.21.11 equivalents, no baby wolf/feline models, no TamableAnimal.feed, flat WolfSoundVariant record, no sound-variant inheritance on breeding. The tags and baby models are absent in all E6 jars, TamableAnimal has no feed method, WolfSoundVariant is the same six-holder record, and Wolf has no setSoundVariant calls in 1.21.6/1.21.10.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "a0e9df12",
+   "sha": "a0e9df12",
+   "item": 48,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/entity.wgsl",
+    "versions/1.21.11/crates/horizon-client-render/src/gfx.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/gfx/entity_batch.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/dragon.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/dragon/death_render.rs"
+   ],
+   "reason": "Dying-dragon two-pass render (dragonExplosionAlpha + entityDecal), no knockback override, death tick == 200, dragon respawn/spike renames. RenderType has both passes, EnderDragon has no knockback override and its tickDeath spans the 180-200 window with the == 200 orb spawn, and DragonRespawnStage/EndSpikeFeature are absent in all E6 jars.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "2494fbef",
+   "sha": "2494fbef",
+   "item": 53,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/block_ticks.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/boats.rs",
+    "versions/1.21.11/crates/horizon-prepare/src/survival.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/classes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/hooks.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/mod.rs"
+   ],
+   "reason": "WaterlilyBlock is the 1.21.11 name (LilyPadBlock is the 26.x rename). WaterlilyBlock is present and LilyPadBlock absent in all five named E6 jars.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "no-signal",
+    "differs",
+    "no-signal",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "b90d2c8f",
+   "sha": "b90d2c8f",
+   "item": 57,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/mesher.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/mesher/lighting.rs"
+   ],
+   "reason": "Restores LiquidBlockRenderer and the float putBulkData forms (BlockModelLighter/FluidRenderer are 26.x-only). BlockModelLighter and FluidRenderer are absent and LiquidBlockRenderer present in all E6 jars, and VertexConsumer.putBulkData takes floats in 1.21.6-1.21.10.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "6ec7b4f7",
+   "sha": "6ec7b4f7",
+   "item": 64,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/undead.rs"
+   ],
+   "reason": "Baby zombies use the half-size box (ZOMBIE scaled 0.5, eye 0.93); drowned and zombie villagers define no BABY_DIMENSIONS of their own. Zombie.BABY_DIMENSIONS is built from 0.5f with eye 0.93f in 1.21.6 and 1.21.10, and Drowned/ZombieVillager have no BABY_DIMENSIONS.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "2420a909",
+   "sha": "2420a909",
+   "item": 68,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/perspective.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/hooks.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs"
+   ],
+   "reason": "Soul sand checks for a bubble column above (onPlace/updateShape/tick). SoulSandBlock has all three methods in 1.21.6-1.21.10 and updateShape schedules the tick.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "d2efb726",
+   "sha": "d2efb726",
+   "item": 79,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/equine.rs"
+   ],
+   "reason": "Removes MountPanicGoal (horses use plain PanicGoal) and the baby horse/donkey models. AbstractHorse registers plain PanicGoal and BabyHorseModel/BabyDonkeyModel are absent in all E6 jars.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "f9950f62",
+   "sha": "f9950f62",
+   "item": 85,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/item_draw.rs"
+   ],
+   "reason": "Bundle weight is the 1.21.11 formula (nested-bundle weight, beehive bees, count/max). BundleContents.getWeight references BUNDLE_CONTENTS, BEES and getMaxStackSize in 1.21.6 and 1.21.10.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "9c02e55f",
+   "sha": "9c02e55f",
+   "item": 105,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/sculk.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs"
+   ],
+   "reason": "Sculk growth placement counts sensors/shriekers directly (no sculk_growth_inhibitors tag). The tag is absent from all six E6 jars and SculkBlock references SCULK_SENSOR/SCULK_SHRIEKER directly in 1.21.6 and 1.21.10.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "already-fixed",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "a34ff6a8",
+   "sha": "a34ff6a8",
+   "item": 114,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/animal_brain.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/axolotl.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs"
+   ],
+   "reason": "Removes the 26.x-only baby axolotl animation and baby dimensions. BabyAxolotlAnimation is absent from all five named E6 jars and Axolotl has no BABY_DIMENSIONS in 1.21.6-1.21.10.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "b83382d1",
+   "sha": "b83382d1",
+   "item": 121,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/warden_brain.rs"
+   ],
+   "reason": "Warden disturbance placement gates on the world border. WardenAi.setDisturbanceLocation calls getWorldBorder().isWithinBounds(BlockPos) in 1.21.6 and 1.21.10.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "19f3b10b",
+   "sha": "19f3b10b",
+   "item": 130,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/finalize.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/spawning.rs"
+   ],
+   "reason": "Zombies do not heal on attribute application. Zombie.handleAttributes has no setHealth call in 1.21.6 and 1.21.10.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "b6e32542",
+   "sha": "b6e32542",
+   "item": 137,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/particles.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/trial_spawner.rs"
+   ],
+   "reason": "WeightedList.isEmpty is items.isEmpty(); flame/glow emission is the inlined 15*16 form on the block channel and portal light goes to the sky channel (age^4). WeightedList.isEmpty reads items.isEmpty(), FlameParticle adds to the block channel and PortalParticle adds the age^4 fraction to the sky channel in 1.21.6 and 1.21.10.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "1ab73a7d",
+   "sha": "1ab73a7d",
+   "item": 148,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/rabbit.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs"
+   ],
+   "reason": "Rabbit jumps are the flat forward push (moveRelative 0.1, Vec3(0,0,1)) with a 10-tick jump duration and no BABY_DIMENSIONS. Rabbit.jumpFromGround and startJumping (jumpDuration = 10) are identical in 1.21.6 and 1.21.10, and Rabbit has no BABY_DIMENSIONS.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "applies",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "differs",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "differs",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "70fa3d3c",
+   "sha": "70fa3d3c",
+   "item": 166,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/sniffer.rs"
+   ],
+   "reason": "Removes the 26.x-only SniffletModel; the sniffer baby transform stays. SniffletModel is absent from all five named E6 jars while SnifferAnimation.BABY_TRANSFORM exists in 1.21.6 and 1.21.10.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "8bdc182b",
+   "sha": "8bdc182b",
+   "item": 171,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-core/src/registries.rs",
+    "versions/1.21.11/crates/horizon-client/examples/probe/command_parse_fixture.rs",
+    "versions/1.21.11/crates/horizon-command/src/args.rs",
+    "versions/1.21.11/crates/horizon-command/src/item.rs",
+    "versions/1.21.11/crates/horizon-command/src/lib.rs"
+   ],
+   "reason": "Item-command error strings use the 1.21.11 forms ('damageable and stackable', 'larger than maximum'). Both strings are present in all six E6 jars.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "2dbc7977",
+   "sha": "2dbc7977",
+   "item": 182,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/camel.rs"
+   ],
+   "reason": "Baby camels scale 0.45. Camel.getAgeScale returns 0.45f in 1.21.6 and 1.21.10.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "6e694860",
+   "sha": "6e694860",
+   "item": 197,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/save.rs"
+   ],
+   "reason": "Difficulty ids wrap (ByIdMap WRAP) and allowCommands defaults to creative mode. Difficulty.byId uses OutOfBoundsStrategy.WRAP and LevelSettings.parse defaults allowCommands on CREATIVE in 1.21.6 and 1.21.10.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "differs",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "d4dbd579",
+   "sha": "d4dbd579",
+   "item": 212,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/title.rs",
+    "versions/1.21.11/crates/horizon-client/src/title/onboarding.rs",
+    "versions/1.21.11/crates/horizon-client/src/title/tests.rs"
+   ],
+   "reason": "The accessibility onboarding screen is the 3-button column with no Sounds button (26.1 added one). AccessibilityOnboardingScreen has no options.sounds/Sounds references in 1.21.6 and 1.21.10.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "2743d996",
+   "sha": "2743d996",
+   "item": 232,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/portal_tickets_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs",
+    "versions/1.21.11/crates/horizon-client/src/ticket_levels.rs",
+    "versions/1.21.11/crates/horizon-world/src/datafix/mod.rs"
+   ],
+   "reason": "Portal ticket storage uses the 'chunks' id (no chunk_tickets). TicketStorage's id is 'chunks' in 1.21.6 and 1.21.10 and 'chunk_tickets' is absent from all six E6 jars.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "8305aaa9",
+   "sha": "8305aaa9",
+   "item": 520,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/golem.rs"
+   ],
+   "reason": "Golem stroll draws the 0.7 roll first and the 0.3 roll second, and snow-layer survival uses the snow_layer_can/cannot_survive_on tags. GolemRandomStrollInVillageGoal.getPosition stores the first nextFloat and compares 0.3 second in 1.21.6 and 1.21.10, and both tags are present in all six E6 jars.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a2f16af9",
+   "sha": "a2f16af9",
+   "item": 538,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/tree.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/tree/trunk.rs"
+   ],
+   "reason": "Trees use the dirt_provider (TrunkPlacer.setDirtAt). TreeConfiguration.dirtProvider and TrunkPlacer.setDirtAt exist in 1.21.6 and 1.21.10.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "6e1af8a2",
+   "sha": "6e1af8a2",
+   "item": 572,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/knot_identity_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/leads.rs"
+   ],
+   "reason": "LeadItem.bindPlayerMobs makes the knot on the first leashable mob before the attach check, so a fence keeps its knot and sound even when nothing attaches. The E6 bindPlayerMobs body is identical: getOrCreateKnot + playPlacementSound on the first leashable, then canHaveALeashAttachedTo per mob, in 1.21.6 and 1.21.10.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "b4932ef6",
+   "sha": "b4932ef6",
+   "item": 666,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/hostile.rs"
+   ],
+   "reason": "Creeper SwellGoal has no isDeadOrDying gate. SwellGoal references no isDeadOrDying in 1.21.6 and 1.21.10.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a51665f6",
+   "sha": "a51665f6",
+   "item": 798,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/entity_anim_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/body_anim.rs"
+   ],
+   "reason": "Removes the 26.x-only baby axolotl animation. BabyAxolotlAnimation is absent from all five named E6 jars.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  }
+ ]
+}

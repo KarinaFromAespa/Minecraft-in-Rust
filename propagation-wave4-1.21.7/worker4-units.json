@@ -1,0 +1,1162 @@
+{
+ "worker": 4,
+ "version": "1.21.7",
+ "units": [
+  {
+   "unit_id": "b6d4a76a",
+   "sha": "b6d4a76a",
+   "item": 31,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/dedicated.rs"
+   ],
+   "reason": "The dedicated server no longer saves at startup (item 31); the saveEverything at the end of DedicatedServer.initServer is 26.1-only, so 1.21.x servers first write at the first autosave or stop.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "f0650bf1",
+   "sha": "f0650bf1",
+   "item": 37,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/item_bake.rs"
+   ],
+   "reason": "Extruded-sprite side UVs scale minV by xScale and maxU by yScale (item 37), the classic vanilla createSideElements quirk; 26.x's per-axis scaling is the change, so the swapped form applies across E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "6fa8f170",
+   "sha": "6fa8f170",
+   "item": 42,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-input/src/window.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/gfx.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/graphics_ui.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/options_file.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/options_ui.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/settings.rs",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/af_za.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ar_sa.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/az_az.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ba_ru.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/be_by.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/bg_bg.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/br_fr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/bs_ba.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ca_es.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/cs_cz.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/cv_cu.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/cy_gb.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/da_dk.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/de_de.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/el_gr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/en_us.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/eo_uy.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/es_es.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/et_ee.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/eu_es.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fa_ir.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fi_fi.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fil_ph.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fo_fo.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fr_fr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fur_it.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/fy_nl.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ga_ie.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/gd_gb.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/gl_es.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/haw_us.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/he_il.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/hi_in.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/hr_hr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/hu_hu.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/hy_am.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/id_id.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ig_ng.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/is_is.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/it_it.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ja_jp.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ka_ge.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/kk_kz.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/kn_in.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ko_kr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ky_kg.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/la_la.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/lb_lu.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/li_li.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/lmo.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/lo_la.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/lt_lt.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/lv_lv.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/mk_mk.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/mn_mn.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ms_my.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/mt_mt.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/nl_nl.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/no_no.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/oc_fr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/pl_pl.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/pt_br.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/pt_pt.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ro_ro.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ru_ru.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sah_sah.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/se_no.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sk_sk.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sl_si.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/so_so.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sq_al.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sr_cs.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sr_sp.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/sv_se.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/szl.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ta_in.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/th_th.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/tr_tr.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/tt_ru.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/uk_ua.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/ur_pk.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/uz_uz.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/vec_it.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/vi_vn.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/yi_de.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/yo_ng.json",
+    "versions/1.21.11/crates/horizon-client/assets/horizon/lang/zh_cn.json",
+    "versions/1.21.11/crates/horizon-client/examples/probe/game_loop_probe.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/options.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/startup_menu.rs"
+   ],
+   "reason": "Drops the exclusiveFullscreen option (item 42); it has zero references in the 1.21.11 jar and is absent from the 1.21.7 and 1.21.10 Options classes, so fullscreen-always-preferred-mode is the 1.21-era behaviour (the options.fullscreen.resolution caption key exists in 1.21.10's lang).",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "differs",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "41f3ffa5",
+   "sha": "41f3ffa5",
+   "item": 47,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/bee.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/polar_bear.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/tame.rs"
+   ],
+   "reason": "NeutralMob anger restarts the timer every tick a target is held, with no Peaceful/creative forgiveness (item 47); the 26.1 new-target-only restart and forgiveness checks are 26.x changes to the long-standing NeutralMob form.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed",
+    "differs",
+    "differs",
+    "differs",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "d8a95890",
+   "sha": "d8a95890",
+   "item": 52,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/blockstate/choice.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/models/catalog.rs",
+    "versions/1.21.11/crates/horizon-client/src/item_render.rs"
+   ],
+   "reason": "Block states no definition covers draw the missing cube (item 52, ModelManager.createBlockStateToModelDispatch fills every state); long-standing vanilla behaviour, not a 1.21.11 addition.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "e7c20ebc",
+   "sha": "e7c20ebc",
+   "item": 56,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/item_model/special.rs",
+    "versions/1.21.11/crates/horizon-client/src/item_render.rs",
+    "versions/1.21.11/crates/horizon-client/src/item_render/special.rs"
+   ],
+   "reason": "Special item renderers apply their inline transform in submit/getExtents (item 56) because per-model transformation is 26.x-only; codec shapes verified in the 1.21.7 and 1.21.10 jars (shulker orientation present; banner has no attachment, chest has no chest_type).",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "no-signal",
+    "applies",
+    "differs",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "5af38d04",
+   "sha": "5af38d04",
+   "item": 62,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/armadillo.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/panda.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/polar_bear.rs"
+   ],
+   "reason": "panic_environmental_causes is the 1.21.11 seven (item 62); sulfur_cube_hot is no damage type in 1.21.11 (nor in 26.1), so the seven-member tag is the 1.21-era form.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "64b3cdcf",
+   "sha": "64b3cdcf",
+   "item": 67,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/armor_stands.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/render.rs"
+   ],
+   "reason": "Armor stand texture is wood.png (armorstand.png is 26.1), brokenByAnything drops all equipment (the vanishing check is 26.1-only) and there is no humanoid_baby armor layer (item 67); all are the 1.21-era forms.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "already-fixed",
+    "differs",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "8bcaf911",
+   "sha": "8bcaf911",
+   "item": 90,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/item_tooltip.rs"
+   ],
+   "reason": "A disc naming an unknown song shows no jukebox tooltip line (item 90, EitherHolder.unwrap fails); the raw-key fallback was the 26.x form, and the unwrap-failure behaviour is the 1.21-era form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "9f26398e",
+   "sha": "9f26398e",
+   "item": 97,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/fluids.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs",
+    "versions/1.21.11/crates/horizon-world/src/liquid_collision.rs"
+   ],
+   "reason": "The fluid standing shape is the fixed bottom-half SHAPE_STABLE and LiquidBlock bubble-column scheduling is removed (item 97); the per-entity liquid shape and the 20-tick bubble-column scheduling are 26.1-only.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "74750721",
+   "sha": "74750721",
+   "item": 104,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/stations.rs"
+   ],
+   "reason": "Trim material unwraps against the loaded trim-material registry (item 104, TrimMaterials.getFromIngredient EitherHolder unwrap fails for unknown named materials); the registry validation is the 1.21-era form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "130a8de8",
+   "sha": "130a8de8",
+   "item": 112,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/entities.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/frames.rs"
+   ],
+   "reason": "A framed map widens the item-frame hitbox face to a full block (item 112); the TRIAGE confirms the bounding-box rule (0.75 face / 1.0 with a framed map) is identical in 26.1 and 1.21.11, so this is a Rust bug fix, not a version delta.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "15a852e4",
+   "sha": "15a852e4",
+   "item": 125,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/books.rs"
+   ],
+   "reason": "Saving a book drops every trailing empty page (item 125, BookEditScreen.eraseEmptyTrailingPages); the Java delta is rename-only, so the rule is version-independent across E6.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "6991a20d",
+   "sha": "6991a20d",
+   "item": 129,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/merchant.rs",
+    "versions/1.21.11/crates/horizon-world/src/loot.rs"
+   ],
+   "reason": "set_enchantments adds to the existing level when `add` is set and clamps every level to 0..255 (item 129, SetEnchantmentsFunction.run); the 1.21-era loot-function form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "87e33f94",
+   "sha": "87e33f94",
+   "item": 136,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/strider.rs"
+   ],
+   "reason": "Strider suffocation is cold unless in warm blocks, or riding a cold strider whose cold spreads to the rider (item 136); 26.1's rule (a warm mount keeps the rider warm) is the 26.x change.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "3d8da36f",
+   "sha": "3d8da36f",
+   "item": 147,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/crafting.rs"
+   ],
+   "reason": "Cooking recipes use per-kind cook times (smelting 200, blasting/smoking/campfire 100) and single-item results (item 147); the long-standing vanilla defaults and the STRICT_SINGLE_ITEM_CODEC form.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "cceba53f",
+   "sha": "cceba53f",
+   "item": 153,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/animal_brain.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/monster_brain.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/villager_brain.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/warden.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/warden_brain.rs"
+   ],
+   "reason": "Brain sensor first-scan delays are drawn from the brain seed, mirroring the static Sensor.RANDOM (item 153); drawing them from the mob's random via randomlyDelayStart is 26.1-only.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "already-fixed",
+    "applies",
+    "applies",
+    "differs",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "6e61ec5f",
+   "sha": "6e61ec5f",
+   "item": 160,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/commands/extra.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/commands/text_commands.rs",
+    "versions/1.21.11/crates/horizon-command/src/tree_extra.rs"
+   ],
+   "reason": "fetchprofile has no `entity` branch (item 160, 26.1 added it) and NbtContents prints a string tag raw and anything else as compact SNBT; 26.1's rich-styled rendering and `plain` flag are 26.x-only.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "55f0190e",
+   "sha": "55f0190e",
+   "item": 169,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/riders.rs"
+   ],
+   "reason": "Baby chested horses and llamas use their own passenger attachments from BABY_DIMENSIONS (item 169, donkey 0.671875 / mule 0.721875 / llama 0.52875); the 1.21-era attachment form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "9176c9c8",
+   "sha": "9176c9c8",
+   "item": 178,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/block_survival.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/survive.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs"
+   ],
+   "reason": "Bubble-column blocks are hardcoded (item 178): soul sand pushes up, magma drags down, columns exist in source water; the enables_bubble_column_* and bubble_column_can_occupy tags are 26.x-only.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "no-signal",
+    "differs",
+    "differs",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "cde80ddb",
+   "sha": "cde80ddb",
+   "item": 196,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/rails.rs"
+   ],
+   "reason": "The tripwire hook emits unconditionally (item 196); the 26.1 check for the near hook having vanished during the far hook's notification is 26.x-only.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "5f9ca524",
+   "sha": "5f9ca524",
+   "item": 230,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/speleothem.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs"
+   ],
+   "reason": "Dripstone grows only under a water source BLOCK two above (item 230, PointedDripstoneBlock.canGrow); waterlogged fluid alone does not count, and the rule is stable since 1.17.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "d8e76c87",
+   "sha": "d8e76c87",
+   "item": 267,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/commands.rs"
+   ],
+   "reason": "The /clone area check multiplies the spans as wrapping 32-bit ints (item 267); 26.1 widens the product to long, so the wrapping quirk is the 1.21-era form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "8bb0d059",
+   "sha": "8bb0d059",
+   "item": 292,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game_rules_screen.rs",
+    "versions/1.21.11/crates/horizon-client/src/title.rs",
+    "versions/1.21.11/crates/horizon-client/src/title/tests.rs"
+   ],
+   "reason": "EditGameRulesScreen is creation-only (item 292); the search box, the InWorldGameRulesScreen split and the 36-pixel header are all 26.1 additions, and 1.21.x has no in-world game-rules screen.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "b1b6aab4",
+   "sha": "b1b6aab4",
+   "item": 483,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/dragon.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/end.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs",
+    "versions/1.21.11/crates/horizon-client/src/ticket_levels.rs"
+   ],
+   "reason": "The dragon fight state lives in level.dat's DragonFight compound (item 483); the separate data/minecraft/ender_dragon_fight.dat file is the 26.x form, and level.dat storage is the long-standing vanilla form.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "c5226517",
+   "sha": "c5226517",
+   "item": 519,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/debug_keys.rs"
+   ],
+   "reason": "The debug chart footer is one line (Profiler / FPS[+TPS] / Ping[+Bandwidth]) with the FPS casing fix and the performance-impactors spacing (item 519); the 26.1 three-line formatChart form is a 26.x refactor, and the FPS casing is vanilla in both versions.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "0cea8b13",
+   "sha": "0cea8b13",
+   "item": 535,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/wandering_trader.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs"
+   ],
+   "reason": "The wandering trader clock lives in level.dat (WanderingTraderSpawnDelay/SpawnChance/Id) and the spawn height uses the WORLD_SURFACE heightmap (item 535); both are the long-standing vanilla forms, and the 26.x separate file and MOTION_BLOCKING_NO_LEAVES heightmap are 26.x changes.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "b0b48d2f",
+   "sha": "b0b48d2f",
+   "item": 571,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/debug_overlay.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/debug_lines.rs"
+   ],
+   "reason": "The debug overlay appends the day to Local Difficulty, labels memory MB (not MiB) and joins the sound mood with two spaces (item 571); these are the 1.21-era F3 formats, and the 26.1 DayCount entry split and MiB labels are 26.x changes.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "36e0017a",
+   "sha": "36e0017a",
+   "item": 640,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/structure/saved_templates.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/structure/simple.rs"
+   ],
+   "reason": "A loaded shipwreck re-adjusts on every postProcess (item 640); the height_adjusted flag that makes it run once is a 26.1 addition, so the re-adjusting form is the 1.21-era behaviour.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "7bf968b3",
+   "sha": "7bf968b3",
+   "item": 779,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/body_anim.rs"
+   ],
+   "reason": "Baby axolotls use the same procedural pose as adults (item 779); the Adult/Baby model split with keyframe clips for babies is 26.1-only.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "29ea9a93",
+   "sha": "29ea9a93",
+   "item": null,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/suffocation.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/registry_collision_scan_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/suffocation_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/src/suffocation.rs"
+   ],
+   "reason": "Suffocation fixtures follow the motion-based rule (causes_suffocation tag removed). The tag is absent from all six E6 jars and 1.21.7 already uses MotionFullCollision, so the rule is the E6 form.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "differs",
+    "already-fixed",
+    "differs",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "9e92320d",
+   "sha": "9e92320d",
+   "item": 1,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/item_model.rs",
+    "versions/1.21.11/crates/horizon-client/examples/probe/finalize_spawn_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/examples/probe/sheep_dye_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/src/banner.rs",
+    "versions/1.21.11/crates/horizon-client/src/entity_nbt.rs",
+    "versions/1.21.11/crates/horizon-client/src/lan/data.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/finalize.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/sheep_dye.rs",
+    "versions/1.21.11/crates/horizon-items/src/items.rs"
+   ],
+   "reason": "Removes six 26.x-only data component types (dye, additional_trade_cost, cat/chicken/cow/pig sound variants); only wolf/sound_variant exists in E6. DataComponents in 1.21.6-1.21.10 has only WOLF_SOUND_VARIANT and the 1.21.5 strings agree.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "differs",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "differs",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:test_instance_block.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/test_instance_block.rs"
+   ],
+   "reason": "Drops the 26.x-only test-instance padding (bounds unpadded). TestInstanceBlockEntity has no padding field in any E6 jar.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:structure_blocks.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/structure_blocks.rs"
+   ],
+   "reason": "Drops the 26.x-only test-instance padding from structure-block bounds. TestInstanceBlockEntity has no padding field in any E6 jar.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:aquatic.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/aquatic.rs"
+   ],
+   "reason": "Removes the 26.x-only age-lock pause/reset particles from Tadpole.aiStep, keeping only the timer. E6 Tadpole has no age-lock particle code (only the HAPPY_VILLAGER grow-up burst).",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:args.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-command/src/args.rs"
+   ],
+   "reason": "Slot range is 'villager.' not 'mob.inventory.'. SlotRanges has 'villager.' in 1.21.6-1.21.10 and 'mob.inventory.' is absent from all six E6 jars (1.21.5 included).",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:skip.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-protocol/src/item/skip.rs"
+   ],
+   "reason": "blocks_attacks.bypassed_by is a TagKey, not a HolderSet, on the wire. BlocksAttacks.bypassedBy is Optional<TagKey<DamageType>> in all five named E6 jars.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "ec0938d4:ai.rs",
+   "sha": "ec0938d4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/ai.rs"
+   ],
+   "reason": "Removes 26.x-only baby-horse and pig-eat sounds from the mob AI probe. SoundEvents has no baby-horse or entity.pig.eat entries in 1.21.6-1.21.10.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "3893f208:command_storage.rs",
+   "sha": "3893f208",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/command_storage.rs"
+   ],
+   "reason": "Command-storage data uses the 'command_storage_' id prefix. The prefix string is present in all six E6 client jars and the 1.21.7-1.21.10 server jars.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "336b4355:horizon-assets/src/item_model/special.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/item_model/special.rs"
+   ],
+   "reason": "Drops the 26.x-only bell/book/end_cube special model renderers (16 types in 26.1, 13 in 1.21.11). SpecialModelRenderers has no bell/book/end_cube strings in any E6 jar.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "336b4355:block_blob.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/block_blob.rs"
+   ],
+   "reason": "BlockBlobFeature takes a plain BlockStateConfiguration (no can_place_on). The E6 BlockBlobFeature constructor takes the same BlockStateConfiguration codec in all five named jars.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  }
+ ]
+}
