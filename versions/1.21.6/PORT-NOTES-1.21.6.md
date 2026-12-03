@@ -753,8 +753,21 @@ horizon-world at all (E0583 spike, E0425 WitherRose/Vegetation/
 BlockBelow, E0432 RuleBasedBlockStateProvider, E0609 Tags fields) —
 no test ran, so there is no baseline failing-test set; the wave
 head run is judged on its own test results against the 1.21.6 line's
-known pre-existing set. CI result: pending (run dispatched on the
-docs head; see the wave-3 CI section below once it lands).
+known pre-existing set. First head run 47184088337 (docs head
+15254c83): resolve and defect suite pass; crate tests fail with 7
+failures (horizon-world 481 passed / 2 failed; horizon-client-lib
+2062 passed / 5 failed). Triage: 5 are pre-existing in the 1.21.6
+line — the 2 datafix tests are documented above ("Pre-existing
+datafix unit-test failures"), and the 3 packs/datapack tests encode
+26.3 format numbers (97/98) against 1.21.6's 63/80 (neither file
+touched by the wave). The other 2 were wave-introduced and are fixed
+in commit 57b7ddd4: biome.rs from_json now reads spawns from the
+biome file only (worker 1 had ported the test but not the code
+change), and the two banner test atlases now use the jar-correct
+flat `entity/banner_base` path (worker 4's path change had left them
+on the stale 26.x path, so the pole and flag rendered nothing).
+Re-run 47191077029 dispatched on 57b7ddd4; expected result is the 5
+pre-existing failures only.
 
 Flags carried, not fixed in this wave: c5a81126 tint_tests
 unused-mut (`let mut layered`, `mesher/tint_tests.rs:311`) — not in
