@@ -435,6 +435,7 @@ tags! {
     supports_cactus = "supports_cactus",
     supports_sugar_cane = "supports_sugar_cane",
     supports_sugar_cane_adjacently = "supports_sugar_cane_adjacently",
+    bamboo_plantable_on = "bamboo_plantable_on",
     supports_bamboo = "supports_bamboo",
     supports_cocoa = "supports_cocoa",
     supports_azalea = "supports_azalea",

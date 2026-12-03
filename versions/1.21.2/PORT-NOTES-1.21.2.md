@@ -329,3 +329,18 @@ overlay chain. The same rename was applied to 1.21.3's and 1.21.4's
 Restoring the removed method was considered and rejected: its tag filter
 could never match anything in these versions' data, so a restored method
 would compile but bonemeal on grass would never grow flowers.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 2): wave 3's
+propagation to 1.21.6 added a `t.bamboo_plantable_on` read to `place.rs`
+(BambooStalk placement), but this version's `data.rs` Tags table had no
+`bamboo_plantable_on` field, so the 1.21.1 and 1.21.2 builds failed at
+compile (E0609 at `place.rs:415`, baseline run 47195309911). Vanilla 1.21.2
+HAS the `#bamboo_plantable_on` tag
+(`data/minecraft/tags/block/bamboo_plantable_on.json` in
+`1.21.2-server-game-named.jar`: #sand, #dirt, bamboo, bamboo_sapling,
+gravel, suspicious_gravel — identical content in the 1.21.1 jar), so the
+field was added to this version's Tags table: a 1.21.2-port gap, not a
+propagation error. 1.21.6's own `data.rs` already has the field, so
+1.21.6's own build was never affected; only the versions whose most
+specific `data.rs` is this file (1.21.2, and 1.21.1 through the chain)
+broke. The 1.21.1 tree inherits this file.
