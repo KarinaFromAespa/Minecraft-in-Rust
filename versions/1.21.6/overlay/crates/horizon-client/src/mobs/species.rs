@@ -687,7 +687,10 @@ pub const ALL: &[Def] = &[
             "entity.husk.death"
         ],
         Some("entity.husk.step"),
-        Baby::Abs(0.49, 0.98, 0.825)
+        // 1.21.11 has no Husk BABY_DIMENSIONS: a baby husk inherits
+        // Zombie's (ZOMBIE 0.6 x 1.95 scaled 0.5, eye 0.93). 26.1's
+        // own 0.49 x 0.99 / eye 0.825 override is gone.
+        Baby::Abs(0.3, 0.975, 0.93)
     ),
     def!(
         Drowned,
@@ -897,7 +900,7 @@ pub const ALL: &[Def] = &[
         Witch,
         "witch",
         "witch#main",
-        "entity/witch/witch",
+        "entity/witch",
         A::Witch,
         [
             "entity.witch.ambient",
@@ -1153,7 +1156,9 @@ pub const ALL: &[Def] = &[
             "entity.piglin.death"
         ],
         Some("entity.piglin.step"),
-        Baby::Abs(0.49, 0.98, 0.78)
+        // 1.21.11: PIGLIN 0.6 x 1.95 scaled 0.5, eye 0.97.
+        // 26.1's own 0.49 x 0.99 / eye 0.78 BABY_DIMENSIONS is gone.
+        Baby::Scale(0.5, Some(0.97))
     ),
     def!(
         PiglinBrute,
@@ -1181,7 +1186,9 @@ pub const ALL: &[Def] = &[
             "entity.zombified_piglin.death"
         ],
         None,
-        Baby::Abs(0.49, 0.98, 0.78)
+        // 1.21.6: ZOMBIFIED_PIGLIN 0.6 x 1.95 scaled 0.5, eye 0.97.
+        // 26.1's own 0.49 x 0.99 / eye 0.78 BABY_DIMENSIONS is gone.
+        Baby::Abs(0.3, 0.975, 0.97)
     ),
     def!(
         Hoglin,
@@ -1559,11 +1566,13 @@ impl Def {
                         | S::Zoglin
                         | S::Wither
                 ),
-            // The `burn_in_daylight` entity type tag.
+            // The `burn_in_daylight` entity type tag, minus the two that
+            // never burn: the zombie horse is in the tag but
+            // `AbstractHorse.aiStep` never calls `isSunBurnTick`, and the
+            // zombie nautilus has no class in 1.21.6.
             burns_in_day: matches!(
                 s,
                 S::Zombie
-                    | S::ZombieHorse
                     | S::Drowned
                     | S::ZombieVillager
                     | S::Skeleton
@@ -1571,7 +1580,6 @@ impl Def {
                     | S::Bogged
                     | S::WitherSkeleton
                     | S::Phantom
-                    | S::ZombieNautilus
             ),
             undead,
             // `#can_breathe_under_water`, and the iron golem, whose

@@ -190,6 +190,11 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         self.schedule_tick(pos, block, 8);
                     }
                 }
+                Class::Magma => {
+                    // MagmaBlock.onPlace schedules the bubble-column check
+                    // (BUBBLE_COLUMN_CHECK_DELAY, 20 ticks).
+                    self.schedule_tick(pos, block, 20);
+                }
                 Class::SoulSand => {
                     // SoulSandBlock.onPlace schedules the bubble-column check
                     // (BUBBLE_COLUMN_CHECK_DELAY, 20 ticks).

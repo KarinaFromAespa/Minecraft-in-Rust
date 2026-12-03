@@ -1,5 +1,5 @@
 //! Biome colours from the pinned biome definitions and colormaps
-//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockTintSources`).
+//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockColors.createDefault`).
 use crate::Result;
 use horizon_client_core::particle_type::ParticleType;
 use horizon_core::{noise::SimplexNoise, position::BlockPos, random::LegacyRandom};
@@ -76,7 +76,7 @@ pub struct SpawnCost {
     pub energy_budget: f64,
     pub charge: f64,
 }
-/// The `spawn_costs` of a `natural_mob_spawns` value.
+/// The `spawn_costs` of a biome file.
 pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
     costs
         .as_object()
@@ -96,11 +96,11 @@ pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
 
 #[derive(Clone, Debug)]
 pub struct BiomeInfo {
-    /// `natural_mob_spawns` by category (creature, monster, ...).
+    /// The `spawners` by category (creature, monster, ...).
     pub spawns: HashMap<String, Vec<SpawnEntry>>,
-    /// `natural_mob_spawns` spawn costs by entity type.
+    /// The `spawn_costs` by entity type.
     pub spawn_costs: HashMap<String, SpawnCost>,
-    /// The `gameplay/creature_world_gen_spawn_probability` attribute.
+    /// `creature_spawn_probability` (default 0.1).
     pub creature_probability: f32,
     /// The `gameplay/increased_fire_burnout` attribute (jungles, swamps, peaks,
     /// mushroom fields).
@@ -674,6 +674,48 @@ mod pack_tests {
         assert!(!other.contains("minecraft:molten_peaks"));
         assert_eq!(other.get(2).water, 0x3F76E4);
         assert!(!other.has_packs());
+    }
+
+    #[test]
+    fn spawners_come_from_the_biome_file_not_an_attribute() {
+        // 1.21.11 biome files carry `spawners` (minCount/maxCount),
+        // `spawn_costs` and `creature_spawn_probability` at the top level;
+        // there is no `natural_mob_spawns` attribute in 1.21.11.
+        let world = Biomes::from_jsons(&[(
+            "minecraft:plains",
+            json!({
+                "spawners": {"creature": [
+                    {"type": "minecraft:sheep", "weight": 12, "minCount": 4, "maxCount": 4},
+                    {"type": "minecraft:pig", "weight": 10, "minCount": 1, "maxCount": 3}
+                ], "monster": [
+                    {"type": "minecraft:zombie", "weight": 95, "minCount": 4, "maxCount": 4}
+                ]},
+                "spawn_costs": {"minecraft:zombie": {"energy_budget": 0.5, "charge": 1.0}},
+                "creature_spawn_probability": 0.25
+            }),
+        )]);
+        let plains = world.get(0);
+        let sheep = &plains.spawns["creature"][0];
+        assert_eq!(sheep.entity, "minecraft:sheep");
+        assert_eq!((sheep.weight, sheep.min, sheep.max), (12, 4, 4));
+        // Even equal counts draw (`minCount + nextInt(1 + maxCount - minCount)`).
+        assert!(!sheep.constant);
+        let pig = &plains.spawns["creature"][1];
+        assert_eq!((pig.min, pig.max), (1, 3));
+        assert_eq!(plains.spawns["monster"].len(), 1);
+        assert_eq!(plains.spawn_costs["minecraft:zombie"].energy_budget, 0.5);
+        assert_eq!(plains.spawn_costs["minecraft:zombie"].charge, 1.0);
+        assert_eq!(plains.creature_probability, 0.25);
+        // The 26.3 attribute form is not read.
+        let attributed = Biomes::from_jsons(&[(
+            "minecraft:plains",
+            json!({"attributes": {"minecraft:gameplay/natural_mob_spawns":
+            {"argument": {"spawns_by_category": {"creature": [
+                {"type": "minecraft:cow", "weight": 1, "count": 2}
+            ]}}}}}),
+        )]);
+        assert!(attributed.get(0).spawns.is_empty());
+        assert_eq!(attributed.get(0).creature_probability, 0.1);
     }
 
     /// A column keeps the ids of the table it was decoded with. When a

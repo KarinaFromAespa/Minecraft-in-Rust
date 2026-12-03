@@ -1381,6 +1381,21 @@ fn crops_grow_and_leaves_decay() {
     assert_eq!(w.prop(BlockPos::new(9, 5, 5), "distance"), "1");
 }
 
+#[test]
+fn bone_meal_still_feeds_an_azalea_at_the_build_ceiling() {
+    // `AzaleaBlock.isValidBonemealTarget` in 1.21.6 asks only for the
+    // fluid above to be empty (26.x also asked the build height via
+    // `TreeGrower.getMinimumHeight`, a method 1.21.6 does not have), so
+    // bonemeal on an azalea at y 319 is consumed.
+    let mut w = world!();
+    let pos = BlockPos::new(0, 319, 0);
+    w.put(pos, w.id("azalea", &[]));
+    assert!(
+        w.b().sim(&mut w.level, &mut w.ticks).grow_crop(pos),
+        "bonemeal is consumed at the ceiling"
+    );
+}
+
 impl World<'_> {
     /// Right-click `item` on the `face` of `clicked`, hitting the face centre
     /// (offset vertically by `dy`), looking with `yaw`/`pitch`.
@@ -4766,6 +4781,30 @@ fn a_bubble_column_without_support_becomes_water() {
         w.tick();
     }
     assert_eq!(w.get(BlockPos::new(0, 1, 0)), w.id("water", &[]));
+}
+
+/// `DragonEggBlock.teleport`: 1.21.11 takes the first air block inside the
+/// build height, with no support below; 26.1 required a non-air block below
+/// the target, so in an all-air world the old rule never finds one.
+#[test]
+fn a_dragon_egg_teleports_without_support_below() {
+    let mut w = world!();
+    let pos = BlockPos::new(0, 64, 0);
+    let egg = w.id("dragon_egg", &[]);
+    w.put(pos, egg);
+    assert_eq!(w.use_block(pos), InteractionResult::Success);
+    assert_eq!(w.get(pos), w.b().air(), "the egg left its block");
+    let mut found = 0;
+    for x in -16..=16 {
+        for y in -8..=8 {
+            for z in -16..=16 {
+                if w.get(BlockPos::new(x, 64 + y, z)) == egg {
+                    found += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(found, 1, "the egg landed exactly once, over air");
 }
 
 mod barrel;

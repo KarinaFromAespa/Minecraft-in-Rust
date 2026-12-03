@@ -866,7 +866,6 @@ impl Game<'_> {
                     batch.fill(atlas, caret_x, ly - 1.0, 1.0, line_height + 1.0, color);
                 }
             }
-            horizon_client::preedit::report_caret(caret_x, ly, line_height);
         }
         let (bx, by) = done_button(w, h);
         horizon_client::widgets::declare_action(
