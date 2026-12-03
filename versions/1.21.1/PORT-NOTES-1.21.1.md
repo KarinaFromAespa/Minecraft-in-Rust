@@ -2862,3 +2862,35 @@ leaf files.
   flags: the on-fire light nuance — render-only,
   left as-is; 1.21.2 `Display` gains `hurtServer` /
   `cancelLerp`, out of scope.
+
+CI record: the first crate-tests run 47154236988 on the docs head
+a8030e69 failed 40 tests (38 pre-existing + 2 new-test failures):
+`mobs::wither::tests::wither_model_setup_anim_poses_heads_ribcage_and_tail`
+(tail y got 16.254549, want 16.25444) and
+`mobs::illager::tests::pillagers_and_vindicators_do_not_avoid_creakings`
+("pillager lost Stroll"). Both were test-only bugs, fixed in
+b1077b86: the wither test used std f32 cos/sin where the production
+code uses vanilla's quantized Mth sine table (mcos/msin), which
+differs by ~1e-4 here; the illager test expected the goal name
+"Stroll" where a plain `Stroll::new` names itself "RandomStroll"
+("Stroll" is only the water-avoiding form's name). The re-run
+47158439793 on b1077b86 is failure-identical to the baseline run
+47158555633 on the pre-wave-2 main 552dade6 (temp branch
+`tmp/baseline-552dade6`) — both fail exactly one job (`crate tests
+1.21.1 (linux)`), resolve success and defect suite success on both,
+named failing-test sets identical, 38 = 38, zero differences either
+way; the branch passes more tests (client-lib 2570 vs 2554, client
+1281 vs 1280; world equal at 449, render equal at 2059). The current
+main 8fbcde5d could not serve as the baseline: E6 wave 2 deleted
+`versions/1.21.9/overlay/crates/horizon-world/src/worldgen/spike.rs`
+as "converged to parent" while the 1.21.11 `.deletions` removes it
+from the chain, so main fails at compile (`file not found for module
+'spike'`, baseline run 47154385772) — restoring that file on the E6
+side is owed, not this batch's territory. New tests executed `ok` in
+CI: all seven wither tests including setupAnim, all four creative
+throw tests, the pillager/vindicator test, and both display pinning
+tests (`brightness_override_packs_block_low_and_sky_high`,
+`display_light_uses_the_brightness_override_when_set`). Still
+`ignored` on the runner (no prepared 1.21.1 resources): the jukebox
+disc-insert test — its assertion remains CI-owed (vacuous, not
+executed).
