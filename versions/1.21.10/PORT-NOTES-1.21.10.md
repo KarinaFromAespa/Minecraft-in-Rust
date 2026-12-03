@@ -1259,4 +1259,5 @@ expected 48 rows but got 47, because the wave removed the
 category headings); the other six crates passed and 1285 tests passed
 in horizon-client. The fix (8bca444f) updates the assertion to 47.
 Main baseline 47018561791 was SUCCESS. Re-run 47020130314 (head
-8bca444f) dispatched; outcome pending.
+8bca444f) was SUCCESS — wave 1 is CI-green on the exact head
+(8bca444f; the PORT-NOTES commit on top of it is docs-only).
