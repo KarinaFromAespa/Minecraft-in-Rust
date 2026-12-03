@@ -8050,3 +8050,18 @@ report vacuous passes here; CI covers them. Regression test:
 places a source on a one-block pillar and pins the falling column
 beside it (level 8 at the pillar's side down to the floor) and the
 spread on the floor.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 3): wave 2's
+propagation to 1.21.9 deleted the `preedit` IME module (a 26.x-only module;
+the 1.21.11-final form has no `preedit`) and removed the calls from 1.21.9's
+files. But this version's `multiline_edit.rs`, `screen_draw.rs` and `ui.rs`
+still called `crate::preedit::report_caret`, so the 1.21.8 build failed at
+compile (E0433, CI run 47214361841). Fixed by removing the stale
+`if self.focused { report_caret }` blocks — the 1.21.11-final form. Same
+removal in 1.21.2/1.21.3/1.21.4/1.21.5; 1.21.7's copies are deferred to the
+wave-4 collection. Note: this version's `particles.rs` keeps the
+`PauseMobGrowth`/`ResetMobGrowth` arm because its own `particle_type.rs`
+still carries those variants, so it compiles — but vanilla 1.21.8 has no
+such particles (javap on `1.21.8-server-named.jar`: no MOB_GROWTH constants
+in `ParticleType`), so the variants are a port gap, harmless, left for a
+separate cleanup. (Same gap in 1.21.7.)

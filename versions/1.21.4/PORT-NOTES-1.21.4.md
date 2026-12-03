@@ -8080,3 +8080,23 @@ the call to `flower_features`: same signature, same per-biome list, now
 computed by the flower-type filter vanilla uses. The same rename was
 applied to 1.21.2's and 1.21.3's `bonemeal.rs` (their jars likewise have
 only `getFlowerFeatures`); 1.21.1 inherits the 1.21.2 file.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit`) and removed
+the calls from 1.21.9's files. But this version's `multiline_edit.rs` and
+`screen_draw.rs` still called `crate::preedit::report_caret`, so the 1.21.4
+build failed at compile (E0433, CI run 47214361841). Fixed by removing the
+stale `if self.focused { report_caret }` blocks (including the
+`TextInputManager.setTextInputArea` comment in `screen_draw.rs`, which the
+1.21.11-final form also drops) — the 1.21.11-final form. This version's
+`screen_draw.rs` is also the most specific copy for the 1.21.1 tree, so the
+fix reaches 1.21.1 too. Same removal in 1.21.2/1.21.3/1.21.5/1.21.8; 1.21.7's
+copies are deferred to the wave-4 collection. Cause 4: wave 2's propagation
+to 1.21.9 removed the `PauseMobGrowth`/`ResetMobGrowth` variants from
+`ParticleType`, but this version's `particles.rs` still had the match arm
+for them while this version's most specific `particle_type.rs` (1.21.6's
+copy) has no such variants, so the build failed (E0599). Vanilla 1.21.4 has
+no such particles (javap on `1.21.4-server-named.jar`: no MOB_GROWTH
+constants in `ParticleType`). Fixed by removing the arm — the 1.21.11-final
+form has no such arm. Same removal in 1.21.2/1.21.3/1.21.5.

@@ -16440,3 +16440,20 @@ follow-up). Verification: `cargo check -p horizon-world --lib` clean
 could not be executed locally — no prepared 1.21.5 data exists on the
 VM, so the level tests skip without resources; execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit`) and removed
+the calls from 1.21.9's files. But this version's `multiline_edit.rs`,
+`screen_draw.rs` and `ui.rs` still called `crate::preedit::report_caret`,
+so the 1.21.5 build failed at compile (E0433, CI run 47214361841). Fixed by
+removing the stale `if self.focused { report_caret }` blocks — the
+1.21.11-final form. Same removal in 1.21.2/1.21.3/1.21.4/1.21.8; 1.21.7's
+copies are deferred to the wave-4 collection. Cause 4: wave 2's propagation
+to 1.21.9 removed the `PauseMobGrowth`/`ResetMobGrowth` variants from
+`ParticleType`, but this version's `particles.rs` still had the match arm
+for them while this version's most specific `particle_type.rs` (1.21.6's
+copy) has no such variants, so the build failed (E0599). Vanilla 1.21.5 has
+no such particles (javap on `1.21.5-client-named.jar`: no MOB_GROWTH
+constants in `ParticleType`). Fixed by removing the arm — the 1.21.11-final
+form has no such arm. Same removal in 1.21.2/1.21.3/1.21.4.

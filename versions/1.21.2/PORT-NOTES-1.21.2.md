@@ -344,3 +344,25 @@ propagation error. 1.21.6's own `data.rs` already has the field, so
 1.21.6's own build was never affected; only the versions whose most
 specific `data.rs` is this file (1.21.2, and 1.21.1 through the chain)
 broke. The 1.21.1 tree inherits this file.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit` — 1.21.11's
+lib.rs has no `mod preedit` and its render files have no `report_caret`
+calls) and removed the calls from 1.21.9's files. But this version's
+`multiline_edit.rs` and `ui.rs` still called `crate::preedit::report_caret`,
+so the 1.21.1 and 1.21.2 builds failed at compile (E0433, CI run
+47214361841). Fixed by removing the stale `if self.focused { report_caret }`
+blocks — the 1.21.11-final form (1.21.11's files have no such block). The
+1.21.1 tree inherits these files. Same removal in 1.21.3/1.21.4/1.21.5/1.21.8;
+1.21.7's copies are deferred to the wave-4 collection (worker 1's extract
+touches those files). Cause 4: wave 2's propagation to 1.21.9 removed the
+`PauseMobGrowth`/`ResetMobGrowth` variants from `ParticleType`, but this
+version's `particles.rs` still had the match arm for them while this
+version's most specific `particle_type.rs` (1.21.6's copy) has no such
+variants, so the build failed (E0599). Vanilla 1.21.2 has no such particles
+(javap on `1.21.2-server-game-named.jar`: no MOB_GROWTH constants in
+`ParticleType`); the variants are a 1.21.11 addition (present in 1.21.11's
+overlay `particle_type.rs` and the 26.3 commons base). Fixed by removing the
+arm — the 1.21.11-final form has no such arm, and the match's `_ => {}`
+catch-all covers the rest. Same removal in 1.21.3/1.21.4/1.21.5.
