@@ -2666,3 +2666,17 @@ follow-up). Verification: `cargo check -p horizon-world --lib` clean
 could not be executed locally — no prepared 1.21.3 data exists on the
 VM, so the level tests skip without resources; execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 1): wave 2's
+propagation to 1.21.9 renamed `LiveFeatures::bone_meal_features` to
+`flower_features` (the 1.21.11-final form) and removed the
+`#can_spawn_from_bone_meal` tag filter. Vanilla 1.21.3 has no such
+method or tag: `BiomeGenerationSettings` in `1.21.3-server-game-named.jar`
+has only `getFlowerFeatures` (verified by javap), and the jar's data
+carries no `can_spawn_from_bone_meal` tag file — the tag filter was the
+26.x form. But this version's `bonemeal.rs` still called the removed
+method, so the 1.21.3 build failed at compile (E0599). Fixed by renaming
+the call to `flower_features`: same signature, same per-biome list, now
+computed by the flower-type filter vanilla uses. The same rename was
+applied to 1.21.2's and 1.21.4's `bonemeal.rs` (their jars likewise have
+only `getFlowerFeatures`); 1.21.1 inherits the 1.21.2 file.
