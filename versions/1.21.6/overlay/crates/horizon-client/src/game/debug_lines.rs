@@ -14,7 +14,8 @@ use horizon_world::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// `DebugEntryLookingAt.RANGE`.
+/// `DebugEntryLookingAtBlock.display`'s pick range (26.1's unified
+/// `DebugEntryLookingAt.RANGE`).
 const LOOKING_AT_RANGE: f64 = 20.0;
 
 /// The entries whose lines come from the server thread.
@@ -141,10 +142,6 @@ impl Game<'_> {
                     }
                 }
                 "simple_performance_impactors" => self.debug_performance_lines(d),
-                "sound_cache" => {
-                    let (buffers, bytes) = self.audio.cache_stats();
-                    d.line(overlay::sound_cache_line(buffers, bytes));
-                }
                 "sound_mood" => {
                     if self.player.is_some() {
                         d.line(overlay::sound_mood_line(
@@ -184,9 +181,11 @@ impl Game<'_> {
                             .integrated
                             .as_ref()
                             .and_then(|server| server.terrain(self.dim.id()));
-                        // `DebugEntryChunkGeneration.display`: the feet block
-                        // decides whether the line is sampled again; otherwise
-                        // the last result is drawn.
+                        // `DebugEntryChunkGeneration.display`: the density
+                        // line for the feet block. The cache is the Rust's
+                        // own (26.1 cached the entry's result per position
+                        // the same way; 1.21.11 recomputes each frame, with
+                        // the same lines for the same feet).
                         let feet = [
                             p.position.x.floor() as i32,
                             p.position.y.floor() as i32,
@@ -245,10 +244,11 @@ impl Game<'_> {
         }
     }
 
-    /// `LevelExtractor.sectionStatistics`: the sections drawn of the view
+    /// `LevelRenderer.getSectionStatistics`: the sections drawn of the view
     /// area's (smart culling is always on), the render distance, and
-    /// `SectionRenderDispatcher.getStats` (the meshes queued; Horizon has
-    /// no buffer pool, so no buffer is ever free).
+    /// `SectionRenderDispatcher.getStats` (the meshes queued, the meshes
+    /// waiting for upload, and the free buffers; Horizon has no buffer
+    /// pool, so no buffer is ever free).
     fn debug_chunk_render_line(&self, d: &mut Displayer) {
         let Some(r) = self.renderer.as_ref() else {
             return;
@@ -257,14 +257,15 @@ impl Game<'_> {
         let side = (distance * 2 + 1) as usize;
         let total = side * side * (self.world.layout().height() / 16) as usize;
         d.line(format!(
-            "C: {}/{total} (s) D: {distance}, pC: {:03}, aB: {:02}",
+            "C: {}/{total} (s) D: {distance}, pC: {:03}, pU: {:02}, aB: {:02}",
             r.drawn_sections,
             self.streaming.pending(),
+            self.pending_uploads.len(),
             0
         ));
     }
 
-    /// `LevelExtractor.entityStatistics`: the mobs drawn last frame of the
+    /// `LevelRenderer.getEntityStatistics`: the mobs drawn last frame of the
     /// level's entities, and the server's simulation distance.
     fn debug_entity_render_line(&self, d: &mut Displayer) {
         if self.player.is_none() {
@@ -547,7 +548,11 @@ impl Game<'_> {
         });
         let difficulty = (loaded && inside).then(|| {
             let at = [f64::from(x), f64::from(y), f64::from(z)];
-            overlay::local_difficulty_line(self.local_difficulty(at).effective)
+            overlay::local_difficulty_line(
+                self.local_difficulty(at).effective,
+                // ServerLevel.getDayCount: the day time over 24000.
+                self.world.day_time.div_euclid(24000),
+            )
         });
         let spawn_counts = self
             .spawn_counts

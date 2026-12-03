@@ -536,3 +536,27 @@ identical (9 = 9), client a strict subset (2 ⊂ 4 — wave 2 fixed the
 debug-options row-count and lan_screen guest-layout tests, so they no
 longer fail), world/core/items/protocol PASS on both. CI-green by the
 subset rule.
+
+## Spike regression — restored during wave 3 (Dec 3, 2026)
+
+Wave-2 worker 3 (b3169c15) deleted
+`versions/1.21.9/overlay/crates/horizon-world/src/worldgen/spike.rs`
+(187 lines) as "converged to parent". It had not converged: a file
+converges only against the FULL collected tree, never the 1.21.11
+overlay alone — `versions/1.21.11/overlay/.deletions` removes
+`spike.rs` from the chain, so after the deletion no layer provided
+it, while `commons/crates/horizon-world/src/worldgen.rs:71` still
+declares `pub mod spike;`. Every version whose assembled worldgen.rs
+comes from commons (1.21.8, 1.21.5, 1.21.4, 1.21.3, 1.21.2, 1.21.1)
+failed to compile with E0583 `file not found for module 'spike'`;
+1.21.6 and 1.21.7 declare it too in their own overlays. Found by
+the main baseline run 47154385772 on main 8fbcde5d.
+
+Fix (wave-3 branch, own commit): `spike.rs` restored into the
+1.21.9 overlay, byte-identical to `commons/.../spike.rs` and to the
+pre-deletion version; the 1.21.9 layer re-provides it for 1.21.9 and
+every version below it in the chain. Verified by re-assembly: the
+1.21.6 and 1.21.1 assemblies both contain it byte-identical.
+Lesson for future deletions: check converge-to-parent against the
+full chain (parent_map), including the .deletions layers above —
+never the 1.21.11 overlay alone.

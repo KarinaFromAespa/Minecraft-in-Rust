@@ -674,3 +674,126 @@ prepared 1.21.6 data exists on the VM, so the level tests skip without
 resources (the 1.21.7 prepared resources cannot substitute: they fail
 to load with a DataVersion mismatch); execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+## E6 re-base propagation, wave 3 (2026-12-03)
+
+Wave 3 of fix queue item 4 (the E6 re-base: propagate the completed
+1.21.11 port's 815 behaviour fixes down the era). Remeasure first
+(remeasure3.py; the triage is stale for 1.21.6): applies 58,
+already-fixed 26, differs 6, partial 110, file-absent 2, no-signal 2.
+Five workers, one per unit-group (43/41/40/41/41 = 206 units: 204
+shared + the daylight-burn list + trees-56e86819), each grounding
+every claim in the 1.21.6 jar
+(`leakage-audit/jars/1.21.6-client-named.jar` — the only 1.21.6 jar;
+no separate server-named jar exists) against the 1.21.11 final form.
+No commons/ changes; the 34 specific and 11 uncertain units were
+not touched; item 93 malus never propagates.
+
+Collections on branch `fix/e6-rebase-propagation` (on top of wave-2
+tip 593e7f78):
+
+- Worker 5, commit b487709e (33M+31A, 64 files): 35
+  already-fixed/bulk-applied, 6 hand-adapted (bee DangerFire final
+  form; rabbit production 10/10/1 + tests; save.rs flat Difficulty +
+  camelCase GameRules; wolf sound-variant index 24; soul sand
+  onPlace/tick; axolotl dead keyframe fields removed). Added the
+  `Game::chat_visibility()` accessor (reads the Chat option, filters
+  nothing).
+- Worker 2, commit 2fabad5c (41M+37A, 78 files): 20 applied cleanly,
+  5 adapted, 14 already-fixed, 3 post-check fixes (growth.rs
+  duplicate; data.rs renames to the jar-verified tag names).
+- Worker 4 (replacement for the drain-killed original), commit
+  2e52c0fb (48M+42A+3D, 93 files): verified + extracted the
+  original's 95 files; en_us.json hand-carried (the extract drops
+  lang files — assets/ is in IGNORE_DIRS).
+- Spike regression fix, commit beeefd93: wave 2 had deleted
+  `versions/1.21.9/overlay/.../worldgen/spike.rs` as "converged to
+  parent", but the 1.21.11 `.deletions` removes it from the chain, so
+  no layer provided it while `commons/.../worldgen.rs:71` declares
+  `pub mod spike;` — main could not compile 1.21.1/1.21.2/1.21.3/
+  1.21.4/1.21.5/1.21.8, and 1.21.6 declares it too in its own
+  overlay (line 71). spike.rs restored into the 1.21.9 overlay,
+  byte-identical to commons. Lesson: a file converges only against
+  the full collected chain, never the 1.21.11 overlay alone.
+- Worker 1 (replacement for the drain-killed original), commit
+  f34ca418 (52M+17A, 69 files): 43 units + the daylight-burn list,
+  corrected to the 8 jar-verified burners; age-lock removal
+  (can_age_up/golden-dandelion gone); rabbit jump_duration 10;
+  save.rs scheduled_events modelled.
+- Worker 3, commit 06e0ca7d (33M+16A, 49 files, +10299/-405): 40
+  units + the trees extra; 147 hunks applied, 45 hand-resolved.
+  Conflict resolutions, all jar/final-verified: lan_screen.rs takes
+  the 1.21.11-final 2-line ShareToLan `active()` (WorldOptionsScreen
+  is 26.x-only); block_survival.rs unions WitherRose and drops the
+  maintains_farmland/chorus_flower fields (both tags are absent in
+  the 1.21.6 jar — maintains_farmland and big_dripleaf_placeable are
+  present; the final's ChorusFlower arm evaluates inline);
+  level/tests.rs unions 7 survival tests, each getting its own copy
+  of the shared assert tail (a plain union drops a closing brace —
+  merge-file aligns identical lines as common). `.deletions` 139 →
+  137: ice_spike + random_patch restored (worker 3's units create
+  them); the rreturn lang removals NOT taken (tool gap, as in the
+  other four collections).
+
+Decisions carried from waves 1–2, re-checked against the 1.21.6 jar
+rather than assumed: 048308de chat filter NOT propagated (no receive
+filtering in the 1.21.6 jar); goals.rs rename NOT propagated (the jar
+has `ClimbOnTopOfPowderSnowGoal`, no `ClimbDangerPowderSnowGoal`);
+the bee `DamageFire` hunk's final form is `DangerFire`;
+`MountPanicGoal` is 1.21.11-only (absent from the jar); the GameRules
+key is camelCase `GameRules` in level.dat.
+
+Verification: local forced checks on the combined tree —
+`horizon-world --lib` and `--tests` clean (0 errors, 0 warnings),
+`horizon-assets --lib` clean. The horizon-client code (including
+the 7 reconstructed survival tests, which compile under
+`--tests`) goes through CI. Main-baseline crate-tests run
+47112276662 (main 8fbcde5d, version=1.21.6) failed to compile
+horizon-world at all (E0583 spike, E0425 WitherRose/Vegetation/
+BlockBelow, E0432 RuleBasedBlockStateProvider, E0609 Tags fields) —
+no test ran, so there is no baseline failing-test set; the wave
+head run is judged on its own test results against the 1.21.6 line's
+known pre-existing set. First head run 47184088337 (docs head
+15254c83): resolve and defect suite pass; crate tests fail with 7
+failures (horizon-world 481 passed / 2 failed; horizon-client-lib
+2062 passed / 5 failed). Triage: 5 are pre-existing in the 1.21.6
+line — the 2 datafix tests are documented above ("Pre-existing
+datafix unit-test failures"), and the 3 packs/datapack tests encode
+26.3 format numbers (97/98) against 1.21.6's 63/80 (neither file
+touched by the wave). The other 2 were wave-introduced and are fixed
+in commit 57b7ddd4: biome.rs from_json now reads spawns from the
+biome file only (worker 1 had ported the test but not the code
+change), and the two banner test atlases now use the jar-correct
+flat `entity/banner_base` path (worker 4's path change had left them
+on the stale 26.x path, so the pole and flag rendered nothing).
+Re-run 47191077029 on 57b7ddd4: resolve and defect suite pass;
+crate tests show exactly the 5 pre-existing failures (horizon-world
+481 passed / 2 failed — the documented datafix tests;
+horizon-client-lib 2063 passed / 3 failed — the packs/datapack
+tests) and nothing else. The 2 wave-introduced failures are gone.
+Wave 3 is therefore CI-green by the subset rule for this line: the
+failing-test set is exactly the 1.21.6 line's known pre-existing
+set (the main baseline never ran tests — it failed to compile — so
+there is no baseline set to compare against; each remaining failure
+is proven pre-existing above).
+
+Flags carried, not fixed in this wave: c5a81126 tint_tests
+unused-mut (`let mut layered`, `mesher/tint_tests.rs:311`) — not in
+the triage, and CI does not deny warnings, so it stays flagged
+rather than earning a 454-line overlay copy for a 1-line test-only
+change (the warning comes from the 1.21.9 layer's copy; fixing it
+belongs there or in a test-health job); B4 nonexistent supports_*
+tag reads remain in block_survival.rs outside the units;
+items.rs:940 reads `c["minecraft:dye"]` but the 1.21.6 jar has no
+`DYE` field in DataComponents (dead-code question); datafix
+fixes_c.rs:562 game_rule_registry is keyed above 1.21.6's
+DATA_VERSION 4435 and never runs (test expectation looks stale);
+the copper-golem module is present via 1.21.9 fall-through despite
+no CopperGolem in the 1.21.6 jar (pre-existing); ec0938d4
+SpawnRegistries sound fields left for the rank-1 item 1 unit
+(9e92320d); the sound_cache_line leakage (1.21.6 jar has no
+sound-cache debug entry but the tree keeps the line + a
+count-pinning test); ai.rs:1680 age-lock particle; fetchprofile
+existence (0 hits in jar); the lang-file tool gap (en_us.json needs
+hand-carrying after any future extract); item-93 malus (never
+propagates). No commons/ changes were needed.

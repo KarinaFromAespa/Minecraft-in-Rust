@@ -1,5 +1,5 @@
 //! Biome colours from the pinned biome definitions and colormaps
-//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockTintSources`).
+//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockColors.createDefault`).
 use crate::Result;
 use horizon_client_core::particle_type::ParticleType;
 use horizon_core::{noise::SimplexNoise, position::BlockPos, random::LegacyRandom};
@@ -76,7 +76,7 @@ pub struct SpawnCost {
     pub energy_budget: f64,
     pub charge: f64,
 }
-/// The `spawn_costs` of a `natural_mob_spawns` value.
+/// The `spawn_costs` of a biome file.
 pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
     costs
         .as_object()
@@ -96,11 +96,11 @@ pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
 
 #[derive(Clone, Debug)]
 pub struct BiomeInfo {
-    /// `natural_mob_spawns` by category (creature, monster, ...).
+    /// The `spawners` by category (creature, monster, ...).
     pub spawns: HashMap<String, Vec<SpawnEntry>>,
-    /// `natural_mob_spawns` spawn costs by entity type.
+    /// The `spawn_costs` by entity type.
     pub spawn_costs: HashMap<String, SpawnCost>,
-    /// The `gameplay/creature_world_gen_spawn_probability` attribute.
+    /// `creature_spawn_probability` (default 0.1).
     pub creature_probability: f32,
     /// The `gameplay/increased_fire_burnout` attribute (jungles, swamps, peaks,
     /// mushroom fields).
@@ -241,41 +241,18 @@ impl BiomeInfo {
             _ => GrassModifier::None,
         };
         let mut spawns: HashMap<String, Vec<SpawnEntry>> = HashMap::new();
-        let natural = &attributes["minecraft:gameplay/natural_mob_spawns"];
-        // A modifier object ({argument, modifier: overlay}) or the plain value;
-        // the overlay over the dimension's empty default is the biome's value.
-        let natural = if natural["argument"].is_object() {
-            &natural["argument"]
-        } else {
-            natural
-        };
-        let categories = &natural["spawns_by_category"];
-        for (category, entries) in categories.as_object().into_iter().flatten() {
-            let list = parse_entries(entries);
-            spawns.insert(category.clone(), list);
-        }
         // 1.21.6 has no `natural_mob_spawns` attribute (the environment
         // attribute system arrived in 1.21.11): the spawns live in the
         // biome file itself, under top-level `spawners` (per category,
         // `minCount`/`maxCount`), with `spawn_costs` and
-        // `creature_spawn_probability` alongside. A content mod's rewritten
-        // attribute (above) wins when one is present.
-        let mut spawn_costs = parse_costs(&natural["spawn_costs"]);
-        if spawns.is_empty() {
-            for (category, entries) in v["spawners"].as_object().into_iter().flatten() {
-                let list = parse_entries(entries);
-                spawns.insert(category.clone(), list);
-            }
+        // `creature_spawn_probability` alongside. The 26.3 attribute form
+        // is not read.
+        for (category, entries) in v["spawners"].as_object().into_iter().flatten() {
+            let list = parse_entries(entries);
+            spawns.insert(category.clone(), list);
         }
-        if spawn_costs.is_empty() {
-            spawn_costs = parse_costs(&v["spawn_costs"]);
-        }
-        let creature_probability = v["creature_spawn_probability"]
-            .as_f64()
-            .or_else(|| {
-                attributes["minecraft:gameplay/creature_world_gen_spawn_probability"].as_f64()
-            })
-            .unwrap_or(0.1) as f32;
+        let spawn_costs = parse_costs(&v["spawn_costs"]);
+        let creature_probability = v["creature_spawn_probability"].as_f64().unwrap_or(0.1) as f32;
         BiomeInfo {
             spawns,
             spawn_costs,
@@ -676,6 +653,48 @@ mod pack_tests {
         assert!(!other.has_packs());
     }
 
+    #[test]
+    fn spawners_come_from_the_biome_file_not_an_attribute() {
+        // 1.21.11 biome files carry `spawners` (minCount/maxCount),
+        // `spawn_costs` and `creature_spawn_probability` at the top level;
+        // there is no `natural_mob_spawns` attribute in 1.21.11.
+        let world = Biomes::from_jsons(&[(
+            "minecraft:plains",
+            json!({
+                "spawners": {"creature": [
+                    {"type": "minecraft:sheep", "weight": 12, "minCount": 4, "maxCount": 4},
+                    {"type": "minecraft:pig", "weight": 10, "minCount": 1, "maxCount": 3}
+                ], "monster": [
+                    {"type": "minecraft:zombie", "weight": 95, "minCount": 4, "maxCount": 4}
+                ]},
+                "spawn_costs": {"minecraft:zombie": {"energy_budget": 0.5, "charge": 1.0}},
+                "creature_spawn_probability": 0.25
+            }),
+        )]);
+        let plains = world.get(0);
+        let sheep = &plains.spawns["creature"][0];
+        assert_eq!(sheep.entity, "minecraft:sheep");
+        assert_eq!((sheep.weight, sheep.min, sheep.max), (12, 4, 4));
+        // Even equal counts draw (`minCount + nextInt(1 + maxCount - minCount)`).
+        assert!(!sheep.constant);
+        let pig = &plains.spawns["creature"][1];
+        assert_eq!((pig.min, pig.max), (1, 3));
+        assert_eq!(plains.spawns["monster"].len(), 1);
+        assert_eq!(plains.spawn_costs["minecraft:zombie"].energy_budget, 0.5);
+        assert_eq!(plains.spawn_costs["minecraft:zombie"].charge, 1.0);
+        assert_eq!(plains.creature_probability, 0.25);
+        // The 26.3 attribute form is not read.
+        let attributed = Biomes::from_jsons(&[(
+            "minecraft:plains",
+            json!({"attributes": {"minecraft:gameplay/natural_mob_spawns":
+            {"argument": {"spawns_by_category": {"creature": [
+                {"type": "minecraft:cow", "weight": 1, "count": 2}
+            ]}}}}}),
+        )]);
+        assert!(attributed.get(0).spawns.is_empty());
+        assert_eq!(attributed.get(0).creature_probability, 0.1);
+    }
+
     /// A column keeps the ids of the table it was decoded with. When a
     /// proxy's next server lacks a biome the last one added, that id is past
     /// the next table, and it names plains instead of indexing past the end
@@ -745,45 +764,6 @@ mod pack_tests {
         let cost = &info.spawn_costs["minecraft:zombie"];
         assert_eq!((cost.energy_budget, cost.charge), (0.7, 1.0));
         assert_eq!(info.creature_probability, 0.2);
-    }
-
-    /// A content mod's rewritten `natural_mob_spawns` attribute wins over
-    /// the legacy `spawners` when one is present, and its `count` forms
-    /// still parse (a bare number is a constant count).
-    #[test]
-    fn attribute_spawns_win_over_legacy_spawners() {
-        let maps = Colormaps {
-            grass: Vec::new(),
-            foliage: Vec::new(),
-            dry: Vec::new(),
-        };
-        let v = json!({
-            "temperature": 0.8,
-            "downfall": 0.4,
-            "has_precipitation": true,
-            "effects": {"water_color": 0x3F76E4},
-            "attributes": {
-                "minecraft:gameplay/natural_mob_spawns": {
-                    "spawns_by_category": {
-                        "creature": [
-                            {"type": "minecraft:cow", "weight": 8, "count": 3}
-                        ]
-                    },
-                    "spawn_costs": {}
-                }
-            },
-            "spawners": {
-                "creature": [
-                    {"type": "minecraft:sheep", "weight": 12, "minCount": 4, "maxCount": 4}
-                ]
-            }
-        });
-        let info = BiomeInfo::from_json("minecraft:plains".to_owned(), &v, &maps);
-        let creature = &info.spawns["creature"];
-        assert_eq!(creature.len(), 1);
-        assert_eq!(creature[0].entity, "minecraft:cow");
-        assert_eq!((creature[0].min, creature[0].max, creature[0].weight), (3, 3, 8));
-        assert!(creature[0].constant);
     }
 }
 

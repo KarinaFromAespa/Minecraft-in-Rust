@@ -62,9 +62,7 @@ crates/horizon-prepare/src/remap.rs
 crates/horizon-world/src/worldgen/aquatic.rs
 crates/horizon-world/src/worldgen/coral.rs
 crates/horizon-world/src/worldgen/desert_well.rs
-crates/horizon-world/src/worldgen/ice_spike.rs
 crates/horizon-world/src/worldgen/nether.rs
-crates/horizon-world/src/worldgen/random_patch.rs
 crates/horizon-world/src/worldgen/synthesize.rs
 launcher/src/port_versions.rs
 launcher/src/seed.rs
