@@ -241,41 +241,18 @@ impl BiomeInfo {
             _ => GrassModifier::None,
         };
         let mut spawns: HashMap<String, Vec<SpawnEntry>> = HashMap::new();
-        let natural = &attributes["minecraft:gameplay/natural_mob_spawns"];
-        // A modifier object ({argument, modifier: overlay}) or the plain value;
-        // the overlay over the dimension's empty default is the biome's value.
-        let natural = if natural["argument"].is_object() {
-            &natural["argument"]
-        } else {
-            natural
-        };
-        let categories = &natural["spawns_by_category"];
-        for (category, entries) in categories.as_object().into_iter().flatten() {
-            let list = parse_entries(entries);
-            spawns.insert(category.clone(), list);
-        }
         // 1.21.6 has no `natural_mob_spawns` attribute (the environment
         // attribute system arrived in 1.21.11): the spawns live in the
         // biome file itself, under top-level `spawners` (per category,
         // `minCount`/`maxCount`), with `spawn_costs` and
-        // `creature_spawn_probability` alongside. A content mod's rewritten
-        // attribute (above) wins when one is present.
-        let mut spawn_costs = parse_costs(&natural["spawn_costs"]);
-        if spawns.is_empty() {
-            for (category, entries) in v["spawners"].as_object().into_iter().flatten() {
-                let list = parse_entries(entries);
-                spawns.insert(category.clone(), list);
-            }
+        // `creature_spawn_probability` alongside. The 26.3 attribute form
+        // is not read.
+        for (category, entries) in v["spawners"].as_object().into_iter().flatten() {
+            let list = parse_entries(entries);
+            spawns.insert(category.clone(), list);
         }
-        if spawn_costs.is_empty() {
-            spawn_costs = parse_costs(&v["spawn_costs"]);
-        }
-        let creature_probability = v["creature_spawn_probability"]
-            .as_f64()
-            .or_else(|| {
-                attributes["minecraft:gameplay/creature_world_gen_spawn_probability"].as_f64()
-            })
-            .unwrap_or(0.1) as f32;
+        let spawn_costs = parse_costs(&v["spawn_costs"]);
+        let creature_probability = v["creature_spawn_probability"].as_f64().unwrap_or(0.1) as f32;
         BiomeInfo {
             spawns,
             spawn_costs,
@@ -787,45 +764,6 @@ mod pack_tests {
         let cost = &info.spawn_costs["minecraft:zombie"];
         assert_eq!((cost.energy_budget, cost.charge), (0.7, 1.0));
         assert_eq!(info.creature_probability, 0.2);
-    }
-
-    /// A content mod's rewritten `natural_mob_spawns` attribute wins over
-    /// the legacy `spawners` when one is present, and its `count` forms
-    /// still parse (a bare number is a constant count).
-    #[test]
-    fn attribute_spawns_win_over_legacy_spawners() {
-        let maps = Colormaps {
-            grass: Vec::new(),
-            foliage: Vec::new(),
-            dry: Vec::new(),
-        };
-        let v = json!({
-            "temperature": 0.8,
-            "downfall": 0.4,
-            "has_precipitation": true,
-            "effects": {"water_color": 0x3F76E4},
-            "attributes": {
-                "minecraft:gameplay/natural_mob_spawns": {
-                    "spawns_by_category": {
-                        "creature": [
-                            {"type": "minecraft:cow", "weight": 8, "count": 3}
-                        ]
-                    },
-                    "spawn_costs": {}
-                }
-            },
-            "spawners": {
-                "creature": [
-                    {"type": "minecraft:sheep", "weight": 12, "minCount": 4, "maxCount": 4}
-                ]
-            }
-        });
-        let info = BiomeInfo::from_json("minecraft:plains".to_owned(), &v, &maps);
-        let creature = &info.spawns["creature"];
-        assert_eq!(creature.len(), 1);
-        assert_eq!(creature[0].entity, "minecraft:cow");
-        assert_eq!((creature[0].min, creature[0].max, creature[0].weight), (3, 3, 8));
-        assert!(creature[0].constant);
     }
 }
 
