@@ -1081,10 +1081,12 @@ impl Game<'_> {
             );
         }
     }
-    /// `Ravager.roar` with `mob_griefing` on: every armor stand in `area` (the
-    /// ravager's box grown by 4) takes `strongKnockback` from the ravager at
-    /// `from`. Its `mobAttack` leaves the stand whole (`ArmorStand.hurtServer`:
-    /// not a damage type that breaks one).
+    /// `Ravager.roar` in 1.21.1: every armor stand in `area` (the ravager's
+    /// box grown by 4) takes `strongKnockback` from the ravager at `from`,
+    /// with or without mobGriefing — 1.21.1's NO_RAVAGER_AND_ALIVE takes
+    /// them either way (the griefing gate is 1.21.2's). Its `mobAttack`
+    /// leaves the stand whole (`ArmorStand.hurtServer`: not a damage type
+    /// that breaks one).
     pub(super) fn roar_pushes_armor_stands(&mut self, area: Aabb, from: [f64; 3]) {
         for a in self.armor_stands.iter_mut() {
             let (width, height) = stand_box(a);

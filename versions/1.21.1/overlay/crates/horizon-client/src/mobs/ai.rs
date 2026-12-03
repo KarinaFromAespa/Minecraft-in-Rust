@@ -5742,6 +5742,56 @@ mod ravager_noai_tests {
             }
         });
     }
+
+    /// `Ravager.roar` at the tick the roar clock hits 10: 40 poofs at the box
+    /// centre, each offset by a gaussian times 0.2 and at rest
+    /// (`LevelParticles`, not a plain burst), plus the roar's own event.
+    #[test]
+    fn a_roar_at_ten_ticks_emits_forty_poofs_with_a_gaussian_spread() {
+        crate::mobs::world::with_test_world(&[], |w, types| {
+            let kind = Arc::new(types.types["minecraft:ravager"].clone());
+            let mut mob = Mob::new(1, kind, Vec3::new(10.5, 200.0, 10.5), 0.0);
+            mob.no_ai = true;
+            mob.no_gravity = true;
+            mob.persistent = true;
+            mob.extra.anim_ticks = 11;
+            let mut random = LegacyRandom::new(0);
+            let mut events = Vec::new();
+            tick(&mut mob, w, &mut random, &mut events);
+            assert_eq!(mob.extra.anim_ticks, 10);
+            let mut found = false;
+            for e in &events {
+                if let MobEvent::LevelParticles {
+                    kind,
+                    at,
+                    spread,
+                    speed,
+                    count,
+                } = e
+                {
+                    if *kind == "poof" && *count == 40 {
+                        assert_eq!(*spread, [0.2, 0.2, 0.2]);
+                        assert_eq!(*speed, 0.0);
+                        assert_eq!((at[0], at[2]), (10.5, 10.5));
+                        assert!((200.0..202.5).contains(&at[1]), "at = {at:?}");
+                        found = true;
+                    }
+                }
+            }
+            assert!(found, "events = {events:?}");
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, MobEvent::Particles { kind: "poof", .. })),
+                "events = {events:?}"
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, MobEvent::EntityEvent { event: 69, .. }))
+            );
+        });
+    }
 }
 
 #[cfg(test)]

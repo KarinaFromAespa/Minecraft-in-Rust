@@ -2505,3 +2505,121 @@ only by the intended changes — no collision).
   the VM tripping the DataVersion gate, and CI has
   no `.local` to trip it. The item-69 camera tests
   passed locally (12/12).
+
+## Rank 2, batch 13: items 71–75 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Two ported,
+three no-change; rank 2 is 65/407. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap` (the four
+1.21.2-only `ByteBufCodecs` fields absent in 1.21.1,
+`VAR_LONG` shared; `Breeze.getSnoutYPosition` =
+`getEyeY() - 0.4` vs 1.21.2 `getFiringYPosition` =
+`getY() + getBbHeight()/2 + 0.3`; `ChestBlock.combine`
+/ `getConnectedDirection` identical signatures in
+both jars; `Ravager.updateControlFlags` reading the
+controlling passenger and the `#raiders` tag;
+`FluidState.shouldRenderBackwardUpFace` calling
+`isSolidRender(BlockGetter, BlockPos)` in 1.21.1
+vs the no-arg form in 1.21.2, bodies otherwise
+identical).
+
+- **71 ByteBufCodecs — no-change.** The report's
+  "14 methods" is anonymous-class renumbering noise
+  from the four 1.21.2-only codecs; all 14 shared
+  methods are bytecode-identical modulo pool
+  renumbering. Three pinning tests added in
+  `skip.rs` (either exact/ranged, holderSet tag/ids,
+  count/byteArray limits), executed locally, all pass.
+- **72 Breeze — ported.** Eight 1.21.2/template-form
+  defects fixed: snout aim (`eyeY - 0.4`, aim from
+  half height), animation starts only on
+  SHOOTING/LONG_JUMPING/SLIDING, jump-trail
+  particles (5 ticks, 3 crumbs), honey check
+  removed, fixed 1.4 jump velocity with no
+  jump-boost lift, aggro range hardcoded 24.0,
+  immediate stop-attacking, model procedural spin.
+  Eight pinning tests in `breeze.rs`, CI-owed (the
+  lib test compile OOM-kills on the VM). Carried
+  flags: `monster_brain.rs` is item 100's file —
+  the `Shoot.tick` facing/min-range checks were
+  deliberately NOT fixed here; `JUMP_CIRCLE_OUTER_RADIUS`
+  differs (20.0 vs 24.0) but is dead (no readers in
+  either jar).
+- **73 Chest — no-change.** `combine` /
+  `getConnectedDirection` are byte-identical; the
+  other classes are render-side rework only
+  (`BellModel`, `ShulkerBoxRenderer$ShulkerBoxModel`
+  are 1.21.2-only). One pinning test added (chests
+  placed beside a single chest join it), CI-owed
+  for its assertions (vacuous local pass, no
+  prepared 1.21.1 resources on the VM).
+- **74 Ravager — ported.** Four real divergences
+  fixed: the inverted `updateControlFlags` (flag
+  false exactly when the controlling passenger is a
+  Mob in `#raiders`), stunned neck wobble on the
+  raw stunned tick, coloured stun mote plus jitter
+  draws in vanilla RNG order, roar poofs with a
+  gaussian spread and the armor-stand push ungated
+  from `mob_griefing` (stands are pushed, never
+  broken — `mob_attack` is not in
+  `#can_break_armor_stand`). Ravager/riders tests
+  executed locally, all pass; the roar test is
+  CI-owed. Carried flags: the `Mob.updateControlFlags`
+  JUMP nuance (vehicle rides a boat) is not modelled
+  anywhere — a shared Mob gap; roar RNG comes from
+  the particle engine, not the ravager's own
+  `RandomSource` (statistically exact, not
+  draw-identical).
+- **75 FluidState/RenderSystem — no-change.**
+  `shouldRenderBackwardUpFace` is behaviourally
+  identical (no 1.21.1 block overrides
+  `hasDynamicShape`, so the cached `solidRender`
+  flag is always built); `RenderSystem` is the
+  1.21.2 GL-backend rework with zero gameplay
+  effect. One pinning test added (fluid top back
+  face), CI-owed (lib test compile OOM-killed
+  locally, correctly not recorded as passed).
+  Carried flags: `FlowingFluid.canPassThrough`
+  and `LavaFluid.isFlammable` / `animateTick`
+  body-diffs belong to items 67/68/339 — flagged,
+  not ported here.
+
+Combined forced checks in the coordinator's assembled
+tree, all `RUSTFLAGS="-D warnings"`, `-j 1`, 0 errors
+/ 0 warnings: `-p horizon-items -p horizon-world
+-p horizon-client --lib`; `-p horizon-protocol
+--all-targets`; `-p horizon-client-render --lib
+--tests`; `-p horizon-client-lib --lib --tests`;
+`-p horizon-client --tests`. `rustfmt --edition 2024
+--check` clean on all ten touched leaf files
+(`mobs.rs` deliberately not fmt-touched — it is a
+module parent).
+
+- **CI record.** Crate-tests run 47071374715 on
+  d2530098 FAILED — failure-identical to the main
+  baseline run 47071380856 on main 5165e7f3 (main
+  did not move during the batch). Both fail exactly
+  one job (`crate tests 1.21.1 (linux)`); the named
+  failing-test sets are identical (38 = 38, zero
+  differences either way; per-suite failed counts
+  10 + 3 + 4 + 21 on both). The branch passes more
+  tests than the baseline (protocol 426 vs 423,
+  world 447 vs 446, render 2059 vs 2058, client
+  1279 vs 1279, client-lib 2548 vs 2535 — all 18 new
+  pinning tests counted as passed). The defect-suite
+  job is success on both runs. Executed and passed
+  on CI for real: the item-71 skip tests (3), the
+  item-72 breeze tests (8), the item-74
+  ravager/riders tests (4), the item-75 fluid test
+  (1). The item-73 chest test and the item-74 roar
+  test report `ok` on CI but their assertions are
+  still unproven: the runner carries no prepared
+  1.21.1 resources (a neighbouring test is marked
+  `ignored, requires prepared vanilla resources in
+  .local/horizon-client`), so both tests' fixture
+  gates return early, exactly as locally.
