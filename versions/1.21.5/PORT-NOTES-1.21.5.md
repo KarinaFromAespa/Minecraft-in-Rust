@@ -16457,3 +16457,19 @@ copy) has no such variants, so the build failed (E0599). Vanilla 1.21.5 has
 no such particles (javap on `1.21.5-client-named.jar`: no MOB_GROWTH
 constants in `ParticleType`). Fixed by removing the arm — the 1.21.11-final
 form has no such arm. Same removal in 1.21.2/1.21.3/1.21.4.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, graphics lang
+table). Wave 3 made the 1.21.6 overlay's `en_us.json` byte-identical to the
+1.21.11 table, dropping the three 1.21.2-era fullscreen captions ("Fills
+the screen (borderless).", "Fullscreen takes the display over, at the mode
+below.", "The display mode exclusive fullscreen uses. Applies when you
+leave."). But the 1.21.1-1.21.5 chains still use the 1.21.2-era
+`graphics_ui.rs`, which shows those three strings, so the 1.21.1 build
+failed `every_graphics_text_is_in_the_language_table` (CI run 47221379394).
+The strings are Horizon-authored captions, not vanilla text (none of them
+appears in the 1.21.1 vanilla `en_us.json`, 6,881 keys). Fixed by adding
+this 1.21.5-layer `en_us.json` — the 1.21.6 file plus the three entries
+restored at their baseline positions (1,062 keys; the two 1.21.11-form
+strings are kept, extra keys are harmless). A 1.21.5-layer file wins for
+the 1.21.1-1.21.5 chains and leaves 1.21.6+ on the 1.21.11-form table.
+The test is right; the lang data was wrong for these chains.

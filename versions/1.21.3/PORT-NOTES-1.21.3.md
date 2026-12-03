@@ -2698,3 +2698,18 @@ variants, so the build failed (E0599). Vanilla 1.21.3 has no such particles
 `ParticleType`). Fixed by removing the arm — the 1.21.11-final form has no
 such arm, and the match's `_ => {}` catch-all covers the rest. Same removal
 in 1.21.2/1.21.4/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, tall-grass tint).
+Wave 2 added the `a_tall_grass_upper_half_tints_from_the_block_below` test
+to the 1.21.9 layer's `tint_tests.rs` and fixed `mesher.rs` in the 1.21.6/
+1.21.9/1.21.11 layers, but this version's `mesher.rs` (the most specific
+copy for the 1.21.1 chain) still sampled the tall-grass upper half's tint
+from its own layer (`y`) instead of the layer below, so the 1.21.1 build
+failed the test (CI run 47221379394: got red 0xFF0000, expected green
+0x00FF00). Vanilla 1.21.1 samples the upper half at `pos.below()` (javap
+on `1.21.1-client-named.jar`, `BlockColors.lambda$createDefault$0`: HALF
+== UPPER selects `pos.below()`, registered for TALL_GRASS and LARGE_FERN).
+Fixed by taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same
+one-line fix in 1.21.4; 1.21.7's copy is fixed at the wave-4 collection and
+1.21.8's is flagged for its wave. The test itself is right; the stale
+overlay copy was wrong.

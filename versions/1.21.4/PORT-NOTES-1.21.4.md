@@ -8100,3 +8100,12 @@ copy) has no such variants, so the build failed (E0599). Vanilla 1.21.4 has
 no such particles (javap on `1.21.4-server-named.jar`: no MOB_GROWTH
 constants in `ParticleType`). Fixed by removing the arm — the 1.21.11-final
 form has no such arm. Same removal in 1.21.2/1.21.3/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, tall-grass tint).
+Same as 1.21.3: wave 2 added the tall-grass tint test and fixed `mesher.rs`
+in the upper layers, but this version's `mesher.rs` (the most specific copy
+for the 1.21.4 chain) still sampled the upper half's tint from its own
+layer. Vanilla 1.21.1 samples the upper half at `pos.below()` (javap on
+`1.21.1-client-named.jar`, `BlockColors.lambda$createDefault$0`). Fixed by
+taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same one-line
+fix in 1.21.3.

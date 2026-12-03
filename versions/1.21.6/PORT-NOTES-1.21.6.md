@@ -797,3 +797,18 @@ count-pinning test); ai.rs:1680 age-lock particle; fetchprofile
 existence (0 hits in jar); the lang-file tool gap (en_us.json needs
 hand-carrying after any future extract); item-93 malus (never
 propagates). No commons/ changes were needed.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, warden test
+duplicate). Wave 3 created this version's `warden_brain.rs` overlay copy
+with the `sensor_delays_come_from_the_brain_seed` test defined twice
+(lines 1358 and 1377, bodies identical) — the worker added the 1.21.6-
+worded copy without deleting the 1.21.9-worded one it was copied from —
+so the 1.21.1 build failed to compile horizon-client-lib (E0428, CI run
+47221379394). Fixed by deleting the first (1.21.9-worded) copy and keeping
+the 1.21.6-worded one. Pure copy error, not a behaviour dispute (the 1.21.1
+jar's `Sensor` has the static `RANDOM` field and the no-arg constructor
+delegates to `Sensor(20)`).
+Note: wave 3's change to this version's `en_us.json` (made byte-identical
+to the 1.21.11 table) broke the 1.21.1-1.21.5 chains' graphics lang test;
+that is fixed by a 1.21.5-layer `en_us.json` (see the 1.21.5 notes), not by
+changing this file, so this version's table stays the 1.21.11 form.
