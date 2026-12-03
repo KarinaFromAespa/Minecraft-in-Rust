@@ -1178,6 +1178,9 @@ pub struct Extra {
     pub size: i32,
     /// Sheep eat-grass / iron golem attack / ravager animation ticks.
     pub anim_ticks: i32,
+    /// `Breeze.jumpTrailStartedTick`: the ticks of jump-trail crumbs drawn
+    /// in this long jump, reset on any other pose.
+    pub jump_trail_started_tick: i32,
     pub egg_time: i32,
     pub anger: i32,
     /// `NeutralMob.getPersistentAngerEndTime`: the absolute game time the
