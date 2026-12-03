@@ -1031,6 +1031,72 @@ fn snowy_grass_and_chests_pair() {
 }
 
 #[test]
+fn chests_placed_beside_a_single_chest_join_it() {
+    // `ChestBlock.getStateForPlacement` (1.21.1): a chest placed beside a
+    // single chest facing the same way joins it — left on the clockwise
+    // side of its facing, right on the counter-clockwise side — and one
+    // placed with no single neighbour stays single.
+    use horizon_core::geometry::Vec3;
+    let Some(f) = fixture() else { return };
+    let b = &f.behaviours;
+    let chest = f.registry.default_state("minecraft:chest").unwrap();
+    let chest_block = b.block(chest);
+    let single_north = {
+        let mut s = f.registry.state(chest).unwrap().clone();
+        s.properties.insert("facing".into(), "north".into());
+        s.properties.insert("type".into(), "single".into());
+        f.registry.resolve(&s).unwrap()
+    };
+    let mut level = TestLevel::new(b);
+    let mut ticks = Ticks::new(0);
+    ticks.add_empty_chunk(ChunkPos::new(0, 0)).unwrap();
+    let stone = f.registry.default_state("minecraft:stone").unwrap();
+    for x in [0, 1, 2, 5] {
+        level.set_raw(BlockPos::new(x, 0, 0), stone);
+    }
+    level.set_raw(BlockPos::new(1, 1, 0), single_north);
+    let prop = |state: BlockStateId, key: &str| {
+        f.registry
+            .state(state)
+            .unwrap()
+            .properties
+            .get(key)
+            .map(String::as_str)
+    };
+    // Looking south (yaw 0), clicking the top of the ground: the chest
+    // faces north, as `ChestBlock.getStateForPlacement` sets it to the
+    // opposite of the placer's horizontal direction.
+    let mut placed = |clicked: BlockPos| {
+        let ctx = PlaceContext {
+            clicked_pos: clicked,
+            face: Direction::Up,
+            hit: Vec3::new(f64::from(clicked.x) + 0.5, 1.0, 0.5),
+            inside: false,
+            yaw: 0.0,
+            pitch: 0.0,
+            sneaking: false,
+            item: "minecraft:chest".into(),
+            can_use_game_master_blocks: false,
+        };
+        b.state_for_placement(&mut level, &mut ticks, chest_block, &ctx)
+            .expect("a chest places on stone")
+    };
+    // East of the single chest, facing north: the single chest is on the
+    // counter-clockwise side, so the new chest is the right half.
+    let east = placed(BlockPos::new(2, 0, 0));
+    assert_eq!(prop(east, "facing"), Some("north"));
+    assert_eq!(prop(east, "type"), Some("right"));
+    assert_eq!(prop(east, "waterlogged"), Some("false"));
+    // West of it: the single chest is on the clockwise side, left half.
+    let west = placed(BlockPos::new(0, 0, 0));
+    assert_eq!(prop(west, "facing"), Some("north"));
+    assert_eq!(prop(west, "type"), Some("left"));
+    // With no single neighbour beside it, a chest stays single.
+    let alone = placed(BlockPos::new(5, 0, 0));
+    assert_eq!(prop(alone, "type"), Some("single"));
+}
+
+#[test]
 fn sand_falls_and_concrete_solidifies() {
     let mut w = world!();
     let sand = w.id("sand", &[]);
