@@ -1,7 +1,7 @@
 //! World persistence in the vanilla 1.21.11 layout, readable by both Horizon and
 //! the vanilla game:
 //! - `level.dat` (`Data`: name, game type, time, spawn, difficulty, version,
-//!   and the world itself — `WorldGenSettings`, `game_rules`, the weather,
+//!   and the world itself — `WorldGenSettings`, `GameRules`, the weather,
 //!   `Player`, the boss bars, the wandering trader, the dragon fight);
 //! - per dimension `dimensions/minecraft/<name>/region/r.X.Z.mca` (chunks:
 //!   paletted sections with light, heightmaps, block entities, scheduled
@@ -3530,7 +3530,7 @@ pub(crate) fn read_doubles<const N: usize>(tag: Option<&Tag>) -> Option<[f64; N]
     }
 }
 
-/// Default game rules of a new 1.21.11 world (level.dat's `Data.game_rules`).
+/// Default game rules of a new 1.21.9 world (level.dat's `Data.GameRules`).
 const GAME_RULES: [(&str, i32); 58] = [
     ("spawn_wandering_traders", 1),
     ("block_drops", 1),
@@ -3927,6 +3927,25 @@ fn world_gen_settings_tag(
         ]),
     )
 }
+/// `Player.addAdditionalSaveData`'s impulse state: the position the
+/// current impulse struck from (`current_explosion_impact_pos`, absent
+/// when there is none) and whether it waives the fall
+/// (`ignore_fall_damage_from_current_explosion`). The two diverge: a
+/// burst that is not a wind charge sets the position and clears the flag.
+#[derive(Clone, Copy, Debug)]
+pub struct ImpulseSave {
+    pub impact: Option<[f64; 3]>,
+    pub ignore_fall_damage: bool,
+}
+impl ImpulseSave {
+    /// The live impulse's save projection.
+    pub fn from_impulse(impulse: &horizon_world::living_fall::ImpulseContext) -> Self {
+        ImpulseSave {
+            impact: impulse.impact_position.map(|v| [v.x, v.y, v.z]),
+            ignore_fall_damage: impulse.ignore_fall_damage,
+        }
+    }
+}
 #[derive(Clone, Debug, Default)]
 pub struct Level {
     pub name: String,
@@ -3983,6 +4002,11 @@ pub struct Level {
     pub world_spawn: Option<[i32; 3]>,
     /// The world spawn's yaw and pitch (`setworldspawn`'s rotation).
     pub world_spawn_angle: [f32; 2],
+    /// `PrimaryLevelData`'s `ScheduledEvents`: the `/schedule` queue as
+    /// `TimerQueue.store()` writes it, handed over by the game before a
+    /// save and written into `Data` when present. `None` keeps the loaded
+    /// value (a remote game, or one that never loaded its functions).
+    pub scheduled_events: Option<Tag>,
     pub difficulty: String,
     pub hardcore: bool,
     /// `DifficultyLocked` (LevelData.isDifficultyLocked).
@@ -4010,6 +4034,9 @@ pub struct Level {
     /// Current body's save projection. None before a live body supplies it;
     /// retained raw data stays intact until then.
     pub player_impulse_grace: Option<i32>,
+    /// The live body's impulse position and waiver flag (see
+    /// `ImpulseSave`); None before a live body supplies it.
+    pub player_impulse: Option<ImpulseSave>,
     pub player_fall_particles: Option<bool>,
     pub food_exhaustion: f32,
     pub food_tick_timer: i32,
@@ -4140,9 +4167,9 @@ impl Level {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), *v))
             .collect();
-        // `PrimaryLevelData.parse`: the rules are `Data.game_rules`, the same
+        // `PrimaryLevelData.parse`: the rules are `Data.GameRules`, the same
         // `minecraft:<name>` → typed value compound.
-        let saved_rules = data.get("game_rules").cloned();
+        let saved_rules = data.get("GameRules").cloned();
         if let Some(Tag::Compound(map)) = &saved_rules {
             for (k, v) in map {
                 let name = k.to_string_lossy();
@@ -4207,6 +4234,7 @@ impl Level {
     }
     pub fn read_player(&mut self, p: &Tag) {
         self.player_impulse_grace = None;
+        self.player_impulse = None;
         self.player_fall_particles = None;
         let n = |k: &str| number(p.get(k));
         let f = |k: &str| float(p.get(k));
@@ -4413,6 +4441,27 @@ impl Level {
             .map(Tag::Int)
             .or_else(|| p.get("current_impulse_context_reset_grace_time").cloned())
             .unwrap_or(Tag::Int(0));
+        // Player.addAdditionalSaveData stores the impact position
+        // nullable (absent when there is none) and the waiver flag
+        // always. A live body with no impact drops a stale retained
+        // position below; without a live body the retained data stays.
+        let impulse_impact = match self.player_impulse {
+            Some(s) => s.impact.map(|at| doubles(&at)),
+            None => p.get("current_explosion_impact_pos").cloned(),
+        };
+        // A live body with no impact drops a stale retained position
+        // (storeNullable writes nothing for it); the impact entry below
+        // is only pushed when there is one to write.
+        if self.player_impulse.is_some_and(|s| s.impact.is_none())
+            && let Tag::Compound(map) = &mut p
+        {
+            map.remove(&JavaString::from("current_explosion_impact_pos"));
+        }
+        let ignore_fall = self
+            .player_impulse
+            .map(|s| Tag::Byte(i8::from(s.ignore_fall_damage)))
+            .or_else(|| p.get("ignore_fall_damage_from_current_explosion").cloned())
+            .unwrap_or(Tag::Byte(0));
         let fall_particles = self
             .player_fall_particles
             .map(|v| Tag::Byte(i8::from(v)))
@@ -4431,12 +4480,16 @@ impl Level {
             ("FallFlying", Tag::Byte(i8::from(self.fall_flying))),
             ("Health", Tag::Float(self.health.to_bits())),
             // Player inherits LivingEntity.makeBrain: a new empty Brain;
-            // Brain.Packed's codec stores its empty memories map.
+            // Brain.serializeStart stores its empty memories map.
             (
                 "Brain",
                 Tag::compound([("memories", Tag::Compound(Default::default()))]),
             ),
             ("current_impulse_context_reset_grace_time", impulse_grace),
+            (
+                "ignore_fall_damage_from_current_explosion",
+                ignore_fall,
+            ),
             ("spawn_extra_particles_on_fall", fall_particles),
             ("AbsorptionAmount", Tag::Float(self.absorption.to_bits())),
             ("foodLevel", Tag::Int(self.food)),
@@ -4546,6 +4599,9 @@ impl Level {
         if let Some(mode) = self.previous_game_mode {
             entries.push(("previousPlayerGameType", Tag::Int(mode)));
         }
+        if let Some(impact) = impulse_impact {
+            entries.push(("current_explosion_impact_pos", impact));
+        }
         for (key, value) in entries {
             put(&mut p, key, value);
         }
@@ -4605,14 +4661,13 @@ impl Level {
         let mut data = compound_or_empty(existing);
         if let Tag::Compound(map) = &mut data {
             // Keys no version of the file keeps: the pre-`spawn` coordinates, the
-            // pre-`world_border` flat border, the old capital `GameRules`, the
-            // 26.x split's `difficulty_settings` and `singleplayer_uuid`.
+            // pre-`world_border` flat border, the 26.x split's
+            // `difficulty_settings` and `singleplayer_uuid`.
             for key in [
                 "SpawnX",
                 "SpawnY",
                 "SpawnZ",
                 "SpawnAngle",
-                "GameRules",
                 "DimensionData",
                 "BorderCenterX",
                 "BorderCenterZ",
@@ -4753,7 +4808,7 @@ impl Level {
                 world_gen_settings_tag(self.seed, WorldGen::default(), None, None),
             );
         }
-        // `game_rules`, lowercase, in `Data`: only rules vanilla knows, an unknown
+        // `GameRules` in `Data`: only rules vanilla knows, an unknown
         // key makes it reject the file.
         let mut rules = Tag::Compound(Compound::new());
         for (name, default) in GAME_RULES {
@@ -4786,10 +4841,16 @@ impl Level {
                 Tag::Int(value),
             );
         }
-        put(&mut data, "game_rules", rules);
+        put(&mut data, "GameRules", rules);
         // `DragonFight`, `ScheduledEvents`, `CustomBossEvents`, the wandering trader and
         // the world border are not modelled here: they survive because nothing above
         // removes them from the loaded `Data`.
+        // `PrimaryLevelData.createTag` always writes `ScheduledEvents`;
+        // here it is written when the game handed over a queue, and the
+        // loaded value is kept otherwise.
+        if let Some(events) = &self.scheduled_events {
+            put(&mut data, "ScheduledEvents", events.clone());
+        }
         write_dat(&dir.join("level.dat"), Tag::compound([("Data", data)]))?;
         Ok(())
     }
@@ -7647,7 +7708,7 @@ mod tests {
             number(data.get("WorldGenSettings").and_then(|w| w.get("seed"))),
             Some(-42)
         );
-        assert!(data.get("game_rules").is_some());
+        assert!(data.get("GameRules").is_some());
         assert!(data.get("Player").is_some());
         assert!(!dir.join("data").exists());
         let _ = fs::remove_dir_all(&dir);

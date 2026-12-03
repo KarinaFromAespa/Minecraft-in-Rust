@@ -1,6 +1,6 @@
-//! Game rules (1.21.11 `GameRules`): the registered rules with their category,
+//! Game rules (1.21.9 `GameRules`): the registered rules with their category,
 //! type, default and bounds, a value map, and persistence in level.dat's
-//! `Data.game_rules`.
+//! `Data.GameRules`.
 use horizon_world::{
     DATA_VERSION,
     compression::Compression,
@@ -220,7 +220,7 @@ impl GameRules {
             })
             .collect()
     }
-    /// The rules as level.dat's `Data.game_rules` holds them:
+    /// The rules as level.dat's `Data.GameRules` holds them:
     /// `minecraft:<rule>` → typed value, every available rule.
     fn rules_compound(&self) -> Tag {
         let data: Vec<(horizon_world::nbt::JavaString, Tag)> = self
@@ -280,7 +280,7 @@ impl GameRules {
     pub fn load(world: &Path) -> Self {
         Self::load_with_features(world, &[])
     }
-    /// `PrimaryLevelData.parse`: the rules are level.dat's `Data.game_rules`.
+    /// `PrimaryLevelData.parse`: the rules are level.dat's `Data.GameRules`.
     pub fn load_with_features(world: &Path, features: &[String]) -> Self {
         let mut rules = Self::with_features(features);
         let Ok(bytes) = fs::read(world.join("level.dat")) else {
@@ -292,12 +292,12 @@ impl GameRules {
         let Ok((root, _)) = nbt::read_named(&raw, Limits::default()) else {
             return rules;
         };
-        if let Some(data) = root.tag.get("Data").and_then(|d| d.get("game_rules")) {
+        if let Some(data) = root.tag.get("Data").and_then(|d| d.get("GameRules")) {
             rules.apply_compound(data);
         }
         rules
     }
-    /// `PrimaryLevelData.setTagData`: patch level.dat's `Data.game_rules`,
+    /// `PrimaryLevelData.setTagData`: patch level.dat's `Data.GameRules`,
     /// keeping the rest of the level data as it is.
     pub fn save(&self, world: &Path) -> crate::Result<()> {
         fs::create_dir_all(world)?;
@@ -316,7 +316,7 @@ impl GameRules {
             _ => Tag::Compound(Default::default()),
         };
         if let Tag::Compound(map) = &mut data {
-            map.insert("game_rules".into(), self.rules_compound());
+            map.insert("GameRules".into(), self.rules_compound());
         }
         if let Tag::Compound(map) = &mut root {
             map.insert("Data".into(), data);
