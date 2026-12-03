@@ -1252,5 +1252,11 @@ Cargo checks on the VM: `horizon-items` + `horizon-world` +
 1's group (the only group to get it green locally); it OOM-killed for
 the other groups, as documented, so the full suite result is owed to
 CI. Crate-tests runs: head 47018552178 (branch
-`fix/e6-rebase-propagation`, 1e17c3a0) and main baseline 47018561791,
-both `version=1.21.10` (outcome: pending at the time of writing).
+`fix/e6-rebase-propagation`, 1e17c3a0) FAILED on exactly one test —
+`game::debug_options::tests::rows_put_a_category_before_each_section`
+expected 48 rows but got 47, because the wave removed the
+`sound_cache` entry and that test pins the row count (45 entries + 2
+category headings); the other six crates passed and 1285 tests passed
+in horizon-client. The fix (8bca444f) updates the assertion to 47.
+Main baseline 47018561791 was SUCCESS. Re-run 47020130314 (head
+8bca444f) dispatched; outcome pending.
