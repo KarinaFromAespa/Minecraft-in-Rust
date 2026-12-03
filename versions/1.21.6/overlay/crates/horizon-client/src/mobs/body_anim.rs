@@ -199,7 +199,10 @@ pub struct Turtle {
     pub laying_egg: bool,
     pub has_egg: bool,
 }
-/// `TurtleModel` / `AdultTurtleModel.setupAnim`.
+/// `TurtleModel.setupAnim`: one model serves both ages in 1.21.11 —
+/// the egg belly shows whenever the turtle carries an egg, with no
+/// baby gate (26.1 split the model into `AdultTurtleModel` /
+/// `BabyTurtleModel`).
 pub fn turtle(p: &mut Poses, s: &State, t: &Turtle) {
     quadruped(p, s);
     let (pos, speed) = (s.pos, s.speed);
@@ -962,6 +965,27 @@ mod tests {
     }
 
     #[test]
+    fn a_baby_polar_bears_head_stands_by_four_ninths() {
+        let m = model(&[
+            "head",
+            "body",
+            "right_front_leg",
+            "left_front_leg",
+            "right_hind_leg",
+            "left_hind_leg",
+        ]);
+        let mut p = Poses::new(&m);
+        polar_bear(&mut p, &state(true), 1.0);
+        // `PolarBearModel`: the head offsets scale by `1 / BABY_HEAD_SCALE`.
+        near(p.get("head")[1], -0.444_444_45 * 24.0);
+        near(p.get("head")[2], 0.444_444_45 * 13.0);
+        let mut p = Poses::new(&m);
+        polar_bear(&mut p, &state(false), 1.0);
+        near(p.get("head")[1], -24.0);
+        near(p.get("head")[2], 13.0);
+    }
+
+    #[test]
     fn a_turtles_egg_belly_shows_at_either_age() {
         let m = model(&[
             "head",
@@ -1013,27 +1037,6 @@ mod tests {
         );
         assert!(!p.is_hidden_named("egg_belly"));
         near(p.get("root")[1], -1.0);
-    }
-
-    #[test]
-    fn a_baby_polar_bears_head_stands_by_four_ninths() {
-        let m = model(&[
-            "head",
-            "body",
-            "right_front_leg",
-            "left_front_leg",
-            "right_hind_leg",
-            "left_hind_leg",
-        ]);
-        let mut p = Poses::new(&m);
-        polar_bear(&mut p, &state(true), 1.0);
-        // `PolarBearModel`: the head offsets scale by `1 / BABY_HEAD_SCALE`.
-        near(p.get("head")[1], -0.444_444_45 * 24.0);
-        near(p.get("head")[2], 0.444_444_45 * 13.0);
-        let mut p = Poses::new(&m);
-        polar_bear(&mut p, &state(false), 1.0);
-        near(p.get("head")[1], -24.0);
-        near(p.get("head")[2], 13.0);
     }
 
     #[test]
