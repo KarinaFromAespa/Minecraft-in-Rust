@@ -1157,7 +1157,9 @@ mod tests {
             "Float",
             "HoldGroundAttack",
             "CrossbowAttack",
-            "Stroll",
+            // A plain `Stroll::new` names itself "RandomStroll" — "Stroll" is
+            // only the water-avoiding form's name (`goals.rs`).
+            "RandomStroll",
             "LookAtPlayer",
         ] {
             assert!(p.ai.goals.has(name), "pillager lost {name}");
@@ -1174,7 +1176,7 @@ mod tests {
             "RaiderOpenDoor",
             "HoldGroundAttack",
             "MeleeAttack",
-            "Stroll",
+            "RandomStroll",
             "LookAtPlayer",
         ] {
             assert!(v.ai.goals.has(name), "vindicator lost {name}");

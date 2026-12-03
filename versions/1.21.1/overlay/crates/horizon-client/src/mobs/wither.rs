@@ -818,6 +818,7 @@ mod tests {
         use crate::mobs::Part;
         use crate::mobs::anim::State;
         use crate::mobs::sensor_scan_tests::kind;
+        use horizon_core::geometry::trig::Mth;
         use std::sync::Arc;
         let part = |name: &str| Part {
             name: name.into(),
@@ -870,8 +871,11 @@ mod tests {
         close(ribcage[3], rib, "ribcage xRot");
         let tail = *poses.get("tail");
         close(tail[0], -2.0, "tail x");
-        close(tail[1], 6.9 + rib.cos() * 10.0, "tail y");
-        close(tail[2], -0.5 + rib.sin() * 10.0, "tail z");
+        // The production code uses vanilla's quantized `Mth` sine table
+        // (`mcos`/`msin`), not std f32 trig — the two differ by ~1e-4 here,
+        // so the expectations use the same table functions.
+        close(tail[1], 6.9 + rib.mcos() * 10.0, "tail y");
+        close(tail[2], -0.5 + rib.msin() * 10.0, "tail z");
         close(tail[3], 0.365 * std::f32::consts::PI, "tail xRot");
         let center = *poses.get("center_head");
         close(center[4], 20.0f32.to_radians(), "centre head yRot");
