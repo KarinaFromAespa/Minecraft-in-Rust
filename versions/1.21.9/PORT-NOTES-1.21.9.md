@@ -407,3 +407,90 @@ here; CI covers them. Regression test:
 places a source on a one-block pillar and pins the falling column
 beside it (level 8 at the pillar's side down to the floor) and the
 spread on the floor.
+
+## E6 re-base propagation, wave 2 (2026-12-03)
+
+The 1.21.11 behaviour port's 815 fixes never flowed down the E6 chain:
+every E6 version tree descends from the 26.3 base, so the 1.21.11 fixes
+lived only in 1.21.11. The Nov 22 triage (`docs/E6-REBASE.md`,
+`docs/e6-rebase-triage.json`, branch `e6-rebase-triage`) classified the
+port into 204 shared units (propagate), 34 specific (1.21.11-only, do
+not propagate) and 11 uncertain (per-unit decision, last). Wave 2
+propagates the 204 shared units to 1.21.9, in five worker groups
+(branch `fix/e6-rebase-propagation`, commits de110bb7, e442a668,
+d8506dff, b3169c15, 730d422c). Unlike wave 1 (1.21.10, mostly
+already-fixed), 1.21.9 needed a near-full propagation: a fresh
+re-measurement showed ~1,200 applies hunks, so all five groups landed
+substantial changes.
+
+Applied, by group (counts recounted from each commit): worker 2
+(de110bb7, 81 modified + 28 deleted) — the file-fixer removal (saved
+data types pruned to 1.21.9's own `DataFixTypes`, stopwatches dropped),
+the item-model `transformation` field removal (0 of 3,648 1.21.9 model
+files use it), `Pause`/`ResetMobGrowth` removal, INSTRUMENTS 27 → 23,
+`ShareToLan` replacing `WorldOptions`, `BannerDuplicate.result`
+`Option<String>`, the `sound_cache` debug entry removal (row-count test
+fixed 48 → 47), and the copper golem (item 109); worker 1 (e442a668,
+85 modified + 34 deleted) — the daylight-burn list (`burns_in_day`
+corrected to the jar-verified 8: Skeleton, Stray, Bogged,
+WitherSkeleton, Zombie, ZombieVillager, Phantom, Drowned; ZombieHorse
+and ZombieNautilus removed), the `GameRules` key correction (level.dat
+writes camelCase `GameRules`, not the 1.21.11 lowercase `game_rules`),
+the DryVegetation survival entry and the `dry_vegetation_may_place_on`
+tag (not the 26.1-renamed `supports_dry_vegetation`); worker 5
+(d8506dff, 78 modified + 15 deleted) — the `sound_variants` narrowing
+to Wolf-only (only Wolf has a sound-variant system in the 1.21.9 jar),
+the Difficulty wrap (`rem_euclid(4)`, `Difficulty.BY_ID` wraps), the
+Magma + SoulSand bubble-column arms, and the dripleaf placeable pairs;
+worker 3 (b3169c15, 46 modified + 9 deleted + 3 added) — the A-batch
+`ice_spike.rs` + `random_patch.rs` creation and module wiring (1.21.9
+still had the 26.x config-driven `spike.rs`, deleted), the trees fix
+(`synthesize_legacy_support_tags`), the new `bossbars_tests.rs`, and
+the foreign/particles/cauldron/game-tests/ai renames; worker 4
+(730d422c, 87 modified + 98 deleted) — item 42 (drop
+`exclusiveFullscreen`: neither the 1.21.9 nor the 1.21.11 jar has the
+option; fullscreen is always the preferred mode), the copper-chest
+Christmas arm (item 16), the dragon-fight + wandering-trader handovers
+(items 483/535), the test-instance padding removal, the Magma/SoulSand
+bubble-column tick + updateShape arms, and the lang fix (87 lang files
+converged to the parent chain, deleted).
+
+Deliberately NOT propagated, jar-verified: unit 048308de's 1.21.11
+receive-side chat filter (`ChatAbilities`) — vanilla 1.21.9 does not
+filter received messages by the Chat option (no `setVisibleMessageFilter`,
+no `chatVisibility` references in `ChatListener`); the 1.21.11-only
+`MountPanicGoal` hunks; the `within_attack_range` active-item read;
+item 93's Horse/ZombieHorse −1.0 ctor malus (1.21.11-only; the 0.5 foal
+scale is shared and did propagate); the 657b693f goals.rs rename
+(`ClimbOnTopOfPowderSnow` → `ClimbDangerPowderSnow` is Rust-side only —
+both jars have `ClimbOnTopOfPowderSnowGoal`); the `sound_cache_line`
+formatter (no `DebugEntrySoundCache` class in the 1.21.9 jar, and the
+1.21.11 final has none either). The `chat_visibility()` accessor was
+added to `game/chat.rs` because the already-propagated render code
+calls it; it filters nothing — the receive-side filter stays
+un-propagated and `chat_abilities()` stays for the five send-side
+gates. Two unassigned file-units found during collection were applied
+by the coordinator: `a3a429f4:foreign_tests.rs` (the `transformation`
+wrap test now asserts the field is ignored) and
+`657b693f:compiler.rs`/`tests.rs` (the legacy-noise test, renamed to
+`legacy_settings_recreate_temperature_and_vegetation_samplers` now that
+`seeded.rs` gates the legacy branch on `Factory::Legacy`).
+
+184 stale overlay copies were deleted across the wave (their assembled
+content had converged to the 1.21.11 parent chain, so the overlay copy
+only shadowed the parent on re-assembly; each deletion was verified by
+a fresh re-assembly showing the parent-chain content and a no-op
+re-extract). This exposed a gap in `assemble.py`: `_prune_overlay`
+only removes overlay files already identical to the parent chain, so it
+misses the converge-to-parent case — the deletions were done by hand
+(`git rm`); the tool itself was not changed. The extract also deletes a
+converged file with plain `rm`, leaving it in `git ls-files`, which
+breaks the next extract with `FileNotFoundError` until the deletion is
+staged with `git rm`.
+
+Cargo checks on the VM (assembled tree, `-j 1`): `horizon-core` /
+`horizon-world` / `horizon-assets` `--lib --tests` 0 errors / 0
+warnings; `horizon-client-core --lib` 0/0; `horizon-client --lib` 0/0;
+`horizon-client-lib --lib --tests` 0/0 (25m49s under parallel load from
+the 1.21.1 batch workers). `horizon-client --lib --tests` (game tests)
+is owed to CI. Crate-tests runs: to follow.
