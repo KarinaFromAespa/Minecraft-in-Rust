@@ -2199,15 +2199,14 @@ fn optimizing_without_a_backup_upgrades_chunks_and_returns_to_the_list() {
     ));
     f.click("I Know What I'm Doing!");
     assert!(matches!(f.title.mode, Mode::Optimize { .. }));
-    // Nothing but a press stops it: no pad button either.
+    // The Cancel button has no pad binding of its own: Escape closes the
+    // screen instead (`shouldCloseOnEsc`'s default in 1.21.6).
     assert!(
         f.title
             .buttons(427.0, 240.0)
             .iter()
             .all(|b| b.action.is_none())
     );
-    // OptimizeWorldScreen ignores Escape.
-    f.title.escape();
     wait_while_optimizing(&mut f);
     assert!(matches!(
         f.title.mode,
@@ -2484,7 +2483,7 @@ fn labels_at(f: &Fixture) -> (f32, f32, (f32, f32)) {
 }
 
 /// A button with an icon at its right end (`SpriteIconButton.TextAndIcon`, the
-/// Music & Sounds button of the Accessibility screen): `extractContents` gives
+/// Music & Sounds button of the Accessibility screen): `renderContents` gives
 /// the label `left = x + 2` and `right = x + width - spriteWidth - 4`.
 mod text_and_icon {
     use super::*;
@@ -2716,9 +2715,7 @@ fn native_field_visitor_excludes_preparing_and_game_rule_editors() {
             .edit_focused_text_field(|_| panic!("preparing has no editable native field"))
     );
     f.title.preparing = false;
-    *f.title.rules.get_mut() = Some(RulesScreen::for_creation(
-        &crate::gamerules::GameRules::default(),
-    ));
+    *f.title.rules.get_mut() = Some(RulesScreen::new(&crate::gamerules::GameRules::default()));
     assert!(
         !f.title
             .edit_focused_text_field(|_| panic!("rule editors retain their own validation"))

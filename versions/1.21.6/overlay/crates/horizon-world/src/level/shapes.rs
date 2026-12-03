@@ -267,7 +267,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     || dir == Direction::Down
                     || (dir == Direction::Up
                         && !b.is_block(nstate, block)
-                        && self.bubble_column_can_occupy(nstate))
+                        && self.bubble_column_can_exist_in(nstate))
                 {
                     self.schedule_tick(pos, block, 5);
                 }
@@ -613,9 +613,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 if fluid.is_source() || b.fluid(nstate).is_source() {
                     let delay = self.fluid_tick_delay(fluid.kind());
                     self.schedule_fluid_tick(pos, fluid.kind(), delay);
-                }
-                if dir == Direction::Down && self.should_bubble_column_occupy(state) {
-                    self.try_schedule_bubble_column(pos, nstate, block);
                 }
                 sup!()
             }
@@ -1136,37 +1133,14 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             self.schedule_tick(pos, block, delay);
         }
     }
-    /// `BubbleColumnBlock.canOccupy`.
-    pub(crate) fn bubble_column_can_occupy(&self, state: BlockStateId) -> bool {
+    /// `BubbleColumnBlock.canExistIn` in 1.21.6: a bubble column, or
+    /// source water (26.1 reads the `bubble_column_can_occupy` fluid
+    /// tag instead, gone in 1.21.6; it held only water).
+    pub(crate) fn bubble_column_can_exist_in(&self, state: BlockStateId) -> bool {
         let b = self.b;
         let fluid = b.fluid(state);
         b.is_block(state, b.named.bubble_column)
-            || (b.fluid_in(fluid.kind(), b.fluid_tags.bubble_column_can_occupy)
-                && b.instance_of(state, Class::Liquid)
-                && fluid.is_source()
-                && fluid.amount() >= 8)
-    }
-    pub(crate) fn should_bubble_column_occupy(&self, state: BlockStateId) -> bool {
-        let fluid = self.b.fluid(state);
-        self.b
-            .fluid_in(fluid.kind(), self.b.fluid_tags.bubble_column_can_occupy)
-            && fluid.is_source()
-            && fluid.is_full()
-    }
-    pub(crate) fn try_schedule_bubble_column(
-        &mut self,
-        pos: BlockPos,
-        below_state: BlockStateId,
-        block: BlockId,
-    ) {
-        let t = &self.b.tags;
-        if self
-            .b
-            .in_set(below_state, &t.enables_bubble_column_drag_down)
-            || self.b.in_set(below_state, &t.enables_bubble_column_push_up)
-        {
-            self.schedule_tick(pos, block, 20);
-        }
+            || (b.is_block(state, b.named.water) && fluid.is_source() && fluid.amount() >= 8)
     }
     /// `NoteBlock.setInstrument`.
     pub(crate) fn note_block_instrument(&self, pos: BlockPos, state: BlockStateId) -> BlockStateId {
