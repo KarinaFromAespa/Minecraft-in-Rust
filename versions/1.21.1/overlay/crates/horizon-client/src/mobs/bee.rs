@@ -144,7 +144,7 @@ pub fn register(m: &mut Mob) {
     };
     m.ai.nav.kind = NavKind::Flying;
     m.ai.nav.can_open_doors = false;
-    m.set_malus(PathType::Fire, -1.0);
+    m.set_malus(PathType::FireInNeighbor, -1.0);
     m.set_malus(PathType::Water, -1.0);
     m.set_malus(PathType::WaterBorder, 16.0);
     m.set_malus(PathType::Cocoa, -1.0);

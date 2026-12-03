@@ -16473,3 +16473,38 @@ restored at their baseline positions (1,062 keys; the two 1.21.11-form
 strings are kept, extra keys are harmless). A 1.21.5-layer file wins for
 the 1.21.1-1.21.5 chains and leaves 1.21.6+ on the 1.21.11-form table.
 The test is right; the lang data was wrong for these chains.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, PathType names).
+Waves 2 and 3 renamed the mob `PathType` consumers to the 1.21.11
+`Danger*`/`Damage*` names (wave 2 rewrote 1.21.9's `path.rs` and renamed
+sniffer/strider; wave 3 created 1.21.6's `path.rs` byte-identical to
+1.21.11's and moved 1.21.1's `warden.rs` to 1.21.6), but the provider
+for the 1.21.1-1.21.5 chains is still the 1.21.2/1.21.3 `path.rs` in
+the 26.x naming (`Fire`, `FireInNeighbor`, `Damaging`, `OnTopOfTrapdoor`,
+`OnTopOfPowderSnow`, …), so those builds failed (E0599 at 9 sites:
+breeze.rs:29-30, data.rs:192, sniffer.rs:46, strider.rs:23-24,
+warden.rs:347/350/351, CI run 47221379394). The consumers are
+vanilla-correct in name: `PathType` is identical in the 1.21.1, 1.21.2
+and 1.21.9 jars (26 constants including DANGER_FIRE, DAMAGE_FIRE,
+DANGER_OTHER, DAMAGE_OTHER, DANGER_POWDER_SNOW, DANGER_TRAPDOOR; no
+`ON_TOP_OF_*`, no `FIRE`, no `BIG_MOBS_CLOSE_TO_DANGER`), and the
+vanilla mob assignments match (Breeze → DANGER_TRAPDOOR + DAMAGE_FIRE;
+Strider → DANGER_FIRE + DAMAGE_FIRE; Sniffer → DANGER_POWDER_SNOW;
+Warden → DAMAGE_OTHER + DAMAGE_FIRE + DANGER_FIRE). The provider
+naming is the mismatch, not the consumers. Fixed by adding 1.21.5-layer
+copies of the five consumer files with the 9 sites renamed to the 26.x
+names the provider defines (malus-preserving — the `set_malus` values
+are explicit anyway, and the 1.21.2 `malus()` defaults match vanilla:
+DANGER_FIRE 8.0 = `FireInNeighbor`, DAMAGE_FIRE 16.0 = `Fire`,
+DANGER_OTHER 8.0 = `DamagingInNeighbor`, DAMAGE_OTHER -1.0 =
+`Damaging`, DANGER_POWDER_SNOW/DANGER_TRAPDOOR 0.0 = the `OnTopOf*`
+defaults). The copies sit at 1.21.5, the first version below the
+`Danger*` provider, so they win for 1.21.5-1.21.1 and leave 1.21.6+
+on the 1.21.11-form files. The shared 1.21.11/1.21.9/1.21.6 overlays
+were deliberately NOT renamed in place: that would have broken the
+1.21.11/1.21.9/1.21.6 chains, whose providers are `Danger*`-named.
+The alternative (replacing the 1.21.2/1.21.3 `path.rs` with the
+1.21.11-form copy) was rejected: it would also require renaming the 8
+other 26.x uses in the tree (parrot, creaking, nav, bee) and would swap
+pathfinder logic (the 1.21.2 file's `BigMobsCloseToDanger` branch and
+WATER test) that the 1.21.11 form does not carry.

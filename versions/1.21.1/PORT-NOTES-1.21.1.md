@@ -2271,3 +2271,20 @@ initializer are removed, and `sign_edit.rs` loses the single
 `report_caret` line. The `client_lib.rs` import (1.21.3 overlay) is
 deleted in the same fix. The 1.21.7 copies of these three files are
 deferred to the wave-4 collection.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, bee PathType).
+Same root cause as the 1.21.5 PathType fix: waves 2/3 renamed the mob
+`PathType` consumers to the 1.21.11 `Danger*`/`Damage*` names, but the
+provider for this chain is the 1.21.2 `path.rs` in the 26.x naming.
+This version's own `bee.rs:147` used `PathType::Fire` — it compiled
+(`Fire` exists in the 26.x provider), but it set the wrong variant:
+vanilla Bee sets `PathType.DANGER_FIRE` (javap on
+`1.21.1-server-game-named.jar`; also in the 1.21.9 jar), which in the
+26.x naming is `FireInNeighbor`, not `Fire` (= `DAMAGE_FIRE`). Fixed
+by renaming it to `FireInNeighbor` (keeping the -1.0 override, matching
+the 1.21.6/1.21.11 form `DangerFire, -1.0`). A behaviour correction,
+not a compile fix — the bee's fire malus was 16.0 (damage) instead of
+8.0 (danger). Note: the 1.21.9 overlay's `bee.rs:154` has the same
+silent wrong-variant bug (wave 2 mis-renamed it to `DamageFire`; it
+compiles there because 1.21.9's own `path.rs` is 1.21.11-form) — flagged
+for a 1.21.9 follow-up, not fixed here.
