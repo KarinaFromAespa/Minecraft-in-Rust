@@ -1183,3 +1183,74 @@ spread on the floor. The level tests need prepared 1.21.10 resources,
 which are absent on this VM, so they skip locally — the real pass/fail
 is owed to CI (on 1.21.7 the same defect failed four water tests on
 main before the fix).
+
+## E6 re-base propagation, wave 1 (2026-12-03)
+
+The 1.21.11 behaviour port's 815 fixes never flowed down the E6 chain:
+every E6 version tree descends from the 26.3 base, so the 1.21.11 fixes
+lived only in 1.21.11. The Nov 22 triage (`docs/E6-REBASE.md`,
+`docs/e6-rebase-triage.json`, branch `e6-rebase-triage`) classified the
+port into 204 shared units (propagate), 34 specific (1.21.11-only, do
+not propagate) and 11 uncertain (per-unit decision, last). Wave 1
+propagates the 204 shared units to 1.21.10, in five worker groups
+(branch `fix/e6-rebase-propagation`, commits d3fce0e1, 2099fc99,
+18f05c90, 1e17c3a0).
+
+The triage's Nov 22 applicability was stale for 1.21.10: the 1.21.10
+behaviour port (merged Nov 24, 719/719) had carried over 1.21.11-port
+hunks itself (e24143e9), so most units were already fixed. A fresh
+re-measurement against current main showed only ~23 applies hunks, 846
+already-fixed, 571 differs and 567 no-signal at hunk level. Every hunk
+was verified live against the assembled tree; already-fixed hunks were
+skipped, differs hunks decided against the 1.21.10 jars. Outcome: 25
+units applied or adapted across the five groups, the rest already
+fixed. No `commons/` changes; the 34 specific units, the 11 uncertain
+units and the item-93 Horse/ZombieHorse −1.0 malus were never touched.
+
+Applied, by group: worker 1 — the daylight-burn list (`burns_in_day`
+corrected to the jar-verified 8: Skeleton, Stray, Bogged,
+WitherSkeleton, Zombie, ZombieVillager, Phantom, Drowned; ZombieHorse
+and ZombieNautilus removed), the loom thumb-only hover, the
+`/swing` subtree removal (no `SwingCommand` in the 1.21.10 jar),
+the age-lock removal reference data, the map-files paths
+(`data/map_{id}.dat` + `idcounts.dat`), the DryVegetation survival
+entry and the living-fall `ignore` flag; worker 2 — the `sound_cache`
+debug entry removal (no such entry in the 1.21.10 client jar, ENTRIES
+46 → 45) and the save-roundtrip `Data.GameRules` form (1.21.11's
+`Data.game_rules` tag name is 1.21.11-specific); worker 3 — the trees
+fix (`synthesize_legacy_support_tags` fills the 11 missing `supports_*`
+tags from their 1.21.10 equivalents, all members jar-verified, plus a
+unit test and a birch-decoration e2e test at the 1.21.10 New World
+seed) and the block-survival renames (`FarmBlock`, `WaterlilyBlock`,
+`WitherRose`); worker 5 — the spectator `spectate_hit_entity` impl,
+the dying-dragon WGSL two-pass render (overlays 46/47), the
+`ItemDefaults` fixture loop and the golem snow-tag renames. Worker 4
+found all 41 of its units already fixed and changed nothing.
+
+Deliberately NOT propagated, jar-verified: unit 048308de's 1.21.11
+receive-side chat filter (`ChatAbilities`) — vanilla 1.21.10 does not
+filter received messages by the Chat option (no `setVisibleMessageFilter`,
+no `chatVisibility` references in `ChatListener`); the 1.21.11 bee
+`DamageFire` hunk (the final 1.21.11 form is `DangerFire`, which
+1.21.10 already has); the 1.21.11-only `MountPanicGoal` hunks (no such
+class in the 1.21.10 jar); the `within_attack_range` active-item read
+(1.21.10 vanilla reads the main hand,
+`ServerGamePacketListenerImpl` reads `getItemInHand(MAIN_HAND)`).
+
+Nineteen stale overlay copies were deleted across the wave (their
+assembled content had converged to the 1.21.11 parent chain, so the
+overlay copy only shadowed the parent on re-assembly; each deletion
+was verified by a fresh re-assembly showing the parent-chain content
+and a no-op re-extract). This exposed a gap in `assemble.py`:
+`_prune_overlay` only removes overlay files already identical to the
+parent chain, so it misses the converge-to-parent case — the deletions
+were done by hand (`git rm`); the tool itself was not changed.
+
+Cargo checks on the VM: `horizon-items` + `horizon-world` +
+`horizon-client` lib 0 errors / 0 warnings in every group, and the
+`horizon-client-lib --lib --tests` check passed on the VM for worker
+1's group (the only group to get it green locally); it OOM-killed for
+the other groups, as documented, so the full suite result is owed to
+CI. Crate-tests runs: head 47018552178 (branch
+`fix/e6-rebase-propagation`, 1e17c3a0) and main baseline 47018561791,
+both `version=1.21.10` (outcome: pending at the time of writing).
