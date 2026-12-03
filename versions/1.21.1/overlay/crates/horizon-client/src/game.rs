@@ -9108,8 +9108,10 @@ impl Game<'_> {
         }
         Ok(())
     }
-    /// `ChunkMap.saveChunksEagerly`: snapshot only while the tick and writer
-    /// have room. NBT encoding, compression and durable writes stay on workers.
+    /// `ChunkMap.processUnloads`' per-tick save scan in 1.21.1: at most 20
+    /// changed chunks, only while the tick has time. 1.21.1 has no
+    /// `saveChunksEagerly` and no cap on in-flight writes — both arrived in
+    /// 1.21.2. NBT encoding, compression and durable writes stay on workers.
     fn save_chunks_eagerly(&mut self) {
         // No world open (`world_root` is set by `finish_open_world`): the save
         // is `Game::new`'s placeholder under the working directory.
@@ -9130,7 +9132,7 @@ impl Game<'_> {
         let mut modified = std::mem::take(&mut self.world.modified);
         modified.save_eagerly(
             Instant::now(),
-            || Instant::now() < deadline && self.save.active_chunk_writes() < 128,
+            || Instant::now() < deadline,
             |key| self.world.chunks.contains_key(&key),
             |key| {
                 // `saveChunkIfNeeded` saves only a LevelChunk, so a lit one; a
