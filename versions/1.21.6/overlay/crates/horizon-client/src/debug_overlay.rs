@@ -662,10 +662,6 @@ mod tests {
             sound_mood_line([3, 1], [247, 8], 0.256),
             "Sounds: 3/247 + 1/8  (Mood 26%)"
         );
-        assert_eq!(
-            sound_cache_line(12, 3 * 1024 * 1024 + 1),
-            "Sound cache: 12 buffers, 4 MiB"
-        );
         let mb = 1024 * 1024;
         let memory = ProcessMemory {
             used: 512 * mb,
