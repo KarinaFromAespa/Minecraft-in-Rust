@@ -1,7 +1,7 @@
 {
  "behaviour": {
-  "closed": 85,
-  "note": "Behaviour port rank 1 complete 2026-12-01 (10/10), rank 2 batches 1-15 closed 2026-12-01/03 (items 11-85: 66 ported, 9 no-change; batch 15 crate-tests re-run 47158439793 failure-identical to pre-wave-2 main baseline 47158555633 on 552dade6, 38 = 38 failures, 0 new, branch passes more tests in two suites; current main 8fbcde5d cannot compile 1.21.1 \u2014 E6 wave-2 commit b3169c15 deleted the 1.21.9 spike.rs overlay copy that 1.21.11\u2019s .deletions also removes, while commons worldgen.rs declares pub mod spike; fix routed to the E6 coordinator); ranks 2\u20135 (548 items) remain. Pin/table infrastructure complete (cross-protocol delta 768 -> 767, world 4080 -> 3955: packet rewire, component re-pin to the 1.21.1 ids, adapter ladder re-based to the 767 pin, parity oracles ported to the 1.21.1 APIs; 6/6 tables regenerated). The delta is 633 items: 10 rank-1, 407 rank-2, 163 rank-3, 51 rank-4, 2 rank-5.",
+  "closed": 90,
+  "note": "Behaviour port rank 1 complete 2026-12-01 (10/10), rank 2 batches 1-16 closed 2026-12-01/04 (items 11-90: 69 ported, 11 no-change; batch 16 crate-tests run 47188862473 a proven strict subset of main baseline 47188878296 on 552dade6, 37 of 38 failures, 1 fixed, 0 new; batch 16 based on pre-wave-2 main 552dade6 because current main cannot compile 1.21.1 \u2014 E6 wave-2 commit b3169c15 deleted the 1.21.9 spike.rs overlay copy that 1.21.11\u2019s .deletions also removes, while commons worldgen.rs declares pub mod spike; fix routed to the E6 coordinator, owed via wave 3); ranks 2\u20135 (543 items) remain. Pin/table infrastructure complete (cross-protocol delta 768 -> 767, world 4080 -> 3955: packet rewire, component re-pin to the 1.21.1 ids, adapter ladder re-based to the 767 pin, parity oracles ported to the 1.21.1 APIs; 6/6 tables regenerated). The delta is 633 items: 10 rank-1, 407 rank-2, 163 rank-3, 51 rank-4, 2 rank-5.",
   "total": 633
  },
  "harness": {
