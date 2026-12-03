@@ -7078,10 +7078,15 @@ impl Game<'_> {
                 ocelot_trust = Some(trusts);
             }
             // HappyGhast.canFallInLove: never, so only a ghastling takes food.
+            // SkeletonHorse / ZombieHorse.mobInteract returns PASS for an
+            // untamed one before `AbstractHorse.mobInteract`, so
+            // `Animal.mobInteract` never feeds it either.
             _ if is_food
                 && m.kind.flags.animal
                 && species != Species::Parrot
-                && (species != Species::HappyGhast || m.is_baby()) =>
+                && (species != Species::HappyGhast || m.is_baby())
+                && !(matches!(species, Species::SkeletonHorse | Species::ZombieHorse)
+                    && !m.extra.tame) =>
             {
                 // Animal.mobInteract: breed adults, speed up babies, then
                 // playEatingSound (silent unless the species overrides it).

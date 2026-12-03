@@ -1597,10 +1597,7 @@ pub fn cape(
         m.previous.z + (m.position.z - m.previous.z) * a,
     ];
     let body = anim::body_rot(m, alpha);
-    // LivingEntityRenderState.fallFlyingScale.
-    let ticks = m.extra.fall_fly_ticks as f32 + alpha;
-    let gliding = (ticks * ticks / 100.0).clamp(0.0, 1.0);
-    let [flap, lean, lean2] = m.extra.avatar.cape(alpha, at, body, gliding);
+    let [flap, lean, lean2] = m.extra.avatar.cape(alpha, at, body, m.extra.crouching);
     let pose = poses.get("cape");
     let by = glam::Quat::from_rotation_y(-PI)
         * glam::Quat::from_rotation_x((6.0 + lean / 2.0 + flap).to_radians())

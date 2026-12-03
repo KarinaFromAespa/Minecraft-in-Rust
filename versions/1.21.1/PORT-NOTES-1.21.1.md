@@ -2328,3 +2328,180 @@ spawn records, never from ordinal position.
   flagged by the item-62 worker are in the
   baseline's failing set too — confirmed
   pre-existing, not a regression.
+
+## Rank 2, batch 12: items 66–70 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported; rank 2 is 60/407. Verdicts and evidence
+live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item (`SnowGolem.aiStep` reading
+`BiomeTags.SNOW_GOLEM_MELTS` in both versions;
+`HangingMossBlock` class-not-found in 1.21.1,
+present in 1.21.2; `FlowingFluid.spreadTo`
+container → `placeLiquid`, else
+`beforeDestroyingBlock` + `setBlock`, no lava
+check and no stone in either version;
+`getFieldOfViewModifier()` no-arg in 1.21.1 vs
+`(boolean, float)` in 1.21.2; `Strider` and `Pig`
+`mobInteract` both calling `isVehicle()` in
+1.21.1).
+
+Fifth batch on the commons + overlay layout. One
+worker (item 70) was interrupted by a runtime
+restart drain mid-task; its unextracted `ai.rs`
+strider edit survived in its assembled tree and
+was recovered with `diff -rq` against the
+coordinator's assembled tree — the replacement
+verified it line-by-line against the jars, kept
+it with one comment fix, and finished the item.
+Lesson carried from batch 10: the coordinator
+diffed every later worker's shared file against
+its own current copy before collecting (item 70's
+`creatures.rs` / `ai.rs` and item 69's
+`render.rs` differ from the coordinator's copies
+only by the intended changes — no collision).
+
+- **Item 66 (mobs/golem.rs, ported).** One real
+  change: a snow golem melts by the
+  `snow_golem_melts` biome tag, not by the 26.x
+  temperature/dimension form the port carried
+  (equivalent on stock data, wrong for datapack
+  biomes). New 1.21.1 overlay `golem.rs` (1,129
+  lines; previously inherited from the 1.21.6
+  overlay) with a pinning test (desert melts,
+  plains does not, plains named in a custom tag
+  map melts). Carried flag: the iron golem repair
+  pitch is drawn from the world random in
+  `game/creatures.rs:7167-7169`, vanilla draws it
+  from the golem's own random — observable only
+  as the exact pitch value; threading the mob
+  random through the shared interact tail is a
+  separate call.
+- **Item 67 (animate_tick.rs, ported).** The
+  animate behaviour already matched 1.21.1 — no
+  behaviour change; a test-only 1.21.1 overlay
+  (0 removed lines) pins the dust colours, the
+  repeater, the lightning rod, the lever and the
+  fire. `HangingMossBlock` does not exist in
+  1.21.1 (its `PaleHangingMoss` arm is
+  unreachable there and left in place). Carried
+  flags: `LightningRodBlock.updateNeighbours`
+  uses the plain 2-arg `Level.updateNeighborsAt`
+  in 1.21.1 while the port uses the 1.21.2
+  oriented form via commons `redstone.rs` (14
+  oriented sites, no version overlay) — a
+  dedicated redstone-form audit is owed, not a
+  one-site fix; `LavaFluid.randomTick` and the
+  DragonEgg teleport/use server-side methods were
+  not audited in this item.
+- **Item 68 (level/fluids.rs, level/tests.rs,
+  ported).** One real change: the non-vanilla
+  lava-down-into-water stone shortcut removed
+  from `FlowingFluid.spreadTo` — vanilla places
+  the lava and `LiquidBlock.shouldSpreadLiquid`
+  converts it (obsidian for a source, cobblestone
+  for flowing). New 1.21.1 overlay `fluids.rs`
+  with two pinning tests (pool makes cobblestone
+  not stone; a 1-wide column replaces water with
+  falling lava, no stone). The tests were NOT
+  executed locally: no 1.21.1 prepared resources
+  exist and the 1.21.7 resources are rejected by
+  the tree's DataVersion gate — CI must run them;
+  the fail direction under the old code is
+  established by code reading, not execution.
+  `canHoldAnyFluid` and the rest were left alone
+  per the scope note (the merged water fix
+  `bdc29a8f` already carries the 1.21.1 inline
+  list form).
+- **Item 69 (camera.rs, fov.rs, render_tick.rs,
+  cushions.rs, mobs/render.rs, camera_probe.rs,
+  ported).** `getFieldOfViewModifier` takes no
+  args in 1.21.1 and applies the speed factor with
+  no zero guard (a zero walking speed resets the
+  whole modifier to 1, flying included) — fixed.
+  `Player.moveCloak` snaps per-axis past 10 blocks
+  and then still eases a quarter of the pre-snap
+  delta — fixed (teleport overshoot). Walk
+  distance is `float(Vec3.horizontalDistance()
+  [double]) * 0.6F` — fixed from f32 to f64.
+  `Frustum.getNearPlaneBounds` exists in neither
+  version — the template-era `near_plane_bounds`
+  was removed, and the 3-arg
+  `NEAR_PLANE_INTERSECTS_OUTLINE` view-blocking
+  form was removed from `screen_quads` and
+  `state_view_blocking` (1.21.1 tests 8 eye
+  points with the 2-arg form and no near-plane
+  test). Cape: 1.21.1 has no fall-flying scaling
+  and adds +25 flap when crouching — fixed. 3 new
+  + 1 rewritten camera tests, 12 passed locally
+  in `horizon-client-render`. Carried flags:
+  `client_probe` does not compile in the
+  assembled tree (pre-existing: the
+  `entity_anim_fixture` calls `b_anim::rabbit` /
+  `fox` with 5/4 args, the 1.21.1 forms take 3);
+  the camera harness oracle targets template-era
+  APIs and cannot compile against 1.21.1's jars —
+  a 1.21.1 oracle adaptation is owed; the
+  `hsv_to_argb` negative-hue edge is template-era
+  (identical in both versions); `gfx.rs` Frustum
+  equivalence unverified; `Mth.color` (1.21.1-only)
+  has no port.
+- **Item 70 (mobs/ai.rs, game/mounts.rs,
+  game/mount_interact_tests.rs, game/creatures.rs,
+  ported).** Two real fixes. (1) An occupied
+  strider or pig refuses a new rider: both
+  `mobInteract` methods gate the ride branch on
+  `!isVehicle` in 1.21.1, which the port's shared
+  `interact_steerable` never checked. (2) An
+  untamed zombie or skeleton horse returns PASS
+  before `AbstractHorse.mobInteract` — the port
+  fed them through the generic `Animal.mobInteract`
+  feed arm; fixed in both halves. The recovered
+  `ai.rs` strider edit is jar-grounded
+  (`checkInsideBlocks` in `checkFallDamage`, at
+  move-end, and in `Strider.tick` after
+  `floatStrider`). New 1.21.1 overlay `mounts.rs`
+  (diff vs commons is exactly the 2 fixes + test
+  include). Tests are `#[ignore = "needs prepared
+  resources"]` — CI only. Carried flags: the
+  `isVehicle` fix is template-era (no version's
+  `mounts.rs` has it) — propagating it to
+  commons/template is a parent call;
+  1.21.10's overlay has the zombie early-return
+  but its `creatures.rs` lacks the untamed guard,
+  so an untamed 1.21.10 zombie horse still eats
+  wheat through the generic arm (for 1.21.10's
+  batch); `use_item_as_player` only tries the
+  steering stick in the main hand;
+  `finalize.rs` `strider()` has an extra
+  `level.spawning_monsters()` guard vanilla lacks;
+  the swept `inside_blocks_swept` pass models
+  1.21.2's `applyEffectsFromBlocks` for all mobs
+  (Entity-delta job).
+- **CI record.** Crate-tests run 47048450130 on
+  1c5d109a FAILED — failure-identical to the main
+  baseline run 47048500922 on main 1c29ffdc (main
+  moved during the batch: the E6 re-base wave-1
+  merge, which touches no `commons/`, no
+  `versions/1.21.1/` and no `pins/1.21.1/` file,
+  so the 1.21.1 line is unaffected and the
+  baseline is valid). Both fail exactly one job
+  (`crate tests 1.21.1 (linux)`); the named
+  failing-test sets are identical (38 = 38, zero
+  differences either way). The branch passes more
+  tests than the baseline (last test-result lines
+  per log: world 446 vs 444, render 2058 vs 2056,
+  client 1279 vs 1279 with 3 more ignored — the
+  item-70 tests; client-lib 2535 vs 2530). The
+  defect-suite job is success on both runs. The
+  item-68 pinning tests pass on CI (both `... ok`
+  in the branch log; the world suite's +2 passed
+  is exactly those two tests) — the worker's local
+  fixture-load panic was the 1.21.7 resources on
+  the VM tripping the DataVersion gate, and CI has
+  no `.local` to trip it. The item-69 camera tests
+  passed locally (12/12).
