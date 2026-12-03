@@ -3164,3 +3164,28 @@ apart from the inherited edits).
   (comment-only); `precipitation_info` freezes only
   source water vs vanilla any WATER + LiquidBlock
   (unverified, needs a harness).
+
+CI: crate-tests re-run 47227291207 on 397adf94
+(the re-synced head) is failure-identical to the
+baseline run 47188878296 on 552dade6 — both fail
+exactly one job (`crate tests 1.21.1 (linux)`);
+failing-test sets 38 = 38, zero new, zero fixed.
+Per-suite: world 455 vs 449 passed (the 2 update,
+2 growth and 2 biome_temperature tests); lib 2558
+vs 2554 passed (+4 net: 3 new raider tests, 1 new
+stations test — 2 stations tests were rewritten
+in place for the 1.21.1 form); protocol, items,
+core, render, client identical. New tests executed
+`ok` in CI: the 2 pure raider tests, all 4 stations
+tests, and both biome_temperature tests. Still
+vacuous on the runner (no prepared 1.21.1
+resources): the banner-chase raider test
+(`with_built_test_world` returns false), the 2
+update tests and the 2 growth tests (`fixture()`
+returns None without `HORIZON_RESOURCES`) — their
+`ok` proves nothing; they need a prepared-resources
+run to truly execute. (An earlier run 47225673175
+on the pre-re-sync head 7733ed0c gave the identical
+result — 38 = 38 with the same per-suite counts —
+but is superseded; the re-sync touched only ledger
+and PORT-NOTES metadata.)
