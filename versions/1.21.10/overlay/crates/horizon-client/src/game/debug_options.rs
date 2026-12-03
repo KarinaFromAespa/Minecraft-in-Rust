@@ -549,7 +549,9 @@ mod tests {
     #[test]
     fn rows_put_a_category_before_each_section() {
         let all = rows("");
-        assert_eq!(all.len(), 48);
+        // 45 entries (the 1.21.11-only `sound_cache` entry is gone) + 2
+        // category headings.
+        assert_eq!(all.len(), 47);
         assert!(matches!(all[0], Row::Category(Category::Text)));
         let renderer = all
             .iter()
