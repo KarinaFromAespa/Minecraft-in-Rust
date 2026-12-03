@@ -2847,3 +2847,33 @@ pre-existing save-test failures need a decision
 on whether they should assert the 1.21.1 upgrade
 outcome instead; `poi_type` carries a dead
 `test_instance_block` arm in 1.21.1.
+
+CI: crate-tests re-run 47188862473 on 5e247688
+is a proven strict subset of the baseline run
+47188878296 on 552dade6 (via
+`tmp/baseline-552dade6`, since deleted) — both
+fail exactly one job (`crate tests 1.21.1
+(linux)`); failing-test sets 37 ⊂ 38, one fixed,
+zero new. The fixed test is item 90's
+`save::tests::old_chunks_are_found_in_the_saved_records_and_old_poi_upgrade`:
+the old code's 4997 threshold made even a
+current-version chunk "old" (the baseline
+failure asserts `!nether.is_old_chunk(1, 0)`),
+and the 3441 fix makes it pass. Per-suite:
+world 451 vs 449 passed (the 2 tripwire tests,
+executed `ok`); lib 2558 vs 2554 passed and 20
+vs 21 failed (1 new advancement test + 3 frog
+tests executed `ok`, the save test fixed);
+protocol, items, core, render, client identical.
+New tests executed `ok` in CI: the advancement
+`recipe_id` / `recipe` tests and
+`player_predicate_ignores_food_and_input`, both
+tripwire tests, the baby-walk frog test, and the
+reworked `record_is_old` test. Still vacuous on
+the runner (no prepared 1.21.1 resources): the
+2 frog fixture tests (`with_built_test_world`
+returns false without `entity-types.json` /
+`movement-properties.nbt`) — their `ok` proves
+nothing. The 2 remaining `save::tests` failures
+are pre-existing in both sets (26.x-era upgrade
+expectations).
