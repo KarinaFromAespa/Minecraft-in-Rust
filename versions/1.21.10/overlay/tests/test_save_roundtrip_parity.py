@@ -28,6 +28,11 @@ def integer(name, value):
     return tag(3, name, struct.pack('>i', value))
 
 
+def string(name, value):
+    raw = value.encode()
+    return tag(8, name, struct.pack('>H', len(raw)) + raw)
+
+
 class WindowsPath(type(Path())):
     """Keep real file access while relative paths have Windows separators."""
     def relative_to(self, *args, **kwargs):
@@ -46,9 +51,12 @@ class SaveRoundtripPathsTests(unittest.TestCase):
                 (horizon, 30, 18.0, 1, 2),
             ):
                 files = {
-                    'level.dat': compound(),
-                    'data/minecraft/game_rules.dat': compound(
-                        tag(10, 'data', compound(integer('minecraft:max_entity_cramming', rule))),
+                    'level.dat': compound(
+                        tag(10, 'Data', compound(
+                            tag(10, 'GameRules', compound(
+                                string('maxEntityCramming', str(rule)),
+                            )),
+                        )),
                     ),
                     'players/data/player.dat': compound(
                         tag(5, 'Health', struct.pack('>f', health)),
