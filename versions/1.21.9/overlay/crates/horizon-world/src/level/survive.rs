@@ -44,7 +44,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 self.sturdy(rel(pos, facing.opposite()), facing)
             }
             Class::BambooSapling | Class::BambooStalk => {
-                b.in_set(self.below_state(pos), &t.supports_bamboo)
+                b.in_set(self.below_state(pos), &t.bamboo_plantable_on)
             }
             Class::Banner | Class::Cake | Class::CandleCake | Class::StandingSign => {
                 b.is_solid(self.below_state(pos))
@@ -68,12 +68,12 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 let below = self.below_state(pos);
                 b.is_block(below, block)
                     || b.is_block(below, n.big_dripleaf_stem)
-                    || b.in_set(below, &t.supports_big_dripleaf)
+                    || b.in_set(below, &t.big_dripleaf_placeable)
             }
             Class::BigDripleafStem => {
                 let below = self.below_state(pos);
                 let above = self.above_state(pos);
-                (b.is_block(below, block) || b.in_set(below, &t.supports_big_dripleaf))
+                (b.is_block(below, block) || b.in_set(below, &t.big_dripleaf_placeable))
                     && (b.is_block(above, block) || b.is_block(above, n.big_dripleaf))
             }
             Class::BubbleColumn => {
@@ -99,7 +99,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             }
             Class::ChorusFlower => {
                 let below = self.below_state(pos);
-                if b.is_block(below, n.chorus_plant) || b.in_set(below, &t.supports_chorus_flower) {
+                // `ChorusFlowerBlock.canSurvive` in 1.21.11: chorus plant or
+                // end stone, hardcoded (26.1 moved end stone into the
+                // `supports_chorus_flower` tag, which held only it).
+                if b.is_block(below, n.chorus_plant) || b.is_block(below, n.end_stone) {
                     return Some(true);
                 }
                 if !b.is_air(below) {
@@ -304,7 +307,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                             && b.table.int(below_state, p.layers) == 8)
                 }
             }
-            Class::Speleothem => {
+            Class::Speleothem | Class::PointedDripstone => {
                 let tip = b
                     .table
                     .dir(state, p.vertical_direction)
@@ -383,7 +386,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     b.in_set(below, &t.support_override_cactus_flower)
                         || b.is_face_sturdy_center(below, Direction::Up)
                 }
-                Class::Crop | Class::PitcherCrop => b.in_set(ground, &t.supports_crops),
+                // `CropBlock`/`PitcherCropBlock.mayPlaceOn` in 1.21.11:
+                // farmland, hardcoded (the `supports_crops` tag is gone; it
+                // held only farmland).
+                Class::Crop | Class::PitcherCrop => b.is_block(ground, b.named.farmland),
                 Class::DryVegetation => b.in_set(ground, &t.supports_dry_vegetation),
                 Class::LilyPad => {
                     let fluid = self.fluid_at(ground_pos);
@@ -473,11 +479,13 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             .unwrap_or(block);
         (head, body)
     }
-    /// `GrowingPlantBlock.canAttachTo` (kelp refuses `cannot_support_kelp`).
+    /// `GrowingPlantBlock.canAttachTo` in 1.21.11: kelp refuses magma blocks,
+    /// hardcoded (26.1 moved magma into the `cannot_support_kelp` tag, which
+    /// held only it).
     fn growing_plant_can_attach_to(&self, state: BlockStateId, attached: BlockStateId) -> bool {
         let b = self.b;
         if b.instance_of(state, Class::Kelp) || b.instance_of(state, Class::KelpPlant) {
-            !b.in_set(attached, &b.tags.cannot_support_kelp)
+            !b.is_block(attached, b.named.magma_block)
         } else {
             true
         }

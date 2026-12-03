@@ -2377,11 +2377,12 @@ pub fn sound_variants(s: Species) -> &'static [&'static str] {
 }
 /// A sound of the mob's `*_sound_variant` set (`Pig.getSoundSet`,
 /// `Wolf.getSoundSet`, `Cat.getSoundSet`, ...): `kind` is the sound's key
-/// (`ambient`, `hurt`, `step`, `growl`, `purreow`...). Babies use the species'
-/// baby set (cows have none); an adult's set is `entity.<species>.*` for
-/// `classic` and `entity.<species>_<variant>.*` otherwise, except the
-/// footsteps that every variant shares (not the cow's). None for a species
-/// without sound variants.
+/// (`ambient`, `hurt`, `step`, `growl`, `purreow`...). Babies use their
+/// variant set at the baby voice pitch: there are no `baby_{pig,wolf,cow,
+/// chicken,cat}` sound events in 1.21.9. An adult's set is
+/// `entity.<species>.*` for `classic` and `entity.<species>_<variant>.*`
+/// otherwise, except the footsteps that every variant shares (not the
+/// cow's). None for a species without sound variants.
 pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
     use std::{collections::HashMap, sync::Mutex};
     let species = m.species();
@@ -2399,9 +2400,9 @@ pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
         .and_then(|i| sound_variants(species).get(i as usize))
         .copied()
         .unwrap_or("classic");
-    let id = if m.is_baby() && species != Species::Cow {
-        format!("entity.baby_{name}.{kind}")
-    } else if variant == "classic" || (kind == "step" && species != Species::Cow) {
+    // Babies use their variant set at the baby voice pitch: there are no
+    // baby_{pig,wolf,cow,chicken,cat} sound events in 1.21.9.
+    let id = if variant == "classic" || (kind == "step" && species != Species::Cow) {
         format!("entity.{name}.{kind}")
     } else {
         format!("entity.{name}_{variant}.{kind}")

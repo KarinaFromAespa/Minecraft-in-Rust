@@ -4670,12 +4670,11 @@ impl Game<'_> {
                 if p.event == 2 {
                     self.remote_kinetic_hit(p.id);
                 }
-                // LocalPlayer.setPermissions also refreshes an open World Options screen.
+                // LocalPlayer.setPermissions.
                 if (24..=28).contains(&p.event)
                     && self.remote.as_ref().is_some_and(|r| r.entity_id == p.id)
                 {
                     self.ui.registries.permission = (p.event - 24) as u8;
-                    self.remote_world_options_permission(p.event >= 26);
                 }
                 // Player.handleEntityEvent 22 / 23: reduced debug info on / off.
                 if (22..=23).contains(&p.event)
@@ -4886,7 +4885,6 @@ impl Game<'_> {
             C::ChangeDifficulty(p) => {
                 self.ui.difficulty = p.difficulty.clamp(0, 3) as u8;
                 self.level.difficulty_locked = p.locked;
-                self.remote_world_options_difficulty(self.ui.difficulty, p.locked);
             }
             // ClientPacketListener.handleSetHealth: LocalPlayer.hurtTo.
             C::SetHealth(p) => {
@@ -8554,7 +8552,7 @@ impl Game<'_> {
             } else {
                 (result, changes)
             };
-            // AbstractCauldronBlock.useItemOn, either hand: CauldronInteractions
+            // AbstractCauldronBlock.useItemOn, either hand: CauldronInteraction
             // answers on the client as on the server and only the server acts,
             // so a bucket the cauldron takes is not used again (UseItem).
             let result = if result.consumes_action() || spectator {
@@ -8945,7 +8943,7 @@ impl Game<'_> {
         if self.remote_shift_down() && hands_full {
             return (InteractionResult::Pass, DryUse::default());
         }
-        // AbstractCauldronBlock.useItemOn (CauldronInteractions): a bucket,
+        // AbstractCauldronBlock.useItemOn (CauldronInteraction): a bucket,
         // bottle or dye the cauldron takes fills or lowers it, and the click
         // ends there instead of falling through to Item.use (which would
         // empty a water bucket into the face of the cauldron).
@@ -9002,7 +9000,7 @@ impl Game<'_> {
         })
     }
 
-    /// `AbstractCauldronBlock.useItemOn` (`CauldronInteractions`) on this
+    /// `AbstractCauldronBlock.useItemOn` (`CauldronInteraction`) on this
     /// client's level: the cauldron's new state and the sound it made, or
     /// None when the item passes and `Item.use` still has its turn. The
     /// interaction player is a copy: the hand and the inventory change only

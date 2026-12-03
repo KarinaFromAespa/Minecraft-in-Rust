@@ -647,8 +647,8 @@ enum Screen {
     Stats,
     /// The Advancements screen.
     Advancements,
-    /// WorldOptionsScreen (game/lan_screen.rs).
-    WorldOptions,
+    /// ShareToLanScreen (game/lan_screen.rs).
+    ShareToLan,
     /// Play with Friends, from the pause menu's Friends button
     /// (`friends_screen`, game/friends.rs).
     Friends,
@@ -694,7 +694,7 @@ impl Screen {
             Screen::Dead => "dead",
             Screen::Stats => "stats",
             Screen::Advancements => "advancements",
-            Screen::WorldOptions => "world_options",
+            Screen::ShareToLan => "share_to_lan",
             Screen::Friends => "friends",
             Screen::Social => "social",
             Screen::CommandBlock => "command_block",
@@ -2910,9 +2910,7 @@ struct Game<'a> {
     friends: Option<friends::Sharing>,
     /// The Social Interactions screen and the players whose chat is hidden (game/social.rs).
     social: social::Social,
-    world_options: Option<lan_screen::WorldOptions>,
-    /// Chat Settings opened from RestrictionsScreen: Done returns to World Options.
-    options_to_world_options: bool,
+    share_to_lan: Option<lan_screen::ShareToLan>,
     command_block_screen: Option<command_blocks::CommandBlockScreen>,
     block_editor: Option<block_editor::BlockEditScreen>,
     /// `StructureTemplateManager.structureRepository`: the templates in memory
@@ -6270,7 +6268,7 @@ impl Game<'_> {
             Screen::Stats => self.draw_stats(&mut batch),
             Screen::Advancements => self.draw_advancements(&mut batch),
             Screen::Mod => {}
-            Screen::WorldOptions => self.draw_world_options(&mut batch),
+            Screen::ShareToLan => self.draw_share_to_lan(&mut batch),
             Screen::Friends => self.draw_friends_screen(&mut batch),
             Screen::Social => self.draw_social_screen(&mut batch),
             Screen::ServerLinks => self.draw_server_links(&mut batch),
@@ -7885,7 +7883,7 @@ impl Game<'_> {
         None
     }
     /// The cauldron at `pos`, and whether water is above it
-    /// (`CauldronInteractions.isUnderWater`).
+    /// (`CauldronInteraction.isUnderWater`).
     pub(super) fn cauldron_at(
         &self,
         pos: [i32; 3],
@@ -8955,7 +8953,7 @@ impl Game<'_> {
             .player
             .as_ref()
             .map(|p| p.spawn_extra_particles_on_fall);
-        // Level.write saves the game rules (game_rules.dat) with the rest.
+        // Level.write saves the game rules (level.dat's `game_rules`) with the rest.
         self.level.game_rules = self.ui.rules.by_name();
         // PrimaryLevelData.setDifficulty: /difficulty and the options button change it.
         self.level.difficulty =
@@ -8963,7 +8961,6 @@ impl Game<'_> {
         self.level.time = self.world.game_time;
         self.level.weather = self.world.weather;
         self.level.day_time = self.world.day_time;
-        self.level.end_clock = Some(self.world.end_clock);
         // A server has no player of its own; `enter_guest` puts one in
         // `self.player` only while a command reads it.
         if self.player.is_none() && self.options.dedicated.is_some() {
@@ -9177,8 +9174,9 @@ impl Game<'_> {
         // Minecraft.doWorldLoad: the LevelLoadingScreen while single player's
         // server starts, with the server's chunk map and progress.
         if let Some(starting) = &self.integrated_starting {
-            // WorldOpenFlows.upgradeAndOpenWorld: the server's file fixers run on
-            // FileFixerProgressScreen, before the LevelLoadingScreen has progress.
+            // 1.21.11 has no file-fixing flow (`WorldOpenFlows.upgradeAndOpenWorld` is
+            // gone with it): the upgrade flag is never set, and the fixer screen below
+            // never shows. The upgrade handle still reports the datafix progress.
             let upgrade = starting.handle.upgrade();
             if upgrade.is_file_fixing() {
                 horizon_client::widgets::begin_screen(|| {
@@ -10556,9 +10554,6 @@ impl Game<'_> {
                         if self.screen == Screen::HudEditor {
                             self.hud_editor_drag();
                         }
-                        if self.screen == Screen::WorldOptions {
-                            self.world_options_drag();
-                        }
                         if self.screen == Screen::Creative {
                             let (_, oy) = Self::creative_origin(&b);
                             self.creative_screen.drag_scrollbar(self.cursor.1 - oy);
@@ -10717,9 +10712,6 @@ impl Game<'_> {
                     }
                     if self.screen == Screen::Stats && d != 0.0 {
                         self.stats_scroll(d);
-                    }
-                    if self.screen == Screen::WorldOptions && d != 0.0 {
-                        self.world_options_scroll(d);
                     }
                     if self.screen == Screen::ServerLinks && d != 0.0 {
                         self.server_links_scroll(d);
@@ -11040,8 +11032,8 @@ impl Game<'_> {
                         {
                             self.pause_click()?
                         }
-                        Screen::WorldOptions if pressed && button == MouseButton::Left => {
-                            self.world_options_click()
+                        Screen::ShareToLan if pressed && button == MouseButton::Left => {
+                            self.share_to_lan_click()
                         }
                         Screen::ServerLinks if pressed && button == MouseButton::Left => {
                             self.server_links_click()?
@@ -11066,9 +11058,6 @@ impl Game<'_> {
                         }
                         Screen::DialogWarning if pressed && button == MouseButton::Left => {
                             self.dialog_warning_click()?
-                        }
-                        Screen::WorldOptions if button == MouseButton::Left => {
-                            self.world_options_release()
                         }
                         Screen::Friends if pressed && button == MouseButton::Left => {
                             self.friends_screen_click()
@@ -11234,10 +11223,10 @@ impl Game<'_> {
                     }
                 }
                 WindowEvent::KeyboardInput { event, .. }
-                    if self.screen == Screen::WorldOptions
+                    if self.screen == Screen::ShareToLan
                         && !matches!(event.physical_key, PhysicalKey::Code(KeyCode::Escape)) =>
                 {
-                    self.world_options_key(&event)
+                    self.share_to_lan_key(&event)
                 }
                 WindowEvent::KeyboardInput { event, .. } if self.screen == Screen::Win => {
                     self.win_key(&event)?
@@ -12227,8 +12216,7 @@ impl<'a> Game<'a> {
             integrated: None,
             level_shapes: Default::default(),
             serving: None,
-            world_options: None,
-            options_to_world_options: false,
+            share_to_lan: None,
             command_block_screen: None,
             block_editor: None,
             structure_templates: HashMap::new(),

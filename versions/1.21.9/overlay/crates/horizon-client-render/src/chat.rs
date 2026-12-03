@@ -935,7 +935,9 @@ impl Chat {
             .min(self.lines_per_page(true));
         let top = chat_bottom - (shown as i32 + row) * entry_height;
         let mut prompt = prompt;
-        // ComponentRenderUtils.clipText.
+        // Clip to the chat width (1.21.9 has no `clipText` helper:
+        // no `ComponentRenderUtils` class, and no `clipText` on
+        // `StringWidget`; the clip itself stays).
         let mut width = 0.0;
         let fits = prompt
             .chars()
