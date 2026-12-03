@@ -2362,33 +2362,28 @@ pub fn saves_variant_name(s: Species) -> bool {
             | Species::ZombieNautilus
     )
 }
-/// The `*_sound_variant` registry of a species, in registry order.
+/// The `*_sound_variant` registry of a species, in registry order. Only
+/// wolves have one in 1.21.6 (`WolfSoundVariant`); pigs, cows, chickens and
+/// cats play their plain species sounds.
 pub fn sound_variants(s: Species) -> &'static [&'static str] {
     match s {
-        Species::Pig => &["big", "classic", "mini"],
-        Species::Cow => &["classic", "moody"],
-        Species::Chicken => &["classic", "picky"],
-        Species::Cat => &["classic", "royal"],
         Species::Wolf => &["angry", "big", "classic", "cute", "grumpy", "puglin", "sad"],
         _ => &[],
     }
 }
-/// A sound of the mob's `*_sound_variant` set (`Pig.getSoundSet`,
-/// `Wolf.getSoundSet`, `Cat.getSoundSet`, ...): `kind` is the sound's key
-/// (`ambient`, `hurt`, `step`, `growl`, `purreow`...). Babies use the species'
-/// baby set (cows have none); an adult's set is `entity.<species>.*` for
-/// `classic` and `entity.<species>_<variant>.*` otherwise, except the
-/// footsteps that every variant shares (not the cow's). None for a species
-/// without sound variants.
+/// A sound of the wolf's `WolfSoundVariant` set (`Wolf.getSoundSet` in 26.1;
+/// 1.21.6's variant is a flat record of six holders, with no baby/adult
+/// split and no step — babies use the same set at the baby voice pitch):
+/// `kind` is the sound's key (`ambient`, `hurt`, `step`, `growl`, `pant`...).
+/// The set is `entity.wolf.*` for `classic` and `entity.wolf_<variant>.*`
+/// otherwise, except the footsteps that every variant shares. None for a
+/// species without sound variants (only wolves have them in 1.21.6); the
+/// callers fall back to the plain species sound.
 pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
     use std::{collections::HashMap, sync::Mutex};
     let species = m.species();
     let name = match species {
-        Species::Pig => "pig",
-        Species::Cow => "cow",
-        Species::Chicken => "chicken",
         Species::Wolf => "wolf",
-        Species::Cat => "cat",
         _ => return None,
     };
     let variant = m
@@ -2397,9 +2392,9 @@ pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
         .and_then(|i| sound_variants(species).get(i as usize))
         .copied()
         .unwrap_or("classic");
-    let id = if m.is_baby() && species != Species::Cow {
-        format!("entity.baby_{name}.{kind}")
-    } else if variant == "classic" || (kind == "step" && species != Species::Cow) {
+    // Baby wolves use their variant set at the baby voice pitch: there are no
+    // baby_wolf sound events in 1.21.6 either.
+    let id = if variant == "classic" || kind == "step" {
         format!("entity.{name}.{kind}")
     } else {
         format!("entity.{name}_{variant}.{kind}")
