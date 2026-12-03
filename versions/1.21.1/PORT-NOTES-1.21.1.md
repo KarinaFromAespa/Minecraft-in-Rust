@@ -2599,3 +2599,27 @@ tree, all `RUSTFLAGS="-D warnings"`, `-j 1`, 0 errors
 --check` clean on all ten touched leaf files
 (`mobs.rs` deliberately not fmt-touched — it is a
 module parent).
+
+- **CI record.** Crate-tests run 47071374715 on
+  d2530098 FAILED — failure-identical to the main
+  baseline run 47071380856 on main 5165e7f3 (main
+  did not move during the batch). Both fail exactly
+  one job (`crate tests 1.21.1 (linux)`); the named
+  failing-test sets are identical (38 = 38, zero
+  differences either way; per-suite failed counts
+  10 + 3 + 4 + 21 on both). The branch passes more
+  tests than the baseline (protocol 426 vs 423,
+  world 447 vs 446, render 2059 vs 2058, client
+  1279 vs 1279, client-lib 2548 vs 2535 — all 18 new
+  pinning tests counted as passed). The defect-suite
+  job is success on both runs. Executed and passed
+  on CI for real: the item-71 skip tests (3), the
+  item-72 breeze tests (8), the item-74
+  ravager/riders tests (4), the item-75 fluid test
+  (1). The item-73 chest test and the item-74 roar
+  test report `ok` on CI but their assertions are
+  still unproven: the runner carries no prepared
+  1.21.1 resources (a neighbouring test is marked
+  `ignored, requires prepared vanilla resources in
+  .local/horizon-client`), so both tests' fixture
+  gates return early, exactly as locally.
