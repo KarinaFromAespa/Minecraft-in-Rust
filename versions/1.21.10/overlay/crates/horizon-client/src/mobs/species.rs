@@ -1572,11 +1572,18 @@ impl Def {
                         | S::Zoglin
                         | S::Wither
                 ),
-            // The `burn_in_daylight` entity type tag.
+            // Who burns in daylight in 1.21.10, verified against the
+            // vanilla jar: AbstractSkeleton's aiStep (skeleton, stray,
+            // bogged, wither skeleton), Zombie's aiStep gated on
+            // isSunSensitive (zombie, zombie villager, drowned — the
+            // drowned inherits both from Zombie; the husk returns
+            // false), and Phantom's aiStep. The zombie horse never
+            // calls it, and there is no `burn_in_daylight` entity
+            // tag in 1.21.10's data; the zombie nautilus does not
+            // exist in this version.
             burns_in_day: matches!(
                 s,
                 S::Zombie
-                    | S::ZombieHorse
                     | S::Drowned
                     | S::ZombieVillager
                     | S::Skeleton
@@ -1584,7 +1591,6 @@ impl Def {
                     | S::Bogged
                     | S::WitherSkeleton
                     | S::Phantom
-                    | S::ZombieNautilus
             ),
             undead,
             // `#can_breathe_under_water`, and the iron golem, whose

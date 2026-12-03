@@ -184,9 +184,8 @@ impl SessionLock {
         }
     }
 }
-/// Bring a world last saved by an older game version to the current format, as
-/// 26.3 does when it opens one: the file fixes and level.dat first
-/// (`FileFixerUpper`), then the DataFixers upgrades of every chunk, entity chunk,
+/// Bring a world last saved by an older game version to the current format:
+/// level.dat first, then the DataFixers upgrades of every chunk, entity chunk,
 /// POI chunk, player, saved data, advancements and statistics file. Vanilla runs
 /// the latter as it reads each file; Horizon runs them all on opening, which reads
 /// the same data, and region records still older in a world whose level.dat is
