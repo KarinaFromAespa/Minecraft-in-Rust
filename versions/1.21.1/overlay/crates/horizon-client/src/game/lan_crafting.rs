@@ -20,8 +20,9 @@ use horizon_client::{
 };
 use horizon_protocol::packets::play::{self, Clientbound as C};
 
-/// `AbstractContainerMenu.dropOrPlaceInInventory`: actual network disconnects
-/// drop inputs; a live close still returns them to the inventory.
+/// `AbstractContainerMenu.clearContainer` (`removed`): a dead or disconnected
+/// player drops the inputs; a live close returns them to the inventory
+/// (1.21.1 drops when the player is not alive or has disconnected).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum MenuRemoval {
     Live,
@@ -561,7 +562,7 @@ impl Game<'_> {
             }
             return;
         }
-        // AbstractFurnaceMenu.handlePlacement: the current furnace's slots,
+        // `RecipeBookMenu.handlePlacement`: the current furnace's slots,
         // rather than the separate crafting-table menu, own cooking inputs.
         let furnace = host.hub.guests[gi]
             .menu
@@ -1125,7 +1126,8 @@ impl Game<'_> {
     }
 
     /// `AbstractContainerMenu.clearContainer`: only input slots are removed;
-    /// `dropOrPlaceInInventory` chooses drops for a disconnected player.
+    /// a dead or disconnected player drops them, a live close returns them
+    /// to the inventory.
     pub(super) fn lan_crafting_removed(
         &mut self,
         host: &mut LanHost,
@@ -1439,6 +1441,204 @@ mod machine_recipe_placement_tests {
         assert!(
             failures.is_empty(),
             "actual registered PlaceRecipe furnace failures: {failures:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn h234_dead_guests_crafting_grids_drop_on_respawn() {
+        // `AbstractContainerMenu.clearContainer` (`removed`) in 1.21.1 drops a
+        // dead player's grids (the player is not alive); a live close returns
+        // them to the inventory. 1.21.2's `dropOrPlaceInInventory` drops only
+        // a removed or disconnected player, so a merely dead player's grids go
+        // back there — the 1.21.1 host must drop them when the dead player is
+        // removed at respawn (`PlayerList.respawn`).
+        let mut game = crate::game::native_machines::tests::server_game();
+        game.build_registries();
+        game.set_allow_commands(true);
+        game.block_ticks
+            .add_empty_chunk(ChunkPos::new(0, 0))
+            .unwrap();
+        assert!(game.run_command("fill 0 199 0 15 199 15 stone"));
+        assert!(game.world.loaded(8, 8));
+        game.lan_host(
+            crate::game::lan::LanSettings {
+                port: 0,
+                guest_commands: true,
+                force_game_mode: false,
+            },
+            NetConfig {
+                announce: false,
+                ..NetConfig::loopback(0, "machine-place-test".into(), 2)
+            },
+            HubConfig {
+                default_game_mode: 0,
+                guest_commands: true,
+                force_game_mode: false,
+                hardcore: false,
+                view_distance: 2,
+                simulation_distance: 2,
+                dimension: "minecraft:overworld".into(),
+                allow_flight: false,
+                seed: 0,
+                max_players: 2,
+                integrated: false,
+                levels: Default::default(),
+            },
+        )
+        .unwrap();
+        let (tx, _rx) = mpsc::channel();
+        let mut guest = Guest::new(
+            Joined {
+                conn: 2,
+                uuid: 234,
+                name: "RecipeGuest".into(),
+                properties: Vec::new(),
+                info: ClientInformation::new(2),
+                brand: "test".into(),
+                sender: PlayerSender::new(tx, Arc::default()),
+                latency: Arc::new(AtomicI32::new(0)),
+                address: "127.0.0.1:25565".parse().unwrap(),
+                expected: false,
+                configured: Default::default(),
+            },
+            2,
+            [8.5, 200.0, 8.5],
+            2,
+        );
+        guest.dimension = "minecraft:overworld".into();
+        guest.placed = true;
+        guest.loaded = true;
+        guest.selected = 1;
+        guest.permission = 2;
+        let mut host = game.lan.take().unwrap();
+        host.hub.guests.push(guest);
+        let planks = game
+            .stations()
+            .recipe_index
+            .first_display("minecraft:oak_planks")
+            .unwrap();
+        let command = |game: &mut Game<'_>, host: &mut LanHost, text: &str| {
+            assert!(
+                game.as_guest(host, 2, |g| g.run_command(text)).unwrap(),
+                "{text}"
+            );
+        };
+        let place = |game: &mut Game<'_>, host: &mut LanHost, container, recipe| {
+            game.lan_guest_packet(
+                host,
+                2,
+                Serverbound::PlaceRecipe(PlaceRecipe {
+                    container,
+                    recipe,
+                    use_max: false,
+                }),
+            );
+        };
+        let open = |game: &mut Game<'_>, host: &mut LanHost, pos| {
+            game.lan_guest_packet(
+                host,
+                2,
+                Serverbound::UseItemOn(UseItemOn {
+                    hand: 0,
+                    pos,
+                    face: 1,
+                    cursor: [0.5, 1.0, 0.5],
+                    inside: false,
+                    world_border: false,
+                    sequence: 234,
+                }),
+            );
+            assert!(host.hub.guest(2).unwrap().ack_up_to.get() >= 234);
+            host.play
+                .get(&2)
+                .and_then(|p| p.crafting.table.as_ref())
+                .map(|(window, ..)| *window)
+                .or_else(|| host.hub.guest(2).unwrap().menu.as_ref().map(|m| m.window))
+                .expect("actual table or machine window opened")
+        };
+        command(&mut game, &mut host, "recipe give @s minecraft:oak_planks");
+        command(
+            &mut game,
+            &mut host,
+            "item replace entity @s hotbar.0 with oak_log 3",
+        );
+        // A live close returns the inventory grid to the inventory.
+        place(&mut game, &mut host, 0, planks);
+        assert_eq!(
+            host.hub.guest(2).unwrap().craft_grid[0],
+            Some(ItemStack::new("minecraft:oak_log", 1))
+        );
+        game.lan_crafting_closed(&mut host, 2, Some(0));
+        assert_eq!(
+            host.hub.guest(2).unwrap().inventory[0]
+                .as_ref()
+                .unwrap()
+                .count,
+            3
+        );
+        assert!(
+            host.hub
+                .guest(2)
+                .unwrap()
+                .craft_grid
+                .iter()
+                .all(|s| s.is_none())
+        );
+        // Both grids hold a log now: the inventory's 2x2 and a table's.
+        place(&mut game, &mut host, 0, planks);
+        assert!(game.run_command("setblock 10 200 8 crafting_table"));
+        let window = open(&mut game, &mut host, [10, 200, 8]);
+        place(&mut game, &mut host, window, planks);
+        let (_, _, table, _) = host.play[&2].crafting.table.as_ref().unwrap();
+        assert_eq!(
+            table.slot(0),
+            Some(&ItemStack::new("minecraft:oak_planks", 4))
+        );
+        // Two sticks on the cursor, for the carried stack's own drop.
+        let gi = host.hub.guests.iter().position(|g| g.conn == 2).unwrap();
+        host.hub.guests[gi].carried = Some(ItemStack::new("minecraft:stick", 2));
+        // The guest dies with both grids full; the respawn removes the dead
+        // player, so the grids drop where the body fell instead of going back.
+        let drops_before = game.dropped.len();
+        let gi = host.hub.guests.iter().position(|g| g.conn == 2).unwrap();
+        host.hub.guests[gi].health = 0.0;
+        host.hub.guests[gi].dead = true;
+        game.guest_respawn(&mut host, 2);
+        let guest = host.hub.guest(2).unwrap();
+        assert!(!guest.dead);
+        assert!(guest.craft_grid.iter().all(|s| s.is_none()));
+        assert!(guest.craft_result.is_none());
+        assert!(guest.carried.is_none());
+        assert!(
+            host.play
+                .get(&2)
+                .and_then(|p| p.crafting.table.as_ref())
+                .is_none()
+        );
+        // One log stayed in the hotbar; the two placed logs did not come back.
+        assert_eq!(guest.inventory[0].as_ref().unwrap().count, 1);
+        let dropped: Vec<(&str, u32)> = game
+            .dropped
+            .iter()
+            .skip(drops_before)
+            .map(|e| (&*e.stack.item, e.stack.count))
+            .collect();
+        assert_eq!(
+            dropped
+                .iter()
+                .filter(|(item, _)| *item == "minecraft:oak_log")
+                .map(|(_, count)| count)
+                .sum::<u32>(),
+            2
+        );
+        assert_eq!(
+            dropped
+                .iter()
+                .filter(|(item, _)| *item == "minecraft:stick")
+                .map(|(_, count)| count)
+                .sum::<u32>(),
+            2
         );
     }
 }
