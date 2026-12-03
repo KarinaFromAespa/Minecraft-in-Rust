@@ -2623,3 +2623,109 @@ module parent).
   `ignored, requires prepared vanilla resources in
   .local/horizon-client`), so both tests' fixture
   gates return early, exactly as locally.
+
+## Rank 2, batch 14: items 76–80 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. All five
+ported, none no-change; rank 2 is 70/407. Verdicts
+and evidence live in
+`versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap` (the
+wind-charge 10-tick code cooldown in 1.21.1 vs
+none in 1.21.2; `hasBook` as item identity in
+1.21.1 vs component reads in 1.21.2;
+`setPoweredAndUpdate` absent in 1.21.1;
+`AbstractEquineModel` absent in 1.21.1 and
+`equippable` absent from its `DataComponents`;
+`handlePlacement` / `dropOrPlaceInInventory`
+absent in 1.21.1). Items 76 and 78 both touched
+`level/interact.rs` and `level/tests.rs`; the
+coordinator merged them three-way (`git
+merge-file` against the batch base, both clean)
+instead of copying one over the other, and
+verified both workers' tests survive in the
+merged files. Combined forced checks in a fresh
+assembled tree: `horizon-items` + `horizon-world`
++ `horizon-client --lib`, `horizon-client-lib
+--lib --tests`, `horizon-client --tests` — all
+0 errors / 0 warnings. `rustfmt --check` clean
+on all touched leaf files (the only diff is
+pre-existing drift in the untouched
+`boat_holder_movement_tests.rs`, which
+`lan_actions.rs` declares as a submodule).
+
+- **76 Bell / fence gate / wind charge / candle
+  — ported.** Two real gaps: the wind charge had
+  no 10-tick cooldown (1.21.1 sets it in code;
+  1.21.2 moved it to the `use_cooldown`
+  component, which does not exist in 1.21.1), and
+  candle wick smoke was only emitted by the
+  hand-snuff caller while vanilla `extinguish`
+  always smokes (wind-burst and splash-water
+  paths had none). Bell / fence-gate
+  `onExplosionHit` identical; `EntityRenderState`
+  / `LeashState` absent in 1.21.1. Two pinning
+  tests, CI-owed. Carried flags:
+  `WindChargeRenderer` tickCount<2 / camera
+  culling absent; other `*RenderState` comment
+  refs remain tree-wide; bell game-event source
+  entity lost.
+- **77 Lectern / books — ported.** `hasBook` is
+  item identity in 1.21.1 (signal and `stillValid`
+  now use it); a written book's name is its
+  non-blank title, a 1.21.1-only `getName`
+  override. The oriented `updateBelow` form was
+  deliberately NOT ported (1.21.1 has no
+  orientation system) — one more site for the
+  redstone-form audit item 67 flagged.
+  `BookEditScreen` / `PageButton` are menu
+  chrome / render-only. Three pinning tests,
+  CI-owed.
+- **78 Command block — ported.** `setPlacedBy`
+  sets powered directly (no condition check, no
+  tick); `setPoweredAndUpdate` is 1.21.2-only;
+  `useWithoutItem` is `sidedSuccess` (SUCCESS
+  client / CONSUME server); picked command blocks
+  keep `powered` / `conditionMet` in
+  block-entity data (1.21.1 strips only
+  `CustomName`). Three pinning tests, CI-owed (a
+  mechanics attempt against stray 1.21.7
+  resources failed the version-guarded fixture,
+  as expected). Carried flags:
+  `StructureBlock` / `JigsawBlock` share the
+  `sidedSuccess` delta — their own items;
+  `TestBlock` / `TestInstanceBlock` absent in
+  1.21.1.
+- **79 Horse — ported.** `anim()` rewritten to
+  1.21.1 `HorseModel.prepareMobModel` (head y/z
+  weighted forms, absolute front-leg offsets, no
+  baby branches); dispenser horse armor via
+  `DispenseItemBehavior$4` (Horse-only, tamed,
+  body empty, persistent, no equip sound) since
+  1.21.1 has no `equippable` component;
+  `mob_can_use_slot` fixed. `AbstractHorse`
+  server methods already matched. Six pinning
+  tests, CI-owed. Carried flags: saddle
+  dispensing (`$3`) and general armor dispensing
+  still unimplemented for 1.21.1;
+  `BABY_HORSE_LAND` absent in 1.21.1; dead copper
+  horse-armor data in `spawning.rs`.
+- **80 Menus — ported.** A dead guest's crafting
+  grids now drop on respawn (table grid + 2x2,
+  at the death position), per the 1.21.1
+  `clearContainer` rule (`dropOrPlaceInInventory`
+  is 1.21.2-only); live close still returns the
+  grids. Stale `handlePlacement` /
+  `dropOrPlaceInInventory` citations corrected
+  (1.21.1 inherits `RecipeBookMenu.handlePlacement`).
+  One pinning test, CI-owed (needs
+  `HORIZON_TEST_RESOURCES` on CI; an ignored ok
+  would be vacuous). Carried flags: station /
+  merchant / mount / lectern inputs on respawn
+  not cleared; tick-close carried stack for a
+  dead guest placed back instead of dropped;
+  station inputs on disconnect placed back.

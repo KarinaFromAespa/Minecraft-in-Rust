@@ -327,6 +327,31 @@
    "evidence": "No-change (jar-verified): FluidState.shouldRenderBackwardUpFace — 1.21.1 calls isSolidRender(BlockGetter, BlockPos), 1.21.2 the no-arg form; identical because no 1.21.1 block overrides hasDynamicShape (417 top-level block classes scanned), so the cache is always built and both read the cached flag; the tree's mesher already implements it exactly (3x3 above, !same && !solid). RenderSystem (63 methods) is the 1.21.2 GL-backend rework with zero gameplay effect and no tree counterpart (wgpu-based). 1 pinning test added (fluid top back face), CI-owed — lib test compile OOM-killed locally, correctly not recorded as passed. Carried flags: FlowingFluid.canPassThrough and LavaFluid.isFlammable/animateTick body-diffs belong to items 67/68/339 — flagged, not ported here.",
    "module": "crates/horizon-client-render/src/mesher/fluid.rs",
    "verdict": "no-change"
+  },
+  "76": {
+   "evidence": "Ported (jar-verified): 1.21.1 WindChargeItem.use sets a 10-tick code cooldown (getCooldowns().addCooldown(this, 10)); 1.21.2 has none — moved to the use_cooldown component, and UseCooldown does not exist in 1.21.1, so the data-driven path could never fire — cooldown added in creatures.rs. Vanilla AbstractCandleBlock.extinguish always emits per-count wick SMOKE, so smoke moved into extinguish_candle (wind-burst and splash-water paths had none). BellBlock/FenceGateBlock onExplosionHit identical; EntityRenderState/LeashState absent in 1.21.1 (added in 1.21.2) — port already 1.21.1-form; two stale comments fixed. 2 pinning tests (wind cooldown, candle smoke), CI-owed. Carried flags: WindChargeRenderer tickCount<2/camera culling absent; other *RenderState comment refs remain tree-wide; bell game-event source entity lost (sim.game_event model limitation).",
+   "module": "crates/horizon-client/src/game/wind.rs",
+   "verdict": "ported"
+  },
+  "77": {
+   "evidence": "Ported (jar-verified): 1.21.1 LecternBlockEntity.hasBook is pure item identity (is WRITABLE_BOOK || WRITTEN_BOOK) vs 1.21.2 component reads — lectern signal and stillValid now use it; WrittenBookItem.getName exists only in 1.21.1 (non-blank title else default name) — tooltip name_line now returns it. LecternBlock.updateBelow/changePowered oriented form NOT ported: 1.21.1 has no Orientation system at all (Orientation/ExperimentalRedstoneUtils absent) — one of the 14 oriented sites item 67 flagged for a dedicated redstone-form audit. BookEditScreen/PageButton are menu chrome/render-only. 3 pinning tests, CI-owed.",
+   "module": "crates/horizon-client/src/game/books.rs",
+   "verdict": "ported"
+  },
+  "78": {
+   "evidence": "Ported (jar-verified): 1.21.1 CommandBlock.setPlacedBy sets powered directly with no condition check and no scheduled tick; setPoweredAndUpdate does not exist in 1.21.1 (private 1.21.2 method); useWithoutItem returns sidedSuccess (SUCCESS client / CONSUME server) vs plain SUCCESS in 1.21.2; BlockEntity.removeComponentsFromTag strips only CustomName in 1.21.1 (1.21.2 also strips conditionMet/powered) — picked command blocks now keep powered/conditionMet. neighborChanged/tick/execute/markConditionMet already matched. 3 pinning tests, CI-owed (no prepared 1.21.1 resources on the VM; a mechanics attempt against stray 1.21.7 resources failed the version-guarded fixture, as expected). Carried flags: StructureBlock/JigsawBlock share the sidedSuccess delta — their own items; TestBlock/TestInstanceBlock absent in 1.21.1.",
+   "module": "crates/horizon-client/src/game/command_blocks.rs",
+   "verdict": "ported"
+  },
+  "79": {
+   "evidence": "Ported (jar-verified): AbstractEquineModel absent in 1.21.1 (1.21.2-only) — anim() rewritten to 1.21.1 HorseModel.prepareMobModel (head y/z weighted forms not lerps, absolute front-leg offsets, all baby branches removed; babies use the adult mesh with adult constants). Dispenser: no equippable component in 1.21.1 (DataComponents has 58 types, no EQUIPPABLE) — horse armor dispensed via DispenseItemBehavior$4 (Horse-only, tamed, body empty, persistent, no equip sound); mob_can_use_slot fixed (Horse alone true, default slot != BODY). AbstractHorse server methods already matched. 6 pinning tests, CI-owed. Carried flags: saddle dispensing ($3) and general armor dispensing (ArmorItem.dispenseArmor) still unimplemented for 1.21.1; BABY_HORSE_LAND sound id absent in 1.21.1; copper horse armor data dead in spawning.rs.",
+   "module": "crates/horizon-client/src/mobs/equine.rs",
+   "verdict": "ported"
+  },
+  "80": {
+   "evidence": "Ported (jar-verified): AbstractFurnaceMenu has no handlePlacement override in 1.21.1 (inherits RecipeBookMenu.handlePlacement) and no getResultSlot; dropOrPlaceInInventory absent in 1.21.1 — 1.21.1 clearContainer/removed drops iff !isAlive OR disconnected. Fix: a dead guest's crafting grids now drop on respawn (table grid + 2x2, via lan_crafting_removed Disconnected, at the death position); live close still returns grids. doClick has no canDropItems guard in 1.21.1 (Player.canDropItems absent; 1.21.2's returns true unconditionally — dead code). 1 pinning test, CI-owed (lib test compile OOMs on the VM; needs HORIZON_TEST_RESOURCES on CI, an ignored ok would be vacuous). Carried flags: station/merchant/mount/lectern inputs on respawn not cleared; tick-close carried stack for a dead guest placed back instead of dropped; station inputs on disconnect placed back.",
+   "module": "crates/horizon-client/src/game/lan_crafting.rs",
+   "verdict": "ported"
   }
  }
 }
