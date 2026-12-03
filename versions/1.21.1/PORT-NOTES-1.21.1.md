@@ -2747,3 +2747,146 @@ resources): both lectern tests, the wind-charge
 cooldown, the command-block placed test, and
 the death-drop grids test — their assertions
 remain CI-owed.
+
+## Rank 2, batch 17: items 91–95 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five ported,
+none no-change; rank 2 is 75/407 in this branch's
+ledger (85/407 once batches 15–16 land — this branch
+is based on `552dade6`, deliberately pre-wave-2:
+current main `6114e5e0` cannot compile 1.21.1, the
+second wave-2 breakage — see below). Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap`
+(`ObtainRaidLeaderBannerGoal` has only canUse/tick
+in 1.21.1 vs canContinueToUse/start/stop added in
+1.21.2; `FeatureFlags` has no `REDSTONE_EXPERIMENTS`
+in 1.21.1; `SeaPickleBlock.isValidBonemealTarget`
+is `iconst_1; ireturn` in 1.21.1;
+`SmithingTrimRecipe` has plain `Ingredient` fields
+in 1.21.1 vs `Optional<Ingredient>` in 1.21.2;
+`Biome` carries a `bipush 80` in 1.21.1).
+Combined forced checks in a fresh assembled tree:
+`horizon-items` + `horizon-world` + `horizon-client
+--lib`, `horizon-client-lib --lib --tests`,
+`horizon-client --tests` — all 0 errors / 0
+warnings. `rustfmt --check` clean on all touched
+leaf files.
+
+Base check: the branch is based on pre-wave-2 main
+`552dade6` because current main `6114e5e0` still
+cannot compile 1.21.1. The spike fix (wave 3,
+`beeefd93`) removed the E0583, but baseline run
+`47195309911` on `6114e5e0` failed at compile with
+14 errors and 0 tests ran: E0599 `bone_meal_features`
+(`level/bonemeal.rs:1245`, 7x) and E0609
+`bamboo_plantable_on` (`level/place.rs:415`, 7x).
+Mechanism, verified against the tree: wave-2 worker
+2 (`de110bb7`) removed `bone_meal_features` from the
+1.21.9 overlay's `live.rs` (the `#can_spawn_from_bone_meal`
+tag "1.21.11 does not have"), while the assembled
+`bonemeal.rs` (1.21.2 overlay copy, identical to
+commons) still calls it; and the assembled `place.rs`
+(1.21.6 / 1.21.11-final copy) references
+`bamboo_plantable_on`, which the assembled `data.rs`
+(1.21.2 overlay copy) lacks. At `552dade6` the
+assembly is consistent (place.rs does not reference
+the field; live.rs defines the method). The existing
+baseline run `47188878296` on `552dade6` (38
+pre-existing failures) is reused for this batch; no
+re-dispatch. The fix belongs to the E6 side, not
+this batch.
+
+Workers 92 and 94 were killed at spawn by a restart
+drain ("restart drain in progress; rejecting new
+submission"). Both replacements found the originals
+had in fact worked ~1h before the drain killed them
+(item 92: the full 887-line overlay `update.rs` +
+javap dumps; item 94: the three overlay files +
+javap evidence) and re-verified every claim against
+the jars instead of redoing the work blind; item 94's
+replacement fixed three defects the inherited work
+left behind (a borrow error in `crafting.rs`, a
+moved-value error in a stations test, rustfmt
+indentation). Lesson: a drain-killed worker's
+assembled-tree edits usually survive — check `diff
+-rq` against a fresh assembly before declaring work
+lost, and never respawn into a worktree whose
+predecessor may still be alive (both predecessors
+here were confirmed dead: the worktrees were clean
+apart from the inherited edits).
+
+- **91 Raider — ported.** `ObtainRaidLeaderBannerGoal`
+  rewritten to the 1.21.1 form: no
+  `canContinueToUse`/`start`/`stop`, no
+  `unreachable_banners` cache; `canUse` issues the
+  move and continuation is the Goal default. The
+  per-tick scan now uses vanilla's 16/8/16 box, the
+  matches-form wearing gate, and the recorded-leader
+  gate (`Raid.getLeader(wave)` null-or-dead); the
+  banner pickup drops the displaced head on a passing
+  roll. `Raider`/`HoldGroundAttackGoal` no-change.
+  3 pinning tests (2 pure, 1 fixture-gated, CI-owed).
+  Carried flags: leader-roll random stream (level vs
+  mob random); structure spawns never call finalize;
+  pickup distance approximation (1.414).
+- **92 Neighbour updates — ported.** New full-file
+  overlay `update.rs`: multi-neighbour updates draw
+  no random and build no Orientation (no
+  `REDSTONE_EXPERIMENTS` in 1.21.1); shape updates
+  have no wire early-return (no
+  `UPDATE_SKIP_SHAPE_UPDATE_ON_WIRE` in 1.21.1);
+  `addAndRun` logs the overflow once at max+1
+  (vanilla logs it in both versions; commons dropped
+  it silently). 2 pinning tests, fixture-gated
+  (vacuous locally — CI must execute). Carried
+  flags: `BlockStateBase` 1.21.2-only changes belong
+  to other modules; the overflow log is missing from
+  commons for 1.21.2 too.
+- **93 Bonemeal / plants — ported.** SeaPickle and
+  TallGrass validity is `true` in 1.21.1 (the gates
+  live in `performBonemeal`); GrassBlock bonemeal
+  uses `nextInt(10)`/`nextInt(8)`, no validity gate,
+  and the flower list's element 0. `MossyCarpetBlock`
+  is absent in 1.21.1 (new in 1.21.2 — report label
+  inverted); the port's arm is unreachable dead code.
+  New overlay `bonemeal.rs` + 2 pinning tests in
+  `growth_tests.rs`, fixture-gated (CI must run).
+  Carried flags: the flower branch is dead in 1.21.1
+  (`LiveFeatures::bone_meal` is built from the
+  `minecraft:can_spawn_from_bone_meal` tag, which
+  exists in neither version's data; vanilla uses
+  `BiomeGenerationSettings.getFlowerFeatures`) —
+  commons-level, outside overlay scope; flower
+  placement also uses the configured feature instead
+  of the inner placed feature.
+- **94 Smithing / trims — ported.** Trim/transform
+  recipes are the 1.21.1 form: plain `Ingredient`
+  fields, all three required, no `pattern` field on
+  trim recipes, pattern/material resolved from the
+  registries at assemble time; the random 1.21.2 demo
+  draw is a fixed `trim_result_item`.
+  `Ingredient::parse` handles bare `{"item":…}` /
+  `{"tag":…}` objects (1.21.1 `Ingredient$Value`).
+  TrimPattern, EnchantmentMenu,
+  PatchedDataComponentMap, EnchantingTableBlock
+  no-change (jar-verified). 4 pinning tests in
+  `stations.rs` (incl. exact 1.21.1 jar recipe JSON).
+  Carried flags: none outside this item.
+- **95 Biome — ported.** The whole delta is the
+  sea-level parameter: 1.21.1 hardcodes threshold 80,
+  1.21.2 uses `seaLevel + 17`. The port used the
+  1.21.2 form (Overworld correct by accident; Nether
+  and End wrong). Single-point fork of
+  `biome_temperature.rs`: `height_adjusted` uses
+  fixed `start = 80`. 2 pinning tests, executed
+  locally (3 passed incl. the pre-existing cache
+  test). Carried flags: stale `sea_level + 17`
+  comment in `horizon-client-render/src/biome.rs:136`
+  (comment-only); `precipitation_info` freezes only
+  source water vs vanilla any WATER + LiquidBlock
+  (unverified, needs a harness).
