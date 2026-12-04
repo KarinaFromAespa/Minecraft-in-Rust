@@ -315,7 +315,8 @@ pub const UNDERLINE: &str = "§n";
 pub const GREEN: &str = "§a";
 pub const RED: &str = "§c";
 
-/// `DebugEntryLookingAtState.extractInfo`: the underlined heading with the
+/// `DebugScreenOverlay`'s looking-at block section (1.21.11 split it into
+/// `DebugEntryLookingAtBlock.display`): the underlined heading with the
 /// position, the state's registered name, then one line per property
 /// (`true` green, `false` red).
 pub fn state_lines<'a>(
@@ -339,7 +340,8 @@ pub fn state_lines<'a>(
     out
 }
 
-/// `DebugEntryLookingAt.addTagEntries`: `#` and each tag holding `id`.
+/// `DebugScreenOverlay`'s looking-at tag lines (1.21.11 split them into
+/// `DebugEntryLookingAtBlock.display`): `#` and each tag holding `id`.
 /// Vanilla walks a hash set; these are sorted, so the order holds still.
 pub fn tag_lines<'a>(
     tags: impl IntoIterator<Item = (&'a String, &'a std::collections::HashSet<String>)>,
@@ -436,23 +438,17 @@ pub fn gpu_line(utilization: f64) -> String {
     }
 }
 
-/// `DebugEntrySoundMood`: `Library.getChannelDebugString` and the mood.
+/// `DebugEntrySoundMood`: `Library.getDebugString` and the mood, joined by
+/// two spaces (`"  (Mood %d%%)"`).
 pub fn sound_mood_line(used: [usize; 2], max: [usize; 2], mood: f32) -> String {
     format!(
-        "Sounds: {}/{} + {}/{} (Mood {}%)",
+        "Sounds: {}/{} + {}/{}  (Mood {}%)",
         used[0],
         max[0],
         used[1],
         max[1],
         (mood * 100.0).round() as i32
     )
-}
-
-/// `DebugEntrySoundCache`: the decoded buffers and their size, in MiB
-/// rounded up.
-pub fn sound_cache_line(buffers: usize, bytes: usize) -> String {
-    let mib = (bytes as f64 / 1024.0 / 1024.0).ceil() as i64;
-    format!("Sound cache: {buffers} buffers, {mib} MiB")
 }
 
 /// `DebugEntryLight` without the server's values
@@ -534,21 +530,22 @@ impl MemoryMeter {
     }
 }
 
-/// `DebugEntryMemory`'s three lines.
+/// `DebugEntryMemory`'s three lines. 1.21.8 labels the units MB (26.1's
+/// MiB); both divide by 1024 twice (`bytesToMegabytes` is a misnomer).
 pub fn memory_lines(m: ProcessMemory, rate: i64) -> [String; 3] {
-    let mib = |bytes: u64| bytes / 1024 / 1024;
+    let mb = |bytes: u64| bytes / 1024 / 1024;
     [
         format!(
-            "Mem: {:2}% {:03}/{:03}MiB",
+            "Mem: {:2}% {:03}/{:03}MB",
             m.used * 100 / m.max,
-            mib(m.used),
-            mib(m.max)
+            mb(m.used),
+            mb(m.max)
         ),
-        format!("Allocation rate: {:03}MiB/s", rate / 1024 / 1024),
+        format!("Allocation rate: {:03}MB/s", rate / 1024 / 1024),
         format!(
-            "Allocated: {:2}% {:03}MiB",
+            "Allocated: {:2}% {:03}MB",
             m.allocated * 100 / m.max,
-            mib(m.allocated)
+            mb(m.allocated)
         ),
     ]
 }
@@ -669,24 +666,20 @@ mod tests {
         assert_eq!(gpu_line(130.0), "GPU: §c100%");
         assert_eq!(
             sound_mood_line([3, 1], [247, 8], 0.256),
-            "Sounds: 3/247 + 1/8 (Mood 26%)"
+            "Sounds: 3/247 + 1/8  (Mood 26%)"
         );
-        assert_eq!(
-            sound_cache_line(12, 3 * 1024 * 1024 + 1),
-            "Sound cache: 12 buffers, 4 MiB"
-        );
-        let mib = 1024 * 1024;
+        let mb = 1024 * 1024;
         let memory = ProcessMemory {
-            used: 512 * mib,
-            allocated: 900 * mib,
-            max: 16384 * mib,
+            used: 512 * mb,
+            allocated: 900 * mb,
+            max: 16384 * mb,
         };
         assert_eq!(
-            memory_lines(memory, 40 * mib as i64),
+            memory_lines(memory, 40 * mb as i64),
             [
-                "Mem:  3% 512/16384MiB".to_owned(),
-                "Allocation rate: 040MiB/s".to_owned(),
-                "Allocated:  5% 900MiB".to_owned(),
+                "Mem:  3% 512/16384MB".to_owned(),
+                "Allocation rate: 040MB/s".to_owned(),
+                "Allocated:  5% 900MB".to_owned(),
             ]
         );
         let status = "Name:\thorizon\nVmRSS:\t  2048 kB\nRssAnon:\t  1024 kB\n";
@@ -725,7 +718,7 @@ mod tests {
         d.line("Integrated server @ 6.6/50.0 ms, 28 tx, 492 rx");
         d.group("position", lines(&["XYZ: 1 / 2 / 3", "Block: 1 2 3 [1 2 3]"]));
         d.right();
-        d.group("memory", lines(&["Mem: 25% 1046/4096MiB"]));
+        d.group("memory", lines(&["Mem: 25% 1046/4096MB"]));
         d.line(String::new());
         d.group(
             "system",
@@ -749,7 +742,7 @@ mod tests {
         assert_eq!(
             right,
             lines(&[
-                "Mem: 25% 1046/4096MiB",
+                "Mem: 25% 1046/4096MB",
                 "",
                 "CPU: 12x Ryzen",
                 "Display: 854x709 (NVIDIA)",

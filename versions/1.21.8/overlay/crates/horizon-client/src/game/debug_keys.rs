@@ -110,7 +110,7 @@ impl Game<'_> {
             self.screen,
             Screen::Chat
                 | Screen::Options
-                | Screen::WorldOptions
+                | Screen::ShareToLan
                 | Screen::CommandBlock
                 | Screen::BlockEditor
         ) || self.sign_edit.is_some()
@@ -247,8 +247,10 @@ impl Game<'_> {
             self.send(Serverbound::PingRequest(Ping { time }));
         }
     }
-    /// The overlay's chart lines (`DebugScreenOverlay`'s "Debug charts").
-    pub(super) fn debug_chart_lines(&self) -> [String; 3] {
+    /// The overlay's chart lines (`DebugScreenOverlay`'s "Debug charts"):
+    /// all three charts on one line, then the lightmap chart and the
+    /// edit hint.
+    pub(super) fn debug_chart_lines(&self) -> [String; 2] {
         let keys = &self.settings.keys;
         let modifier = keys.get("key.debug.modifier");
         let prefix = if modifier == "key.keyboard.unknown" {
@@ -274,22 +276,18 @@ impl Game<'_> {
         let c = &self.debug_charts;
         [
             format!(
-                "Debug charts: {}; {};",
+                "Debug charts: {}; {}; {}",
                 chart("key.debug.profilingChart", "Profiler", false),
                 chart(
                     "key.debug.fpsCharts",
-                    if remote { "fps" } else { "fps + tps" },
+                    if remote { "FPS" } else { "FPS + TPS" },
                     c.fps
                 ),
-            ),
-            format!(
-                "{}; {}",
                 chart(
                     "key.debug.networkCharts",
                     if remote { "Bandwidth + Ping" } else { "Ping" },
-                    c.network
+                    c.network,
                 ),
-                chart("key.debug.lightmapTexture", "Lightmap", c.lightmap),
             ),
             // 1.21.8's footer; 1.21.9 says "To edit: press F3 + F6" here
             // instead (its debug options screen, gone in 1.21.8).
@@ -358,15 +356,6 @@ impl Game<'_> {
                 scale, scale,
             )]));
             draws.extend(charts);
-            if self.debug_charts.lightmap
-                && let Some(r) = &self.renderer
-            {
-                draws.extend(horizon_client::debug_chart::lightmap(
-                    &r.lightmap_pixels,
-                    width,
-                    height,
-                ));
-            }
             draws.push(hud_layout::GuiDraw::Pop);
         }
         hud_layout::paint(batch, atlas, &draws);
@@ -761,10 +750,6 @@ impl Game<'_> {
             }
             DebugAction::NetworkCharts => {
                 self.debug_charts.toggle_network(&mut self.debug);
-                true
-            }
-            DebugAction::LightmapTexture => {
-                self.debug_charts.toggle_lightmap(&mut self.debug);
                 true
             }
             // Horizon's own: a repro recording for a bug report (game/repro.rs).

@@ -37,6 +37,20 @@ impl LoomState {
     fn row_for(&self, offs: f32) -> usize {
         ((offs * self.offscreen_rows() as f32 + 0.5) as i32).max(0) as usize
     }
+    /// `LoomScreen.renderBg`: the mouse over the scroller's thumb (12 wide,
+    /// 15 tall, at x 119 and y 13 + the scrolled offset). 1.21.8 checks
+    /// only the thumb; 26.1 checked the whole 56-tall track and gated on
+    /// `isScrollBarActive`. (The pointing-hand request itself awaits the
+    /// cursor-API backport: `widgets::request_cursor` is not in the 1.21.8
+    /// chain yet.)
+    ///
+    /// Test-only for now: the production caller (the scrollbar drag) waits
+    /// on the cursor-plumbing backport.
+    #[cfg(test)]
+    fn thumb_hovered(&self, local: (f32, f32)) -> bool {
+        let y = 13.0 + (41.0 * self.scroll) as i32 as f32;
+        inside(local, 119.0, y, 12.0, 15.0)
+    }
 }
 
 const BUTTON: f32 = 14.0;
@@ -309,7 +323,7 @@ impl Game<'_> {
         }
         tooltip
     }
-    /// `LoomScreen.extractBackground` after the background (the verified
+    /// `LoomScreen.renderBg` after the background (the verified
     /// `screen_layout::loom`). 1.21.8 shows no tooltip for a hovered
     /// pattern (the pattern-name tooltip came in 1.21.9), so this always
     /// returns `None`; the return shape is shared with `paint_screen`.
@@ -377,5 +391,25 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(l.offscreen_rows(), 0);
+    }
+    #[test]
+    fn only_the_thumb_hover_asks_for_the_hand() {
+        let l = LoomState {
+            scroll: 0.0,
+            ..Default::default()
+        };
+        // The thumb at rest: x 119..131, y 13..28.
+        assert!(l.thumb_hovered((125.0, 20.0)));
+        assert!(!l.thumb_hovered((118.0, 20.0)));
+        // The track below the thumb is not the thumb (26.1 hovered the
+        // whole 56-tall track).
+        assert!(!l.thumb_hovered((125.0, 40.0)));
+        // Fully scrolled, the thumb sits at y 54..69.
+        let l = LoomState {
+            scroll: 1.0,
+            ..Default::default()
+        };
+        assert!(l.thumb_hovered((125.0, 60.0)));
+        assert!(!l.thumb_hovered((125.0, 20.0)));
     }
 }

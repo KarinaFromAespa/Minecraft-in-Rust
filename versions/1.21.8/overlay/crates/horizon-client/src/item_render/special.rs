@@ -1,6 +1,6 @@
 //! `SpecialModelRenderer`s: items drawn with entity models (chests, shulker
-//! boxes, banners, heads, shields, tridents, decorated pots, conduits, bells,
-//! books and copper golem statues). Each renders its model at the layer pose
+//! boxes, banners, heads, shields, tridents, decorated pots, conduits and
+//! copper golem statues). Each renders its model at the layer pose
 //! as vanilla's `render` does (no block-entity placement transform) and
 //! reports `getExtents` over the same posed parts.
 use super::{Foil, ItemQuad, ItemRenderer, ItemSink, SpecialHost, argb};
@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::{collections::HashMap, f32::consts::PI, path::Path};
 
 /// Entity model layers the special renderers bake (`ModelLayers`).
-const LAYERS: [(&str, &str); 22] = [
+const LAYERS: [(&str, &str); 21] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
@@ -27,7 +27,6 @@ const LAYERS: [(&str, &str); 22] = [
     ("dragon", "minecraft:dragon_skull#main"),
     ("piglin", "minecraft:piglin_head#main"),
     ("player", "minecraft:player_head#main"),
-    ("bell", "minecraft:bell#main"),
     ("book", "minecraft:book#main"),
     ("conduit_shell", "minecraft:conduit#shell"),
     ("decorated_pot_base", "minecraft:decorated_pot_base#main"),
@@ -184,13 +183,6 @@ fn child<'a>(part: &'a ModelPart, name: &str) -> Option<&'a ModelPart> {
     part.child(name)
 }
 
-/// A texture identifier relative to `textures/` (`minecraft:entity/x` or a
-/// full `minecraft:textures/entity/x.png`) as its atlas sprite name.
-fn texture_sprite(id: &str) -> String {
-    let path = id.strip_prefix("minecraft:").unwrap_or(id);
-    let path = path.strip_prefix("textures/").unwrap_or(path);
-    path.strip_suffix(".png").unwrap_or(path).to_owned()
-}
 fn mapped(directory: &str, id: &str) -> String {
     format!(
         "entity/{directory}/{}",
@@ -202,14 +194,6 @@ fn dye(name: &str) -> u32 {
     0xFF00_0000 | crate::banner::dye_rgb(name)
 }
 
-/// The chest model of a chest type, with `ChestModel.setupAnim(openness)`.
-fn chest_model(chest_type: &str) -> &'static str {
-    match chest_type {
-        "left" => "double_chest_left",
-        "right" => "double_chest_right",
-        _ => "chest",
-    }
-}
 fn skull_layer(kind: &str) -> &'static str {
     match kind {
         "skeleton" => "skeleton",
@@ -298,21 +282,6 @@ fn book_pose(openness: f32, flip1: f32, flip2: f32) -> impl Fn(&str, &mut [f32; 
         _ => {}
     }
 }
-/// `CopperGolemStatueModel.setupAnim`.
-fn statue_pose(name: &str, p: &mut [f32; 9]) {
-    if name == "root" {
-        p[1] = 0.0;
-        p[5] = PI;
-    }
-}
-fn statue_layer(pose: &str) -> &'static str {
-    match pose {
-        "running" => "copper_golem_running",
-        "sitting" => "copper_golem_sitting",
-        "star" => "copper_golem_star",
-        _ => "copper_golem",
-    }
-}
 
 /// `SpecialModelRenderer.getExtents`.
 pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3> {
@@ -324,27 +293,15 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
         }
     };
     match &model.kind {
-        SpecialKind::Bell => add("bell", &none),
         SpecialKind::Banner { .. } => {
             // `BannerRenderer.getExtents`: the standing models only.
             add("standing_banner", &none);
             add("standing_banner_flag", &flag_pose);
         }
-        SpecialKind::Book {
-            open_angle,
-            page1,
-            page2,
-        } => add(
-            "book",
-            &book_pose(open_angle * (PI / 180.0), *page1, *page2),
-        ),
         SpecialKind::Conduit => add("conduit_shell", &none),
-        SpecialKind::Chest {
-            openness,
-            chest_type,
-            ..
-        } => add(chest_model(chest_type), &chest_pose(*openness)),
-        SpecialKind::CopperGolemStatue { pose, .. } => add(statue_layer(pose), &statue_pose),
+        // 1.21.8's chest codec holds only `texture` and `openness` (the
+        // 26.x `chest_type` is gone); a chest item always renders single.
+        SpecialKind::Chest { openness, .. } => add("chest", &chest_pose(*openness)),
         SpecialKind::DecoratedPot => {
             if let Some(base) = renderer.part("decorated_pot_base") {
                 // `neck`, `top` and `bottom` are posed from an identity stack.
@@ -355,7 +312,6 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
                 }
             }
         }
-        SpecialKind::EndCube { .. } => {}
         SpecialKind::Head {
             kind, animation, ..
         } => add(skull_layer(kind), &skull_pose(kind, *animation)),
@@ -441,7 +397,7 @@ pub(super) fn submit_banner_result(
             draw(flag, "root", pose, &flag_pose, r, color, Foil::None, sink);
         }
     };
-    part("entity/banner/banner_base", argb(-1));
+    part("entity/banner_base", argb(-1));
     part("entity/banner/base", dye(base));
     for (texture, color) in layers.iter().take(16) {
         part(texture, dye(color));
@@ -462,7 +418,7 @@ pub(super) fn submit_book(
     let (Some(book), Some(r)) = (
         renderer.part("book"),
         sprites
-            .get("entity/enchantment/enchanting_table_book")
+            .get("entity/enchanting_table_book")
             .copied(),
     ) else {
         return;
@@ -491,18 +447,6 @@ pub(super) fn submit(
         }
     };
     match &model.kind {
-        SpecialKind::Bell => part("bell", &none, "entity/bell/bell_body", white, Foil::None),
-        SpecialKind::Book {
-            open_angle,
-            page1,
-            page2,
-        } => part(
-            "book",
-            &book_pose(open_angle * (PI / 180.0), *page1, *page2),
-            "entity/enchantment/enchanting_table_book",
-            white,
-            Foil::None,
-        ),
         SpecialKind::Conduit => {
             part(
                 "conduit_shell",
@@ -512,28 +456,21 @@ pub(super) fn submit(
                 Foil::None,
             );
         }
-        SpecialKind::Chest {
-            texture,
-            openness,
-            chest_type,
-        } => part(
-            chest_model(chest_type),
+        // 1.21.8's chest codec holds only `texture` and `openness`; a
+        // chest item always renders single (`ModelLayers.CHEST`).
+        SpecialKind::Chest { texture, openness } => part(
+            "chest",
             &chest_pose(*openness),
             &mapped("chest", texture),
             white,
             Foil::None,
         ),
-        SpecialKind::ShulkerBox { texture, openness } => part(
+        SpecialKind::ShulkerBox {
+            texture, openness, ..
+        } => part(
             "shulker_box",
             &shulker_pose(*openness),
             &mapped("shulker", texture),
-            white,
-            Foil::None,
-        ),
-        SpecialKind::CopperGolemStatue { texture, pose: p } => part(
-            statue_layer(p),
-            &statue_pose,
-            &texture_sprite(texture),
             white,
             Foil::None,
         ),
@@ -577,17 +514,15 @@ pub(super) fn submit(
             let foil = if has_foil { Foil::Standard } else { Foil::None };
             part("trident", &none, "entity/trident/trident", white, foil);
         }
-        SpecialKind::Banner { color, wall } => {
-            let (main, flag) = if *wall {
-                ("wall_banner", "wall_banner_flag")
-            } else {
-                ("standing_banner", "standing_banner_flag")
-            };
-            part(main, &none, "entity/banner/banner_base", white, Foil::None);
+        // 1.21.8's banner codec holds only `color`; a banner item is
+        // always standing (`BannerRenderer.submitBanner` at angle 0).
+        SpecialKind::Banner { color } => {
+            let (main, flag) = ("standing_banner", "standing_banner_flag");
+            part(main, &none, "entity/banner_base", white, Foil::None);
             part(
                 flag,
                 &flag_pose,
-                "entity/banner/banner_base",
+                "entity/banner_base",
                 white,
                 Foil::None,
             );
@@ -609,10 +544,14 @@ pub(super) fn submit(
             let patterns = pattern_layers(&argument["minecraft:banner_patterns"]);
             let base_color = argument["minecraft:base_color"].as_str();
             let has_patterns = !patterns.is_empty() || base_color.is_some();
+            // `ModelBakery.SHIELD_BASE` / `NO_PATTERN_SHIELD`: 1.21.8 keeps
+            // them at `textures/entity/shield_base.png` and
+            // `textures/entity/shield_base_nopattern.png`; 26.x moved them
+            // under `entity/shield/`.
             let base = if has_patterns {
-                "entity/shield/shield_base"
+                "entity/shield_base"
             } else {
-                "entity/shield/shield_base_nopattern"
+                "entity/shield_base_nopattern"
             };
             // Only the base plate foils: `renderPatterns` draws it through
             // the foil buffer, and `renderPatternLayer` draws the base
@@ -659,9 +598,6 @@ pub(super) fn submit(
                 }
             }
         }
-        // `EndCubeSpecialRenderer` draws the end portal/gateway effect; no
-        // bundled item uses it.
-        SpecialKind::EndCube { .. } => {}
     }
 }
 
@@ -688,10 +624,6 @@ mod tests {
     }
     #[test]
     fn texture_ids_map_to_sprites() {
-        assert_eq!(
-            texture_sprite("minecraft:textures/entity/copper_golem/copper_golem.png"),
-            "entity/copper_golem/copper_golem"
-        );
         assert_eq!(
             mapped("chest", "minecraft:christmas"),
             "entity/chest/christmas"
@@ -766,8 +698,8 @@ mod tests {
         let renderer = ItemRenderer::load_with_library(&root, library).unwrap();
         let _ = std::fs::remove_dir_all(&root);
         let textures = [
-            "entity/shield/shield_base",
-            "entity/shield/shield_base_nopattern",
+            "entity/shield_base",
+            "entity/shield_base_nopattern",
             "entity/shield/base",
             "entity/shield/stripe_bottom",
         ];
@@ -824,7 +756,7 @@ mod tests {
         assert_eq!(
             drawn(banner.clone(), true),
             [
-                ("entity/shield/shield_base", Foil::Standard),
+                ("entity/shield_base", Foil::Standard),
                 ("entity/shield/base", Foil::None),
                 ("entity/shield/stripe_bottom", Foil::None),
             ]
@@ -832,14 +764,14 @@ mod tests {
         assert_eq!(
             drawn(banner, false),
             [
-                ("entity/shield/shield_base", Foil::None),
+                ("entity/shield_base", Foil::None),
                 ("entity/shield/base", Foil::None),
                 ("entity/shield/stripe_bottom", Foil::None),
             ]
         );
         assert_eq!(
             drawn(Value::Null, true),
-            [("entity/shield/shield_base_nopattern", Foil::Standard)]
+            [("entity/shield_base_nopattern", Foil::Standard)]
         );
     }
     /// `PlayerHeadSpecialRenderer.render` of a head whose profile has no skin
