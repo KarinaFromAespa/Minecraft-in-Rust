@@ -169,7 +169,8 @@ When that happens, progress decides, not arrival order.
 - Anything needing the owner's decision: E5 template choice (fix queue item 5),
   sweep-fix scope (item 7), propagation calls (item 8). Bring these to the parent.
 - Realms work anywhere (deferred Nov 28). Kestrel (stopped Nov 14 — do not touch).
-- Merges, docs sync, releases — the parent's job only.
+- Merges and docs sync of YOUR OWN work are part of your job (see "Merging").
+  Releases are the parent's job — do not cut a release.
 - Work already merged on main (check git first).
 
 ## Live claims
