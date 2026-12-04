@@ -89,7 +89,7 @@ own branch, never another agent's.
 2. MERGE `--no-ff` and push to main. If the push is rejected (another agent
    merged first), pull --rebase, re-verify, push again. NEVER force-push main.
 3. PARALLEL BATCHES merge in batch order (lower batch first). If a later
-   batch finishes first, it WAITS: its claim stays active until the earlier
+   batch finishes first, it WAITS: its claim stays $until the earlier
    batch merges, then it rebases onto the new main, re-syncs ledger +
    PORT-NOTES from main, re-runs CI, and merges. Do not merge out of order —
    the ledger and the README total would be wrong.
@@ -153,8 +153,8 @@ Pick work there, register the claim here.
 |---|---|---|---|---|---|---|---|
 | batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 11:32 | active, items 102+105 committed (f6f375fc, 7e9e3764); items 101/103/104 in flight |
 | wave4-coord | subagent of Butler (c23dab59) | E6 wave 4 (1.21.7) continuation — collect + CI | fix/e6-rebase-propagation | ~/workspace/mcir-work/fix-e6-rebase-propagation | Dec 4 07:10 | Dec 4 11:24 | active, 205/205 units collected (5/5 slices); spike + dedup fixes in; full cargo check hit horizon-client build.rs failure (creatures.rs token parse), diagnosing |
-| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | active |
-| batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 11:23 | active |
+| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | $|
+| batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 13:07 | active, workers drain-killed, recovering + respawning |
 
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
