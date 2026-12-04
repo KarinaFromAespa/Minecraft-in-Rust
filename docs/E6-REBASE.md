@@ -98,9 +98,9 @@ These are verified splits, not guesses — each mixes shared and specific parts,
 
 | Unit | Item | The split |
 |---|---|---|
-| 2e3435dd | 39 | 104-entry `DATA_COMPONENT_TYPES` list is 1.21.11-specific; the framed-needle owner fallback is shared. Needs splitting. |
-| 93827f03 | 15 | Four unrelated sub-changes (prediction teleport removal, squid baby dims, end-flash clock, signed-command chat gate); no version boundary in the diff/TRIAGE. |
-| a232303d | 20 | Baby-villager type box at getAgeScale 0.5 + finalizeSpawn biome typing; needs jar checks per version. |
+| 2e3435dd | 39 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): framed-needle owner fallback ported to 1.21.5–1.21.10 (NeedleDirectionHelper entity-representation fallback in all six jars); 104-entry `DATA_COMPONENT_TYPES` list NOT ported — all six E6 jars register the same 96 types (1.21.11's 104 = 96 + 8 new ones). 1.21.6/1.21.7/1.21.9 overlays still carry stale 116/122/116-entry lists (missing `map_color`) — recorded, not fixed here. |
+| 93827f03 | 15 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): (a) prediction teleport removal and (b) squid baby dims via `Baby::Scale` ported to 1.21.5–1.21.10 (no `onTeleport`/`lastTeleportSequence`, no squid `getDefaultDimensions`/`BABY_DIMENSIONS` in any E6 jar); (c) end-flash clock on game time and (d) signed-command chat gate ported to 1.21.9/1.21.10 ONLY (`EndFlashState` / `openSignedCommandSendConfirmationWindow` exist only there); lunge renames ported NOWHERE (no spear/lunge in any E6 jar). |
+| a232303d | 20 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): baby-villager type box at getAgeScale 0.5, villager finalizeSpawn biome typing (command/egg/spawner/dispenser only), and `VillagerDataFinalized` write removal ported to 1.21.5–1.21.10 (no `Villager.getDefaultDimensions`/`BABY_DIMENSIONS`/`DATA_VILLAGER_DATA_FINALIZED` in any E6 jar; villager finalizeSpawn bytecode identical in all six); zombie-villager gate NOT ported — 1.21.5–1.21.8 type unconditionally at finalizeSpawn, 1.21.9/1.21.10 set the type at construction (`initializeVillagerData`). |
 | 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. |
 | e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. |
 | d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. |
