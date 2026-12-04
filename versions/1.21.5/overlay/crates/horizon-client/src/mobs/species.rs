@@ -498,7 +498,10 @@ pub const ALL: &[Def] = &[
             "entity.squid.death"
         ],
         None,
-        Baby::Abs(0.5, 0.5, 0.37)
+        // Squid has no `getDefaultDimensions` override in 1.21.5 (no
+        // `BABY_DIMENSIONS`): a baby squid is the type dims scaled by
+        // `getAgeScale` (0.5).
+        Baby::Scale(0.5, None)
     ),
     def!(
         GlowSquid,
@@ -512,7 +515,9 @@ pub const ALL: &[Def] = &[
             "entity.glow_squid.death"
         ],
         None,
-        Baby::Abs(0.5, 0.5, 0.37)
+        // As the squid: no baby override in 1.21.5, so the type dims
+        // scaled by `getAgeScale` (0.5).
+        Baby::Scale(0.5, None)
     ),
     def!(
         Tadpole,
@@ -596,6 +601,9 @@ pub const ALL: &[Def] = &[
         None,
         Baby::None
     ),
+    // Villager has no `getDefaultDimensions` override in 1.21.5 (no
+    // `BABY_DIMENSIONS`): a baby takes the type's box at
+    // `LivingEntity.getAgeScale`'s 0.5.
     def!(
         Villager,
         "villager",
@@ -608,7 +616,7 @@ pub const ALL: &[Def] = &[
             "entity.villager.death"
         ],
         None,
-        Baby::Abs(0.49, 0.98, 0.63)
+        Baby::Scale(0.5, None)
     ),
     def!(
         WanderingTrader,
