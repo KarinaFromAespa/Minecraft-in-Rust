@@ -1,5 +1,5 @@
 //! Biome colours from the pinned biome definitions and colormaps
-//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockTintSources`).
+//! (`Biome.getGrassColor`/`getFoliageColor`/..., `BlockColors.createDefault`).
 use crate::Result;
 use horizon_client_core::particle_type::ParticleType;
 use horizon_core::{noise::SimplexNoise, position::BlockPos, random::LegacyRandom};
@@ -76,7 +76,7 @@ pub struct SpawnCost {
     pub energy_budget: f64,
     pub charge: f64,
 }
-/// The `spawn_costs` of a `natural_mob_spawns` value.
+/// The `spawn_costs` of a biome file.
 pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
     costs
         .as_object()
@@ -96,11 +96,11 @@ pub fn parse_costs(costs: &Value) -> HashMap<String, SpawnCost> {
 
 #[derive(Clone, Debug)]
 pub struct BiomeInfo {
-    /// `natural_mob_spawns` by category (creature, monster, ...).
+    /// The `spawners` by category (creature, monster, ...).
     pub spawns: HashMap<String, Vec<SpawnEntry>>,
-    /// `natural_mob_spawns` spawn costs by entity type.
+    /// The `spawn_costs` by entity type.
     pub spawn_costs: HashMap<String, SpawnCost>,
-    /// The `gameplay/creature_world_gen_spawn_probability` attribute.
+    /// `creature_spawn_probability` (default 0.1).
     pub creature_probability: f32,
     /// The `gameplay/increased_fire_burnout` attribute (jungles, swamps, peaks,
     /// mushroom fields).

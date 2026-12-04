@@ -186,7 +186,7 @@ fn tile(batch: &mut HudBatch, r: Rect, size: [f32; 2], src: [f32; 4], dst: [f32;
         y += sh;
     }
 }
-/// `GuiGraphicsExtractor.blitNineSlicedSprite`: the corners at their size,
+/// `GuiGraphics.blitNineSlicedSprite`: the corners at their size,
 /// the edges and centre tiled (or stretched with `stretch_inner`), all in
 /// the sprite's `gui.scaling` units, so a high-resolution pack's sprite draws
 /// as the default one does.
@@ -211,7 +211,7 @@ pub fn nine_slice(
         }
     }
 }
-/// `GuiGraphicsExtractor.blitSprite`: a sprite over `w` × `h` as its
+/// `GuiGraphics.blitSprite`: a sprite over `w` × `h` as its
 /// `gui.scaling` says, nine-sliced, or stretched when it has no metadata.
 /// (`tile`, which no vanilla sprite uses, isn't read yet: it stretches.)
 pub fn blit_sprite(
@@ -235,7 +235,7 @@ pub fn blit_sprite(
         }
     }
 }
-/// `GuiGraphicsExtractor.blit(location, x, y, u, v, width, height, textureWidth,
+/// `GuiGraphics.blit(location, x, y, u, v, width, height, textureWidth,
 /// textureHeight)`: a `src` region of a sprite — in its own texture's units, as the
 /// u/v/width/height arguments are — stretched over `w` × `h`.
 pub fn blit_sprite_region(
@@ -442,7 +442,7 @@ fn scrolled_left(left: f32, overflow: f32, now_ms: i64) -> f32 {
     left - scroll_offset(overflow, now_ms) as i32 as f32
 }
 
-/// A widget's label as `AbstractWidget.extractScrollingStringOverContents`
+/// A widget's label as `AbstractWidget.renderScrollingStringOverContents`
 /// draws it, at `now_ms`: centred between `left` and `right` when it fits,
 /// else drawn from the left and slid (`defaultScrollingHelper`) inside the
 /// widget's box. `y` is the label's top line.
