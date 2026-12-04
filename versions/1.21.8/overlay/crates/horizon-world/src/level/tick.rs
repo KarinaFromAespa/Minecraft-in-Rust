@@ -65,6 +65,24 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     let below_state = self.below_state(pos);
                     self.bubble_column_update(pos, state, below_state);
                 }
+                Class::Magma => {
+                    // MagmaBlock.tick: BubbleColumnBlock.updateColumn
+                    // (the column above, when the magma below still
+                    // drags it down; updateColumn re-checks and stops)
+                    // the bubble column there.
+                    let above_pos = above(pos);
+                    let above_state = self.state(above_pos);
+                    self.bubble_column_update_for(above_pos, above_state, state);
+                }
+                Class::SoulSand => {
+                    // SoulSandBlock.tick: BubbleColumnBlock.updateColumn
+                    // (the column above, when the soul sand below still
+                    // pushes it up; updateColumn re-checks and stops)
+                    // the bubble column there.
+                    let above_pos = above(pos);
+                    let above_state = self.state(above_pos);
+                    self.bubble_column_update_for(above_pos, above_state, state);
+                }
                 Class::Button => self.button_tick(pos, state),
                 Class::Diode => self.diode_tick(pos, state),
                 Class::Composter => {
@@ -226,13 +244,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 Class::LightningRod => {
                     self.set_block_and_update(pos, b.table.set_bool(state, p.powered, false));
                     self.lightning_rod_update_neighbors(pos, state);
-                }
-                Class::Liquid => {
-                    if self.should_bubble_column_occupy(state) {
-                        let below_state = self.below_state(pos);
-                        let column = b.named.bubble_column;
-                        self.bubble_column_update_for(column, pos, state, below_state);
-                    }
                 }
                 Class::Observer => self.observer_tick(pos, state),
                 Class::Eyeblossom => self.eyeblossom_tick(state, pos, false),
@@ -536,35 +547,36 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         state: BlockStateId,
         below_state: BlockStateId,
     ) {
-        let column = self.b.block(state);
-        self.bubble_column_update_for(column, pos, state, below_state);
+        self.bubble_column_update_for(pos, state, below_state);
     }
-    /// `BubbleColumnBlock.updateColumn(column, level, pos, occupyState, belowState)`.
+    /// `BubbleColumnBlock.updateColumn(level, pos, occupyState, belowState)`.
     pub(crate) fn bubble_column_update_for(
         &mut self,
-        column: super::states::BlockId,
         pos: BlockPos,
         occupy: BlockStateId,
         below_state: BlockStateId,
     ) {
         let b = self.b;
-        if !self.bubble_column_can_occupy(occupy) {
+        let column = b.named.bubble_column;
+        if !self.bubble_column_can_exist_in(occupy) {
             return;
         }
+        // `BubbleColumnBlock.getColumnState` in 1.21.8: soul sand
+        // pushes up and magma drags down, hardcoded (26.1 reads the
+        // `enables_bubble_column_*` tags instead, gone in 1.21.8);
+        // a below block that supports neither leaves water.
         let column_state = if b.is_block(below_state, column) {
             below_state
-        } else if b.in_set(below_state, &b.tags.enables_bubble_column_push_up) {
+        } else if b.is_block(below_state, b.named.soul_sand) {
             b.table.set_bool(b.default_of(column), b.props.drag, false)
-        } else if b.in_set(below_state, &b.tags.enables_bubble_column_drag_down) {
+        } else if b.is_block(below_state, b.named.magma_block) {
             b.table.set_bool(b.default_of(column), b.props.drag, true)
-        } else if b.is_block(occupy, column) {
-            b.default_of(b.named.water)
         } else {
-            occupy
+            b.default_of(b.named.water)
         };
         self.set_block(pos, column_state, 2);
         let mut up = above(pos);
-        while self.bubble_column_can_occupy(self.state(up)) {
+        while self.bubble_column_can_exist_in(self.state(up)) {
             if !self.set_block(up, column_state, 2) {
                 return;
             }
@@ -820,7 +832,8 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
 
     // ---- crops and plants ----
 
-    /// `CropBlock.getGrowthSpeed`.
+    /// `CropBlock.getGrowthSpeed` in 1.21.8: farmland under the crop counts
+    /// (the `grows_crops` tag is gone; it held only farmland).
     pub(crate) fn crop_growth_speed(&self, block: super::states::BlockId, pos: BlockPos) -> f32 {
         let b = self.b;
         let mut speed = 1.0f32;
@@ -829,7 +842,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             for zz in -1..=1 {
                 let mut block_speed = 0.0f32;
                 let state = self.state(under.offset(xx, 0, zz));
-                if b.in_set(state, &b.tags.grows_crops) {
+                if b.is_block(state, b.named.farmland) {
                     block_speed = 1.0;
                     if b.table.int(state, b.props.moisture) > 0 {
                         block_speed = 3.0;
@@ -1441,14 +1454,16 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let mut grow_up = false;
         let mut pillar_on_support = false;
         let below_state = self.below_state(pos);
-        if b.in_set(below_state, &b.tags.supports_chorus_flower) {
+        // `ChorusFlowerBlock.randomTick` in 1.21.8: end stone, hardcoded
+        // (26.1 moved it into the `supports_chorus_flower` tag).
+        if b.is_block(below_state, b.named.end_stone) {
             grow_up = true;
         } else if b.is_block(below_state, plant) {
             let mut height = 1;
             for _ in 0..4 {
                 let test = self.state(pos.offset(0, -(height + 1), 0));
                 if !b.is_block(test, plant) {
-                    if b.in_set(test, &b.tags.supports_chorus_flower) {
+                    if b.is_block(test, b.named.end_stone) {
                         pillar_on_support = true;
                     }
                     break;
