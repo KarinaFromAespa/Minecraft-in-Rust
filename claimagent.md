@@ -147,6 +147,7 @@ Pick work there, register the claim here.
 | batch18-coord | subagent of Butler (5ec31cfb) | 1.21.1 rank-2 batch 18, items 96–100 | behaviour/1.21.1 | ~/workspace/mcir-work/port-1.21.1-r2b18 | Dec 4 05:33 | Dec 4 09:05 | active |
 | batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 09:13 | active |
 | wave4-coord | subagent of Butler (c23dab59) | E6 wave 4 (1.21.7) continuation — collect + CI | fix/e6-rebase-propagation | ~/workspace/mcir-work/fix-e6-rebase-propagation | Dec 4 07:10 | Dec 4 09:05 | active, 204/206 units collected |
+| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 09:48 | active |
 
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
