@@ -3189,3 +3189,162 @@ on the pre-re-sync head 7733ed0c gave the identical
 result — 38 = 38 with the same per-suite counts —
 but is superseded; the re-sync touched only ledger
 and PORT-NOTES metadata.)
+
+## Rank 2, batch 18: items 96–100 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five ported,
+none no-change; rank 2 is 90/407. This branch is
+based on `552dade6`, deliberately pre-wave-2:
+current main cannot compile 1.21.1 (the second
+wave-2 breakage — see the batch-17 section). The
+ledger and PORT-NOTES were re-synced from main at
+the START of this batch (commit `fd61586f`:
+entries 81–95 + sections 15–17, byte-identical),
+so the branch ledger was never stale. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap`
+(`FireworkRocketItem.useOn` has no `isFallFlying`
+in either version; `Squid` extends `WaterAnimal`
+in 1.21.1, `AgeableWaterCreature` in 1.21.2 and
+the class is absent from the 1.21.1 jar;
+`CampfireBlockEntity.getCookableRecipe` is called
+by 1.21.1's `useItemOn`; `Boat.lerpTo` hardcodes
+`bipush 10` in 1.21.1 vs `iload 9` in 1.21.2;
+`Sensor.TARGETING_RANGE` is 16 in 1.21.1).
+
+- **96 Fireworks — ported.** `FireworkRocketItem.useOn`
+  has no fall-flying guard in 1.21.1 (the guard is
+  the 1.21.6 form; 1.21.2 also lacks it) and `use`
+  has no lead-drop (`dropAllLeashConnections`
+  occurs in neither server jar; the lead-drop is
+  the 1.21.6 form) — both removed from the tree,
+  plus the now-dead `drop_all_leash_connections`.
+  `FireworkRocketEntity` tick/explode/dealExplosionDamage
+  and the renderer are no-change (the tree already
+  implements the 1.21.1 form: hit read after the
+  move, damage `5 + 2*size`). Dispense position is
+  the 1.21.1 `getEntityPokingOutOfBlockPos` form
+  (`0.50001 - 0.25/2` out, half-height lower).
+  Files: new `game/fireworks.rs` (137 lines vs
+  commons), `game/leads.rs` (−32),
+  `game/dispenser.rs` (+45/−1),
+  new `game/loaded_arrow_shot_tests.rs` (+25).
+  2 new pinning tests + 2 predecessor tests,
+  all CI-owed. Carried flags: `next_motion`
+  ignores horizontalCollision; `explode_rocket`
+  posts no `GameEvent.EXPLODE`; tick hit handling
+  never calls `onHitBlock` `entityInside`;
+  `rocket_spark` uses the world random, not the
+  rocket's own.
+- **97 Squid — ported.** `Squid.aiStep` sets
+  `speed` 1.0 on the power stroke, `*= 0.9` in
+  recovery, velocity from the movement vector ×
+  speed every tick in water; `spawnInk` scale is
+  `0.3 + nextFloat*2` in double with no baby
+  branch (squids are not ageable in 1.21.1);
+  `setMovementVector` stores float tx/ty/tz;
+  the renderer uses the adult offsets
+  unconditionally. TadpoleModel,
+  PufferfishPuffGoal and SquidRandomMovementGoal
+  are no-change (jar-verified identical).
+  File: new `mobs/aquatic.rs` (214 lines vs
+  commons). 4 pinning tests, CI-owed. Carried
+  flags: `squid_step` non-water branch has no
+  LEVITATION handling; `SquidFlee` tick posts no
+  BUBBLE particle; RandomMovementGoal uses
+  `fluids.in_water` where vanilla checks
+  `wasTouchingWater` (template question).
+- **98 Campfire — ported.** `CampfireBlock.useItemOn`
+  calls `getCookableRecipe` (free-slot + recipe
+  check) and passes to the default interaction
+  when absent/full, placing food with the recipe's
+  cooking time; `entityInside`, `placeFood`,
+  `cookTick` and `particleTick` are no-change
+  (bytecode identical). Files: new
+  `game/campfire.rs` (24 lines vs commons),
+  new `game/campfire_tests.rs` (4 tests),
+  `game.rs` (+4/−1, the `#[cfg(test)] mod
+  campfire_tests;` line). All 4 tests CI-owed.
+  Carried flags: `cookTick`'s `isItemEnabled`
+  gate has no Rust counterpart; `onProjectileHit`
+  lighting an unlit campfire is not implemented
+  (belongs to the `onProjectileHit` item).
+- **99 Boat — ported (3 deltas).** `Boat` is a
+  hierarchy refactor (1.21.1 `Boat extends
+  VehicleEntity`, ~70 methods inline; 1.21.2
+  `Boat extends AbstractBoat`) and
+  `Entity$Movement` is a 1.21.2 addition — both
+  no-change. The three real deltas: `lerpTo`
+  hardcodes 10 steps (listeners still pass 3);
+  `tickLerp` zeroes the lerp for a
+  locally-controlled boat; the client-side bubble
+  sweep is a single pass (batch 7 ported the
+  server side; the client side still doubled the
+  column push and splash draws). Files:
+  `game/remote.rs` (+112/−3), new
+  `game/remote_vehicles.rs` (bubble fix + test),
+  new `game/remote_objects.rs` (comment + test).
+  3 pinning tests (1 pure, 2 fixture-gated,
+  CI-owed). Carried flag: the boat entity-type
+  identity gap is NOT closed (wood always derived
+  from the entity-type id; the `Type` tag is never
+  read back) — needs a dedicated identity item.
+- **100 Sensors / breeze — ported.**
+  `Sensor.TARGETING_RANGE` is a fixed 16.0
+  (1.21.2 reads FOLLOW_RANGE);
+  `BreezeAttackEntitySensor` scans 24, plain
+  `NearestLivingEntitySensor` 16; `PlayerSensor`
+  16.0; `BreezeUtil.hasLineOfSight` caps at 50.0;
+  `Shoot.tick` fires only while facing the target
+  (view-vector dot > 0.5) and only in the 2–16
+  block band (`4.0 < distSqr < 256.0`), which
+  item 72 deliberately left for this item.
+  `wasEntityAttackableLastNTicks` is 1.21.2-only
+  (no-change). Files: `mobs/monster_brain.rs`
+  (+341/−15), new `mobs/brain.rs`
+  (`living_near_radius`). 9 pinning tests
+  (2 pure, 7 fixture-gated, CI-owed). Carried
+  flags: the 1.21.1 tree carries a full creaking
+  brain though `CreakingAi` is class-not-found
+  in the 1.21.1 jar; villager/animal/piglin
+  `living_near` still follow-range (other items'
+  files); `point_behind` uses body yaw for
+  vanilla's `yHeadRot`.
+
+Process notes: a restart drain killed the item
+96/97/98 workers at spawn ("restart drain in
+progress; rejecting new submission"). The
+coordinator checked each dead worker's assembled
+tree before respawning: item 97's predecessor had
+left a real unextracted `aquatic.rs` port (228
+lines) and item 98's predecessor had left
+`campfire.rs` + `campfire_tests.rs` — both
+recovered by the replacements, who re-verified
+every claim against the jars (the item-97
+replacement corrected one float→double ink-scale
+defect; the item-98 replacement confirmed the
+port and added two tests). Items 96/98's
+predecessors had also left javap dumps and,
+for 96, the dispense-position + tick-pig-test
+work in the assembled tree. Lesson, twice over:
+a drain-kill check must diff the assembled source
+against pristine, not trust mtime ordering — the
+coordinator's first mtime read wrongly concluded
+items 96/98 had no source edits. The combined
+forced checks in a fresh assembled tree passed
+3/3 with `-D warnings` (0 errors/0 warnings):
+`horizon-items` + `horizon-world` +
+`horizon-client --lib`, `horizon-client-lib
+--lib --tests`, `horizon-client --tests`;
+`rustfmt --check` clean on all 11 touched leaf
+files (remote.rs keeps its 6 pre-existing drift
+hunks, all outside the item-99 edit ranges).
+
+## CI — [to be filled in by the coordinator after dispatch]
+
+(TODO: run id, head SHA, failing-set comparison vs
+the 552dade6 baseline 47188878296, 38 = 38.)
