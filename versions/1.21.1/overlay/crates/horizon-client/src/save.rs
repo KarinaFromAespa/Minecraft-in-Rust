@@ -1421,7 +1421,7 @@ fn put_calculated_blending(root: &mut NamedTag, data: &BlendingData) {
     }
     map.insert("blending_data".into(), Tag::compound(fields));
 }
-/// The chunk NBT vanilla's `SerializableChunkData.write` produces for a full
+/// The chunk NBT vanilla's `ChunkSerializer.write` produces for a full
 /// chunk in a level of `shape`.
 pub fn encode_with(
     chunk: &Chunk,
@@ -1972,7 +1972,7 @@ pub fn decode_proto(
 }
 
 /// Read the stored `SkyLight`/`BlockLight` layers of a chunk saved with
-/// `isLightOn` (`SerializableChunkData.read` + `ThreadedLevelLightEngine`),
+/// `isLightOn` (`ChunkSerializer.read` + `ThreadedLevelLightEngine`),
 /// so it needs no relighting. A missing sky layer repeats the bottom layer of
 /// the section above it (15 above the highest stored one); a missing block
 /// layer is dark.

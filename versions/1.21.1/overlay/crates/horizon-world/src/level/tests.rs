@@ -3939,6 +3939,58 @@ fn update_shape_hook_can_answer_for_the_block() {
 }
 
 #[test]
+fn bamboo_update_shape_cycles_age_by_writing_it_back() {
+    // `BambooStalkBlock.updateShape` in 1.21.1: a stalk under an older stalk
+    // cycles its own age by writing it into the world (`setBlock(pos,
+    // state.cycle(AGE), 2)`) and still returns the super result. 1.21.2
+    // returns the cycled state instead and lets the caller write it, so
+    // under the 1.21.2 form the world still holds the old age here and the
+    // cycled state comes back.
+    let Some(f) = fixture() else { return };
+    let mut w = World::new(f);
+    let b = w.b();
+    let pos = BlockPos::new(0, 64, 0);
+    let above = BlockPos::new(0, 65, 0);
+    w.put(BlockPos::new(0, 63, 0), w.id("dirt", &[]));
+    let young = w.id(
+        "bamboo",
+        &[("age", "0"), ("leaves", "none"), ("stage", "0")],
+    );
+    let older = w.id(
+        "bamboo",
+        &[("age", "1"), ("leaves", "none"), ("stage", "0")],
+    );
+    w.put(pos, young);
+    w.put(above, older);
+    let returned = b.update_shape(
+        &mut w.level,
+        &mut w.ticks,
+        young,
+        pos,
+        Direction::Up,
+        above,
+        older,
+    );
+    assert_eq!(returned, young);
+    assert_eq!(w.prop(pos, "age"), "1");
+    // No older stalk above: nothing is written and the state comes back
+    // unchanged.
+    w.put(pos, young);
+    w.put(above, young);
+    let returned = b.update_shape(
+        &mut w.level,
+        &mut w.ticks,
+        young,
+        pos,
+        Direction::Up,
+        above,
+        young,
+    );
+    assert_eq!(returned, young);
+    assert_eq!(w.prop(pos, "age"), "0");
+}
+
+#[test]
 fn the_level_chooses_the_state_a_block_is_placed_in() {
     use crate::fluid::{FluidKind, FluidState};
     use horizon_core::geometry::Vec3;

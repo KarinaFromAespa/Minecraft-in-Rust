@@ -1565,6 +1565,62 @@ mod flight_pose_tests {
         assert_eq!(walk_position(&m, 0.5), 5.25);
     }
 
+    /// `LivingEntity.calculateEntityAnimation` (1.21.2): a passenger stops
+    /// the walk animation (`WalkAnimationState.stop`) — the stored speed and
+    /// position zero even while the seat is moving, so the legs resume from
+    /// rest on dismount instead of mid-stride.
+    #[test]
+    fn a_passenger_stops_the_walk_animation() {
+        let mut m = player();
+        m.previous = m.position;
+        m.position.x += 0.1;
+        m.update_walk_animation();
+        assert!(m.limb_speed > 0.0);
+        assert!(m.limb_position > 0.0);
+        m.extra.passenger = true;
+        m.previous = m.position;
+        m.position.x += 0.1;
+        m.update_walk_animation();
+        assert_eq!(m.previous_limb_speed, 0.0);
+        assert_eq!(m.limb_speed, 0.0);
+        assert_eq!(m.limb_position, 0.0);
+    }
+
+    /// `WalkAnimationState.stop` on death: the stored speed and position
+    /// zero instead of decaying.
+    #[test]
+    fn a_dead_mob_stops_the_walk_animation() {
+        let mut m = player();
+        m.previous = m.position;
+        m.position.x += 0.1;
+        m.update_walk_animation();
+        assert!(m.limb_speed > 0.0);
+        m.health = 0.0;
+        assert!(!m.alive());
+        m.update_walk_animation();
+        assert_eq!(m.previous_limb_speed, 0.0);
+        assert_eq!(m.limb_speed, 0.0);
+        assert_eq!(m.limb_position, 0.0);
+    }
+
+    /// After dismount the legs resume from rest: the stop zeroed the
+    /// position, so the first walking tick accumulates from zero.
+    #[test]
+    fn the_walk_animation_resumes_from_rest_after_dismount() {
+        let mut m = player();
+        m.limb_position = 4.0;
+        m.limb_speed = 0.5;
+        m.extra.passenger = true;
+        m.update_walk_animation();
+        assert_eq!(m.limb_position, 0.0);
+        m.extra.passenger = false;
+        m.previous = m.position;
+        m.position.x += 0.1;
+        m.update_walk_animation();
+        assert!((m.limb_speed - 0.16).abs() < 1e-6, "{}", m.limb_speed);
+        assert!((m.limb_position - m.limb_speed).abs() < 1e-6);
+    }
+
     /// A player: a humanoid model with a shield in its main hand.
     fn player() -> Mob {
         let mut kind = crate::mobs::sensor_scan_tests::kind();

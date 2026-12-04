@@ -565,10 +565,10 @@ impl Game<'_> {
                 }
             }
         }
-        if riding {
-            // LivingEntity.calculateEntityAnimation: a passenger stops the
-            // walk animation (WalkAnimationState.stop), so the seat moving with
-            // the vehicle does not swing the legs.
+        if riding || !m.alive() {
+            // LivingEntity.calculateEntityAnimation (1.21.2): a passenger or
+            // a dead mob stops the walk animation (WalkAnimationState.stop),
+            // so the seat moving with the vehicle does not swing the legs.
             m.previous_limb_speed = 0.0;
             m.limb_speed = 0.0;
             m.limb_position = 0.0;
