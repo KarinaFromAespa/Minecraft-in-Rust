@@ -22,7 +22,9 @@ digit in incremental order: the first keeps the bare name, the next becomes
 `Name2`, then `Name3`, and so on (e.g. Butler, Butler2, Butler3). Check the
 live claims below before choosing — if your name is taken, take the next free
 digit. Subagent coordinators use role-names (e.g. batch18-coord,
-wave4-coord) and note whose subagent they are.
+wave4-coord) and note whose subagent they are. If two agents take the same
+name at the same moment, the first coord push wins the name; the agent whose
+push is rejected re-reads the file and renames to the next free digit.
 
 ## The rule
 
@@ -40,6 +42,11 @@ wave4-coord) and note whose subagent they are.
    work is taken.
 4. HEARTBEAT: update your row's heartbeat whenever you push (at least every
    2 hours while active). A claim with no heartbeat for > 2 hours is STALE.
+   If you go > 2 hours without a code push — a coordinator waiting on mid-item
+   workers, for example — make a heartbeat-only coord commit (touch only your
+   heartbeat field) so a live agent never looks stale. Only your own pushes
+   and coord commits count as your heartbeat; the parent's check observations
+   do not.
 5. RELEASE: when your work is merged (or you stop), mark the row done and
    delete it from "Live claims" (move it to "Recently completed" if the parent
    has not recorded it yet). Never leave a live row for finished work.
