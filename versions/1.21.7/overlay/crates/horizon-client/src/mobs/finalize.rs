@@ -2091,7 +2091,13 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
                     if reason == Reason::Breeding {
                         m.extra.variant2 = 0;
                     }
-                    self.villager_type(m);
+                    // `Villager.finalizeSpawn`: only a command, a spawn egg,
+                    // a spawner or a dispenser types the villager by its
+                    // biome; a structure villager keeps the type its
+                    // template carries, a bred or loaded one its own.
+                    if finalize_types_villager_by_biome(reason) {
+                        self.villager_type(m);
+                    }
                 }
                 self.ageable(m, g.or(Some(Group::Ageable(Ageable::babies(false)))))
             }
@@ -2448,6 +2454,20 @@ pub fn variant_name(s: Species, index: u8) -> &'static str {
             .unwrap_or("temperate"),
     }
 }
+/// `Villager.finalizeSpawn` types by biome only for a command, a spawn
+/// egg, a spawner of either kind (`EntitySpawnReason.isSpawner`) or a
+/// dispenser.
+fn finalize_types_villager_by_biome(reason: Reason) -> bool {
+    matches!(
+        reason,
+        Reason::Command
+            | Reason::SpawnItemUse
+            | Reason::Spawner
+            | Reason::TrialSpawner
+            | Reason::Dispenser
+    )
+}
+
 /// `VillagerType.byBiome` (index into `render::VILLAGER_TYPES`: plains,
 /// desert, jungle, savanna, snow, swamp, taiga).
 pub fn villager_type(biome: &str) -> u8 {
@@ -2794,6 +2814,27 @@ mod tests {
         assert_eq!(villager_type("minecraft:badlands"), 1);
         assert_eq!(villager_type("minecraft:grove"), 4);
         assert_eq!(villager_type("minecraft:plains"), 0);
+    }
+    /// `Villager.finalizeSpawn` types by biome only for a command, a spawn
+    /// egg, a spawner or a dispenser. (A zombie villager is not gated here:
+    /// 1.21.7 types it by biome at every `finalizeSpawn`, so the
+    /// 1.21.11 `REASONS_NOT_TO_SET_TYPE` rule does not apply.)
+    #[test]
+    fn only_some_spawn_reasons_type_a_villager_by_its_biome() {
+        let villager: Vec<Reason> = Reason::ALL
+            .into_iter()
+            .filter(|r| finalize_types_villager_by_biome(*r))
+            .collect();
+        assert_eq!(
+            villager,
+            [
+                Reason::Spawner,
+                Reason::SpawnItemUse,
+                Reason::Command,
+                Reason::Dispenser,
+                Reason::TrialSpawner,
+            ]
+        );
     }
     /// A worn piece that wears (Thorns' `ChangeItemDamage`) keeps its
     /// enchantments and trim, and the next wear adds to the last.

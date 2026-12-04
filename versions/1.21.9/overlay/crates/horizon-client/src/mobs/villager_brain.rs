@@ -19,10 +19,10 @@ use horizon_core::{
     random::{LegacyRandom, RandomSource},
 };
 
-/// `MemorySlot.NEVER_EXPIRE`.
+/// `ExpirableValue.of(value)`'s TTL: `Long.MAX_VALUE`, never expiring.
 pub(super) const NEVER: i64 = i64::MAX;
 
-/// `MemorySlot`: a value and its time to live.
+/// `ExpirableValue`: a value and its time to live.
 #[derive(Clone, Debug)]
 pub struct Slot<T> {
     v: Option<T>,
@@ -37,7 +37,8 @@ impl<T> Default for Slot<T> {
     }
 }
 impl<T> Slot<T> {
-    /// `MemorySlot.tick` (`Brain.forgetOutdatedMemories`).
+    /// `ExpirableValue.tick` under `Brain.tick`: a present value with a
+    /// finite TTL counts down, and clears at zero.
     pub(super) fn tick(&mut self) {
         if self.v.is_some() && self.ttl != NEVER {
             if self.ttl <= 0 {

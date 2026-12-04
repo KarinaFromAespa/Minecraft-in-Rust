@@ -1312,7 +1312,7 @@ impl Resolve<'_> {
             "minecraft:compass" | "minecraft:recovery_compass"
         )
     }
-    /// `BundleItem.getSelectedItem`: the template at the selected index.
+    /// `BundleItem.getSelectedItemStack`: the template at the selected index.
     fn bundle_selected(&self) -> Option<StackView> {
         let items = self.component("minecraft:bundle_contents")?.as_array()?;
         let template = items.get(usize::try_from(self.stack.bundle_selected).ok()?)?;
