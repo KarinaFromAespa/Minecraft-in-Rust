@@ -734,7 +734,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                     sup!()
                 }
             }
-            Class::Speleothem => {
+            Class::Speleothem | Class::PointedDripstone => {
                 self.waterlogged_tick(state, pos);
                 if !matches!(dir, Direction::Up | Direction::Down) {
                     return Some(state);
@@ -1084,7 +1084,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             b.is_block(state, b.named.tripwire)
         }
     }
-    /// `LeavesBlock.getDistanceAt`.
+    /// `LeavesBlock.getOptionalDistanceAt`.
     ///
     /// Vanilla 1.21.7's `getOptionalDistanceAt` returns 0 for
     /// `BlockTags.LOGS` (jar-verified); the 26.x

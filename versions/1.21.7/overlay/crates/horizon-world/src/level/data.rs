@@ -435,7 +435,6 @@ tags! {
     support_override_snow_layer = "snow_layer_can_survive_on",
     maintains_farmland = "maintains_farmland",
     supports_vegetation = "supports_vegetation",
-    supports_crops = "supports_crops",
     supports_cactus = "supports_cactus",
     supports_sugar_cane = "supports_sugar_cane",
     supports_sugar_cane_adjacently = "supports_sugar_cane_adjacently",
@@ -448,7 +447,7 @@ tags! {
     supports_wither_rose = "supports_wither_rose",
     supports_lily_pad = "supports_lily_pad",
     supports_frogspawn = "supports_frogspawn",
-    supports_big_dripleaf = "supports_big_dripleaf",
+    big_dripleaf_placeable = "big_dripleaf_placeable",
     supports_small_dripleaf = "supports_small_dripleaf",
     supports_mangrove_propagule = "supports_mangrove_propagule",
     supports_hanging_mangrove_propagule = "supports_hanging_mangrove_propagule",
@@ -463,7 +462,6 @@ tags! {
     shulker_boxes = "shulker_boxes",
     pale_oak_logs = "pale_oak_logs",
     convertible_to_mud = "convertible_to_mud",
-    grows_crops = "grows_crops",
     candles = "candles",
     candle_cakes = "candle_cakes",
     campfires = "campfires",
@@ -1189,7 +1187,10 @@ pub(super) fn potted_by_content(
 }
 
 /// `NoteBlockInstrument` serialized names in declaration order.
-pub const INSTRUMENTS: [&str; 27] = [
+/// 1.21.11 has 23; the 26.x copper trumpets (trumpet, trumpet_exposed,
+/// trumpet_oxidized, trumpet_weathered) do not exist here — a note block
+/// on copper plays the harp, the unmapped default.
+pub const INSTRUMENTS: [&str; 23] = [
     "harp",
     "basedrum",
     "snare",
@@ -1206,10 +1207,6 @@ pub const INSTRUMENTS: [&str; 27] = [
     "bit",
     "banjo",
     "pling",
-    "trumpet",
-    "trumpet_exposed",
-    "trumpet_oxidized",
-    "trumpet_weathered",
     "zombie",
     "skeleton",
     "creeper",
@@ -1220,7 +1217,7 @@ pub const INSTRUMENTS: [&str; 27] = [
 ];
 /// `NoteBlockInstrument.worksAboveNoteBlock` (mob heads and custom heads).
 pub fn instrument_works_above(index: u8) -> bool {
-    index >= 20
+    index >= 16
 }
 fn instrument_index(name: &str) -> u8 {
     INSTRUMENTS

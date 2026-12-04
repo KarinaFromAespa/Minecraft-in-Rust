@@ -1,6 +1,6 @@
 //! `SpecialModelRenderer`s: items drawn with entity models (chests, shulker
-//! boxes, banners, beds, heads, shields, tridents, decorated pots, conduits, bells,
-//! books and copper golem statues). Each submits its model at the layer pose
+//! boxes, banners, beds, heads, shields, tridents, decorated pots, conduits and
+//! copper golem statues). Each submits its model at the layer pose
 //! as vanilla's `submit` does (no block-entity placement transform) and
 //! reports `getExtents` over the same posed parts.
 use super::{Foil, ItemQuad, ItemRenderer, ItemSink, SpecialHost, argb};
@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::{collections::HashMap, f32::consts::PI, path::Path};
 
 /// Entity model layers the special renderers bake (`ModelLayers`).
-const LAYERS: [(&str, &str); 24] = [
+const LAYERS: [(&str, &str); 23] = [
     ("chest", "minecraft:chest#main"),
     ("double_chest_left", "minecraft:double_chest_left#main"),
     ("double_chest_right", "minecraft:double_chest_right#main"),
@@ -29,7 +29,6 @@ const LAYERS: [(&str, &str); 24] = [
     ("dragon", "minecraft:dragon_skull#main"),
     ("piglin", "minecraft:piglin_head#main"),
     ("player", "minecraft:player_head#main"),
-    ("bell", "minecraft:bell#main"),
     ("book", "minecraft:book#main"),
     ("conduit_shell", "minecraft:conduit#shell"),
     ("decorated_pot_base", "minecraft:decorated_pot_base#main"),
@@ -343,7 +342,6 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
         }
     };
     match &model.kind {
-        SpecialKind::Bell => add("bell", &none),
         SpecialKind::Bed { .. } => {
             // `BedRenderer.getExtents`: both pieces, facing south.
             for (key, back) in [("bed_head", 0.0), ("bed_foot", -1.0)] {
@@ -357,14 +355,6 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
             add("standing_banner", &none);
             add("standing_banner_flag", &flag_pose);
         }
-        SpecialKind::Book {
-            open_angle,
-            page1,
-            page2,
-        } => add(
-            "book",
-            &book_pose(open_angle * (PI / 180.0), *page1, *page2),
-        ),
         SpecialKind::Conduit => add("conduit_shell", &none),
         SpecialKind::Chest {
             openness,
@@ -382,7 +372,6 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
                 }
             }
         }
-        SpecialKind::EndCube { .. } => {}
         SpecialKind::Head {
             kind, animation, ..
         } => add(skull_layer(kind), &skull_pose(kind, *animation)),
@@ -521,7 +510,6 @@ pub(super) fn submit(
         }
     };
     match &model.kind {
-        SpecialKind::Bell => part("bell", &none, "entity/bell/bell_body", white, Foil::None),
         SpecialKind::Bed { texture } => {
             // `BedRenderer.renderInHand`: the head piece at the origin and
             // the foot piece one block back, both facing south.
@@ -543,17 +531,6 @@ pub(super) fn submit(
                 }
             }
         }
-        SpecialKind::Book {
-            open_angle,
-            page1,
-            page2,
-        } => part(
-            "book",
-            &book_pose(open_angle * (PI / 180.0), *page1, *page2),
-            "entity/enchanting_table_book",
-            white,
-            Foil::None,
-        ),
         SpecialKind::Conduit => {
             part(
                 "conduit_shell",
@@ -719,9 +696,6 @@ pub(super) fn submit(
                 }
             }
         }
-        // `EndCubeSpecialRenderer` draws the end portal/gateway effect; no
-        // bundled item uses it.
-        SpecialKind::EndCube { .. } => {}
     }
 }
 

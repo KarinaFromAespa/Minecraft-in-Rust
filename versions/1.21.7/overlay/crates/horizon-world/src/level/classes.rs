@@ -6,6 +6,10 @@
 //! as `state.getBlock() instanceof LeavesBlock` for any recognised ancestor.
 
 macro_rules! classes {
+    // A variant may carry a 1.21.11 alias (`| "OldName"`) when the class
+    // was renamed between 1.21.11 and the 26.x base the list was taken
+    // from; without the alias the variant never matches the exported
+    // 1.21.11 class chain and every arm on it is dead code.
     ($($name:ident = $java:literal $(| $alias:literal)*,)*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         #[repr(u16)]
@@ -148,8 +152,7 @@ classes! {
     Eyeblossom = "EyeblossomBlock",
     WitherRose = "WitherRoseBlock",
     FaceAttachedHorizontalDirectional = "FaceAttachedHorizontalDirectionalBlock",
-    // 1.21.7 names the class FarmBlock (renamed FarmlandBlock later).
-    Farmland = "FarmBlock",
+    Farmland = "FarmlandBlock" | "FarmBlock",
     Fence = "FenceBlock",
     FenceGate = "FenceGateBlock",
     FireflyBush = "FireflyBushBlock",
@@ -164,9 +167,8 @@ classes! {
     MultifaceSpreadeable = "MultifaceSpreadeableBlock",
     GlowLichen = "GlowLichenBlock",
     SculkVein = "SculkVeinBlock",
-    // 1.21.7 names the classes SnowyDirtBlock / SpreadingSnowyDirtBlock.
-    Snowy = "SnowyDirtBlock",
-    SpreadingSnowy = "SpreadingSnowyDirtBlock",
+    Snowy = "SnowyBlock" | "SnowyDirtBlock",
+    SpreadingSnowy = "SpreadingSnowyBlock" | "SpreadingSnowyDirtBlock",
     Grass = "GrassBlock",
     Mycelium = "MyceliumBlock",
     Grindstone = "GrindstoneBlock",
@@ -202,15 +204,15 @@ classes! {
     MovingPiston = "MovingPistonBlock",
     Mud = "MudBlock",
     Mushroom = "MushroomBlock",
-    NetherFungus = "FungusBlock",
+    NetherFungus = "NetherFungusBlock" | "FungusBlock",
     NetherPortal = "NetherPortalBlock",
-    NetherRoots = "RootsBlock",
+    NetherRoots = "NetherRootsBlock" | "RootsBlock",
     NetherSprouts = "NetherSproutsBlock",
     NetherWart = "NetherWartBlock",
     Note = "NoteBlock",
     Nylium = "NyliumBlock",
     Observer = "ObserverBlock",
-    Path = "DirtPathBlock",
+    Path = "PathBlock" | "DirtPathBlock",
     AbstractSkull = "AbstractSkullBlock",
     Skull = "SkullBlock",
     WallSkull = "WallSkullBlock",
@@ -226,7 +228,7 @@ classes! {
     Pumpkin = "PumpkinBlock",
     RedStoneOre = "RedStoneOreBlock",
     RedstoneLamp = "RedstoneLampBlock",
-    RedstoneWire = "RedstoneWireBlock",
+    RedstoneWire = "RedstoneWireBlock" | "RedStoneWireBlock",
     RespawnAnchor = "RespawnAnchorBlock",
     RootedDirt = "RootedDirtBlock",
     Sapling = "SaplingBlock",

@@ -469,6 +469,15 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 .filter(|id| names.contains(&registry.state(*id).unwrap().name))
                 .collect())
         };
+        let block_states = |name: &str| -> io::Result<BTreeSet<BlockStateId>> {
+            if registry.default_state(name).is_none() {
+                return Err(invalid("unknown survival block"));
+            }
+            Ok((0..registry.len())
+                .map(|i| BlockStateId(i as u32))
+                .filter(|id| registry.state(*id).unwrap().name == name)
+                .collect())
+        };
         let fluid_tag = |name: &str| -> io::Result<crate::fluid::FluidMask> {
             fluid_tags
                 .get(name)
@@ -522,10 +531,15 @@ impl<'r> BlockSurvivalRegistry<'r> {
             cactus_flower: tag_states("minecraft:support_override_cactus_flower")?,
             no_seagrass: tag_states("minecraft:cannot_support_seagrass")?,
             vegetation: tag_states("minecraft:supports_vegetation")?,
-            dripleaf: tag_states("minecraft:supports_big_dripleaf")?,
+            // `BigDripleafBlock.canSurvive` in 1.21.11: the tag was renamed
+            // `big_dripleaf_placeable` (same members).
+            dripleaf: tag_states("minecraft:big_dripleaf_placeable")?,
             maintains_farmland: tag_states("minecraft:maintains_farmland")?,
             cocoa: tag_states("minecraft:supports_cocoa")?,
-            crops: tag_states("minecraft:supports_crops")?,
+            // `CropBlock`/`PitcherCropBlock.mayPlaceOn` in 1.21.11: farmland,
+            // hardcoded (the `supports_crops` tag is gone; it held only
+            // farmland, so the set is identical).
+            crops: block_states("minecraft:farmland")?,
             // 1.21.7 names these tags `snow_layer_cannot_survive_on` /
             // `snow_layer_can_survive_on` (jar-verified); the 26.x names do
             // not exist in 1.21.7 data.
