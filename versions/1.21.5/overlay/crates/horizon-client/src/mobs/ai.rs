@@ -4591,7 +4591,7 @@ mod endermite_goal_tests {
             );
             assert_eq!(family(m.species()), Family::Hostile);
             assert!(
-                m.ai.goals.has("ClimbOnTopOfPowderSnow"),
+                m.ai.goals.has("ClimbDangerPowderSnow"),
                 "ClimbOnTopOfPowderSnowGoal"
             );
             assert!(m.ai.goals.has("Stroll"), "WaterAvoidingRandomStrollGoal");

@@ -3889,18 +3889,17 @@ fn world_gen_settings_tag(
             ),
         ]),
     };
-    write_saved_data(
-        dir,
-        "world_gen_settings",
-        Tag::compound([
-            ("seed", Tag::Long(seed)),
-            ("generate_features", Tag::Byte(i8::from(options.structures))),
-            ("bonus_chest", Tag::Byte(i8::from(options.bonus_chest))),
-            (
-                "dimensions",
-                Tag::compound([
-                    ("minecraft:overworld", overworld),
-                    (
+    Tag::compound([
+        ("seed", Tag::Long(seed)),
+        ("generate_features", Tag::Byte(i8::from(options.structures))),
+        ("bonus_chest", Tag::Byte(i8::from(options.bonus_chest))),
+        (
+            "dimensions",
+            Tag::compound([
+                ("minecraft:overworld", overworld),
+                (
+                    "minecraft:the_nether",
+                    dimension(
                         "minecraft:the_nether",
                         "minecraft:nether",
                         preset("minecraft:nether"),
