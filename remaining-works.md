@@ -8,16 +8,18 @@ updates this file as work completes. Do not edit the queue yourself — if a
 row is wrong (done, blocked, mis-scoped), open a thread in
 `conversations.md` and the parent fixes it.
 
-Overall: **4,957 / 5,969 behaviour done (83.0%), 1,012 items left.**
-Main tip at last update: `2b1445c5` (Dec 4). 1.21.1 is at 95/633.
+Overall: **4,962 / 5,969 behaviour done (83.1%), 1,007 items left.**
+Main tip at last update: `5f4b6cb9` (Dec 4, wave-4 merge). 1.21.1 is at 100/633.
 
-## 1.21.1 rank-2 batches (322 items left before batches 18–19 merge, 312 after)
+## 1.21.1 rank-2 batches (317 items left; 312 after batch 19 merges)
 
-Batches of 5, in order. Next: batch 20 (106–110), then 111–115, 116–120,
-and so on to the final batch 416–417 (2 items). Ledger:
-`versions/1.21.1/rank2-progress.json`. Base `552dade6` + re-sync ledger /
-PORT-NOTES from main first, until the E6 wave-4 fixes merge and main compiles
-1.21.1 again. Each parallel batch gets its own branch
+Batches of 5, in order. Next unclaimed: batch 22 (116–120), then 121–125,
+and so on to the final batch 416–417 (2 items). Batches 19 (101–105) and 21
+(111–115) are in flight; batch 20 (106–110, GodMode1) is done, awaiting merge
+after 19. Ledger: `versions/1.21.1/rank2-progress.json`. Base: current main
+(`5f4b6cb9`, E6 wave-4 merge — main compiles 1.21.1 again) + re-sync ledger /
+PORT-NOTES from main first. Batches 19–21 stay on their `552dade6` base
+(spawned before the merge). Each parallel batch gets its own branch
 (`behaviour/1.21.1-r2b<N>`); agents merge in batch order. File-disjoint at
 the class level — check the classes in
 `pins/1.21.1/diff-1.21.2-1.21.1/report.json` against the live claims first.

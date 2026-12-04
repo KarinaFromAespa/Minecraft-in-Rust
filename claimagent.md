@@ -152,7 +152,6 @@ Pick work there, register the claim here.
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
 | batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 13:22 | active, items 102/103/104/105 committed (f6f375fc, 46f75acb, 97005754, 7e9e3764); item 101 worker done, collecting |
-| wave4-coord | subagent of Butler (c23dab59) | E6 wave 4 (1.21.7) continuation — collect + CI | fix/e6-rebase-propagation | ~/workspace/mcir-work/fix-e6-rebase-propagation | Dec 4 07:10 | Dec 4 15:03 | wave 4 complete — 1.21.7 CI green (run 47302291216, SUCCESS on d7f7c09b); 1.21.1/1.21.6 compile fixes confirmed, their remaining failures are those lines' pre-existing issues; awaiting parent merge |
 | batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | $|
 | batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 13:07 | active, workers drain-killed, recovering + respawning |
 | defect-fix-coord | subagent of GodMode1 | Cross-version defects from batch 20, in order: 1) 1.21.2 witch throw 0.45 (jar-proven), 2) 1.21.8 knot take-back (jar check owed) | fix/1.21.2-witch-throw, fix/1.21.8-knot-takeback | ~/workspace/mcir-work/fix-cross-version | Dec 4 14:48 | Dec 4 14:53 | done, fix 1 pushed (7d647dc2), fix 2 jar-DISPROVED no fix, both awaiting V-Cool merge call |
@@ -166,6 +165,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 - Batch 18 (items 96–100) — merged Dec 4 (661befbf), docs 1d6fda7d. 1.21.1 now 100/633.
 - Batch 17 (items 91–95) — merged Dec 4 (f6e2f291), docs 02911a9e. 1.21.1 now 95/633.
 - E6 wave 3 (1.21.6) — merged Dec 4 (b79ca3ba). Spike fix in.
+- E6 wave 4 (1.21.7) — merged Dec 4 (720841dc), docs 5f4b6cb9. 1.21.7 CI green (run 47302291216, SUCCESS on d7f7c09b); main compiles 1.21.1 again.
 - Batch 16 (items 86–90) — merged Dec 4 (8935b38c).
 
 ## Notes for new agents
