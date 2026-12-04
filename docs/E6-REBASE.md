@@ -70,7 +70,7 @@ The shared set is the E6-common behaviour the 1.21.11 port restored: 26.x-only m
 
 - **Copper golem (items 86, 109, 446):** the golem exists only in 1.21.9/1.21.10. Items 86 and 109 are classified shared but apply to those two versions only — for 1.21.5–1.21.8 they are N/A (feature absent), not "differs". Item 446 (golem statue textures) is uncertain for the same reason; it propagates only to 1.21.9/1.21.10.
 - **Item 16 (block-entity renderers):** the copper-chest Christmas arm only engages in 1.21.9+; inert in 1.21.5–1.21.8. Safe to apply everywhere.
-- **Item 751 (villager_trades):** uncertain — the hardcoded-listings mechanism is shared, but the 297 + 94 listing tables are 1.21.11 data. Each version needs its own tables transcribed from its jar.
+- **Item 751 (villager_trades):** RESOLVED — the decompiled `VillagerTrades` is byte-identical across 1.21.5–1.21.10 and the 1.21.11 Rust tables are byte-identical to 1.21.10's, so the same 297 + 94 tables port to every version (ported 1.21.5–1.21.9; 1.21.10 already-fixed). No per-version transcription needed.
 - **Item 93 (foal scale):** uncertain — the 0.5 foal scale is shared, but the Horse/ZombieHorse −1.0 ctor malus is a 1.21.11 addition (verified against the 1.21.11 control jar; no E6 Horse sets it). **Propagating the malus to E6 would be wrong.**
 - **Item 155 (lightmap):** uncertain — the lightmap-shader rewrite is shared, but the `EnvironmentAttributes` removals are 1.21.11-specific (that system was added in 1.21.11; the class is absent from all E6 jars).
 
@@ -104,7 +104,7 @@ These are verified splits, not guesses — each mixes shared and specific parts,
 | 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. |
 | e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. |
 | d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. |
-| 0b6cd98e | 751 | Villager-trades mechanism shared; the 297 + 94 listing tables are 1.21.11 data (see scope caveats). |
+| 0b6cd98e | 751 | RESOLVED — tables jar-verified byte-identical across 1.21.5–1.21.11 (decompiled `VillagerTrades` identical; 1.21.11 Rust tables byte-identical to 1.21.10's), so the same tables port to every version. Ported: 1.21.5–1.21.9 (1.21.9: 7da07a19; 1.21.5–1.21.8: branch `e6-uncertain-u4`); 1.21.10 already-fixed (own port). |
 | cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: propagates only to 1.21.9/1.21.10. |
 | 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. |
 | 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. |
