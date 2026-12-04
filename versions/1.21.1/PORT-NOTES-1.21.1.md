@@ -3937,3 +3937,34 @@ ran the wrong test target (`--bin horizon-client`,
 0 tests — the bin is a thin `main.rs`) and corrected
 to `--lib`, where 4/4 pass; the bin/lib distinction
 is recorded here for future workers.
+
+## CI — verified on the exact head
+
+Run **47338357782** on head `b5c1b62a` (fix commit):
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47188878296 on `552dade6`:
+38 = 38, zero new, zero fixed** (extracted from
+`--log-failed` and diffed by the coordinator).
+Per-suite: world 452 passed (baseline 449, +3: the
+3 new item-114 piston/candle tests), lib 2555
+passed (baseline 2554, +1: the new axolotl
+air-holds test), client 1281 (baseline 1280, +1:
+the new crafter advancement-box test), render 2060
+(baseline 2059, +1: the new streaming priority
+test), protocol/items/core identical. Genuinely
+executed `ok` on CI: all 4 axolotl tests, all 4
+crafter tests, all 3 new piston/candle tests, the
+streaming priority test. Vacuous `ok`/ignored on
+the runner (no prepared 1.21.1 resources — 13
+"ignored, requires prepared vanilla resources"
+markers, same as baseline): all 6 frame tests —
+their assertions need a prepared-resources run to
+truly execute. First run **47333776092** on the
+ledger head `a76ca876` found 39 failures — the one
+extra was the item-115 test itself, whose decay
+expectation assumed 10 rise ticks while the test
+runs 11 (10 in the loop + 1 in the partial-tick
+check); fixed as `b5c1b62a` (`after(10)` to
+`after(11)`), re-dispatched, green by the
+identical-failure rule.
