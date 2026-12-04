@@ -4028,7 +4028,36 @@ worker's cargo check had been blocked on it.
 Second, the item-419 worker was killed by a
 restart drain mid-port; it was respawned into the
 same worktree and recovered its 366-line partial
-diff by diffing against pristine.
+diff by diffing against pristine. Third, the
+forced cargo check caught two more pre-existing
+breakages the branch had to fix to compile at
+all: the item-420 port itself did not compile
+(`numbers()` built `Result<f32, &str>` where
+`Result<f32, String>` was needed; two unused
+`vs_block`/`fs_block` bindings — fixed in
+commit `ed71fe2b`), and the 1.21.1-overlay
+`aquatic.rs` (batch 18, item 97) registered
+two `FollowPlayerRidden` goals for the dolphin
+— a 26.x goal that does not exist in 1.21.1
+(`FollowPlayerRiddenEntityGoal` is class-not-
+found in the jar; 1.21.1 has one priority-8
+`FollowBoatGoal`). Replaced with the single
+`FollowBoat::new()` the 1.21.6-overlay
+`dolphin.rs` already provides (commit
+`5997b441`). Fourth, the game lib
+(`horizon-client`) still carries 39
+pre-existing compile errors in files this
+branch does not touch (missing
+`ServerOptions`/`DebugCharts`/`Chat` members
+and the like) — verified identical on main
+(14 of the 15 error files byte-identical;
+`remote.rs` differs only in batch 19's
+walk-animation block, the error site
+identical). The branch fixes the two errors
+that blocked `horizon-world` and
+`horizon-client-lib`; the game-lib errors are
+a separate test-health job for the line, not
+this group.
 
 Ported (6):
 
