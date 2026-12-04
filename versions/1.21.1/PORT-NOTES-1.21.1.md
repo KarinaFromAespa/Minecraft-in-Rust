@@ -3344,7 +3344,25 @@ forced checks in a fresh assembled tree passed
 files (remote.rs keeps its 6 pre-existing drift
 hunks, all outside the item-99 edit ranges).
 
-## CI — [to be filled in by the coordinator after dispatch]
+## CI — verified on the exact head
 
-(TODO: run id, head SHA, failing-set comparison vs
-the 552dade6 baseline 47188878296, 38 = 38.)
+Run **47269751150** on head `3efade39` (ledger commit):
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47188878296 on `552dade6`:
+38 = 38, zero new, zero fixed** (extracted from
+`--log-failed` and diffed by the coordinator).
+Per-suite: world 449 passed (= baseline, no
+world tests in this batch), lib 2560 passed
+(baseline 2554, +6: the 4 squid tests + the 2
+pure sensor tests), client 1280, render 2059,
+protocol/items/core identical. Genuinely executed
+`ok` on CI: all 4 squid tests, the 2 pure sensor
+tests (facing + range band), the boat yaw test.
+Vacuous `ok`/ignored on the runner (no prepared
+1.21.1 resources — 13 "ignored, requires prepared
+vanilla resources" markers in the lib log): the 7
+fixture sensor tests, all 4 campfire tests, both
+new fireworks tests, the boat lerp + bubble tests
+— their assertions need a prepared-resources run
+to truly execute.
