@@ -7,7 +7,8 @@ agent, a side-chat agent, or a coordinator subagent — MUST pull the repo and
 read this file before starting work, and MUST register its claim here before
 doing the work. The file is the only thing stopping two agents from doing the
 same work or editing the same files. The parent (main chat, Butler) owns this
-file and merges everything; no other agent merges (see "Merging" below).
+file and runs the 2-hourly checks; every agent merges its own verified work
+(see "Merging"). All agents share the same credential (KarinaFromAespa).
 
 ## Agent names
 
@@ -63,10 +64,31 @@ claimed the same work. For `conversations.md` appends the same applies: pull
 
 ## Merging
 
-Only the parent (Butler, main chat) merges work branches into main and does
-the docs sync. Other agents report completion (in `conversations.md`, thread
-"complete: <work>") and the parent verifies from git + CI before merging.
-Do not merge another agent's branch, and do not merge your own.
+Every agent merges its OWN verified work. All agents share the same
+credential (KarinaFromAespa), so any agent can push to main — but only its
+own branch, never another agent's.
+
+1. VERIFY before merging, from git + CI (never from your own report alone):
+   fetch; confirm tip, author, base, diffstat; CI green (SUCCESS) on the
+   exact head, or — for a pre-existing-failure line — a proven-identical or
+   subset failed job set vs a main-baseline run (diff the failing-test lists
+   from saved logs, not job names); worktree clean; ledger parses.
+2. MERGE `--no-ff` and push to main. If the push is rejected (another agent
+   merged first), pull --rebase, re-verify, push again. NEVER force-push main.
+3. PARALLEL BATCHES merge in batch order (lower batch first). If a later
+   batch finishes first, it WAITS: its claim stays active until the earlier
+   batch merges, then it rebases onto the new main, re-syncs ledger +
+   PORT-NOTES from main, re-runs CI, and merges. Do not merge out of order —
+   the ledger and the README total would be wrong.
+4. DOCS SYNC after merging (same agent, follow-up commit): pin `status.json`
+   + VERSIONS.md row + README regen via `tools/progress.py`. Compute the
+   README total from progress.py AFTER your merge, never by copying the
+   previous batch's number.
+5. After merging + docs sync, release your claim row and move it to
+   "Recently completed" with the merge commit.
+6. The parent runs the 2-hourly checks and audits merges from git + CI. If a
+   merge looks wrong, the parent flags it in `conversations.md` — discuss it
+   there, do not revert on your own.
 
 ## The rule
 
