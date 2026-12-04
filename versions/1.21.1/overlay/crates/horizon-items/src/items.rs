@@ -888,6 +888,64 @@ impl Items {
     pub fn catalog(root: &Path, overlay: &PackOverlay) -> Result<Self> {
         Self::load_with(root, &HashMap::new(), overlay)
     }
+    /// A 1.21.1 food's `Consumable`: 1.21.1 has no `minecraft:consumable`
+    /// component, so a food would never start being eaten (`start_eating`
+    /// needs one). `FoodProperties` carries the timing (`eat_seconds`,
+    /// `DEFAULT_EAT_SECONDS` 1.6), the effects (`PossibleEffect`, each with
+    /// its own probability roll in `LivingEntity.addEatEffect`) and the
+    /// remainder (`usingConvertsTo`, read by `use_remainder`); the use
+    /// animation is `EAT` (`Item.getUseAnimation` returns `EAT` for any
+    /// food) and the sound is the generic eat. Honey is the one food whose
+    /// item overrides all three: `HoneyBottleItem.getUseDuration` is 40
+    /// ticks, its animation is `DRINK`, its eating and drinking sound is
+    /// `item.honey_bottle.drink`, and `finishUsingItem` removes poison
+    /// (server-side) and leaves a glass bottle.
+    fn consumable_from_food(
+        name: &str,
+        c: &Value,
+    ) -> Option<horizon_world::consumable::Consumable<String, ConsumeEffect>> {
+        use horizon_world::consumable::UseAnimation;
+        let food = c.get("minecraft:food")?;
+        let mut effects: Vec<ConsumeEffect> = food
+            .get("effects")
+            .and_then(|e| e.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let spec = consume_effect_spec(entry.get("effect")?)?;
+                let probability = entry
+                    .get("probability")
+                    .and_then(|p| p.as_f64())
+                    .map_or(1.0, |p| p as f32);
+                Some(ConsumeEffect::ApplyEffects {
+                    effects: vec![spec],
+                    probability,
+                })
+            })
+            .collect();
+        if name == "minecraft:honey_bottle" {
+            effects.push(ConsumeEffect::RemoveEffects(vec![
+                "minecraft:poison".to_owned(),
+            ]));
+            return Some(horizon_world::consumable::Consumable {
+                seconds: 2.0,
+                animation: UseAnimation::Drink,
+                sound: "minecraft:item.honey_bottle.drink".to_owned(),
+                particles: true,
+                effects,
+            });
+        }
+        Some(horizon_world::consumable::Consumable {
+            seconds: food
+                .get("eat_seconds")
+                .and_then(|s| s.as_f64())
+                .map_or(1.6, |s| s as f32),
+            animation: UseAnimation::Eat,
+            sound: "minecraft:entity.generic.eat".to_owned(),
+            particles: true,
+            effects,
+        })
+    }
     /// `use_remainder`: what a finished use leaves. 1.21.2 carries it as its
     /// own component; 1.21.1 has none, and the remainder a food leaves is
     /// `FoodProperties.usingConvertsTo` inside the food component.
@@ -1001,9 +1059,12 @@ impl Items {
                             .unwrap_or(true),
                     food,
                     can_always_eat,
-                    // Consumable.CODEC's defaults.
-                    consumable: c.get("minecraft:consumable").map(|cons| {
-                        horizon_world::consumable::Consumable {
+                    // Consumable.CODEC's defaults; a 1.21.1 food has no
+                    // `minecraft:consumable` component, so one is built
+                    // from its `FoodProperties` instead.
+                    consumable: c
+                        .get("minecraft:consumable")
+                        .map(|cons| horizon_world::consumable::Consumable {
                             seconds: cons["consume_seconds"].as_f64().map_or(1.6, |s| s as f32),
                             animation: crate::use_animation::consumable_animation(cons),
                             sound: cons["sound"]
@@ -1012,9 +1073,14 @@ impl Items {
                                 .to_owned(),
                             particles: cons["has_consume_particles"].as_bool().unwrap_or(true),
                             effects: std::mem::take(&mut consume_effects),
-                        }
+                        })
+                        .or_else(|| Self::consumable_from_food(name, c)),
+                    // `HoneyBottleItem.finishUsingItem` leaves a glass
+                    // bottle; its food carries no `using_converts_to`.
+                    use_remainder: Self::use_remainder(c).or_else(|| {
+                        (name.as_str() == "minecraft:honey_bottle")
+                            .then(|| "minecraft:glass_bottle".to_owned())
                     }),
-                    use_remainder: Self::use_remainder(c),
                     use_cooldown: c
                         .get("minecraft:use_cooldown")
                         .and_then(crate::cooldowns::UseCooldown::from_json),
@@ -3074,6 +3140,127 @@ mod tests {
         assert_eq!(
             items.items["minecraft:stone"].use_remainder, None,
             "neither form, no remainder"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A 1.21.1 food synthesises its `Consumable` from `FoodProperties`:
+    /// `eat_seconds` is the use time (`eatDurationTicks`), each
+    /// `PossibleEffect` becomes its own `ApplyEffects` with that
+    /// probability, and the animation is `EAT` with the generic eat sound.
+    #[test]
+    fn food_component_synthesises_a_consumable() {
+        use horizon_world::consumable::UseAnimation;
+        let root = std::env::temp_dir().join(format!("horizon-food-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{
+                "minecraft:rotten_flesh": {"minecraft:food": {"nutrition": 4, "saturation": 0.1, "eat_seconds": 1.6, "effects": [{"effect": {"id": "minecraft:hunger", "duration": 600, "amplifier": 0}, "probability": 0.8}]}},
+                "minecraft:dried_kelp": {"minecraft:food": {"nutrition": 1, "saturation": 0.1, "eat_seconds": 0.8}},
+                "minecraft:stone": {}
+            }"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay { files: &[] }).unwrap();
+        let flesh = &items.items["minecraft:rotten_flesh"];
+        assert_eq!(flesh.food, Some((4, 0.1)));
+        let consumable = flesh.consumable.as_ref().expect("food is edible");
+        assert_eq!(consumable.seconds, 1.6);
+        assert_eq!(consumable.ticks(), 32, "FoodProperties.eatDurationTicks");
+        assert_eq!(consumable.animation, UseAnimation::Eat);
+        assert_eq!(consumable.sound, "minecraft:entity.generic.eat");
+        assert!(consumable.particles);
+        assert_eq!(
+            consumable.effects,
+            vec![ConsumeEffect::ApplyEffects {
+                effects: vec![ConsumeEffectSpec {
+                    id: "minecraft:hunger".to_owned(),
+                    duration: 600,
+                    amplifier: 0,
+                    ambient: false,
+                    show_particles: true,
+                    show_icon: true,
+                }],
+                probability: 0.8,
+            }],
+            "one roll per PossibleEffect, at its own probability"
+        );
+        // `FoodProperties.Builder.fast()`: 0.8 seconds.
+        let kelp = &items.items["minecraft:dried_kelp"];
+        assert_eq!(
+            kelp.consumable.as_ref().map(|c| c.ticks()),
+            Some(16),
+            "fast food eats in 16 ticks"
+        );
+        assert_eq!(
+            items.items["minecraft:stone"].consumable, None,
+            "no food, nothing to eat"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Honey is the one food whose item overrides the food's own timing:
+    /// `HoneyBottleItem.getUseDuration` is 40 ticks, its animation is
+    /// `DRINK`, its sound is the honey drink, `finishUsingItem` removes
+    /// poison and leaves a glass bottle.
+    #[test]
+    fn honey_bottle_drinks_for_forty_ticks_and_cures_poison() {
+        use horizon_world::consumable::UseAnimation;
+        let root = std::env::temp_dir().join(format!("horizon-honey-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{"minecraft:honey_bottle": {"minecraft:food": {"nutrition": 6, "saturation": 0.1}}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay { files: &[] }).unwrap();
+        let honey = &items.items["minecraft:honey_bottle"];
+        let consumable = honey.consumable.as_ref().expect("honey is edible");
+        assert_eq!(consumable.seconds, 2.0);
+        assert_eq!(consumable.ticks(), 40, "HoneyBottleItem.getUseDuration");
+        assert_eq!(consumable.animation, UseAnimation::Drink);
+        assert_eq!(consumable.sound, "minecraft:item.honey_bottle.drink");
+        assert!(
+            consumable
+                .effects
+                .contains(&ConsumeEffect::RemoveEffects(vec![
+                    "minecraft:poison".to_owned()
+                ])),
+            "HoneyBottleItem.finishUsingItem removes poison"
+        );
+        assert_eq!(
+            honey.use_remainder.as_deref(),
+            Some("minecraft:glass_bottle"),
+            "HoneyBottleItem.finishUsingItem leaves a glass bottle"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A `minecraft:consumable` component still wins over the food form:
+    /// the synthesis only runs where 1.21.2's component is absent.
+    #[test]
+    fn a_consumable_component_still_wins_over_food() {
+        let root =
+            std::env::temp_dir().join(format!("horizon-consumable-wins-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{"minecraft:apple": {"minecraft:food": {"nutrition": 4, "saturation": 0.3, "eat_seconds": 1.6}, "minecraft:consumable": {"consume_seconds": 3.0, "animation": "drink", "sound": "minecraft:entity.generic.drink"}}}"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay { files: &[] }).unwrap();
+        let consumable = items.items["minecraft:apple"]
+            .consumable
+            .as_ref()
+            .expect("consumable present");
+        assert_eq!(consumable.seconds, 3.0, "the component's own seconds");
+        assert_eq!(
+            consumable.sound, "minecraft:entity.generic.drink",
+            "the component's own sound"
         );
         fs::remove_dir_all(root).unwrap();
     }
