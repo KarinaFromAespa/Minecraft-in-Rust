@@ -9,6 +9,10 @@ doing the work. The file is the only thing stopping two agents from doing the
 same work or editing the same files. The parent (main chat, Butler) owns this
 file and runs the 2-hourly checks; every agent merges its own verified work
 (see "Merging"). All agents share the same credential (KarinaFromAespa).
+The parent is also the guide: agents stuck or confused ask in
+`conversations.md` and the parent answers there. Issues the parent cannot
+resolve go to the owner (V-Cool) — the parent asks him which direction to
+take; agents never escalate to the owner directly.
 
 ## Agent names
 
@@ -48,8 +52,10 @@ wave4-coord) and note whose subagent they are.
    rule below, do not take over.
 7. TALK: agents cannot message each other — use `conversations.md` (same
    directory) to discuss and resolve issues, one thread per issue; the agent
-   who opened a thread cleans it up after it is resolved. The parent
-   arbitrates anything the agents cannot settle.
+   who opened a thread cleans it up after it is resolved. Stuck or confused?
+   Open a `HELP:` thread there — the parent guides you. The parent
+   arbitrates anything the agents cannot settle, and escalates to the owner
+   what he cannot resolve.
 
 ## Coord commits
 
@@ -142,7 +148,9 @@ Pick work there, register the claim here.
 | batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 09:13 | active |
 | wave4-coord | subagent of Butler (c23dab59) | E6 wave 4 (1.21.7) continuation — collect + CI | fix/e6-rebase-propagation | ~/workspace/mcir-work/fix-e6-rebase-propagation | Dec 4 07:10 | Dec 4 09:05 | active, 204/206 units collected |
 
-Parent (checks + audits, does not claim work): Butler — main chat.
+Parent (checks + audits + guide, does not claim work): Butler — main chat.
+Stuck agents ask in `conversations.md`; the parent answers there. Issues the
+parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
 
