@@ -2844,3 +2844,249 @@ files), asserting the fill, the version's own art winning, the
 merge. NOT proven on the VM: a live download via ureq (the VM's
 egress proxy is invisible to ureq) — the laptop fresh-tester run is
 the real proof.
+
+
+## E6 re-base propagation, wave 4 (1.21.7) — Dec 4, 2026
+
+Scope: the 204 shared units from the Nov 22 triage
+(`docs/e6-rebase-triage.json`, `docs/E6-REBASE.md`) plus the trees fix —
+**205 units total**. Remeasured Dec 4 against a fresh assembled 1.21.7 tree
+(commit `8364321b`): already-fixed 29, applies 40, partial 36, differs 58,
+uncertain 41, no-signal 1. The trees fix (`56e86819`) is already-fixed in
+1.21.7 — it originated there. The daylight-burn list was already the
+corrected 8-species form, no work needed. Item 93's foal-scale malus was
+NEVER propagated (it is an uncertain unit; the `-1.0` Horse/ZombieHorse
+ctor malus is a 1.21.11 addition). The 34 specific and 11 uncertain units
+are untouched — the uncertain come last, after waves 4–6.
+
+Collection: five worker slices, one commit each, all pushed
+(`24bc1d0a`, `606ee0ad`, `e3160df7`, `0dba5cea`, `a6e28016`), then the
+spike `.deletions` commit (`beb3ef65`) and the collection compile-fix
+commit (`63727e50`). 195 distinct overlay files, 64 touched by two
+or more workers (tick.rs and shapes.rs by all five). Overlaps resolved by
+three-way `git merge-file` against `8364321b` with jar evidence, never by
+taking a whole side blind. The first wave-4 coordinator pushed the
+cross-layer compile fixes but left the workers uncollected; the
+continuation coordinator collected all five slices, ran the five read-only
+audits (all GO-WITH-FLAGS except W5, which was NO-GO as-is with two
+jar-grounded defects, both fixed at collection), repaired the collection
+damage the audits did not catch (below), and ran the forced cargo check
+to clean: 0 errors on a fresh assembly (check 9); the 466 remaining
+warnings are pre-existing (mostly rreturn dead code; one
+`should_backup` dead method in `title.rs`, present since the base).
+CI (crate-tests 1.21.7 + 1.21.1) dispatched on the docs head; see the
+wave-4 report for the runs.
+
+Spike triple (one logical change): W2 removed the Spike decode arm from
+`feature_graph.rs` (13 refs, all IceSpike/EndSpike, no bare `Spike`, no
+`super::spike`, no `minecraft:spike` decode arm), W3 removed
+`pub mod spike;` from the 1.21.7 overlay's `worldgen.rs`, and the spike
+commit adds `crates/horizon-world/src/worldgen/spike.rs` to the 1.21.7
+overlay `.deletions`. The `.deletions` entry also removes spike.rs for
+1.21.6 and below on re-assembly, and that is safe here: no version's
+assembled `worldgen.rs` declares `pub mod spike` after W3's slice lands
+(1.21.11/1.21.10/1.21.9/1.21.6 overlays have no decl; only commons:71 and
+the 1.21.7 overlay:77 do, and W3 removes the latter), and no
+`feature_graph` anywhere references `super::spike` after W2's cleanup. A
+forced cargo check on a fresh assembly (with the deletion in place)
+proved it: the assembled tree has no spike.rs, no `super::spike`, no
+`mod spike`. (Standing lesson from wave 2: a file converges only against
+the full collected chain, including every intermediate layer's
+`.deletions` — never the immediate parent or the 1.21.11 overlay alone.)
+
+Jar-grounded decisions at collection (all fresh javap against the 1.21.7
+named jars; the 1.21.7 client jar in `leakage-audit/jars/` is obfuscated,
+so client-side checks used `e6-1.21.7/versions/1.21.7/jars/client-named.jar`):
+
+- `ChatAbilities` DELETED (W5's form, 6 files): the 1.21.7 jar has no
+  `ChatAbilities`/`ChatRestriction`/`computeChatAbilities`, and both the
+  1.21.7 and 1.21.11 `en_us.json` lack the restricted-chat keys. W3 kept
+  it; W5 deleted it. The `set_abilities` call site in
+  `render_settings.rs` went with it (the method no longer exists in
+  `render/chat.rs`); `chat_visibility()` is the only gate, and it only
+  gates the draw.
+- Age-lock: W1's wholesale removal wins over W3's `tick_age_lock_timer`.
+  The 1.21.7 `AgeableMob` has only `DATA_BABY_ID` and no age-lock API;
+  `AGE_LOCKED` occurs 0 times in the entire 1.21.7 server jar. W5's
+  phantom age-lock arms in `remote_mob_data.rs` and `lan.rs` were
+  rejected (W1's copies kept); the wolf sound variant is written at
+  index 23, not 24 — the jar's layout is Entity 8 + LivingEntity 7 +
+  Mob 1 + AgeableMob baby 16 + TamableAnimal flags 17, owner 18 + Wolf
+  INTERESTED 19, COLLAR 20, ANGER 21, VARIANT 22, SOUND_VARIANT 23.
+  Panda stays at 17.
+- `block_survival.rs` three-way merge, split by line: W4's bubble lines
+  win (hardcoded soul_sand/magma_block; the `enables_bubble_column_*`
+  tags are absent from the 1.21.7 jar); all other tag lines are the
+  W3/W5/W2 1.21.11 forms (W4's kept 26.1 tag names read nonexistent
+  tags). `FarmBlock.canSurvive` combines the `maintains_farmland` tag
+  check AND the hardcoded FenceGateBlock/MovingPistonBlock exceptions
+  (jar bytecode has both `instanceof` checks). WitherRose (W3) +
+  Vegetation + BlockBelow(String) (W5) unioned; the `block_states`
+  closure was added identically by all four workers. `big_dripleaf_placeable`
+  (jar tag exists) over `supports_big_dripleaf` (absent);
+  `small_dripleaf_placeable` over `supports_small_dripleaf` (the jar's
+  `SmallDripleafBlock.canSurvive` uses `BlockTags.SMALL_DRIPLEAF_PLACEABLE`).
+- `shapes.rs`/`tick.rs`: W4's bubble-column design (hardcoded
+  `canExistIn`, 3-arg `bubble_column_update_for`) over W1/W5's tag form
+  (`bubble_column_can_occupy` is absent from 1.21.7 data).
+- `mobs/bee.rs`: W4's (restart-inside-new-target form, jar-verified;
+  W2's keeps the 1.21.11 every-tick restart, wrong for 1.21.7). Both
+  copies have jar-correct `DangerFire` at :154.
+- `mobs/warden.rs`: W2's PathType names (DAMAGE_OTHER/DAMAGE_FIRE/
+  DANGER_FIRE exist in the jar; no DAMAGING/FIRE/FIRE_IN_NEIGHBOR)
+  merged with W4's no-arg `delay_sensors()` call.
+- `item_render/special.rs`: W4's (carries item 56; W2's is the
+  pre-item-56 form). `particles.rs`: W5's Light enum (byte-identical to
+  the 1.21.11 template; W3 keeps the stale AgeEmission4 variant, now
+  gone with no dangling references). `level/data.rs`: W1's
+  `dry_vegetation_may_place_on` rename kept; `supports_crops` removed
+  (W2). `level/tests.rs`: W4's dripstone test + W3's farmland test +
+  W5's vegetation and stem tests, unioned.
+- `worldgen/disk.rs` E0432 (unowned by any worker): the 1.21.9 overlay's
+  disk.rs imports `RuleBasedBlockStateProvider`, which the 1.21.7
+  overlay's `state_provider.rs` does not define (it has
+  `BlockStateProvider` with an internal `RuleBased` Node; the 1.21.7 jar
+  DOES have the `RuleBasedBlockStateProvider` class, but the port folds
+  it into `BlockStateProvider`). New 1.21.7 overlay disk.rs adapted from
+  the 1.21.9 form, and `BlockStateProvider::decode` made `pub(crate)`
+  (mirrors the 1.21.9 form; `decode_typed` handles the typeless
+  fallback+rules record, since 1.21.7's disk configs carry a rule
+  provider with no `type` field at all).
+- `args.rs`: `"mob.inventory."` → `"villager."` (jar `SlotRanges` has
+  `villager.`, no `mob.inventory.`). `ai.rs` ec0938d4: the baby-horse
+  voice arm deleted (1.21.7 `Horse.getAmbientSound` returns
+  `HORSE_AMBIENT` unconditionally; no BABY_HORSE sound events exist) and
+  Pig removed from the eating-sound arm (no Pig `playEatingSound`
+  override in 1.21.7; no ENTITY_PIG_EAT event).
+- `save.rs` weather write stays CamelCase (`clearWeatherTime`/`rainTime`
+  per jar `PrimaryLevelData`); W5's snake_case write is in a different
+  function (the upload path), not a replacement.
+- `feature_graph.rs`: W2's duplicate forest-rock arm deleted
+  (`decode_forest_rock` does not exist in `block_blob.rs`; W4's inline
+  arm kept, dirt-or-stone predicate via `with_support`); the ice_spike
+  arm adapted from `decode` to `new` (W3's 1.21.7 `ice_spike.rs` has
+  only `new()`; the 1.21.11 decode builds a different struct shape).
+- `mobs/fox.rs`: `ClimbDangerPowderSnow` → `ClimbOnTopOfPowderSnow`
+  (jar: the latter exists, the former does not). `lan.rs`: wolf anger
+  stays at 21 (`LONG`, `-1` default); wolf sound write added at 23
+  (`WOLF_SOUND_VARIANT`, Id).
+- Preedit: 1.21.7 has no preedit overlay — only comments in `game.rs` /
+  `ime.rs` ("the OS shows the composition"). `MobGrowth` particle
+  variants are already absent from the 1.21.7 overlay (60ef36bb removed
+  them from the shared layers); no action needed.
+
+OPEN — recorded, not applied, not silently dropped:
+
+- `8bb0d059` (item 292, `game_rules_screen.rs` + `title.rs`): marker count
+  0 in the assembled tree; no worker applied it. OPEN.
+- `a3a429f4:test_instance_block.rs`: marker `boxes_follow_rotation`
+  absent; no worker touched the file. OPEN.
+- `a51665f6` (item 798, axolotl AnimationState removal): BLOCKED,
+  deferred to item 779 — correctly not applied. Jar: `Axolotl` has no
+  AnimationState-typed fields (only `POSE_ANIMATION_TICKS` +
+  `tickAnimations()`); the inner enum `Axolotl$AnimationState`
+  (PLAYING_DEAD/IN_WATER/ON_GROUND/IN_AIR) exists.
+- `336b4355` `special.rs` Bell/Book/Bed/EndCube removal: PARTIALLY done
+  at collection — empty Bell/Book/EndCube arms were added to the extents
+  and draw matches in `item_render/special.rs` (commit `63727e50`) so the
+  file compiles; the enum/decode removal itself is still a follow-up
+  (dead code only; removing the variants needs jar verification of the
+  enum).
+- `tags.rs:462/:737` `supports_small_dripleaf`: pre-existing gap (the
+  tag is absent from the jar); NOT fixed here.
+- `6fa8f170` exclusiveFullscreen: the unit's bool WAS applied by the
+  workers and had to be adapted out at collection — the 1.21.7
+  `FrameContext` has no `focused` / `exclusive_fullscreen` fields and
+  `FullscreenState::apply` takes no exclusive argument (1.21.9 has no
+  exclusive-fullscreen option). Both call sites and the struct literal
+  were fixed in `63727e50`; the one warning the adaptation introduced
+  (orphaned `window::Fullscreen` import) was removed in the same commit.
+
+Collection compile fixes (`63727e50`, all jar-verified; the audits did
+not compile, so only the forced cargo check caught these):
+
+- `game/creatures.rs`: the W3 collection truncated the file at 6,941
+  lines — a `git merge-file` swallow dropped ~3,300 lines past the
+  Dolphin arm (the file ended mid-comment inside `interact_mob`).
+  Rebuilt from the `8364321b` base by applying the workers' own diffs
+  (W1/W2/W3/W5; W4 never touched it): W1's age-lock removals, W2's
+  hunk, W3's 8 hunks (the Dolphin comment by hand — W1 had already made
+  the same `can_age_up` → `is_baby` change), W5's 6 hunks (wolf
+  sound-variant draw, 2-arg `zombie_attributes`). 10,296 lines, balanced.
+  Lesson: `merge-file` can swallow to EOF on heavily divergent files —
+  verify line count and brace balance after every merge, and never trust
+  a collection the cargo check has not run on.
+- `game/dispenser.rs`: W3 left a spawn-egg guard as a bare statement
+  between the doc comment and `fn dispense_spawn_egg` (never compiled;
+  the build script's syn parse failed on it). Deleted: the jar's
+  `SpawnEggItem.getType` falls back to `defaultType`, never null, so no
+  stay-guard exists; the doc now says so.
+- The build script parses every `game/*.rs` (native mod API), so a
+  second parse audit (`rustfmt --check` over all of `game/`) ran after
+  the creatures/dispenser fixes: no further parse failures.
+- The 10 errors the first full check then reported, all 1.21.11-form
+  calls against 1.21.7 definitions: `creatures.rs` wolf collar used the
+  nonexistent `items::dye_from_name` → the tree's own idiom
+  `item.ends_with("_dye")`; `game_tests.rs` / `test_instances.rs` /
+  `structure_blocks.rs` called 2-arg `start_corner` / `structure_box` /
+  `renderable_box` — 1.21.7 takes a padding, pass 0 (jar:
+  `getStartCorner`, `getStructureBoundingBox`, `getRenderableBox` use no
+  padding); `structure_blocks.rs` is a NEW 1.21.7 overlay copy (the file
+  comes from the 1.21.11 overlay, whose 1-arg call is correct there);
+  `options.rs` / `startup_menu.rs` passed an `exclusive` argument to the
+  4-arg `FullscreenState::apply`, and the `FrameContext` literal carried
+  the 1.21.11-only `focused` / `exclusive_fullscreen` fields — all
+  dropped; `raids.rs` `Raids::tick` needs the level random — the game's
+  `LegacyRandom` is cloned out (`Lvl` borrows `self`) and written back.
+- Duplicate match arms the union merges kept twice: `hooks.rs:233`,
+  `shapes.rs:732` (combined `SoulSand | Magma` arms beside the separate
+  arms), `feature_graph.rs:798` (a second `minecraft:ice_spike` arm) —
+  deleted. Lesson: a merge that produces duplicate arms does NOT
+  conflict; only the cargo check catches it.
+- `options_ui.rs`: W3's own file had a broken `inactive` /
+  `icon_button` interleave (not a merge artifact) — restored the
+  1.21.11-overlay form — and the event-handler match lacked
+  `Act::CycleDifficulty` / `Act::LockDifficulty` arms (added, copied
+  from the 1.21.11 overlay). `particles.rs`: duplicate
+  `Light::Bright240` / `Light::AgeEmissionSky4` arms deleted (kept the
+  W5/1.21.11-template form).
+- `mobs/hostile.rs`, `mobs/rabbit.rs`: `ClimbDangerPowderSnow` renamed
+  to `ClimbOnTopOfPowderSnow` (jar: the latter exists, the former does
+  not). `save.rs`: `world_gen_settings_tag` returned a
+  `write_saved_data` call with `dir` out of scope — return the
+  `Tag::compound` directly, as the 1.21.11 template does (pre-existing at
+  `0e1a405f`, masked because horizon-world failed first). `title.rs`:
+  restored `selected: Option<usize>` on `Mode::Select`, deleted by W3 by
+  accident. `mobs/goat.rs`: moved a stray doc comment above
+  `fn drop_horn`.
+- Chain direction (corrected during this fix): the 1.21.7 chain is
+  `commons + 1.21.11 + 1.21.10 + 1.21.9 + 1.21.8 + 1.21.7` — the
+  template layers apply first, the target version last and wins. A file
+  in the 1.21.11 overlay is therefore the 1.21.7 base unless a later
+  layer overrides it; a fix to such a file belongs in a NEW 1.21.7
+  overlay copy, never as an in-place edit of the shared overlay.
+
+Cross-layer compile fixes already on the branch (verified, not re-derived):
+`c914549c` (`flower_features` rename in 1.21.2/1.21.3/1.21.4
+`bonemeal.rs`), `e7af7f20` (`bamboo_plantable_on` in 1.21.2's Tags),
+`60ef36bb` (cross-layer render fix), `e00066af` (warden test duplicate,
+graphics lang table, tall-grass tint), `32d0991e` (living-fall trait),
+`5f6954c6` (stale `bounding_box_min_y`), `4dd655fb` (1.21.6
+`sound_cache_line` assert + ClimbDangerPowderSnow → ClimbOnTopOfPowderSnow
+in hostile.rs), `aa57375b` (preedit follow-on), `0e1a405f` (PathType:
+new 1.21.5-layer copies of breeze.rs/data.rs/sniffer.rs/strider.rs/
+warden.rs with the 9 sites renamed to the 26.x names — VERIFIED: new
+layer copies only, no in-place renames of shared overlays, so the
+1.21.11/1.21.9/1.21.6 chains are untouched).
+
+Carried flags (not fixed here): 1.21.9 `bee.rs:154` has the same silent
+wrong-variant bug (DamageFire where vanilla sets DANGER_FIRE) — needs a
+1.21.9 follow-up; `finalize.rs:362-366` listing pig/cow/chicken/cat sound
+registries is a genuine 26.x carry-over (only
+`data/minecraft/wolf_sound_variant/` exists in 1.21.7 data), correctly
+flagged not fixed; `commons/.../scene_motion_probe.rs:439-444` still
+calls the 2-arg `set_ignore_fall_damage` (example, not built by CI);
+1.21.2 `path.rs` `from_name()` maps only 26.x names (unverified, 1.21.1's
+prepared data not in the workspace); 1.21.5/1.21.7/1.21.8 `arrows.rs`
+still carry stale `bounding_box_min_y` (flagged for their waves);
+1.21.8's `mesher.rs` tall-grass line flagged for its wave.
