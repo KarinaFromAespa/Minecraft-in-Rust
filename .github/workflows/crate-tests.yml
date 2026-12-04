@@ -41,11 +41,33 @@ name: crate-tests
 # a red run is not by itself a regression — read the log in the
 # crate-tests-<version> artifact.
 #
-# Lean by design: cargo test only. No Mojang jars, no Java, no harness,
-# no prepare step. Rust 1.95.0 (the version trees' rust-version, same
-# as port-verify, client-build and launcher-build). No --locked:
-# port-verify and the laptop build do not use it, and a stale
-# game-workspace lockfile in any tree would fail its run.
+# The test job prepares the version's registry data before the suites
+# run (port-verify's pipeline, reused verbatim): version_port.py
+# prepare --download (jars + datagen into the version store), lab.py
+# prepare from a staged launcher directory (the import into the
+# assembled tree's .local/minecraft/<v>/), then the version's own
+# horizon-prepare --root (the exporters' registry data into
+# .local/horizon-client/<v>/). Without it the fixture-gated tests —
+# with_test_world mob tests, the recipe suite — fail on missing .local
+# (the 1.21.2 witch pinning test failed exactly this way in CI).
+# HORIZON_RESOURCES and HORIZON_TEST_RESOURCES both point at the
+# prepared root (the 1.21.7 laptop lesson: both vars, or the lib runs
+# stay vacuous). The prepare is a gate: a failed prepare fails the
+# job, because a run without the data would report vacuous passes.
+#
+# Nothing Mojang-derived is committed, uploaded, or cached: the jars
+# are downloaded fresh on the runner, sha1-verified, and live only in
+# the ephemeral workspace (.horizon-versions, .launcher, the assembled
+# tree's .local/); the only artifact is the crate logs (ci-out/).
+# tools/check_public_tree.py is the guard. Cost: the prepare adds
+# roughly <measured on the 1.21.2 verification run> minutes to a
+# single-version run.
+#
+# Rust 1.95.0 (the version trees' rust-version, same as port-verify,
+# client-build and launcher-build). No --locked: port-verify and the
+# laptop build do not use it, and a stale game-workspace lockfile in
+# any tree would fail its run. No harness: the harness leg stays in
+# port-verify.
 #
 # Dispatched manually:
 #   gh workflow run crate-tests.yml -f version=1.21.7
@@ -96,6 +118,7 @@ permissions:
 env:
   HORIZON_TELEMETRY_URL: "off"
   HORIZON_PORTS: ${{ github.workspace }}/.horizon-ports
+  HORIZON_VERSIONS: ${{ github.workspace }}/.horizon-versions
 
 jobs:
   resolve:
@@ -173,6 +196,31 @@ jobs:
           mkdir -p "$HORIZON_PORTS"
           python3 tools/assemble.py "$V" --into "$HORIZON_PORTS/$V"
 
+      # The prepare below runs the vanilla data generator and the Java
+      # exporters under the version's own JDK (port-verify's step).
+      - name: Read the version's Java major from its research lock
+        id: lock
+        run: |
+          V="${{ matrix.version }}"
+          LOCK="versions/$V/research-lock.json"
+          if [ ! -f "$LOCK" ]; then
+            # 26.3 post-cutover is the commons base: its lock lives in
+            # commons/, not versions/26.3/ (docs/restructure.md §10).
+            # Only the base version falls back; any other version
+            # without a lock fails below.
+            BASE=$(python3 -c "import json;print(json.load(open('tools/overlay-chains.json'))['base'])")
+            [ "$V" = "$BASE" ] && LOCK="commons/research-lock.json"
+          fi
+          test -f "$LOCK" || { echo "no research lock for $V"; exit 1; }
+          JAVA_MAJOR=$(python3 -c "import json;print(json.load(open('$LOCK'))['minecraft']['java_major'])")
+          echo "java_major=$JAVA_MAJOR" >> "$GITHUB_OUTPUT"
+          echo "Version $V pins Java $JAVA_MAJOR"
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.lock.outputs.java_major }}
+
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.95.0
@@ -181,6 +229,88 @@ jobs:
         with:
           workspaces: ${{ env.HORIZON_PORTS }}/${{ matrix.version }}
           shared-key: crate-tests-${{ matrix.version }}-linux
+
+      # The fixture-gated tests read the version's registry data from
+      # the assembled tree's .local/horizon-client/<v>/, which a clean
+      # runner does not have. Prepare it the same way port-verify does.
+      # Gate: a failed prepare fails the job (port-verify v6) — without
+      # the data the fixture tests cannot execute, so a green run would
+      # be vacuous.
+      - name: Prepare the version's data (pipeline download path)
+        run: |
+          set -o pipefail
+          V="${{ matrix.version }}"
+          cd "$HORIZON_PORTS/$V"
+          mkdir -p "$GITHUB_WORKSPACE/ci-out/crate-tests"
+          python3 tools/version_port.py prepare "$V" --download 2>&1 | tee "$GITHUB_WORKSPACE/ci-out/crate-tests/prepare-download.log"
+
+      # The candidate's horizon-prepare verifies a lab-prepared .local,
+      # which lab.py builds by importing from a launcher-shaped
+      # directory. Stage one from the version store (version json +
+      # client jar + every client library artifact, SHA-1 verified) and
+      # run lab.py prepare inside the candidate. (port-verify's step.)
+      - name: Lab-prepare the candidate from a staged launcher directory
+        run: |
+          set -o pipefail
+          V="${{ matrix.version }}"
+          LAUNCHER="$GITHUB_WORKSPACE/.launcher"
+          python3 - "$V" "$LAUNCHER" <<'EOF'
+          import hashlib, json, os, shutil, sys, urllib.request
+          version, launcher = sys.argv[1], sys.argv[2]
+          store = os.path.join(os.environ["HORIZON_VERSIONS"], version)
+          meta = json.load(open(os.path.join(store, "version.json")))
+          vdir = os.path.join(launcher, "versions", version)
+          os.makedirs(vdir, exist_ok=True)
+          shutil.copy(os.path.join(store, "version.json"), os.path.join(vdir, version + ".json"))
+          shutil.copy(os.path.join(store, "jars", "client.jar"), os.path.join(vdir, version + ".jar"))
+          def fetch(url, dest, sha1):
+              if os.path.exists(dest) and hashlib.sha1(open(dest, "rb").read()).hexdigest() == sha1:
+                  return
+              os.makedirs(os.path.dirname(dest), exist_ok=True)
+              data = urllib.request.urlopen(url).read()
+              assert hashlib.sha1(data).hexdigest() == sha1, f"sha1 mismatch: {url}"
+              open(dest, "wb").write(data)
+          count = 0
+          for lib in meta.get("libraries", []):
+              downloads = lib.get("downloads", {})
+              entries = []
+              if "artifact" in downloads:
+                  entries.append(downloads["artifact"])
+              entries.extend(downloads.get("classifiers", {}).values())
+              for entry in entries:
+                  fetch(entry["url"], os.path.join(launcher, "libraries", entry["path"]), entry["sha1"])
+                  count += 1
+          print(f"staged launcher dir at {launcher}: {count} library files")
+          EOF
+          cd "$HORIZON_PORTS/$V"
+          HORIZON_MINECRAFT_DIR="$LAUNCHER" \
+          HORIZON_SERVER_JAR="$HORIZON_VERSIONS/$V/jars/server.jar" \
+            python3 tools/lab.py prepare 2>&1 | tee "$GITHUB_WORKSPACE/ci-out/crate-tests/lab-prepare.log"
+
+      # Build the version's own preparer and run it against the
+      # assembled tree: it reuses the lab.py import beside --root and
+      # writes .local/horizon-client/<v>/ (entity-types.json,
+      # movement-properties.nbt, and the rest of the registry data the
+      # fixtures load). The build goes to the tree's .local/port-target
+      # (port_harness.prepare_resources), not the shared target dir.
+      # No sounds/panorama steps: the suites need only the registry
+      # data. The two files the mob fixtures gate on are asserted
+      # present before the suites run.
+      - name: Run horizon-prepare (registry data for the fixtures)
+        run: |
+          set -o pipefail
+          V="${{ matrix.version }}"
+          T="$HORIZON_PORTS/$V"
+          # port_harness.own_reports: horizon-prepare runs the data
+          # generator itself and must write into the candidate, not
+          # through a link into the version store.
+          if [ -L "$T/.local/datagen/out/reports" ]; then rm "$T/.local/datagen/out/reports"; fi
+          cd "$T"
+          CARGO_TARGET_DIR="$T/.local/port-target" cargo build --release -p horizon-prepare --color=never 2>&1 | tee "$GITHUB_WORKSPACE/ci-out/crate-tests/horizon-prepare-build.log"
+          "$T/.local/port-target/release/horizon-prepare" --root "$T" 2>&1 | tee "$GITHUB_WORKSPACE/ci-out/crate-tests/horizon-prepare.log"
+          test -f "$T/.local/horizon-client/$V/entity-types.json" || { echo "::error::horizon-prepare did not write entity-types.json"; exit 1; }
+          test -f "$T/.local/horizon-client/$V/movement-properties.nbt" || { echo "::error::horizon-prepare did not write movement-properties.nbt"; exit 1; }
+          echo "prepare: entity-types.json + movement-properties.nbt present for $V"
 
       # The Linux libraries the GUI crates link to (winit/wgpu via
       # horizon-client and horizon-client-render) — the launcher
@@ -202,9 +332,14 @@ jobs:
       # would swallow a failing cargo exit code, as run 14 proved.
       # The loop runs every crate even after a failure and exits
       # non-zero if any crate failed; per-crate outcomes go to
-      # _summary.txt for the job summary step.
+      # _summary.txt for the job summary step. Both resource vars point
+      # at the prepared root (the 1.21.7 laptop lesson: both, or the
+      # lib runs stay vacuous).
       - name: Run the crate test suites
         id: tests
+        env:
+          HORIZON_RESOURCES: ${{ env.HORIZON_PORTS }}/${{ matrix.version }}/.local/horizon-client/${{ matrix.version }}
+          HORIZON_TEST_RESOURCES: ${{ env.HORIZON_PORTS }}/${{ matrix.version }}/.local/horizon-client/${{ matrix.version }}
         run: |
           set -o pipefail
           cd "$HORIZON_PORTS/${{ matrix.version }}"
@@ -260,6 +395,13 @@ jobs:
             echo "## crate-tests — ${{ matrix.version }} (linux)"
             echo
             echo "artifact: \`crate-tests-${{ matrix.version }}\`"
+            echo
+            PREPARED="$HORIZON_PORTS/${{ matrix.version }}/.local/horizon-client/${{ matrix.version }}"
+            if [ -f "$PREPARED/entity-types.json" ] && [ -f "$PREPARED/movement-properties.nbt" ]; then
+              echo "prepare: registry data present (\`$PREPARED\`)"
+            else
+              echo "prepare: registry data MISSING — the fixture-gated tests could not execute"
+            fi
             echo
             SUMMARY="$GITHUB_WORKSPACE/ci-out/crate-tests/_summary.txt"
             if [ -f "$SUMMARY" ]; then
