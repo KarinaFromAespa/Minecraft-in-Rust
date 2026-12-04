@@ -3090,3 +3090,36 @@ calls the 2-arg `set_ignore_fall_damage` (example, not built by CI);
 prepared data not in the workspace); 1.21.5/1.21.7/1.21.8 `arrows.rs`
 still carry stale `bounding_box_min_y` (flagged for their waves);
 1.21.8's `mesher.rs` tall-grass line flagged for its wave.
+
+### Wave 4 follow-up: CI test failures on b6ea3b0d (Dec 4, 2026)
+
+CI on the docs head failed both versions. 1.21.1 (run 47289733310):
+one compile error, E0624 `BlockStateProvider::decode` is private at
+`worldgen/disk.rs:66` — the wave-4 1.21.7 disk.rs leaked down to
+1.21.6-and-below, whose state_provider keeps the separate
+`RuleBasedBlockStateProvider` type. Fixed by `bece75d3`: a 1.21.6-layer
+disk.rs in the 1.21.9 form, restoring the baseline state for
+1.21.6-and-below. The baseline's two errors (`bone_meal_features`,
+`bamboo_plantable_on`) are gone on the branch — the cross-layer fixes
+work. 1.21.7 (run 47289727776): 6 test failures + 9 lib-test compile
+errors, all fixed by `ae41fa35`:
+- `loot.rs` test used the 26.3 per-entry `modifier` key; 1.21.7 entries
+  use `functions`. Production code was correct. Verified locally.
+- `router.rs` test asserted the surface field IS the shared constant;
+  `from_json` wraps `preliminary_surface_level` in the 16x1
+  interpolation, so only the sampled value (3.5) is pinned now.
+  Verified locally.
+- `rabbit.rs`: the 26.x-only idle-timeout test deleted (jar: no
+  idle-timeout branch or fields in 1.21.7 `Rabbit.aiStep`).
+- `menu.rs` test: dropped the 26.x-only `custom` field from the
+  `Transmute` literal.
+- `options_ui.rs`: `ExclusiveFullscreen` removed from the Video page
+  (jar: 1.21.7 `VideoSettingsScreen` has only `fullscreen`); the two
+  missing self-keyed graphics descriptions added to `en_us.json`.
+- `debug_options.rs` test: 48 -> 47 rows (W2 removed the 26.x-only
+  `sound_cache` entry).
+- `screens.rs` test: Share to LAN (id 9) only exists in singleplayer
+  while unpublished; the test now calls with `remote=false`.
+Local proof after the fixes: the loot and router tests pass in a fresh
+1.21.7 assembly, and the full cargo check is 0 errors (check 10; the
+466 warnings are pre-existing). CI re-dispatched on the new docs head.
