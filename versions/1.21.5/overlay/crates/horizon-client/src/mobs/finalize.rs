@@ -326,10 +326,6 @@ pub struct SpawnRegistries {
     pub wolf: VariantRegistry,
     pub frog: VariantRegistry,
     pub zombie_nautilus: VariantRegistry,
-    pub pig_sound: VariantRegistry,
-    pub cow_sound: VariantRegistry,
-    pub chicken_sound: VariantRegistry,
-    pub cat_sound: VariantRegistry,
     pub wolf_sound: VariantRegistry,
 }
 impl SpawnRegistries {
@@ -360,10 +356,6 @@ impl SpawnRegistries {
             wolf: r("wolf_variant"),
             frog: r("frog_variant"),
             zombie_nautilus: r("zombie_nautilus_variant"),
-            pig_sound: r("pig_sound_variant"),
-            cow_sound: r("cow_sound_variant"),
-            chicken_sound: r("chicken_sound_variant"),
-            cat_sound: r("cat_sound_variant"),
             wolf_sound: r("wolf_sound_variant"),
         }
     }
@@ -749,8 +741,12 @@ pub fn mob_spawn(m: &mut Mob, random: &mut impl RandomSource) {
     }
     m.extra.left_handed = random.next_float() < 0.05;
 }
-/// `Zombie.handleAttributes`, from the zombie's own random.
-pub fn zombie_attributes(m: &mut Mob, special: f32, reason: Reason) {
+/// `Zombie.handleAttributes`, from the zombie's own random. 1.21.5's
+/// form takes only the difficulty multiplier and never heals: a leader
+/// zombie spawns with its old health under its raised maximum (the
+/// 26.1-only `setHealth(getMaxHealth())` after the leader bonus is
+/// gone, with the spawn-reason parameter that gated it).
+pub fn zombie_attributes(m: &mut Mob, special: f32) {
     let r = &mut m.random;
     let reinforcements = if m.kind.species == Species::ZombifiedPiglin {
         0.0
@@ -793,12 +789,6 @@ pub fn zombie_attributes(m: &mut Mob, special: f32, reason: Reason) {
             health,
             Op::AddMultipliedTotal,
         );
-        if !matches!(
-            reason,
-            Reason::Conversion | Reason::Load | Reason::DimensionTravel
-        ) {
-            m.health = max_health(m);
-        }
         super::doors::set_can_break_doors(m, true);
     }
 }
@@ -959,7 +949,16 @@ pub fn set_age(m: &mut Mob, age: i32) {
 fn age_boundary_reached(m: &mut Mob) {
     let baby = m.is_baby();
     match m.species() {
-        Species::Goat | Species::Hoglin => {
+        Species::Goat => {
+            if let Some(damage) = age_attack_damage(m.species(), baby) {
+                set_base(m, Attr::AttackDamage, damage);
+            }
+            // Goat.ageBoundaryReached: a baby loses its horns, an adult
+            // grows them back (1.21.11; 26.1 keeps the horns and gates
+            // dropHorn on babies instead).
+            m.extra.lost_horns = [baby; 2];
+        }
+        Species::Hoglin => {
             if let Some(damage) = age_attack_damage(m.species(), baby) {
                 set_base(m, Attr::AttackDamage, damage);
             }
@@ -1540,7 +1539,7 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
             }
         }
         self.halloween(m);
-        zombie_attributes(m, special, reason);
+        zombie_attributes(m, special);
         g
     }
     fn husk(&mut self, m: &mut Mob, g: Option<Group>, reason: Reason) -> Option<Group> {
@@ -1838,22 +1837,19 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
         let s = m.species();
         match s {
             S::Pig | S::Cow | S::Chicken => {
-                let (v, sound): (
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                    fn(&SpawnRegistries) -> &VariantRegistry,
-                ) = match s {
-                    S::Pig => (|r| &r.pig, |r| &r.pig_sound),
-                    S::Cow => (|r| &r.cow, |r| &r.cow_sound),
-                    _ => (|r| &r.chicken, |r| &r.chicken_sound),
+                // 1.21.11 has no pig/cow/chicken sound variants (only wolves
+                // do), so finalizeSpawn picks the variant alone.
+                let v: fn(&SpawnRegistries) -> &VariantRegistry = match s {
+                    S::Pig => |r| &r.pig,
+                    S::Cow => |r| &r.cow,
+                    _ => |r| &r.chicken,
                 };
                 self.variant(m, v);
-                self.sound(m, sound);
                 self.ageable(m, g)
             }
             S::Cat => {
                 let g = self.ageable(m, g);
                 self.variant(m, |r| &r.cat);
-                self.sound(m, |r| &r.cat_sound);
                 g
             }
             S::Wolf => {
@@ -2359,33 +2355,27 @@ pub fn saves_variant_name(s: Species) -> bool {
             | Species::ZombieNautilus
     )
 }
-/// The `*_sound_variant` registry of a species, in registry order.
+/// The `*_sound_variant` registry of a species, in registry order. Only
+/// wolves have one in 1.21.11 (WolfSoundVariant); pigs, cows, chickens and
+/// cats play their plain species sounds.
 pub fn sound_variants(s: Species) -> &'static [&'static str] {
     match s {
-        Species::Pig => &["big", "classic", "mini"],
-        Species::Cow => &["classic", "moody"],
-        Species::Chicken => &["classic", "picky"],
-        Species::Cat => &["classic", "royal"],
         Species::Wolf => &["angry", "big", "classic", "cute", "grumpy", "puglin", "sad"],
         _ => &[],
     }
 }
-/// A sound of the mob's `*_sound_variant` set (`Pig.getSoundSet`,
-/// `Wolf.getSoundSet`, `Cat.getSoundSet`, ...): `kind` is the sound's key
-/// (`ambient`, `hurt`, `step`, `growl`, `purreow`...). Babies use the species'
-/// baby set (cows have none); an adult's set is `entity.<species>.*` for
-/// `classic` and `entity.<species>_<variant>.*` otherwise, except the
-/// footsteps that every variant shares (not the cow's). None for a species
-/// without sound variants.
+/// A sound of the wolf's sound-variant set: `kind` is the sound's key
+/// (`ambient`, `hurt`, `step`, `growl`, `pant`...). Babies use the species'
+/// set at the baby voice pitch (there are no `baby_*` sound events); the
+/// set is `entity.wolf.*` for `classic` and `entity.wolf_<variant>.*`
+/// otherwise, except the footsteps that every variant shares. None for a
+/// species without sound variants (only wolves have them here); the
+/// callers fall back to the plain species sound.
 pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
     use std::{collections::HashMap, sync::Mutex};
     let species = m.species();
     let name = match species {
-        Species::Pig => "pig",
-        Species::Cow => "cow",
-        Species::Chicken => "chicken",
         Species::Wolf => "wolf",
-        Species::Cat => "cat",
         _ => return None,
     };
     let variant = m
@@ -2394,9 +2384,9 @@ pub fn variant_sound(m: &Mob, kind: &str) -> Option<&'static str> {
         .and_then(|i| sound_variants(species).get(i as usize))
         .copied()
         .unwrap_or("classic");
-    let id = if m.is_baby() && species != Species::Cow {
-        format!("entity.baby_{name}.{kind}")
-    } else if variant == "classic" || (kind == "step" && species != Species::Cow) {
+    // Babies use their variant set at the baby voice pitch: there are no
+    // baby_wolf (or baby_cow/baby_cat/baby_chicken) sound events in 1.21.5.
+    let id = if variant == "classic" || (kind == "step" && species != Species::Cow) {
         format!("entity.{name}.{kind}")
     } else {
         format!("entity.{name}_{variant}.{kind}")
@@ -2669,6 +2659,36 @@ mod tests {
         }
         assert!(covered >= 7, "only {covered} attributes had a mob type");
     }
+
+    /// `Zombie.handleAttributes` in 1.21.5 never heals: a leader zombie
+    /// spawns with its old health under its raised maximum (the 26.1
+    /// `setHealth(getMaxHealth())` after the leader bonus is gone).
+    #[test]
+    fn a_leader_zombie_spawns_with_its_old_health_under_its_raised_maximum() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.local/horizon-client")
+            .join(horizon_core::VANILLA_VERSION);
+        if !root.join("items.json").exists() {
+            return;
+        }
+        let data = crate::mobs::MobTypes::load(&root).unwrap();
+        let kind = std::sync::Arc::new(data.types.get("minecraft:zombie").unwrap().clone());
+        let mut m = crate::mobs::Mob::new(
+            2,
+            kind,
+            horizon_core::geometry::Vec3::new(0.0, 4.0, 0.0),
+            0.0,
+        );
+        let health = m.health;
+        // special * 0.05 >= 1 forces the leader roll.
+        zombie_attributes(&mut m, 20.0);
+        assert!(
+            max_health(&m) > health,
+            "the leader bonus raises the maximum"
+        );
+        assert_eq!(m.health, health, "but nothing heals it to the new maximum");
+    }
+
     /// #7877: `/attribute <mob> movement_speed|attack_damage base set` goes
     /// through `AttributeInstance.setBaseValue`, so the value survives the
     /// next refresh (an effect's modifier) instead of snapping back.

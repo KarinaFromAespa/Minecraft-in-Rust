@@ -115,7 +115,7 @@ impl Game<'_> {
                 // the Server Links screen they came from.
                 Screen::ConfirmLink => self.screen = self.confirm_link_back(),
                 Screen::Advancements => self.close_advancements(),
-                Screen::WorldOptions => self.world_options_escape(),
+                Screen::ShareToLan => self.share_to_lan_escape(),
                 Screen::CommandBlock => self.close_command_block(),
                 Screen::BlockEditor => self.close_block_editor(),
                 Screen::Chat => self.close_chat(chat::ChatExit::Intentional),

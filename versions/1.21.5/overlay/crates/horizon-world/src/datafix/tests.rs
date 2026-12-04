@@ -113,3 +113,26 @@ fn block_states_from_before_the_flattening_take_their_new_names() {
         ("minecraft:stone".to_owned(), granite.to_vec())
     );
 }
+
+#[test]
+fn saved_data_types_cover_both_layouts() {
+    // 1.21.11's flat ids, and the 26.x namespaced forms kept as fallback.
+    assert_eq!(saved_data_type("scoreboard.dat"), Some(Ty::SavedScoreboard));
+    assert_eq!(
+        saved_data_type("minecraft/scoreboard.dat"),
+        Some(Ty::SavedScoreboard)
+    );
+    assert_eq!(saved_data_type("chunks.dat"), Some(Ty::SavedTickets));
+    assert_eq!(
+        saved_data_type("minecraft/chunk_tickets.dat"),
+        Some(Ty::SavedTickets)
+    );
+    assert_eq!(saved_data_type("minecraft/raids.dat"), Some(Ty::SavedRaids));
+    // 1.21.5's DataFixTypes has no dragon-fight type (javap on the 1.21.5
+    // named jar): the dragon fight is read through its codec with no data
+    // fix, so its file maps to nothing.
+    assert_eq!(
+        saved_data_type("minecraft/ender_dragon_fight.dat"),
+        None
+    );
+}

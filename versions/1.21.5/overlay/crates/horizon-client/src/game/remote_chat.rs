@@ -275,7 +275,7 @@ impl Game<'_> {
     pub(super) fn send_unsigned_command(&mut self, command: &str) -> bool {
         let command = command.trim();
         let command = command.strip_prefix('/').unwrap_or(command);
-        if command.is_empty() || !self.chat_abilities().allows(&format!("/{command}")) {
+        if command.is_empty() {
             return false;
         }
         let Some(r) = self.remote.as_ref() else {

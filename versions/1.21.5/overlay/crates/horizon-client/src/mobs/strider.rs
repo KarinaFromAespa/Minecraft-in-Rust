@@ -20,8 +20,8 @@ const SUFFOCATING: f64 = -0.34_f32 as f64;
 pub fn register(m: &mut Mob) {
     m.set_malus(PathType::Water, -1.0);
     m.set_malus(PathType::Lava, 0.0);
-    m.set_malus(PathType::FireInNeighbor, 0.0);
-    m.set_malus(PathType::Fire, 0.0);
+    m.set_malus(PathType::DangerFire, 0.0);
+    m.set_malus(PathType::DamageFire, 0.0);
     let tempt = m.kind.tempt.clone();
     let g = &mut m.ai.goals;
     g.add(1, Panic::new(1.65));
@@ -192,13 +192,13 @@ mod tests {
 
     #[test]
     fn a_ridden_cold_strider_chills_its_rider() {
-        // `Strider.tick` in 1.21.9: suffocating = !inWarm || the ridden
+        // `Strider.tick` in 1.21.5: suffocating = !inWarm || the ridden
         // strider is suffocating (26.1: !inWarm && !riding a warm strider).
         let Some([mut ridden, mut rider]) = real([[0.5, 64.0, 0.5], [0.5, 65.0, 0.5]]) else {
             return;
         };
         let mut events = Vec::new();
-        // In lava (warm) on a cold strider: cold in 1.21.9.
+        // In lava (warm) on a cold strider: cold in 1.21.5.
         ridden.extra.flag = true;
         rider.extra.mount = Some(ridden.id);
         rider.fluids.lava = 1.0;
@@ -206,7 +206,7 @@ mod tests {
             pre_tick(&mut rider, w, &mut events);
         });
         assert!(rider.extra.flag, "a cold mount chills a warm rider");
-        // Out of the lava on a warm strider: cold in 1.21.9 (26.1: warm).
+        // Out of the lava on a warm strider: cold in 1.21.5 (26.1: warm).
         ridden.extra.flag = false;
         rider.fluids.lava = 0.0;
         crate::mobs::world::with_test_world(&[ridden.seen(None)], |w, _| {

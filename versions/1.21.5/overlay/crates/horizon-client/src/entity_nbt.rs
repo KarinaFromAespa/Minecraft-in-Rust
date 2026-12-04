@@ -803,10 +803,6 @@ pub fn mob_to_nbt(
     ] {
         map.entry(key.into()).or_insert(value);
     }
-    map.insert(
-        "current_impulse_context_reset_grace_time".into(),
-        Tag::Int(m.impulse_grace_time),
-    );
     // What the mob's class saves: a content mod's living type saves as its
     // template does (the `id` written above stays its own).
     let id = m.kind.class_id();
@@ -829,7 +825,9 @@ pub fn mob_to_nbt(
         // AgeableMob.addAdditionalSaveData writes nothing when canBeABaby is
         // false — the frog, the parrot, the zombie nautilus, the camel husk,
         // the slime and the magma cube: drop the ignored values a raw input
-        // compound carried rather than writing them back out.
+        // compound carried rather than writing them back out. AgeLocked
+        // stays in the drop list even though 1.21.5 has no age lock: a raw
+        // tag from an older save can still carry the stale key.
         for key in ["Age", "ForcedAge", "AgeLocked"] {
             map.remove(&key.into());
         }
@@ -2053,8 +2051,6 @@ pub fn mob_from_nbt_with_random(
         m.extra.set_main_hand(None);
     }
     m.death_time = number(tag.get("DeathTime")).unwrap_or(0) as i32;
-    m.impulse_grace_time =
-        number(tag.get("current_impulse_context_reset_grace_time")).unwrap_or(0) as i32;
     // Mob.readAdditionalSaveData overrides what the constructor set (copper
     // golems and elder guardians start persistent).
     m.persistent = flag(tag, "PersistenceRequired");
@@ -3862,7 +3858,6 @@ pub fn armor_stand_to_nbt(a: &ArmorStand, uuid: [i32; 4], raw: Option<&Tag>) -> 
             ("DeathTime", Tag::Short(0)),
             ("AbsorptionAmount", Tag::Float(0)),
             ("FallFlying", Tag::Byte(0)),
-            ("current_impulse_context_reset_grace_time", Tag::Int(0)),
             // AttributeMap.save: the movement_speed instance the stand's first
             // tick makes (removeFrost), at the registry default.
             (
@@ -4588,7 +4583,6 @@ mod tests {
             let mut mob = Mob::new(1, kind, Vec3::ZERO, 0.0);
             mob.extra.age = -123;
             mob.extra.forced_age = 19;
-            mob.extra.age_locked = true;
             let raw = Tag::compound([
                 ("Age", Tag::Int(37)),
                 ("ForcedAge", Tag::Int(99)),
@@ -4608,7 +4602,7 @@ mod tests {
                     }
                 }
                 // 1.21.5 has no age lock: no species writes `AgeLocked`,
-                // even a locked model over a raw tag that carried the key.
+                // even over a raw tag that carried the key.
                 assert!(saved.get("AgeLocked").is_none(), "{id}: AgeLocked");
                 if base.is_some() {
                     assert_eq!(saved.get("audit:unrelated"), Some(&Tag::Int(7)));
@@ -5732,7 +5726,6 @@ mod tests {
                 ("Pos", doubles(&[4.5, 200.0, 4.5])),
                 ("NoAI", Tag::Byte(1)),
                 ("NoGravity", Tag::Byte(1)),
-                ("AgeLocked", Tag::Byte(1)),
                 ("Unrelated", string("keep")),
             ]);
             if let Some(value) = input.as_ref() {
@@ -5747,7 +5740,7 @@ mod tests {
                 "{input:?}"
             );
             // 1.21.5 has no age lock: the raw tag's `AgeLocked` is ignored.
-            assert!(mob.no_ai && mob.no_gravity && !mob.extra.age_locked);
+            assert!(mob.no_ai && mob.no_gravity);
             for source in [None, Some(&raw)] {
                 let saved = mob_to_nbt(&mob, [0, 0, 0, 55], source, None, |_| None);
                 for key in ["Age", "ForcedAge", "InLove"] {
@@ -6237,11 +6230,6 @@ pub fn bucket_data(m: &Mob) -> Tag {
     // SulfurCube.saveToBucketTag: after the default data, its age.
     if m.species() == crate::mobs::Species::SulfurCube {
         put(&mut data, "age", Tag::Int(m.extra.age));
-        put(
-            &mut data,
-            "age_locked",
-            Tag::Byte(i8::from(m.extra.age_locked)),
-        );
     }
     data
 }
@@ -6378,23 +6366,14 @@ pub fn apply_item_components(m: &mut Mob, stack: &crate::items::ItemStack) {
             m.extra.variant3 = id as u8;
         }
     }
-    // Chicken, Cow and Pig.applyImplicitComponents: their variant and sound
-    // variant components, both registry names (`minecraft:warm`,
-    // `minecraft:picky`).
+    // Chicken, Cow and Pig.applyImplicitComponents: their variant component
+    // (a registry name like `minecraft:warm`). 1.21.11 has no sound-variant
+    // components for them, so the sound side stays None.
     let species = m.species();
     let (variant, sound) = match species {
-        crate::mobs::Species::Chicken => (
-            Some("minecraft:chicken/variant"),
-            Some("minecraft:chicken/sound_variant"),
-        ),
-        crate::mobs::Species::Cow => (
-            Some("minecraft:cow/variant"),
-            Some("minecraft:cow/sound_variant"),
-        ),
-        crate::mobs::Species::Pig => (
-            Some("minecraft:pig/variant"),
-            Some("minecraft:pig/sound_variant"),
-        ),
+        crate::mobs::Species::Chicken => (Some("minecraft:chicken/variant"), None),
+        crate::mobs::Species::Cow => (Some("minecraft:cow/variant"), None),
+        crate::mobs::Species::Pig => (Some("minecraft:pig/variant"), None),
         // ZombieNautilus.applyImplicitComponents: the variant only.
         crate::mobs::Species::ZombieNautilus => (Some("minecraft:zombie_nautilus/variant"), None),
         // Fox and Frog.applyImplicitComponent: `setVariant` from the component
@@ -6555,7 +6534,6 @@ mod axolotl_nbt_tests {
         crate::mobs::animal_brain::set_hunting_cooldown(&mut m, 123);
         m.extra.variant = 4;
         m.extra.age = -24000;
-        m.extra.age_locked = true;
         m.no_ai = true;
         m.silent = true;
         m.no_gravity = true;
@@ -6612,16 +6590,9 @@ mod axolotl_nbt_tests {
             crate::mobs::animal_brain::hunting_cooldown(&restored),
             Some(123)
         );
-        // 1.21.5 buckets carry no `AgeLocked`: the lock does not survive
-        // the round-trip, though the age and variant do.
-        assert_eq!(
-            (
-                restored.extra.variant,
-                restored.extra.age,
-                restored.extra.age_locked
-            ),
-            (4, -24000, false)
-        );
+        // 1.21.5 buckets carry no `AgeLocked`; the age and variant
+        // survive the round-trip.
+        assert_eq!((restored.extra.variant, restored.extra.age), (4, -24000));
         assert!(
             restored.no_ai
                 && restored.silent
@@ -7043,7 +7014,7 @@ mod sheep_nbt_tests {
     }
 
     #[test]
-    fn farm_animals_keep_their_variant_and_sound_variant() {
+    fn farm_animals_keep_their_variant_and_wolves_their_sound_variant() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
@@ -7067,20 +7038,29 @@ mod sheep_nbt_tests {
             text(tag.get("variant")).as_deref(),
             Some("minecraft:temperate")
         );
-        assert_eq!(
-            text(tag.get("sound_variant")).as_deref(),
-            Some("minecraft:classic")
-        );
-        // Spawned in a warm biome with the mini sounds.
+        // 1.21.11 pigs have no sound variant: none is saved, even if one was set.
+        assert_eq!(text(tag.get("sound_variant")).as_deref(), None);
         (m.extra.variant, m.extra.sound_variant) = (1, Some(2));
         let tag = mob_to_nbt(&m, [1, 2, 3, 4], None, None, |_| None);
         assert_eq!(text(tag.get("variant")).as_deref(), Some("minecraft:warm"));
+        assert_eq!(text(tag.get("sound_variant")).as_deref(), None);
+        let back = mob_from_nbt(&tag, &types, 2, None).unwrap();
+        assert_eq!((back.extra.variant, back.extra.sound_variant), (1, None));
+        // A wolf keeps its sound variant through the save.
+        let mut wolf = Mob::new(
+            2,
+            types["minecraft:wolf"].clone(),
+            Vec3::new(0.0, 4.0, 0.0),
+            0.0,
+        );
+        wolf.extra.sound_variant = Some(3);
+        let tag = mob_to_nbt(&wolf, [1, 2, 3, 4], None, None, |_| None);
         assert_eq!(
             text(tag.get("sound_variant")).as_deref(),
-            Some("minecraft:mini")
+            Some("minecraft:cute")
         );
         let back = mob_from_nbt(&tag, &types, 2, None).unwrap();
-        assert_eq!((back.extra.variant, back.extra.sound_variant), (1, Some(2)));
+        assert_eq!(back.extra.sound_variant, Some(3));
         let mut hen = Mob::new(
             3,
             types["minecraft:chicken"].clone(),
@@ -7092,22 +7072,14 @@ mod sheep_nbt_tests {
         assert_eq!(text(tag.get("variant")).as_deref(), Some("minecraft:cold"));
         let back = mob_from_nbt(&tag, &types, 4, None).unwrap();
         assert_eq!((back.extra.variant, back.extra.egg_time), (2, 7795));
-        // The sound variants are indices into the registries finalizeSpawn draws from.
+        // The wolf sound variants are indices into the registry finalizeSpawn draws from.
         use crate::mobs::{Species, finalize};
         let registries = finalize::SpawnRegistries::load(&root);
-        for (species, registry) in [
-            (Species::Pig, &registries.pig_sound),
-            (Species::Cow, &registries.cow_sound),
-            (Species::Chicken, &registries.chicken_sound),
-            (Species::Cat, &registries.cat_sound),
-            (Species::Wolf, &registries.wolf_sound),
-        ] {
-            assert_eq!(
-                finalize::sound_variants(species),
-                registry.names,
-                "{species:?}"
-            );
-        }
+        assert_eq!(
+            finalize::sound_variants(Species::Wolf),
+            registries.wolf_sound.names,
+            "wolf"
+        );
     }
 
     #[test]
