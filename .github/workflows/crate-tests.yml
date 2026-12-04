@@ -65,6 +65,18 @@ name: crate-tests
 # is longer overall because the fixture tests now actually execute
 # (1.21.2: 18m vs 7m baseline, horizon-world alone 10s -> ~6m).
 #
+# Remap note: the import + remap is done by lab.py prepare (its remap
+# stage comes from the 1.21.11 template and survives into every 1.21.x
+# tree), and horizon-prepare runs with --root only, reusing that
+# import. Do NOT switch this to horizon-prepare --prepare: the
+# 1.21.2-1.21.6 trees' horizon-prepare binary has no remap stage (the
+# 1.21.6 overlay shadows the 1.21.7 overlay's remap-aware
+# artifacts.rs/lib.rs and deletes remap.rs), so its import() refuses
+# the mappings manifest. The lab.py path is what makes the prepare
+# work for those versions; the binary's remap stage is only needed by
+# the launcher/local --prepare path (defect item 9: propagate the
+# 1.21.7 remap stage down the chain).
+#
 # Rust 1.95.0 (the version trees' rust-version, same as port-verify,
 # client-build and launcher-build). No --locked: port-verify and the
 # laptop build do not use it, and a stale game-workspace lockfile in
