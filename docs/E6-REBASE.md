@@ -105,10 +105,10 @@ These are verified splits, not guesses — each mixes shared and specific parts,
 | e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. |
 | d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. |
 | 0b6cd98e | 751 | Villager-trades mechanism shared; the 297 + 94 listing tables are 1.21.11 data (see scope caveats). |
-| cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: propagates only to 1.21.9/1.21.10. |
-| 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. |
+| cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: resolved by U3 — ported to 1.21.9/1.21.10 only (jar-verified same names); N/A for 1.21.5–1.21.8 (no golem in jars). Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
+| 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. Resolved by U3 — 0.5 ported to 1.21.5/1.21.6/1.21.7, already present in 1.21.8/1.21.9/1.21.10; malus verified absent everywhere. Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
 | 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. |
-| f44d4ec9 | 155 | Lightmap rewrite shared; `EnvironmentAttributes` removals specific. |
+| f44d4ec9 | 155 | Lightmap rewrite shared; `EnvironmentAttributes` removals specific. Resolved by U3 — rewrite ported to 1.21.9 (already present in 1.21.10), N/A for 1.21.5–1.21.8 (older `lightmap.fsh`); removals + turtle-egg default change not ported anywhere. Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
 
 ## The trees fix (1.21.7-origin shared fix)
 
