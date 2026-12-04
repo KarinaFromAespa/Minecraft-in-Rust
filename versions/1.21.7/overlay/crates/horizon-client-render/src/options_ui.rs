@@ -6540,9 +6540,10 @@ mod tests {
             })
             .collect();
         // VideoSettingsScreen.addOptions: the exclusive mode row, displayOptions, the preset,
-        // qualityOptions, then the preferences.
+        // qualityOptions, then the preferences. No ExclusiveFullscreen:
+        // 1.21.7's VideoSettingsScreen has only `fullscreen`.
         assert_eq!(
-            opts[..9],
+            opts[..8],
             [
                 Opt::ExclusiveMode,
                 Opt::MaxFps,
@@ -6550,7 +6551,6 @@ mod tests {
                 Opt::InactivityFps,
                 Opt::GuiScale,
                 Opt::Fullscreen,
-                Opt::ExclusiveFullscreen,
                 Opt::Gamma,
                 Opt::GraphicsBackend,
             ]
