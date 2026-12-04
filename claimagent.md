@@ -151,7 +151,6 @@ Pick work there, register the claim here.
 
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
-| batch18-coord | subagent of Butler (5ec31cfb) | 1.21.1 rank-2 batch 18, items 96–100 | behaviour/1.21.1 | ~/workspace/mcir-work/port-1.21.1-r2b18 | Dec 4 05:33 | Dec 4 09:05 | active |
 | batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 10:51 | active, item 102 committed f6f375fc |
 | wave4-coord | subagent of Butler (c23dab59) | E6 wave 4 (1.21.7) continuation — collect + CI | fix/e6-rebase-propagation | ~/workspace/mcir-work/fix-e6-rebase-propagation | Dec 4 07:10 | Dec 4 09:05 | active, 204/206 units collected |
 | batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | active |
@@ -162,6 +161,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
 
+- Batch 18 (items 96–100) — merged Dec 4 (661befbf), docs 1d6fda7d. 1.21.1 now 100/633.
 - Batch 17 (items 91–95) — merged Dec 4 (f6e2f291), docs 02911a9e. 1.21.1 now 95/633.
 - E6 wave 3 (1.21.6) — merged Dec 4 (b79ca3ba). Spike fix in.
 - Batch 16 (items 86–90) — merged Dec 4 (8935b38c).
