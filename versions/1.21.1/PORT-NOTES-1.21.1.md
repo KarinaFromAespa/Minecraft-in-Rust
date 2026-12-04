@@ -3757,4 +3757,15 @@ success on both runs, 11 checks identical (5 fail,
   `from_settings`/`pipeline_settings` and already
   matches.
 
-CI: pending — crate-tests run to be recorded after the push.
+CI: crate-tests run 47490258350 on 608485e0 (rebased onto main
+33c1abc9) is completed failure — resolve success, defect suite
+1.21.1 success, `crate tests 1.21.1 (linux)` failure. Failing-test
+sets are proven identical to the fresh main-baseline run 47490261082
+on 33c1abc9, diffed from the saved crate-tests-1.21.1 artifacts:
+14 = 14 (10 horizon-world datafix, 4 horizon-client-render), same
+per-crate passed counts (world 471, render 2051), and the same
+horizon-client-lib compile errors in both runs (E0432
+ClimbDangerPowderSnow import; E0599 DamageFire, DangerFire,
+DangerPowderSnow PathType variants — pre-existing on main, not from
+this batch). The earlier run 47269940147 on c63005e3 (pre-wave-4
+base) is superseded and does not stand on the new main.
