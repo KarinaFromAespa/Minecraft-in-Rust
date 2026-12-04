@@ -1090,6 +1090,21 @@ mod tests {
         Mob::new(1, kind, Vec3::ZERO, 0.0)
     }
 
+    /// `Horse`, `SkeletonHorse` and `ZombieHorse` BABY_DIMENSIONS: the adult
+    /// box scaled 0.5 in 1.21.7 (26.x: 0.7).
+    #[test]
+    fn baby_horses_are_half_their_adult_box() {
+        use crate::mobs::species::{Baby, def};
+        for s in [Species::Horse, Species::SkeletonHorse, Species::ZombieHorse] {
+            assert_eq!(def(s).baby_scale(), 0.5);
+            assert!(matches!(def(s).baby, Baby::Scale(0.5, None)));
+        }
+        // Donkey and Mule define no BABY_DIMENSIONS of their own; the
+        // generic 0.5 age scale applies, as it already did.
+        assert_eq!(def(Species::Donkey).baby_scale(), 0.5);
+        assert_eq!(def(Species::Mule).baby_scale(), 0.5);
+    }
+
     /// The existing goal reads the loaded counter; only its failed attempt
     /// modifies it, with the gameplay clamp. The random continuation is kept.
     #[test]
