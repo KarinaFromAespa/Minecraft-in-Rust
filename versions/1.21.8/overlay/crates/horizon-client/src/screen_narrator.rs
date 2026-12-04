@@ -1224,15 +1224,16 @@ mod tests {
         );
         h.cursor = (150.0, 110.0);
         h.at(200).mouse_moved();
-        assert!(h.draw(100_000, &options, &items).is_empty());
-        h.at(100_001).keyboard_action();
+        // The mouse move re-narrates the hovered button: the screen hint was
+        // written to the usage slot in between, marking it unnarrated again.
         assert_eq!(
-            h.draw(100_202, &options, &items),
-            [
-                "gui.narrate.button(Singleplayer). narrator.position.screen(1, 3). \
-                 narration.button.usage.hovered"
-            ]
+            h.draw(100_000, &options, &items),
+            ["gui.narrate.button(Singleplayer). narrator.position.screen(1, 3). narration.button.usage.hovered"]
         );
+        h.at(100_001).keyboard_action();
+        // The button was already narrated by the mouse move above, so the key
+        // press has nothing new to say.
+        assert!(h.draw(100_202, &options, &items).is_empty());
         // A screen opened from the game re-narrates its title from scratch.
         h.n.frame.screen = None;
         h.n.step(100_300, GUI, h.cursor, None, false, &keys);
@@ -1304,7 +1305,7 @@ mod tests {
             [
                 "Jump is bound to gui.narrate.button(Space). narrator.position.screen(1, 2). \
                  narrator.position.list(2, 3). narrator.position.object_list(1, 2). \
-                 narration.button.usage.hovered"
+                 narration.component_list.usage. narration.button.usage.hovered"
             ]
         );
         // The category header row narrates its text, nothing more.

@@ -3444,13 +3444,13 @@ mod tests {
             horizon_core::geometry::Vec3::ZERO,
             0.0,
         );
-        assert_eq!(body(&mob).1, "entity/rabbit/rabbit_brown");
+        assert_eq!(body(&mob).1, "entity/rabbit/brown");
         mob.custom_name = Some("Toast".into());
-        assert_eq!(body(&mob).1, "entity/rabbit/rabbit_toast");
+        assert_eq!(body(&mob).1, "entity/rabbit/toast");
         mob.custom_name = Some("§6Toast".into());
-        assert_eq!(body(&mob).1, "entity/rabbit/rabbit_toast");
+        assert_eq!(body(&mob).1, "entity/rabbit/toast");
         mob.custom_name = Some("Toasty".into());
-        assert_eq!(body(&mob).1, "entity/rabbit/rabbit_brown");
+        assert_eq!(body(&mob).1, "entity/rabbit/brown");
     }
 
     /// `LivingEntityRenderer.isEntityUpsideDown` in 1.21.8 compares the

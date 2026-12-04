@@ -2949,7 +2949,7 @@ mod tests {
     /// data-driven types do not.
     #[test]
     fn the_1_21_11_specials_load_from_category_only_files() {
-        let root = std::env::temp_dir().join(format!("horizon-specials-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("horizon-specials-1211-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
         let mut tags: HashMap<String, HashSet<String>> = HashMap::new();
