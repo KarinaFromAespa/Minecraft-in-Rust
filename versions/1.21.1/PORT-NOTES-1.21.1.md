@@ -3517,3 +3517,32 @@ record and `ConsumableListener` is class-not-found).
   item 141; probe fixtures still model 1.21.2
   (item 331's territory); netherite-burning and
   anvil-repair parts of item 17 untouched.
+
+## CI — verified on the exact head
+
+Run **47310433186** on head `bbef6c9b` (docs commit):
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47310511592 on `552dade6`:
+38 = 38, zero new, zero fixed** (extracted from the
+per-crate logs and diffed by the coordinator).
+Per-crate: protocol PASS, items PASS, world FAIL (10),
+core PASS, render FAIL (3), client FAIL (4), lib FAIL
+(21) — identical on both runs. Per-suite passed:
+protocol 0 = 0, items 124 vs 121 (+3 new; the 4th
+item-105 test pre-existed), world 456 vs 449 (+7: the
+6 heightmap tests + the bamboo test), core 82 = 82,
+render 2059 = 2059, client 1280 = 1280, lib 2560 vs
+2554 (+6: the 3 allay tests + the 3 walk-animation
+tests). Genuinely executed `ok` on CI: all 3 new
+allay tests + the renamed interaction test, all 3
+walk-animation tests, all 6 heightmap tests, the
+chunk tall-column test, all 4 food tests. Vacuous
+`ok` on the runner (no prepared 1.21.1 resources —
+the workflow has no prepare step, and `fixture()`
+returns None without `block-behaviours.json`): the
+bamboo test, which returns early when the fixture
+is absent. 8 "ignored, requires prepared vanilla
+resources" markers in the head lib log. Defect suite:
+success on both runs, 11 checks identical (5 fail,
+4 not-covered, 2 pass).
