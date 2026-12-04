@@ -1,4 +1,4 @@
-//! The debug screen's entries (26.3 `DebugScreenEntries`, `DebugScreenEntryList`):
+//! The debug screen's entries (1.21.10 `DebugScreenEntries`, `DebugScreenEntryList`):
 //! what each F3 line block and debug renderer is, whether it shows always,
 //! only in the overlay or never, the two built-in profiles, and
 //! `debug-profile.json` beside `options.txt`, which keeps them.
@@ -18,7 +18,9 @@ impl Status {
     pub fn name(self) -> &'static str {
         match self {
             Status::AlwaysOn => "alwaysOn",
-            Status::InOverlay => "inOverlay",
+            // `DebugScreenEntryStatus.IN_F3`: the 4650 rename to `inOverlay`
+            // postdates 1.21.10, so the status is still `inF3` here.
+            Status::InOverlay => "inF3",
             Status::Never => "never",
         }
     }
@@ -122,20 +124,20 @@ const fn renderer(path: &'static str) -> Entry {
     }
 }
 
-/// `DebugScreenEntries`' registrations, in their order.
-pub const ENTRIES: [Entry; 45] = [
+/// `DebugScreenEntries`' registrations, in their order. 1.21.10 has the
+/// merged `looking_at_block` / `looking_at_fluid` entries (the split into
+/// `_state` / `_tags` halves is a 26.x change), no `detailed_memory`,
+/// `player_speed` or `day_count`, `post_effect` (singular), and none of the
+/// 1.21.11 `visualize_*` renderers.
+pub const ENTRIES: [Entry; 30] = [
     text("game_version", true),
     text("fps", true),
     text("tps", true),
     text("memory", true),
-    text("detailed_memory", true),
     text("system_specs", true),
-    text("looking_at_block_state", false),
-    text("looking_at_block_tags", false),
-    text("looking_at_fluid_state", false),
-    text("looking_at_fluid_tags", false),
+    text("looking_at_block", false),
+    text("looking_at_fluid", false),
     text("looking_at_entity", false),
-    text("looking_at_entity_tags", false),
     text("chunk_render_stats", true),
     text("chunk_generation_stats", false),
     text("entity_render_stats", true),
@@ -143,15 +145,13 @@ pub const ENTRIES: [Entry; 45] = [
     text("chunk_source_stats", true),
     text("player_position", false),
     text("player_section_position", true),
-    text("player_speed", false),
     text("light_levels", false),
     text("heightmap", false),
     text("biome", false),
     text("local_difficulty", false),
-    text("day_count", false),
     text("entity_spawn_counts", false),
     text("sound_mood", false),
-    text("post_effects", false),
+    text("post_effect", false),
     renderer("entity_hitboxes"),
     renderer("chunk_borders"),
     renderer("3d_crosshair"),
@@ -159,15 +159,6 @@ pub const ENTRIES: [Entry; 45] = [
     text("gpu_utilization", true),
     text("simple_performance_impactors", true),
     renderer("chunk_section_octree"),
-    renderer("visualize_water_levels"),
-    renderer("visualize_heightmap"),
-    renderer("visualize_collision_boxes"),
-    renderer("visualize_entity_supporting_blocks"),
-    renderer("visualize_block_light_levels"),
-    renderer("visualize_sky_light_levels"),
-    renderer("visualize_solid_faces"),
-    renderer("visualize_chunks_on_server"),
-    renderer("visualize_sky_light_sections"),
     renderer("chunk_section_visibility"),
 ];
 
@@ -240,10 +231,12 @@ impl DebugEntries {
         entries
     }
     /// `SerializedOptions.CODEC`: an optional `profile` name and an optional
-    /// `custom` map of identifiers to statuses.
+    /// `custom` map of identifiers to statuses. 1.21.10 loads the file
+    /// straight through the codec (`DebugScreenEntryList.load`): there is no
+    /// `DataFixers` chain for the profile in this version, so no file is
+    /// ever upgraded — a `DataVersion` key, if one is present, is ignored.
     fn parse(text: &str) -> Option<(Option<Profile>, BTreeMap<String, Status>)> {
-        let mut json: serde_json::Value = serde_json::from_str(text).ok()?;
-        upgrade(&mut json);
+        let json: serde_json::Value = serde_json::from_str(text).ok()?;
         let object = json.as_object()?;
         let profile = match object.get("profile") {
             Some(name) => Some(Profile::parse(name.as_str()?)?),
@@ -264,16 +257,13 @@ impl DebugEntries {
         Some((profile, custom))
     }
     /// `DebugScreenEntryList.save`: the profile's name while it is unchanged,
-    /// else every status, with the data version the codec wraps it in.
+    /// else every status. 1.21.10's file has no `DataVersion` key (the codec
+    /// is unwrapped: `SerializedOptions` is only `profile` + `custom`).
     pub fn save(&self) {
         let Some(file) = &self.file else {
             return;
         };
         let mut json = serde_json::Map::new();
-        json.insert(
-            "DataVersion".into(),
-            horizon_core::version::DATA_VERSION.into(),
-        );
         match self.profile {
             Some(profile) => {
                 json.insert("profile".into(), profile.name().into());
@@ -353,54 +343,6 @@ impl DebugEntries {
     }
 }
 
-/// `DataFixTypes.DEBUG_PROFILE.wrapCodec(..., 4649)`: a file without a
-/// `DataVersion` is from 4649, the version the file first had.
-const FIRST_VERSION: i64 = 4649;
-
-/// The `DataFixers` rules for `References.DEBUG_PROFILE`, each run when the
-/// file is older than its schema, on the `custom` map.
-fn upgrade(json: &mut serde_json::Value) {
-    let version = json
-        .get("DataVersion")
-        .and_then(serde_json::Value::as_i64)
-        .unwrap_or(FIRST_VERSION);
-    let Some(custom) = json.get_mut("custom").and_then(|c| c.as_object_mut()) else {
-        return;
-    };
-    // 4650 DebugProfileOverlayReferenceFix: the status `inF3` is `inOverlay`.
-    if version < 4650 {
-        for status in custom.values_mut() {
-            if status.as_str() == Some("inF3") {
-                *status = "inOverlay".into();
-            }
-        }
-    }
-    // 4763 DebugProfileLookingAtSplitFix: the targeted block and fluid
-    // entries became their `_state` halves; a key already there wins.
-    if version < 4763 {
-        for (old, new) in [
-            (
-                "minecraft:looking_at_block",
-                "minecraft:looking_at_block_state",
-            ),
-            (
-                "minecraft:looking_at_fluid",
-                "minecraft:looking_at_fluid_state",
-            ),
-        ] {
-            if let Some(status) = custom.remove(old) {
-                custom.entry(new).or_insert(status);
-            }
-        }
-    }
-    // 5001 DebugProfileRenameEntryFix: `post_effect` is `post_effects`.
-    if version < 5001
-        && let Some(status) = custom.remove("minecraft:post_effect")
-    {
-        custom.insert("minecraft:post_effects".into(), status);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,36 +404,34 @@ mod tests {
     }
 
     #[test]
-    fn old_files_are_upgraded_by_their_data_version() {
-        // No DataVersion: every fix runs.
+    fn files_are_read_as_written_with_no_upgrades() {
+        // 1.21.10 has no `DataFixers` chain for the debug profile, so a file
+        // keeps its keys as-is: `inF3` stays `inF3`, the merged looking-at
+        // entries are never split, and `post_effect` is never renamed.
         let (_, custom) = DebugEntries::parse(
             r#"{"custom":{"minecraft:fps":"inF3","minecraft:looking_at_block":"alwaysOn",
-            "minecraft:looking_at_fluid":"inF3","minecraft:looking_at_fluid_state":"never",
-            "minecraft:post_effect":"alwaysOn"}}"#,
+            "minecraft:looking_at_fluid":"inF3","minecraft:post_effect":"alwaysOn"}}"#,
         )
         .unwrap();
         assert_eq!(custom["minecraft:fps"], Status::InOverlay);
-        assert_eq!(custom["minecraft:looking_at_block_state"], Status::AlwaysOn);
-        assert_eq!(custom["minecraft:looking_at_fluid_state"], Status::Never);
-        assert_eq!(custom["minecraft:post_effects"], Status::AlwaysOn);
-        assert!(!custom.contains_key("minecraft:looking_at_block"));
-        assert!(!custom.contains_key("minecraft:post_effect"));
-        // From 4763 on, only the post effects rename is left.
-        let (_, custom) = DebugEntries::parse(
-            r#"{"DataVersion":4763,"custom":{"minecraft:looking_at_block":"alwaysOn",
-            "minecraft:post_effect":"alwaysOn"}}"#,
-        )
-        .unwrap();
         assert_eq!(custom["minecraft:looking_at_block"], Status::AlwaysOn);
-        assert_eq!(custom["minecraft:post_effects"], Status::AlwaysOn);
-        // `inF3` is no status any more once the file is past 4650.
-        assert!(DebugEntries::parse(r#"{"DataVersion":4650,"custom":{"fps":"inF3"}}"#).is_none());
+        assert_eq!(custom["minecraft:looking_at_fluid"], Status::InOverlay);
+        assert_eq!(custom["minecraft:post_effect"], Status::AlwaysOn);
+        assert!(!custom.contains_key("minecraft:looking_at_block_state"));
+        assert!(!custom.contains_key("minecraft:post_effects"));
+        // A `DataVersion` key, if one is present, is ignored, and `inF3`
+        // is a valid status here.
+        let (_, custom) =
+            DebugEntries::parse(r#"{"DataVersion":4671,"custom":{"minecraft:fps":"inF3"}}"#)
+                .unwrap();
+        assert_eq!(custom["minecraft:fps"], Status::InOverlay);
+        assert!(DebugEntries::parse(r#"{"custom":{"fps":"inOverlay"}}"#).is_none());
     }
 
     #[test]
     fn the_list_sorts_text_before_renderers() {
         let all = search("");
-        assert_eq!(all.len(), 45);
+        assert_eq!(all.len(), 30);
         assert_eq!(all[0].path, "biome");
         let first_renderer = all
             .iter()
@@ -504,5 +444,49 @@ mod tests {
                 .all(|e| e.category == Category::Renderer)
         );
         assert_eq!(search("chunk_b").len(), 1);
+    }
+
+    #[test]
+    fn the_registry_is_the_1_21_10_form() {
+        // Merged looking-at entries, singular post effect.
+        assert!(entry("looking_at_block").is_some());
+        assert!(entry("looking_at_fluid").is_some());
+        assert!(entry("post_effect").is_some());
+        // 26.x additions the 1.21.10 registry predates.
+        for gone in [
+            "detailed_memory",
+            "looking_at_block_state",
+            "looking_at_block_tags",
+            "looking_at_fluid_state",
+            "looking_at_fluid_tags",
+            "looking_at_entity_tags",
+            "player_speed",
+            "day_count",
+            "post_effects",
+        ] {
+            assert!(entry(gone).is_none(), "{gone} is not a 1.21.10 entry");
+        }
+        // 1.21.11 additions the 1.21.10 registry predates.
+        for gone in [
+            "visualize_water_levels",
+            "visualize_heightmap",
+            "visualize_collision_boxes",
+            "visualize_entity_supporting_blocks",
+            "visualize_block_light_levels",
+            "visualize_sky_light_levels",
+            "visualize_solid_faces",
+            "visualize_chunks_on_server",
+            "visualize_sky_light_sections",
+        ] {
+            assert!(entry(gone).is_none(), "{gone} is not a 1.21.10 entry");
+        }
+        // Registration order around the merged entries.
+        let paths: Vec<&str> = ENTRIES.iter().map(|e| e.path).collect();
+        let at = |p: &str| paths.iter().position(|q| *q == p).unwrap();
+        assert!(at("system_specs") < at("looking_at_block"));
+        assert!(at("looking_at_block") < at("looking_at_fluid"));
+        assert!(at("looking_at_fluid") < at("looking_at_entity"));
+        assert!(at("sound_mood") < at("post_effect"));
+        assert!(at("post_effect") < at("entity_hitboxes"));
     }
 }
