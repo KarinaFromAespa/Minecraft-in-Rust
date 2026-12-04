@@ -1255,7 +1255,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 else {
                     return;
                 };
-                let list = features.bone_meal_features(biome);
+                let list = features.flower_features(biome);
                 if list.is_empty() {
                     return;
                 }
