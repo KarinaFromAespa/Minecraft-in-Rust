@@ -101,14 +101,16 @@ These are verified splits, not guesses — each mixes shared and specific parts,
 | 2e3435dd | 39 | 104-entry `DATA_COMPONENT_TYPES` list is 1.21.11-specific; the framed-needle owner fallback is shared. Needs splitting. |
 | 93827f03 | 15 | Four unrelated sub-changes (prediction teleport removal, squid baby dims, end-flash clock, signed-command chat gate); no version boundary in the diff/TRIAGE. |
 | a232303d | 20 | Baby-villager type box at getAgeScale 0.5 + finalizeSpawn biome typing; needs jar checks per version. |
-| 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. |
-| e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. |
-| d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. |
+| 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** no E6 version calls `validateStrict` (javap: construct + `applyComponents` + overstack check only, 0 validate refs; 26.1 control does). Ported to 1.21.9; already-fixed in 1.21.10; 1.21.5–1.21.8 via inheritance. |
+| e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** all six E6 versions match the 1.21.11 form (canBurn 0 `iadd`, burn `grow(1)`, timer reset on no recipe; bytecode-identical across all six; 26.1 differs on all three). Ported to 1.21.9, 1.21.7, 1.21.6; already-fixed in 1.21.10; 1.21.5, 1.21.8 via inheritance. |
+| d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** split by version — 1.21.9/1.21.10 have a 30-entry registry (1.21.11's 39 minus the 9 `visualize_*` renderers, no DataFixer/profile), ported in per-version form; 1.21.5–1.21.8 have no such system (not-applicable). The 39-entry roster and data-version cutoff were ported nowhere. |
 | 0b6cd98e | 751 | Villager-trades mechanism shared; the 297 + 94 listing tables are 1.21.11 data (see scope caveats). |
 | cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: propagates only to 1.21.9/1.21.10. |
 | 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. |
-| 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. |
+| 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** class also absent in 1.21.5 (verified). Ported to 1.21.9/1.21.10 (already-fixed in 1.21.10); not-applicable in 1.21.5–1.21.8. |
 | f44d4ec9 | 155 | Lightmap rewrite shared; `EnvironmentAttributes` removals specific. |
+
+4 of the 11 resolved Dec 5, 2026 by worker U2 (branch `e6-uncertain-u2`, report `uncertain-u2-report.md`): items 35, 102, 168, 98. Nothing is still-undecidable from those four; the remaining 7 (items 39, 15, 20, 751, 446, 93, 155) are untouched by this worker.
 
 ## The trees fix (1.21.7-origin shared fix)
 
