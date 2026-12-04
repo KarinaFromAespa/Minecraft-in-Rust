@@ -5624,7 +5624,7 @@ mod tests {
         let _ = fs::remove_dir_all(&world);
         fs::create_dir_all(&world).unwrap();
         let level =
-            |data: Tag| Level::read_root(&world, Tag::compound([("Data", data)])).unwrap();
+            |data: Tag| Level::read_root(Tag::compound([("Data", data)])).unwrap();
         assert_eq!(
             level(Tag::compound([("LevelName", Tag::String("World".into()))])).difficulty,
             "normal"

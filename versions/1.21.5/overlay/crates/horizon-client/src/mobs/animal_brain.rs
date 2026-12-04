@@ -2815,10 +2815,7 @@ mod tempted_memory_tests {
                 events: &mut events,
                 now: 0,
             };
-            let mut ft = B::FollowTemptation {
-                t: Timed::new(60, 60),
-                look_in_the_eyes: false,
-            };
+            let mut ft = B::FollowTemptation(Timed::new(60, 60));
             let started = ft.try_start(&mut m, &mut cx);
             let tempted_while_running = is_tempted(&m);
             let mut scenting = B::Scenting(Timed::new(40, 80));

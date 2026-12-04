@@ -3133,6 +3133,7 @@ mod tests {
             min: 1,
             max: 1,
             add_count: false,
+            custom: false,
             result: Template {
                 item: Some("minecraft:red_bundle".into()),
                 count: 1,
