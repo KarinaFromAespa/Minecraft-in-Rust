@@ -151,7 +151,7 @@ Pick work there, register the claim here.
 
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
-| batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 13:22 | active, items 102/103/104/105 committed (f6f375fc, 46f75acb, 97005754, 7e9e3764); item 101 worker done, collecting |
+| batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 15:34 | active, all 5 items committed + ledger/PORT-NOTES (bbef6c9b); dispatching CI |
 | batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | $|
 | batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 13:07 | active, workers drain-killed, recovering + respawning |
 | r3g1-coord | subagent of Butler (6e7b8b7b) | 1.21.1 rank-3 group 1, items 418–437 (skip Realms 418, 427) | behaviour/1.21.1-r3g1 | ~/workspace/mcir-work/port-1.21.1-r3g1 | Dec 4 15:27 | Dec 4 15:45 | active, branch + ledger pushed (1d36167a); disjointness clean (no class/module overlap vs batches 19/20/21); creating 18 worker worktrees |
