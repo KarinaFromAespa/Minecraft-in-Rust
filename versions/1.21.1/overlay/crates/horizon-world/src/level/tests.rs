@@ -4769,3 +4769,71 @@ fn fresh_chunk_block_events_do_not_wait_for_ticking_readiness() {
 
 mod barrel;
 mod trigger_tests;
+
+/// `MovingPistonBlock.useWithoutItem`: on a client the click never removes
+/// the piston — the `!level.isClientSide` guard means an orphan moving
+/// piston passes the click on, and only a server removes it. 1.21.2 keeps
+/// the same guard (only the `InteractionResult` type changes).
+#[test]
+fn a_moving_piston_click_on_a_client_passes_it_on() {
+    let mut w = world!();
+    let moving = w.id("moving_piston", &[("facing", "east"), ("type", "normal")]);
+    let pos = BlockPos::new(0, 1, 0);
+    w.put(pos, moving);
+    w.level.client_side = true;
+    assert_eq!(w.use_block(pos), InteractionResult::Pass);
+    assert_eq!(w.get(pos), moving, "a client never removes the piston");
+}
+
+/// `MovingPistonBlock.destroy`: only an extended piston base goes with the
+/// moving piston — any other block behind the head stays put.
+#[test]
+fn breaking_a_moving_piston_leaves_a_non_piston_base() {
+    let mut w = world!();
+    let moving = w.id("moving_piston", &[("facing", "east"), ("type", "normal")]);
+    let stone = w.id("stone", &[]);
+    w.put(BlockPos::new(0, 1, 0), stone);
+    w.put(BlockPos::new(1, 1, 0), moving);
+    w.f.behaviours.player_destroy_block(
+        &mut w.level,
+        &mut w.ticks,
+        BlockPos::new(1, 1, 0),
+        false,
+        true,
+    );
+    assert_eq!(
+        w.get(BlockPos::new(0, 1, 0)),
+        stone,
+        "a block that is no piston base stays"
+    );
+}
+
+/// `CandleCakeBlock.useItemOn` passes a fire charge just like flint and
+/// steel, so the cake is not eaten; `CandleCakeBlock.useWithoutItem` passes
+/// when the player cannot eat (`CakeBlock.eat` returns PASS), so the cake
+/// stays whole and the candle does not drop. 1.21.2 only renames the
+/// `ItemInteractionResult` answers.
+#[test]
+fn a_candle_cake_passes_a_fire_charge_and_a_full_player() {
+    let mut w = world!();
+    let pos = BlockPos::new(0, 1, 0);
+    let lit = w.id("candle_cake", &[("lit", "true")]);
+    w.put(pos, lit);
+    assert_eq!(
+        w.use_item(pos, "minecraft:fire_charge"),
+        InteractionResult::Pass
+    );
+    assert_eq!(w.get(pos), lit, "a fire charge does not eat the cake");
+    w.level.events.clear();
+    let (result, branch) = w.use_branch(pos, None);
+    assert_eq!(result, InteractionResult::Pass);
+    assert_eq!(branch, UseBranch::WithoutItem);
+    assert_eq!(w.get(pos), lit, "a player who cannot eat leaves the cake");
+    assert!(
+        !w.level
+            .events
+            .iter()
+            .any(|e| matches!(e, LevelEvent::DropResources { .. })),
+        "no candle drops when nothing is eaten"
+    );
+}
