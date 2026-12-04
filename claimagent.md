@@ -151,7 +151,6 @@ Pick work there, register the claim here.
 
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
-| batch19-coord | subagent of Butler (97df05b5) | 1.21.1 rank-2 batch 19, items 101–105 | behaviour/1.21.1-r2b19 | ~/workspace/mcir-work/port-1.21.1-r2b19 | Dec 4 09:13 | Dec 4 15:55 | done, branch 16a32ece pushed, CI-green by identical-failure rule (38 = 38 vs 552dade6 baseline); awaiting parent merge |
 | batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | active |
 | batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 19:01 | done, branch 6d06e84b pushed, CI-green by identical-failure rule (38 = 38 vs 552dade6 baseline, run 47338357782); awaiting parent merge |
 | r3g1-coord | subagent of Butler (6e7b8b7b) | 1.21.1 rank-3 group 1, items 418–437 (skip Realms 418, 427) | behaviour/1.21.1-r3g1 | ~/workspace/mcir-work/port-1.21.1-r3g1 | Dec 4 15:27 | Dec 4 18:50 | active, 18/18 collected (12 no-change + 6 ported; tip e4cdbe61, PORT-NOTES done); forced cargo check running on docs head |
@@ -165,6 +164,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 ## Recently completed
 
 - Batch 18 (items 96–100) — merged Dec 4 (661befbf), docs 1d6fda7d. 1.21.1 now 100/633.
+- Batch 19 (items 101–105) — merged Dec 4 (b300be41), docs 337b1c6a. 1.21.1 now 105/633.
 - Batch 17 (items 91–95) — merged Dec 4 (f6e2f291), docs 02911a9e. 1.21.1 now 95/633.
 - E6 wave 3 (1.21.6) — merged Dec 4 (b79ca3ba). Spike fix in.
 - E6 wave 4 (1.21.7) — merged Dec 4 (720841dc), docs 5f4b6cb9. 1.21.7 CI green (run 47302291216, SUCCESS on d7f7c09b); main compiles 1.21.1 again.
