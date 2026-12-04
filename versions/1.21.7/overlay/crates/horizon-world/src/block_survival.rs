@@ -52,6 +52,12 @@ pub enum SurvivalRule {
     /// farmland) or netherrack, soul sand or soul soil (1.21.11 removed
     /// `BlockTags.SUPPORTS_WITHER_ROSE`, so no single tag says it).
     WitherRose,
+    /// `VegetationBlock.mayPlaceOn`: the dirt tag or farmland (1.21.7
+    /// has no `BlockTags.SUPPORTS_VEGETATION`, so no single tag says it).
+    Vegetation,
+    /// The block below is the named block (`StemBlock.mayPlaceOn`:
+    /// farmland, hardcoded in 1.21.7 with no tag field left to read).
+    BlockBelow(String),
     CactusFlower,
     Seagrass,
     BubbleColumn,
@@ -121,6 +127,8 @@ enum Rule {
     Door(bool),
     TagBelow(usize),
     WitherRose,
+    Vegetation,
+    BlockBelow(usize),
     CactusFlower,
     Seagrass,
     BubbleColumn,
@@ -198,6 +206,7 @@ pub struct BlockSurvivalRegistry<'r> {
     unstable_bottom_center: BTreeSet<BlockStateId>,
     bamboo_plantable_on: BTreeSet<BlockStateId>,
     bound_tags: Vec<BTreeSet<BlockStateId>>,
+    bound_blocks: Vec<BTreeSet<BlockStateId>>,
     cactus_flower: BTreeSet<BlockStateId>,
     no_seagrass: BTreeSet<BlockStateId>,
     vegetation: BTreeSet<BlockStateId>,
@@ -252,6 +261,8 @@ impl<'r> BlockSurvivalRegistry<'r> {
         let mut skipped = BTreeSet::new();
         let mut tag_names = Vec::<String>::new();
         let mut tag_indices = BTreeMap::<String, usize>::new();
+        let mut block_names = Vec::<String>::new();
+        let mut block_indices = BTreeMap::<String, usize>::new();
         for id in 0..registry.len() {
             let state = registry.state(BlockStateId(id as u32)).unwrap();
             let Some(rule) = definitions.rules.get(&state.name) else {
@@ -412,6 +423,14 @@ impl<'r> BlockSurvivalRegistry<'r> {
                         }))
                     }
                     SurvivalRule::WitherRose => Rule::WitherRose,
+                    SurvivalRule::Vegetation => Rule::Vegetation,
+                    SurvivalRule::BlockBelow(name) => {
+                        Rule::BlockBelow(*block_indices.entry(name.clone()).or_insert_with(|| {
+                            let index = block_names.len();
+                            block_names.push(name.clone());
+                            index
+                        }))
+                    }
                     SurvivalRule::CactusFlower => Rule::CactusFlower,
                     SurvivalRule::Seagrass => Rule::Seagrass,
                     SurvivalRule::BubbleColumn => Rule::BubbleColumn,
@@ -556,6 +575,10 @@ impl<'r> BlockSurvivalRegistry<'r> {
             bound_tags: tag_names
                 .iter()
                 .map(|name| tag_states(name))
+                .collect::<io::Result<_>>()?,
+            bound_blocks: block_names
+                .iter()
+                .map(|name| block_states(name))
                 .collect::<io::Result<_>>()?,
             cactus_flower: tag_states("minecraft:support_override_cactus_flower")?,
             no_seagrass: tag_states("minecraft:cannot_support_seagrass")?,
@@ -1226,6 +1249,11 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 .contains(&self.read(world, relative(position, Direction::Down))?)),
             Rule::WitherRose => Ok(self
                 .wither_rose
+                .contains(&self.read(world, relative(position, Direction::Down))?)),
+            Rule::Vegetation => Ok(self
+                .vegetation
+                .contains(&self.read(world, relative(position, Direction::Down))?)),
+            Rule::BlockBelow(index) => Ok(self.bound_blocks[index]
                 .contains(&self.read(world, relative(position, Direction::Down))?)),
             Rule::CactusFlower => {
                 let below = relative(position, Direction::Down);

@@ -62,7 +62,7 @@ fn clicked_suggestion_reports_the_actual_length_limited_input() {
         dispatcher: crate::command::vanilla::game_dispatcher(),
         registries: &registries,
     };
-    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
     screen.input.max_length = 6;
     screen.type_text(&m, &c, "hi st");
     screen.key(&m, &c, &[], K::Tab, false, false);
@@ -392,7 +392,7 @@ fn a_restored_draft_is_grey_italic_and_one_backspace_clears_it() {
     );
     assert_eq!(screen.value(), "half-written");
     // A draft left alone clears whole on its first Backspace.
-    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360, full());
+    let mut screen = ChatScreen::new(&m, &c, "half-written", true, 0, 640, 360);
     assert_eq!(
         screen.key(&m, &c, &[], Backspace, false, false),
         ChatAction::None
@@ -537,7 +537,7 @@ fn mod_commands_are_coloured_and_complete_like_vanilla_ones() {
             dispatcher,
             registries: &registries,
         };
-        let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+        let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
         screen.type_text(&m, &c, line);
         screen
     };
@@ -587,7 +587,7 @@ fn chat_completes_the_servers_custom_completions_with_the_players() {
             dispatcher,
             registries,
         };
-        let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+        let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
         screen.type_text(&m, &c, line);
         // Chat shows no list by itself: Tab shows it, Tab again uses it.
         for _ in 0..2 {
@@ -635,7 +635,7 @@ fn ask_server_nodes_wait_for_the_servers_completions() {
     let tab = |screen: &mut ChatScreen| {
         screen.key(&m, &c, &[], winit::keyboard::KeyCode::Tab, false, false);
     };
-    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
     screen.type_text(&m, &c, "/bossbar get pt");
     let (request, sent) = screen.take_request().expect("the server is asked");
     assert_eq!(sent, "/bossbar get pt");
@@ -667,7 +667,7 @@ fn ask_server_nodes_wait_for_the_servers_completions() {
         dispatcher: local,
         registries: &registries,
     };
-    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360, full());
+    let mut screen = ChatScreen::new(&m, &c, "", false, 0, 640, 360);
     screen.type_text(&m, &c, "/bossbar get pt");
     assert_eq!(screen.take_request(), None);
 }
@@ -715,7 +715,7 @@ fn a_server_component_keeps_its_click_and_hover_events() {
 }
 
 /// `ChatScreen.handleChatInput`: once the chat screen is open, Enter sends
-/// whatever is typed — a message or a command. 1.21.11 gates opening the
+/// whatever is typed — a message or a command. 1.21.7 gates opening the
 /// screen (`Minecraft.openChatScreen`'s `ChatStatus`), not sending.
 #[test]
 fn enter_sends_whatever_is_typed_once_the_chat_is_open() {
@@ -739,9 +739,9 @@ fn enter_sends_whatever_is_typed_once_the_chat_is_open() {
     }
 }
 
-/// The usage under the input never carries a restriction line: 1.21.11 has
+/// The usage under the input never carries a restriction line: 1.21.7 has
 /// no `chat_screen.messages_not_allowed` / `commands_not_allowed` — the Chat
-/// option hides incoming lines, it never explains a send it blocks.
+/// option only stops the draw at Hidden, it never explains a send it blocks.
 #[test]
 fn no_restriction_lines_in_the_usage() {
     let font = font();
@@ -764,11 +764,12 @@ fn no_restriction_lines_in_the_usage() {
     }
 }
 
-/// `ChatComponent.setVisibleMessageFilter`: a message the Chat option hides
-/// on arrival is dropped; one already in the chat leaves it while the option
-/// hides its kind and comes back when it shows it again.
+/// 1.21.7 has no `visibleMessageFilter`: the Chat option never drops a
+/// line or takes one out of the chat — a player message, a system message
+/// and the client's own all stay at every visibility, and changing the
+/// option re-wraps nothing. Only the draw is gated (Hidden draws nothing).
 #[test]
-fn the_chat_option_filters_the_lines_both_ways() {
+fn the_chat_option_never_filters_the_lines() {
     let font = font();
     let mut chat = Chat::default();
     let says = |chat: &mut Chat, text: &str, source| {
@@ -778,44 +779,39 @@ fn the_chat_option_filters_the_lines_both_ways() {
         |chat: &Chat| -> Vec<String> { chat.lines.iter().map(|l| l.content.plain()).collect() };
     says(&mut chat, "player", ChatSource::Player);
     says(&mut chat, "server", ChatSource::Server);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::System));
-    assert_eq!(shown(&chat), ["server"]);
-    says(&mut chat, "dropped", ChatSource::Player);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::Hidden));
+    chat.set_visibility(ChatVisibility::System);
+    assert_eq!(shown(&chat), ["server", "player"]);
+    says(&mut chat, "kept", ChatSource::Player);
+    chat.set_visibility(ChatVisibility::Hidden);
     says(&mut chat, "client", ChatSource::Client);
-    assert_eq!(shown(&chat), ["client"]);
-    chat.set_abilities(&font, ChatAbilities::new(ChatVisibility::Full));
-    assert_eq!(shown(&chat), ["client", "server", "player"]);
+    assert_eq!(shown(&chat), ["client", "kept", "server", "player"]);
+    // Hidden draws nothing, but the lines are still there when it lifts.
+    assert!(chat.layout(361, 0.0, false).is_empty());
+    chat.set_visibility(ChatVisibility::Full);
+    assert_eq!(shown(&chat), ["client", "kept", "server", "player"]);
+    assert!(!chat.layout(361, 0.0, false).is_empty());
 }
 
-/// A server's own chat: a guest's line is a player message, so the
-/// Chat option's player-message permission hides it at Commands Only and
-/// Hidden; command feedback (`/list`, `/tp`) is a system message and stays
-/// at Commands Only.
+/// A server's own chat: a guest's line is a player message and command
+/// feedback (`/list`, `/tp`) is a system message, and 1.21.7 adds both
+/// whatever the Chat option says — there is no player-message or
+/// system-message permission left to hide either.
 #[test]
-fn a_guests_line_follows_the_player_message_permission() {
+fn a_guests_line_joins_at_every_visibility() {
     let font = font();
-    let shown = |visibility, source| {
+    let kept = |visibility, source| {
         let mut chat = Chat::default();
-        chat.set_abilities(&font, ChatAbilities::new(visibility));
+        chat.set_visibility(visibility);
         chat.add_message(&font, Text::literal("line"), None, source, 0, false);
         chat.messages.len()
     };
-    for (visibility, player, system) in [
-        (ChatVisibility::Full, 1, 1),
-        (ChatVisibility::System, 0, 1),
-        (ChatVisibility::Hidden, 0, 0),
+    for visibility in [
+        ChatVisibility::Full,
+        ChatVisibility::System,
+        ChatVisibility::Hidden,
     ] {
-        assert_eq!(
-            shown(visibility, ChatSource::Player),
-            player,
-            "{visibility:?}"
-        );
-        assert_eq!(
-            shown(visibility, ChatSource::Server),
-            system,
-            "{visibility:?}"
-        );
+        assert_eq!(kept(visibility, ChatSource::Player), 1, "{visibility:?}");
+        assert_eq!(kept(visibility, ChatSource::Server), 1, "{visibility:?}");
     }
 }
 

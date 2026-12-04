@@ -2,10 +2,11 @@
 //! `tries` times at triangularly distributed offsets within
 //! `xz_spread`/`y_spread` of the origin.
 //!
-//! In 1.21.7 `minecraft:flower` and `minecraft:random_patch` are the same
-//! class (`Feature.FLOWER` and `Feature.RANDOM_PATCH` are both
+//! In 1.21.7 `minecraft:flower`, `minecraft:no_bonemeal_flower` and
+//! `minecraft:random_patch` are the same class (`Feature.FLOWER`,
+//! `Feature.NO_BONEMEAL_FLOWER` and `Feature.RANDOM_PATCH` are all
 //! `RandomPatchFeature` with `RandomPatchConfiguration`); 26.3 removed
-//! both, so the Rust had no decode arm for them.
+//! them, so the Rust had no decode arm for them.
 use super::{
     DecodeError, Object,
     feature::FeatureWorld,

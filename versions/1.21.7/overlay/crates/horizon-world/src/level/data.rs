@@ -198,9 +198,12 @@ pub struct BlockData {
     pub link: Option<BlockId>,
     /// Second block link: attached stem (stems) or stem (attached stems).
     pub link2: Option<BlockId>,
-    /// Support blocks (stems, plants); a content mod's connecting block's
+    /// Support blocks (plants); a content mod's connecting block's
     /// `connects_to` (a `PipeBlock` alone in its chain).
     pub support_tag: Option<Arc<BlockSet>>,
+    /// Second support tag: the fruit blocks a stem grows on, in versions
+    /// whose stems carry `fruitSupportBlocks` (1.21.11 hardcodes
+    /// farmland-or-dirt instead, so nothing reads this there).
     pub support_tag2: Option<Arc<BlockSet>>,
     pub feature: Option<Arc<str>>,
     pub grow_probability: f64,

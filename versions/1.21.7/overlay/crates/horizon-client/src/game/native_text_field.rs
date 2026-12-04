@@ -469,15 +469,7 @@ mod tests {
             }
         }
         let mut target = CoveredChat {
-            chat: ChatScreen::new(
-                &Measure(&font),
-                &commands,
-                "underlying",
-                false,
-                0,
-                640,
-                360,
-            ),
+            chat: ChatScreen::new(&Measure(&font), &commands, "underlying", false, 0, 640, 360),
             calls: 0,
         };
         let handled = try_field_input(&mut target, "x");

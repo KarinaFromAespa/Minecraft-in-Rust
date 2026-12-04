@@ -1319,11 +1319,7 @@ fn tick_generated_chunk(center: ChunkPos, ticks: u32) -> Option<(usize, usize)> 
             let sy = (base_section + i as i32) * 16;
             for &packed in marks {
                 let p = i32::from(packed);
-                let at = BlockPos::new(
-                    bx + (p & 15),
-                    sy + ((p >> 4) & 15),
-                    bz + ((p >> 8) & 15),
-                );
+                let at = BlockPos::new(bx + (p & 15), sy + ((p >> 4) & 15), bz + ((p >> 8) & 15));
                 let state = w.get(at);
                 let b = w.b();
                 if b.fluid(state).kind() != FluidKind::Empty {
@@ -1367,7 +1363,9 @@ fn spring_waterfall_flows_in_cave_at_18_6() {
     let Some((total, underground)) = tick_generated_chunk(ChunkPos::new(18, 6), 1000) else {
         return;
     };
-    eprintln!("chunk (18,6) after 1000 ticks: water total {total}, underground {underground} (vanilla 288/288)");
+    eprintln!(
+        "chunk (18,6) after 1000 ticks: water total {total}, underground {underground} (vanilla 288/288)"
+    );
     assert!(
         underground > 100,
         "chunk (18,6) has {underground} underground water after ticking, vanilla has 288"
@@ -1386,7 +1384,9 @@ fn pond_spring_waterfall_flows_into_cave_at_worst_chunk() {
     let Some((total, underground)) = tick_generated_chunk(ChunkPos::new(-22, -18), 1000) else {
         return;
     };
-    eprintln!("chunk (-22,-18) after 1000 ticks: water total {total}, underground {underground} (vanilla 745/554)");
+    eprintln!(
+        "chunk (-22,-18) after 1000 ticks: water total {total}, underground {underground} (vanilla 745/554)"
+    );
     assert!(
         underground > 300,
         "chunk (-22,-18) has {underground} underground water after ticking, vanilla has 554"
@@ -2866,6 +2866,49 @@ fn sculk_charge_spreads_veins_and_sculk() {
     );
 }
 
+/// `SculkBlock.canPlaceGrowth`: three sensors or shriekers near a charged
+/// sculk block stop it growing a new one above it; with fewer, the charge
+/// grows one.
+#[test]
+fn sculk_growth_stops_at_three_nearby_sensors() {
+    for sensors in [0, 3] {
+        let mut w = world!();
+        w.floor(0, 14, "stone");
+        let origin = BlockPos::new(0, 1, 0);
+        let catalyst = w.id("sculk_catalyst", &[]);
+        w.put(origin, catalyst);
+        let sculk_pos = BlockPos::new(10, 1, 0);
+        w.put(sculk_pos, w.id("sculk", &[]));
+        let sensor = w.id("sculk_sensor", &[]);
+        for (dx, dz) in [(-2, 0), (2, 0), (0, 2)].into_iter().take(sensors) {
+            w.put(BlockPos::new(10 + dx, 1, dz), sensor);
+        }
+        let mut spreader = sculk::SculkSpreader::default();
+        spreader.add_cursors(sculk_pos, 40);
+        for _ in 0..80 {
+            w.f.behaviours.sculk_update_cursors(
+                &mut w.level,
+                &mut w.ticks,
+                &mut spreader,
+                origin,
+                true,
+            );
+        }
+        let above = w.get(BlockPos::new(10, 2, 0));
+        let grown = above == w.id("sculk_sensor", &[]) || above == w.id("sculk_shrieker", &[]);
+        assert_eq!(
+            grown,
+            sensors == 0,
+            "with {sensors} sensors nearby, growth above the sculk is {}",
+            if sensors == 0 {
+                "expected"
+            } else {
+                "inhibited"
+            }
+        );
+    }
+}
+
 #[test]
 fn shrieker_responds_when_the_shriek_ends() {
     let mut w = world!();
@@ -3065,6 +3108,29 @@ fn a_bucket_replaces_a_bubble_column_and_breaks_a_flower() {
     assert_eq!(pour(&mut w), Some(at));
     assert_eq!(w.name(at), "water[level=0]");
     assert!(broke(&w), "a flower is broken before the water goes in");
+}
+
+#[test]
+fn soul_sand_under_water_raises_a_bubble_column_from_its_own_shape_update() {
+    let mut w = world!();
+    let sand = BlockPos::new(0, 10, 0);
+    let water = BlockPos::new(0, 11, 0);
+    // Raw placement (world generation): no onPlace, no neighbour updates,
+    // so the water-side check never fires. postProcessGeneration calls
+    // updateShape on the non-liquid blocks; SoulSandBlock.updateShape
+    // schedules the 20-tick bubble-column check when water is above, and
+    // its tick raises the column (drag=false: soul sand pushes up).
+    w.put(sand, w.id("soul_sand", &[]));
+    w.put(water, w.id("water", &[("level", "0")]));
+    let state = w.get(sand);
+    let updated = w
+        .b()
+        .update_from_neighbour_shapes(&mut w.level, &mut w.ticks, sand, state);
+    assert_eq!(updated, state);
+    for _ in 0..20 {
+        w.tick();
+    }
+    assert_eq!(w.name(water), "bubble_column[drag=false]");
 }
 
 #[test]
@@ -3500,6 +3566,107 @@ fn farmland_stands_under_a_fence_gate_or_moving_piston() {
             "farmland under {above}"
         );
     }
+}
+
+fn vegetation_stands_on_dirt_or_farmland_but_not_on_stone() {
+    // `VegetationBlock.mayPlaceOn` in 1.21.7: the dirt tag or farmland
+    // (the `supports_vegetation` tag is gone).
+    let mut w = world!();
+    let ground_pos = BlockPos::new(0, 1, 0);
+    let plant_pos = BlockPos::new(0, 2, 0);
+    let dandelion = w.id("dandelion", &[]);
+    w.put(plant_pos, dandelion);
+    for (ground, stands) in [
+        ("dirt", true),
+        ("grass_block", true),
+        ("mud", true),
+        ("farmland", true),
+        ("stone", false),
+        ("sand", false),
+    ] {
+        w.put(ground_pos, w.id(ground, &[]));
+        assert_eq!(
+            w.b()
+                .sim(&mut w.level, &mut w.ticks)
+                .can_survive(dandelion, plant_pos),
+            stands,
+            "a dandelion on {ground}"
+        );
+    }
+}
+
+#[test]
+fn a_stem_stands_on_farmland_only() {
+    // `StemBlock.mayPlaceOn` in 1.21.7: farmland, hardcoded (the
+    // `stemSupportBlocks` tag field is gone).
+    let mut w = world!();
+    let ground_pos = BlockPos::new(0, 1, 0);
+    let stem_pos = BlockPos::new(0, 2, 0);
+    let stem = w.id("pumpkin_stem", &[("age", "0")]);
+    w.put(stem_pos, stem);
+    for (ground, stands) in [
+        ("farmland", true),
+        ("dirt", false),
+        ("grass_block", false),
+        ("stone", false),
+    ] {
+        w.put(ground_pos, w.id(ground, &[]));
+        assert_eq!(
+            w.b()
+                .sim(&mut w.level, &mut w.ticks)
+                .can_survive(stem, stem_pos),
+            stands,
+            "a pumpkin stem on {ground}"
+        );
+    }
+}
+
+#[test]
+fn small_dripleaf_stands_on_clay_or_watered_dirt() {
+    // `SmallDripleafBlock.mayPlaceOn`: the placeable tag (clay, moss) or,
+    // with water above the ground, `VegetationBlock.mayPlaceOn` (dirt or
+    // farmland). The tag is `small_dripleaf_placeable` in 1.21.7.
+    let mut w = world!();
+    let ground_pos = BlockPos::new(0, 1, 0);
+    let leaf_pos = BlockPos::new(0, 2, 0);
+    let dry = w.id(
+        "small_dripleaf",
+        &[
+            ("half", "lower"),
+            ("facing", "north"),
+            ("waterlogged", "false"),
+        ],
+    );
+    let wet = w.id(
+        "small_dripleaf",
+        &[
+            ("half", "lower"),
+            ("facing", "north"),
+            ("waterlogged", "true"),
+        ],
+    );
+    w.put(ground_pos, w.id("clay", &[]));
+    w.put(leaf_pos, dry);
+    assert!(
+        w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(dry, leaf_pos),
+        "a small dripleaf stands on clay"
+    );
+    w.put(ground_pos, w.id("dirt", &[]));
+    assert!(
+        !w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(dry, leaf_pos),
+        "a dry small dripleaf does not stand on dirt"
+    );
+    w.put(leaf_pos, wet);
+    assert!(
+        w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(wet, leaf_pos),
+        "a waterlogged small dripleaf stands on dirt"
+    );
 }
 
 #[test]
