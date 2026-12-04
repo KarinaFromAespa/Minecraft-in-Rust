@@ -16402,8 +16402,60 @@ pre-existing in the untouched 1.21.9 layer. The main baseline run
 `47352413615` failed at compile as expected (`E0609: no field
 item_defaults` — the break wave 5 fixed), so there is no test
 baseline to diff against for 1.21.5; the wave-5 run stands on its
-own. CI round 2 dispatched on the fixed head; see the wave-5 report
-for the runs.
+own. CI round 2 (run `47357815407` on head `7257282d`, the re-dispatched
+run — `47357628936` on `57a95e4d` was superseded by a docs-only VERSIONS
+row fix pushed after dispatch, and is ignored): resolve + defect suite
+success; the crate-tests job failed with **28 test failures, 0 compile
+errors** — the suites now run. Triage, by causation (there is no test
+baseline for 1.21.5, so failures are judged by whether the wave's diff
+touches the code path they exercise):
+
+- **16 in files the wave never touched — pre-existing, newly visible**
+  (the tree now compiles, so tests that never ran before are visible):
+  datapack `create_world_installs_its_packs`; `lan_particles`
+  vibration; `launch_api_reference_is_current`; `hud`
+  effect_icons; `item_sync` painting + signs; `lan::advancements` ×5;
+  `lan::entity` item_frame; `packs` compatibility_ranges +
+  overlays_and_filters; `realms` session cookie. These are the 1.21.5
+  line's test-health debt, not wave-caused.
+- **3 wave-caused — FIXED in `b32ac5d4`, all three verified passing
+  locally** (`cargo test -p horizon-client-lib --lib` for the rabbit and
+  entity_nbt tests, `-p horizon-world --lib` for the datafix test):
+  (1) rabbit baby-dims: the test helper hardcoded `eye_height: 0.4`,
+  but vanilla's `EntityDimensions.scalable` sets eye height =
+  height × 0.85, so the rabbit's is 0.425 and the baby's 0.2125
+  (jar-verified via `defaultEyeHeight`); the test expectation was
+  right, the helper was wrong — `0.4` → `0.425`.
+  (2) datafix `saved_data_types_cover_both_layouts`: the test asserted
+  1.21.5 maps the dragon fight, but 1.21.5's `DataFixTypes` has no
+  dragon-fight type (jar-verified) — the production code correctly
+  returns None; the test now asserts None.
+  (3) entity_nbt zombie-nautilus: the wave dropped `AgeLocked` from
+  the else-if removal list, but that list drops IGNORED keys a raw
+  input carried — a stale `AgeLocked` from an older save must still
+  be dropped even though 1.21.5 never writes it. Restored.
+- **9 pre-existing in wave-touched files** (the wave's changes to
+  them are comments, renames, or a different function — verified by
+  reading the diff): datafix `block_states_take_their_new_field_names`
+  + `level_data_of_1_20_moves_to_the_new_fields` (the wave only
+  changed `saved_data_type`, a different function);
+  `debug_options` rows (the wave only renamed `Screen::WorldOptions`
+  → `Screen::ShareToLan`, which cannot change a row count);
+  `projectiles` mod_thrown_types (doc comments only);
+  `sound_preview` (one comment line only);
+  save `legacy_numeric_dimension_ids` (a pre-existing test bug:
+  `Level::default().dimension` is `""` — the struct derives
+  Default — so the Int(2) case's "keeps the overworld default" fails;
+  the wave never touched `read_player` or the dimension mapping);
+  save `a_chunk_from_before_1_18` + `old_chunks_are_found…` +
+  `older_records…` (the wave's save.rs diff contains zero
+  occurrences of `is_old_chunk` or `blending` — the chunk-upgrade
+  code was never touched);
+  title `a_finished_optimization_stamps_the_level_data` (the wave's
+  title.rs changes are comments only; `datafix/files.rs`, where the
+  DataVersion stamp lives, was untouched).
+
+Expected round-3 failures: **25, all pre-existing** (28 − 3 fixed).
 
 The 1.21.5 tree did NOT compile on main before this wave. The cutover
 extraction (04c92096) dropped `item_model/foreign.rs` as "converged"

@@ -227,6 +227,19 @@ Forced cargo check on a fresh assembly from the branch tip: 0 errors; 3
 pre-existing warnings. Full record in
 `versions/1.21.5/PORT-NOTES-1.21.5.md` (wave-5 section).
 
+CI round 1 (run `47352381365` on `ee93c5d8`) failed at the
+horizon-client-lib lib-test compile — 9 errors, all in wave-added test
+code, fixed in `6fa10af8`; the main baseline run `47352413615` failed at
+compile, so there is no test baseline for 1.21.5. CI round 2 (run
+`47357815407` on `7257282d`) failed with 28 test failures, 0 compile
+errors. Triage by causation: 16 in files the wave never touched
+(pre-existing, newly visible); 3 wave-caused, fixed in `b32ac5d4`
+(rabbit eye_height 0.4 → 0.425, datafix dragon-fight assertion,
+entity_nbt AgeLocked drop — all three verified passing locally); 9
+pre-existing in wave-touched files (wave changes there are comments,
+renames, or a different function). Expected round-3 failures: 25, all
+pre-existing.
+
 Findings that change the plan for waves 6+:
 
 - The 1.21.5 tree did not compile on main before this wave. The cutover
