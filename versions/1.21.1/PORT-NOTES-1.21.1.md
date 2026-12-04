@@ -3769,3 +3769,171 @@ ClimbDangerPowderSnow import; E0599 DamageFire, DangerFire,
 DangerPowderSnow PathType variants — pre-existing on main, not from
 this batch). The earlier run 47269940147 on c63005e3 (pre-wave-4
 base) is superseded and does not stand on the new main.
+
+## Rank 2, batch 21: items 111–115 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Three ported,
+two no-change; rank 2 is 95/407 on this branch.
+This branch is based on `552dade6`, deliberately
+pre-wave-2: current main cannot compile 1.21.1
+(the second wave-2 breakage — see the batch-17
+section). The ledger and PORT-NOTES were re-synced
+from main at the START of this batch (commit
+`82821ff9`: entries 11–100 + sections through 18,
+byte-identical), so the branch ledger was never
+stale — except that batches 19/20 landed after the
+re-sync, so the branch ledger lacks 101–110 and the
+parent reconciles them at merge (same pattern as
+batch 19). Verdicts and evidence live in
+`versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap`
+(`ItemFrame` single `hurt` in 1.21.1 vs split
+`hurtClient`/`hurtServer` in 1.21.2;
+`CompileTask.compareTo` is
+`Doubles.compare(distAtCreation)`;
+`CrafterBlock.useWithoutItem` returns `CONSUME`
+server-side in 1.21.1 vs `SUCCESS` both sides in
+1.21.2; `CandleCakeBlock.useItemOn`
+FLINT_AND_STEEL branch; `BinaryAnimator`
+class-not-found in both 1.21.1 jars, present in
+1.21.2).
+
+- **111 Item frames — ported.** `interact`:
+  1.21.1 server empty-hand on an empty frame falls
+  through to `CONSUME`, fixed frame `PASS`, client
+  `(hasItem||hasHeld)?SUCCESS:PASS`, put-item/rotate
+  `CONSUME`; 1.21.2 empty-hand `PASS`, put-item/rotate
+  `SUCCESS`. Rust `interact_frame` returns false
+  (click not taken) for empty-hand, so the off hand
+  gets its turn — matches 1.21.1's client-side `PASS`
+  prediction. `hurtServer`: 1.21.1 has a single
+  `hurt(DamageSource,float)` for both sides; 1.21.2
+  splits `hurtClient`+`hurtServer`. `dropItem` bodies
+  identical; `removeFramedMap`: 1.21.1 calls
+  `MapItemSavedData.setDirty(true)` after
+  `removedFromFrame`, 1.21.2 dropped the call — Rust
+  already implements it. GAP FIXED (same in both
+  versions, pre-existing): Rust `attack_frame`
+  refused ALL fixed-frame hits — a creative player
+  now breaks a fixed frame with no drops (kill event,
+  no sound, no `BLOCK_CHANGE`), new pinning test.
+  Files: new `game/frames.rs` (1,046 lines vs
+  commons, +209/−5). 6 tests, all `#[ignore]`d
+  fixture-gated, CI-owed. Carried flags:
+  `skipAttackInteraction` `mayInteract` check not
+  in the Rust attack path (pre-existing);
+  put-item/rotate `CONSUME`→`SUCCESS` deliberately
+  not a distinct value (bool covers both).
+- **112 Chunk streaming — no-change.**
+  `ChunkTaskPriorityQueue.release(long,boolean)`
+  same signature both versions; `ChunkHolder`
+  `broadcastChanges` void both; `sectionLightChanged`
+  void in 1.21.1 vs boolean in 1.21.2 — correctly not
+  mirrored. `ChunkTaskDispatcher`/`TasksForChunk`/
+  `IOWorker$ThrowingSupplier` class-not-found in the
+  1.21.1 jar, present in 1.21.2; the 1.21.1 release
+  path is `ChunkTaskPriorityQueueSorter`.
+  `CompileTask.compareTo` is
+  `Doubles.compare(distAtCreation)` (nearest first);
+  `isHighPriority = !firstCompile || cancels>2`;
+  dispatcher routes high to `toBatchHighPriority`,
+  `pollTask` enforces a 2:1 quota — the module's
+  submit priority (distance*4+bias, 0 remesh/2 first
+  mesh) mirrors this. Deliverable: corrected release
+  comment (was wrongly attributed to
+  `ChunkTaskDispatcher`) + 1 pinning test
+  `compile_tasks_run_nearest_first_with_rebuilds_ahead`
+  (CI-owed; two local test runs resource-killed).
+  Files: new `streaming.rs` (4,666 lines, +54/−2).
+  Carried flags: first-compile promotion after >2
+  cancels missing (pre-existing, needs per-section
+  cancel counting — design decision); the unload call
+  chain verified at class level only.
+- **113 Crafter — ported.** `neighborChanged`
+  body-identical (5th param `BlockPos`→`Orientation`,
+  unread); `dispenseFrom`/`dispenseItem` identical
+  (delay 4, 6 ticks, 17.0 box, 0.7 offset, events
+  1049/1050/2010); `refreshRecipeResult` identical
+  (`Level`→`ServerLevel` only); `addSlots`
+  layout-identical (1.21.2 helper refactor);
+  `CrafterScreen` identical geometry/sprites (1.21.2
+  `blitSprite` API shape only); `CrafterBlockEntity`
+  identical except the `StackedContents` rename.
+  One real difference: `useWithoutItem` returns
+  `CONSUME` server-side in 1.21.1 vs `SUCCESS` both
+  sides in 1.21.2. Files: new `game/machines/
+  crafter.rs` (+8, one new test). All 4 module tests
+  executed locally and pass (`cargo test -p
+  horizon-client --lib machines::crafter`). Carried
+  flag: `useWithoutItem` `CONSUME` is mirrored as
+  plain `Success` in `horizon-world` `level/
+  interact.rs:440-468` (`Class::Crafter` line 452) —
+  outside this item's module; the sided-success
+  pattern to copy is the `Class::Command` arm at
+  486-502; follow-up item owed.
+- **114 Moving piston + candle cake — no-change.**
+  All 5 named methods logic-identical, type
+  vocabulary only. `MovingPistonBlock`
+  `destroy`/`getDrops`/`useWithoutItem`: `FACING`
+  `DirectionProperty`→`EnumProperty`,
+  `LootContextParam`→`ContextKey`,
+  `InteractionResult` sealed-interface vocabulary;
+  `useWithoutItem` `!isClientSide` guard + null
+  block-entity → `removeBlock` + `CONSUME`.
+  `CandleCakeBlock` `useItemOn`/`useWithoutItem`:
+  flint-and-steel/fire-charge →
+  `SKIP_DEFAULT_BLOCK_INTERACTION` vs `PASS`
+  vocabulary, extinguish + `sidedSuccess` vs
+  `SUCCESS`; eat passes the DEFAULT cake state (why
+  `BITES` works). Files: `level/tests.rs` (+68, pure
+  append). 3 pinning tests, all executed locally and
+  pass. Carried flags: 10 pre-existing `datafix::*`
+  failures in the `horizon-world` lib suite
+  (baseline set).
+- **115 Axolotl — ported.** Animation system only.
+  `BinaryAnimator`/`BinaryAnimator$EasingFunction`/
+  `Axolotl$AnimationState` class-not-found in BOTH
+  1.21.1 named jars, present in 1.21.2 — they
+  arrived in 1.21.2. 1.21.1 `AxolotlModel.setupAnim`
+  lerps each of 10 parts' rotations 5% per render
+  frame toward exclusive pose targets; the commons
+  1.21.2 `BinaryAnimator` emulation (sine-eased 0–10
+  counters) was replaced with the 1.21.1 model-lerp
+  analogue (f32 [0,1] channels, `LERP_PER_TICK` =
+  1-0.95^3 per game tick, plain lerp, no easing);
+  pose targets identical between versions. Other
+  named methods logic-identical: `hurtServer`
+  (1.21.1 `hurt`, `isClientSide`-gated play-dead
+  roll), `getBreedOffspring` (1/1200 blue, parent
+  coin flip), `handleAirSupply`, `onStopAttacking`;
+  `AxolotlAttackablesSensor.isClose` =
+  `distanceToSqr <= 64.0`. Files: new
+  `mobs/axolotl.rs` (254 lines, 20 removed/67 added
+  vs commons). 4 tests, CI-owed (compile +
+  execution; expectations numerically pre-validated
+  with an f32 simulation). Carried flags: baby
+  `AnimationState` 7-keyframe carry-over in
+  `body_anim.rs` (follow-up item, no 1.21.1
+  counterpart); `tick()` water input is
+  `fluids.in_water`, vanilla `isInWaterOrBubble`;
+  in-air pose hold lives at `body_anim.rs`/render
+  level; `LERP_PER_TICK` assumes 60 fps; `body.yRot`
+  handling in `body_anim.rs`.
+
+Restart drain: all 5 original workers were killed at
+spawn by a restart drain (~13:04 NPT) — but they had
+run long enough to leave real work. Recovery by
+diffing the assembled source against pristine, never
+mtime: items 111–114 edits existed and were fully
+extracted (overlay == assembled), item 115 had zero
+edits. All 5 replacements respawned into the same
+worktrees after confirming the predecessors dead
+via `subagent.list`. Item 113's replacement first
+ran the wrong test target (`--bin horizon-client`,
+0 tests — the bin is a thin `main.rs`) and corrected
+to `--lib`, where 4/4 pass; the bin/lib distinction
+is recorded here for future workers.
