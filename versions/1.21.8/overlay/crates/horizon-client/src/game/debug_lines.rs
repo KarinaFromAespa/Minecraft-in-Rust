@@ -14,7 +14,8 @@ use horizon_world::{
 };
 use std::collections::{HashMap, HashSet};
 
-/// `DebugEntryLookingAt.RANGE`.
+/// `DebugScreenOverlay`'s looking-at pick range (20 blocks; 1.21.11 split
+/// the overlay into `DebugEntryLookingAtBlock`).
 const LOOKING_AT_RANGE: f64 = 20.0;
 
 /// 1.21.8's left column, `getGameInformation`, in order. The 1.21.9-only
@@ -365,10 +366,11 @@ impl Game<'_> {
         }
     }
 
-    /// `LevelExtractor.sectionStatistics`: the sections drawn of the view
+    /// `LevelRenderer.getSectionStatistics`: the sections drawn of the view
     /// area's (smart culling is always on), the render distance, and
-    /// `SectionRenderDispatcher.getStats` (the meshes queued; Horizon has
-    /// no buffer pool, so no buffer is ever free).
+    /// `SectionRenderDispatcher.getStats` (the meshes queued, the meshes
+    /// waiting for upload, and the free buffers; Horizon has no buffer
+    /// pool, so no buffer is ever free).
     fn debug_chunk_render_line(&self, d: &mut Displayer) {
         let Some(r) = self.renderer.as_ref() else {
             return;
@@ -377,14 +379,15 @@ impl Game<'_> {
         let side = (distance * 2 + 1) as usize;
         let total = side * side * (self.world.layout().height() / 16) as usize;
         d.line(format!(
-            "C: {}/{total} (s) D: {distance}, pC: {:03}, aB: {:02}",
+            "C: {}/{total} (s) D: {distance}, pC: {:03}, pU: {:02}, aB: {:02}",
             r.drawn_sections,
             self.streaming.pending(),
+            self.pending_uploads.len(),
             0
         ));
     }
 
-    /// `LevelExtractor.entityStatistics`: the mobs drawn last frame of the
+    /// `LevelRenderer.getEntityStatistics`: the mobs drawn last frame of the
     /// level's entities, and the server's simulation distance.
     fn debug_entity_render_line(&self, d: &mut Displayer) {
         if self.player.is_none() {

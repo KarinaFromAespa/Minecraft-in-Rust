@@ -25,7 +25,6 @@ pub enum DebugAction {
     ProfilingChart,
     FpsCharts,
     NetworkCharts,
-    LightmapTexture,
     ImprovedTransparency,
     /// F3+R: start a repro recording, or stop it and write its bundle.
     RecordSession,
@@ -34,7 +33,7 @@ pub enum DebugAction {
 }
 
 /// The mappings `handleDebugKeys` tests, in its order.
-pub const ACTIONS: [(&str, DebugAction); 19] = [
+pub const ACTIONS: [(&str, DebugAction); 18] = [
     ("key.debug.reloadChunk", DebugAction::ReloadChunks),
     ("key.debug.showHitboxes", DebugAction::ShowHitboxes),
     ("key.debug.clearChat", DebugAction::ClearChat),
@@ -64,7 +63,6 @@ pub const ACTIONS: [(&str, DebugAction); 19] = [
     ("key.debug.profilingChart", DebugAction::ProfilingChart),
     ("key.debug.fpsCharts", DebugAction::FpsCharts),
     ("key.debug.networkCharts", DebugAction::NetworkCharts),
-    ("key.debug.lightmapTexture", DebugAction::LightmapTexture),
     (
         "key.debug.improvedTransparency",
         DebugAction::ImprovedTransparency,

@@ -68,7 +68,6 @@ const CUSTOM: &[(&str, Format)] = &[
     ("interact_with_crafting_table", Format::Default),
     ("open_chest", Format::Default),
     ("sleep_in_bed", Format::Default),
-    ("sleep_in_straw_bed", Format::Default),
     ("open_shulker_box", Format::Default),
     ("open_barrel", Format::Default),
     ("interact_with_blast_furnace", Format::Default),
@@ -711,9 +710,21 @@ impl Game<'_> {
 mod tests {
     use super::*;
 
+    /// `Stats.CUSTOM` in 1.21.8: 77 custom stats, in registration order —
+    /// no `sleep_in_straw_bed` (the straw bed is a later addition), and
+    /// `sneak_time` keeps its id (only the Java field was renamed).
+    #[test]
+    fn custom_stats_are_the_1_21_8_set() {
+        assert_eq!(CUSTOM.len(), 77);
+        assert_eq!(CUSTOM[0].0, "leave_game");
+        assert_eq!(CUSTOM[CUSTOM.len() - 1].0, "interact_with_smithing_table");
+        assert_eq!(CUSTOM[5].0, "sneak_time");
+        assert!(!CUSTOM.iter().any(|(k, _)| *k == "sleep_in_straw_bed"));
+    }
+
     /// `ItemStatisticsList`: a mined block's row is its item (`Block.asItem`),
     /// air dropped, and a `BlockItem`'s Mined column reads its block's count.
-    /// The block <-> item pairs are vanilla 26.3's (`Items`: wheat seeds place
+    /// The block <-> item pairs are vanilla's (`Items`: wheat seeds place
     /// wheat, redstone places redstone wire, a torch places torch and wall
     /// torch; water has no item).
     #[test]

@@ -362,7 +362,7 @@ enum Kind {
     EndGateway {
         state: u32,
     },
-    /// Sign text (`StandingSignRenderer` / `HangingSignRenderer`); the boards are block models.
+    /// Sign text (`SignRenderer` / `HangingSignRenderer`); the boards are block models.
     Sign {
         hanging: bool,
         wall: bool,
@@ -2380,8 +2380,18 @@ impl BlockEntityRenderer {
                     let light = scene.world.light(other[0], other[1], other[2]);
                     *packed = (*packed >> 4).max(light >> 4) << 4 | (*packed & 15).max(light & 15);
                 }
-                let texture = if matches!(block.as_str(), "chest" | "trapped_chest")
-                    && extended_christmas()
+                // ChestRenderer.getChestMaterial checks xmas before copper in
+                // 1.21.11, so copper chests wear the christmas textures too;
+                // only ender chests keep theirs.
+                let texture = if matches!(
+                    block.as_str(),
+                    "chest"
+                        | "trapped_chest"
+                        | "copper_chest"
+                        | "exposed_copper_chest"
+                        | "weathered_copper_chest"
+                        | "oxidized_copper_chest"
+                ) && extended_christmas()
                 {
                     match part {
                         ChestPart::Single => "entity/chest/christmas",
@@ -2410,7 +2420,7 @@ impl BlockEntityRenderer {
             Kind::Banner { .. } if options.banners => {
                 // Only the stationary pole is cached; the flag below keeps its
                 // normal frame-by-frame wave and pattern draws.
-                add_sprite("entity/banner/banner_base");
+                add_sprite("entity/banner_base");
             }
             Kind::DecoratedPot { .. } if options.decorated_pots => {
                 let anim = (scene.anim)(pos);
@@ -2706,7 +2716,7 @@ impl BlockEntityRenderer {
                     }
                     let mut m = base;
                     if *hanging {
-                        // HangingSignRenderer.textTransformation.
+                        // HangingSignRenderer.translateBase + AbstractSignRenderer.translateSignText.
                         m *= Mat4::from_translation(Vec3::new(0.5, 0.9375, 0.5))
                             * Mat4::from_rotation_y((-angle).to_radians())
                             * Mat4::from_translation(Vec3::new(0.0, -0.3125, 0.0));
@@ -2716,7 +2726,7 @@ impl BlockEntityRenderer {
                         m *= Mat4::from_translation(Vec3::new(0.0, -0.32, 0.073))
                             * Mat4::from_scale(s * 0.014_062_5);
                     } else {
-                        // StandingSignRenderer.textTransformation.
+                        // SignRenderer.translateSign + AbstractSignRenderer.translateSignText.
                         m *= Mat4::from_translation(Vec3::splat(0.5))
                             * Mat4::from_rotation_y((-angle).to_radians());
                         if *wall {
@@ -2743,10 +2753,18 @@ impl BlockEntityRenderer {
                 y_rot,
                 ..
             } => {
-                // ChestRenderer.getChestMaterial: normal and trapped chests use the christmas
-                // sprites on 24-26 December. Copper and ender chests keep theirs.
-                let texture = if matches!(block.as_str(), "chest" | "trapped_chest")
-                    && extended_christmas()
+                // ChestRenderer.getChestMaterial: normal, trapped and copper chests use
+                // the christmas sprites on 24-26 December (1.21.11 checks xmas
+                // before copper). Only ender chests keep theirs.
+                let texture = if matches!(
+                    block.as_str(),
+                    "chest"
+                        | "trapped_chest"
+                        | "copper_chest"
+                        | "exposed_copper_chest"
+                        | "weathered_copper_chest"
+                        | "oxidized_copper_chest"
+                ) && extended_christmas()
                 {
                     match part {
                         ChestPart::Single => "entity/chest/christmas",
@@ -3032,8 +3050,8 @@ impl BlockEntityRenderer {
                 }
             }
             Kind::EndPortal => {
-                // TheEndPortalRenderer.TRANSFORMATION: y from 6/16 to 12/16; only the
-                // vertical faces (TheEndPortalBlockEntity.shouldRenderFace).
+                // TheEndPortalRenderer.getOffsetDown/getOffsetUp: y from 6/16 to
+                // 12/16; only the vertical faces (TheEndPortalBlockEntity.shouldRenderFace).
                 let m = base
                     * Mat4::from_translation(Vec3::new(0.0, 0.375, 0.0))
                     * Mat4::from_scale(Vec3::new(1.0, 0.375, 1.0));
@@ -3043,7 +3061,7 @@ impl BlockEntityRenderer {
                 let anim = (scene.anim)(pos);
                 let b = gateway_beam(anim.gateway, scene.partial, scene.max_y, scene.game_time);
                 if b.height > 0
-                    && let Some(s) = sprite("entity/end_portal/end_gateway_beam")
+                    && let Some(s) = sprite("entity/end_gateway_beam")
                 {
                     beam(
                         base,
@@ -3152,7 +3170,7 @@ impl BlockEntityRenderer {
                 shine(out);
             }
             Kind::EnchantingTable => {
-                let book = "entity/enchantment/enchanting_table_book";
+                let book = "entity/enchanting_table_book";
                 let (Some(model), Some(paint)) = (
                     shapes.models.get("book"),
                     paint(
@@ -3184,7 +3202,7 @@ impl BlockEntityRenderer {
                 } else {
                     "book"
                 };
-                let book = "entity/enchantment/enchanting_table_book";
+                let book = "entity/enchanting_table_book";
                 let (Some(model), Some(paint)) = (
                     shapes.models.get(key),
                     paint(shapes.texture(key, book, scene.sprites), 0xFFFFFF, packed),
@@ -3275,7 +3293,7 @@ impl BlockEntityRenderer {
         let Some((main, _, transform, main_key, _)) = Self::banner_parts(shapes, kind, base) else {
             return;
         };
-        let texture = shapes.texture(main_key, "entity/banner/banner_base", scene.sprites);
+        let texture = shapes.texture(main_key, "entity/banner_base", scene.sprites);
         let Some(sprite) = scene.sprites.get(texture).copied() else {
             return;
         };
@@ -3336,7 +3354,9 @@ impl BlockEntityRenderer {
                     .and_then(|name| scene.sprites.get(name).copied()),
             })
         };
-        let banner_base = "entity/banner/banner_base";
+        // `ModelBakery.BANNER_BASE`: 1.21.8 keeps the banner cloth at
+        // `textures/entity/banner_base.png`; 26.x moved it under `entity/banner/`.
+        let banner_base = "entity/banner_base";
         let main_texture = shapes.texture(main_key, banner_base, scene.sprites);
         let flag_texture = shapes.texture(flag_key, banner_base, scene.sprites);
         if !skip_pole && let Some(paint) = paint(main_texture, 0xFFFFFF) {
@@ -3635,7 +3655,7 @@ mod tests {
         );
         let world = World::new(BlockStateId(0), 1);
         let base_sprites = [
-            "entity/banner/banner_base",
+            "entity/banner_base",
             "entity/chest/normal",
             "entity/chest/trapped",
             "entity/chest/ender",

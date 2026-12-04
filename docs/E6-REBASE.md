@@ -268,3 +268,57 @@ Findings that change the plan for waves 6+:
   (the same `GameNarrator` calls under the older names). Workers
   copying 1.21.11-form calls into a version whose provider is the
   older form will break the build — adapt calls to the target's API.
+
+## Wave 6 (1.21.8) — Dec 4–5, 2026
+
+Remeasured against a fresh assembled 1.21.8 tree (`a74fa920`): already-fixed
+53, applies 32, partial 26, differs 54, uncertain 39, no-signal 1 (205
+units). All 205 applied by five workers (41 each) plus a sixth worker's
+`item_model.rs` port; collected in three commits (`e719acd4`
+horizon-world, `52679758` horizon-client, `f191d06f` render / assets /
+prepare / items / command — 180 files, +32,101/−3,885). The fresh 1.21.8
+tree did not compile on main before the wave; fixed in `cf98d7d3` (stale
+26.x-form bubble-column / fluid code in the 1.21.8 overlay, `ItemDefaults`
+re-export). Forced cargo check on a fresh assembly from the branch tip:
+**0 errors, 0 warnings** (lib); lib-test check EXIT 0, 0 errors, 0
+warnings. Full record in `versions/1.21.8/PORT-NOTES-1.21.8.md` (wave-6
+section).
+
+CI round 1 (run `47411698379` on `f191d06f`): failure, 0 compile errors,
+33 failing tests. Main has no test baseline for 1.21.8 — its tree fails to
+compile (run `47413756403`: 35× E0599 + 21× E0609) — so triage is by
+causation: 5 wave-caused (crafting temp-dir race, toast texture names,
+pause id 9, narrator ×2), 14 pre-existing in wave-touched files, 14
+pre-existing in untouched files. Round 2 (run `47431100961` on `3672e1a5`,
+the 5 fixes): failure, 0 compile errors, 28 failing tests — exactly round 1
+minus the 5 fixed, 0 new. Verdict: the wave-caused failures are fixed; the
+remaining 28 are the 1.21.8 line's pre-existing test-health debt (full
+triage in `w6-ci-round1-triage.md` under `~/workspace/mcir-work/`).
+
+Findings that change the plan for the uncertain units and later waves:
+
+- Entity-data indices must be verified per version against that
+  version's own jar, never by agreement across versions: the 1.21.8
+  cat/wolf indices were +1 vs the jars, an error carried by the original
+  1.21.9 port commit (`b884d16d`) that 1.21.11's item-23 shift
+  accidentally fixed for 1.21.9/1.21.10/1.21.11 while 1.21.8 kept it.
+  Fixed only the cat/wolf branch in `lan.rs` / `remote_mob_data.rs`
+  (plus Ocelot 18 → 17 and the wolf sound-variant push/decode at index
+  23); the wider +1 error in other ageable branches is item 23's scope.
+- The collect script missed three new files because they were untracked
+  (`??`) in the worker worktrees — `item_model/special.rs`,
+  `horizon-prepare/src/survival.rs`, `blockstate/choice.rs` — caught only
+  by the audit, which checks every line a worker added vs the remeasure
+  base, new files included. Audit every worker file, tracked or not.
+- A merge-file combine can strip a test fn's `#[test]` attribute without
+  a conflict (here: the soul-sand bubble-column test in
+  `level/tests.rs`); the dead-code warning in the lib-test check is the
+  tell. Treat any new warning there as a merge artifact until proven
+  otherwise — and the lib-test check is a separate gate from the lib
+  check (wave 5's lesson, repeated: duplicate test fns in
+  `survival.rs` were invisible to the lib check).
+- A propagation that changes a provider file must be checked against all
+  downstream consumers in the chain: the reshaped `SpecialKind` in the
+  new `special.rs` broke the stale 26.x-form `item_render/special.rs`
+  (six errors), and the `dye_from_name` helper the ported `creatures.rs`
+  calls was missing from the 1.21.8 overlay's `items.rs` entirely.

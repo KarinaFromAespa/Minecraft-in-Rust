@@ -100,7 +100,9 @@ fn root_owner(mut owner: [i32; 4], pet_owner: impl Fn([i32; 4]) -> Option<[i32; 
 
 impl Game<'_> {
     fn scoreboard_path(&self) -> std::path::PathBuf {
-        self.world_root.join("data/minecraft/scoreboard.dat")
+        // 1.21.11's `ScoreboardSaveData.TYPE` id is the plain string
+        // "scoreboard" (flat under `data/`); the namespaced form is 26.x's.
+        self.world_root.join("data/scoreboard.dat")
     }
     /// The Overworld's border as it is now: live when the Overworld is in
     /// place, its parked copy when another level is, level.dat's when the
@@ -180,7 +182,7 @@ impl Game<'_> {
             self.levels.set_parked_border(dim, derived);
         }
     }
-    /// `ScoreboardSaveData` read from `data/minecraft/scoreboard.dat`.
+    /// `ScoreboardSaveData` read from `data/scoreboard.dat`.
     pub(super) fn load_scoreboard(&mut self) {
         if self.score.loaded || self.remote.is_some() {
             return;

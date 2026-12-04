@@ -1,5 +1,5 @@
 //! The loom and crafter screens' own drawing as `GuiGraphicsExtractor` calls:
-//! `LoomScreen.extractBackground` (slot icons, the scroller, the pattern
+//! `LoomScreen.renderBg` (slot icons, the scroller, the pattern
 //! buttons with their banner swatches and tooltip, the result banner or the
 //! six-layer error) and `CrafterScreen`'s background, disabled slots and
 //! redstone arrow. Computed without drawing so `tools/test_screen_layout_parity.py`
@@ -62,7 +62,7 @@ pub enum ScreenDraw {
     },
 }
 
-/// What `LoomScreen.extractBackground` reads.
+/// What `LoomScreen.renderBg` reads.
 pub struct LoomView<'a> {
     pub width: i32,
     pub height: i32,
@@ -99,7 +99,7 @@ fn sprite(id: &str, x: i32, y: i32, w: i32, h: i32) -> ScreenDraw {
     }
 }
 
-/// `LoomScreen.extractBackground`.
+/// `LoomScreen.renderBg`.
 pub fn loom(v: &LoomView, banners: &Banners) -> Vec<ScreenDraw> {
     let (xo, yo) = (v.left, v.top);
     let mut out = vec![
