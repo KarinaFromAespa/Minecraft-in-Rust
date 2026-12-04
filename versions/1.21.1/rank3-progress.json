@@ -5,6 +5,25 @@
    "evidence": "No-change (DecoratedPotBlock, 13 methods, javap -p/-c on both named jars): all diffs are global 1.21.2 API refactors with identical pot logic \u2014 HORIZONTAL_FACING DirectionProperty->EnumProperty<Direction>; updateShape 6-arg LevelAccessor form -> 8-arg LevelReader/ScheduledTickAccess form, body identical (water tick + super); useItemOn ItemInteractionResult->InteractionResult with 1:1 constant renames; useWithoutItem body identical; getDrops LootContextParam->ContextKey; onProjectileHit !isClientSide -> instanceof ServerLevel (equivalent). Rust use_decorated_pot matches 1.21.1 line by line (insert wobble POSITIVE, ITEM_USED stat, consumeAndReturn(1), pitch 0.7+0.5*count/max, DUST_PLUME x7, BLOCK_CHANGE, SUCCESS; fail path insert_fail sound, wobble NEGATIVE; useWithoutItem does not remove the item \u2014 matches); assembled decorated_pot.rs byte-identical to commons, no 1.21.1/1.21.2 overlay. No pinning tests (no delta to pin).",
    "module": "crates/horizon-client/src/game/decorated_pot.rs",
    "verdict": "no-change"
+  },
+
+  "436": {
+   "evidence": "No-change (AnvilBlock 8 methods, BrushableBlock 4 methods, javap -p/-c both named jars, constant-pool normalised): all diffs are 1.21.2 refactors \u2014 FACING DirectionProperty->EnumProperty<Direction> (same property); useWithoutItem InteractionResult SUCCESS/CONSUME -> InteractionResult$Success (same outcome; anvil-menu code, not this file); checkReset()->checkReset(ServerLevel) with identical callee logic; getMinBuildHeight()->getMinY(); updateShape signature refactor; codec typo brush_comleted_sound->brush_completed_sound (no Rust references). Rust wear_anvil / Damage::anvil (2.0, 40) / Damage::falling / Damage::impact match 1.21.1 (Mth.ceil(fallDistance-1.0), min(floor(i*perDistance), max), anvil wear 0.05+i*0.05). No pinning tests (no delta).",
+   "module": "crates/horizon-client/src/falling_block.rs",
+   "verdict": "no-change"
+  },
+
+  "437": {
+   "evidence": "No-change (AbstractSignEditScreen, HangingSignEditScreen, SignBlock, javap -p/-c both named jars, constant-pool normalised): sign field private->protected final (visibility only); renderSignBackground loses the BlockState param (subclass reads it from the sign); render() adds GuiGraphics.flush() (batching only); caret fill color|0xFF000000 vs ARGB.opaque(color) (identical value); hanging blit direct vs RenderType overload (same texture/coords); SignBlock updateShape old LevelAccessor form vs new LevelReader form (body identical); useItemOn/useWithoutItem result constants renamed 1:1, bytecode identical. Assembled sign_edit.rs byte-identical to the 1.21.2 overlay (no 1.21.1 overlay). Rust draw_sign_editor / use_sign_applicator / use_sign_empty_hand match 1.21.1. Carried flag: use_sign_empty_hand lacks the otherPlayerIsEditingSign + hasEditableText preconditions (byte-identical in both versions \u2014 pre-existing template gap, not a 1.21.1 delta).",
+   "module": "crates/horizon-client/src/game/sign_edit.rs",
+   "verdict": "no-change"
+  },
+
+  "426": {
+   "evidence": "No-change (BrushableBlockEntity, 10 methods, javap both named jars): brush/unpackLootTable/brushingCompleted/dropContent/checkReset gain ServerLevel/ItemStack params in 1.21.2 (same bodies, guards vacuous \u2014 Rust uses self.world + stored item); unpackLootTable param set CHEST vs ARCHAEOLOGY+TOOL is unobservable \u2014 all six archaeology loot tables byte-identical between versions (sha256-verified), no conditions/functions reading luck/THIS_ENTITY/ORIGIN/TOOL; constants identical (resets +40, cooldown +10, complete at 10, tick delay 2, reset -2/+4, split 10+nextInt(21), drop +0.5/+0.625, event 3008, setBlock flags 3). Rust brush_block/unpack_brush_loot/brushing_completed/brushable_tick match. Carried flag: save.rs decodes a Brushable item only when LootTable is absent, vanilla 1.21.1 loadAdditional reads it unconditionally (crafted-NBT only; shared save code \u2014 flagged, not fixed).",
+   "module": "crates/horizon-client/src/game/brush.rs",
+   "verdict": "no-change"
   }
+
  }
 }
