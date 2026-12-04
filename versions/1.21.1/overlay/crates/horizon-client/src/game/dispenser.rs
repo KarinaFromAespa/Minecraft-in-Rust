@@ -214,15 +214,17 @@ pub(super) fn mob_slot_item(m: &Mob, slot: Slot) -> Option<Arc<str>> {
     }
 }
 /// `LivingEntity.canUseSlot` and its overrides. 1.21.1's `Mob.canUseSlot`
-/// is `slot != BODY`; only `Horse` overrides it (to true for every slot) —
-/// a donkey, mule or undead horse cannot use the body slot, and neither can
-/// any other mob.
+/// is `slot != BODY`; `Horse`, `Llama` and `Wolf` override it to true for
+/// every slot — a donkey, mule or undead horse cannot use the body slot,
+/// and neither can any other mob.
 fn mob_can_use_slot(m: &Mob, slot: Slot) -> bool {
     let s = m.species();
     let grown = m.alive() && !m.is_baby();
     match s {
         Species::Pig | Species::Strider if slot == Slot::Saddle => grown,
         Species::Horse => true,
+        Species::Llama | Species::TraderLlama => true,
+        Species::Wolf => true,
         _ if equine(s) && slot == Slot::Saddle => grown && m.extra.tame,
         _ if horizon_client::mobs::nautilus::is_nautilus(s)
             && matches!(slot, Slot::Saddle | Slot::Body) =>
@@ -653,6 +655,7 @@ impl Game<'_> {
             | "minecraft:fire_charge"
             | "minecraft:wind_charge" => self.dispense_projectile(pos, facing, stack),
             "minecraft:armor_stand" => self.dispense_armor_stand(pos, facing, stack),
+            "minecraft:saddle" => self.dispense_saddle(pos, facing, stack),
             "minecraft:chest" => self.dispense_chest(pos, facing, stack),
             "minecraft:lava_bucket"
             | "minecraft:water_bucket"
@@ -672,6 +675,12 @@ impl Game<'_> {
             "minecraft:flint_and_steel" => self.dispense_flint_and_steel(pos, facing, stack)?,
             "minecraft:bone_meal" => self.dispense_bone_meal(pos, facing, stack)?,
             "minecraft:tnt" => self.dispense_tnt(pos, facing, stack),
+            "minecraft:creeper_head"
+            | "minecraft:zombie_head"
+            | "minecraft:dragon_head"
+            | "minecraft:skeleton_skull"
+            | "minecraft:piglin_head"
+            | "minecraft:player_head" => self.dispense_head(pos, facing, stack),
             "minecraft:wither_skeleton_skull" => self.dispense_wither_skull(pos, facing, stack)?,
             "minecraft:carved_pumpkin" => self.dispense_carved_pumpkin(pos, facing, stack)?,
             "minecraft:glass_bottle" => self.dispense_glass_bottle(pos, facing, stack)?,
@@ -684,6 +693,17 @@ impl Game<'_> {
             | "minecraft:iron_horse_armor"
             | "minecraft:golden_horse_armor"
             | "minecraft:diamond_horse_armor" => self.dispense_horse_armor(pos, facing, stack),
+            // DispenseItemBehavior$4 is registered for the wool carpets too:
+            // a carpet goes onto a llama. A moss carpet is not one of them.
+            _ if self
+                .res
+                .items()
+                .item_tags
+                .get("minecraft:wool_carpets")
+                .is_some_and(|t| t.contains(item.as_str())) =>
+            {
+                self.dispense_horse_armor(pos, facing, stack)
+            }
             "minecraft:honeycomb" => self.dispense_honeycomb(pos, facing, stack)?,
             "minecraft:potion" => self.dispense_potion(pos, facing, stack)?,
             _ if item.ends_with("shulker_box") => self.dispense_shulker_box(pos, facing, stack)?,
@@ -709,11 +729,14 @@ impl Game<'_> {
         facing: Direction,
         stack: ItemStack,
     ) -> Result<Dispensed> {
+        // 1.21.1 has no `equippable` component, so the item table's slot is
+        // empty for every equippable: the 1.21.1 slot table decides instead.
         let equippable = self
             .res
             .items()
             .get(&stack.item)
-            .is_some_and(|i| i.equip_slot.is_some());
+            .is_some_and(|i| i.equip_slot.is_some())
+            || Self::dispenser_equip_slot(&stack.item).is_some();
         if equippable {
             let mut stack = stack;
             if self.dispense_equipment(pos, facing, &mut stack) {
@@ -879,6 +902,103 @@ impl Game<'_> {
         self.spawn_jockeys(id, false);
         Some(id)
     }
+    /// 1.21.1's dispenser equipment slot for an item, without the
+    /// `equippable` component 1.21.2 added: 1.21.1 has no
+    /// `DataComponents.EQUIPPABLE`, so the item table carries no slot for
+    /// armour, saddles, heads, elytra or shields, and `dispense_equipment`
+    /// would never fire for them. The slot is the one the item reports from
+    /// `getEquipmentSlot` — `ArmorItem` by its type, `ElytraItem` chest,
+    /// `ShieldItem` offhand — the `$3` saddle behaviour's saddle slot, the
+    /// `$11` heads' `dispenseArmor` head slot (the skull block is
+    /// `Equipable`), and the wolf armour's `AnimalArmorItem` body slot.
+    /// Horse armour and wool carpets are not here: `$4` handles them in
+    /// `dispense_horse_armor`. The item table's own slot, where it has one,
+    /// wins; this is only the 1.21.1 fallback.
+    fn dispenser_equip_slot(item: &str) -> Option<Slot> {
+        Some(match item {
+            "minecraft:elytra" => Slot::Chest,
+            "minecraft:shield" => Slot::OffHand,
+            "minecraft:saddle" => Slot::Saddle,
+            "minecraft:wolf_armor" => Slot::Body,
+            "minecraft:creeper_head"
+            | "minecraft:zombie_head"
+            | "minecraft:dragon_head"
+            | "minecraft:skeleton_skull"
+            | "minecraft:piglin_head"
+            | "minecraft:player_head"
+            | "minecraft:wither_skeleton_skull"
+            | "minecraft:carved_pumpkin" => Slot::Head,
+            _ if item.ends_with("_helmet") => Slot::Head,
+            _ if item.ends_with("_chestplate") => Slot::Chest,
+            _ if item.ends_with("_leggings") => Slot::Legs,
+            _ if item.ends_with("_boots") => Slot::Feet,
+            _ => return None,
+        })
+    }
+    /// 1.21.1 `DispenseItemBehavior$11`: a head goes onto a living entity's
+    /// head slot through `ArmorItem.dispenseArmor`. On failure the head
+    /// stays in the dispenser and the dispense fails — unlike armour, it is
+    /// not dropped.
+    fn dispense_head(&mut self, pos: Pos, facing: Direction, stack: ItemStack) -> Dispensed {
+        let mut stack = stack;
+        if self.dispense_equipment(pos, facing, &mut stack) {
+            return (Some(stack).filter(|s| s.count > 0), CLICK);
+        }
+        (Some(stack), FAIL)
+    }
+    /// 1.21.1 `DispenseItemBehavior$3`: a saddle goes onto a `Saddleable`
+    /// in front — a grown pig or strider, or a grown tamed horse, donkey,
+    /// mule, camel or camel husk — that is not already saddled. Llamas are
+    /// never saddleable (`Llama.isSaddleable` is false), and neither is any
+    /// other mob, however much loot it can pick up: the generic equipment
+    /// path would saddle both, and would drop the saddle on failure where
+    /// `$3` is `Optional` and keeps it. `equipSaddle` plays the pig/strider
+    /// saddle sound at 0.5; horses and camels play none, and nothing here
+    /// sets persistence.
+    fn dispense_saddle(&mut self, pos: Pos, facing: Direction, stack: ItemStack) -> Dispensed {
+        let front = offset(pos, facing);
+        for target in self.targets_at(front) {
+            let Target::Mob(i) = target else { continue };
+            let m = &mut self.mobs[i];
+            // `Saddleable.isSaddleable`: alive and grown, and tamed for the
+            // horses and camels; pigs and striders need no taming.
+            let saddleable = m.alive()
+                && !m.is_baby()
+                && match m.species() {
+                    Species::Pig | Species::Strider => true,
+                    Species::Horse
+                    | Species::Donkey
+                    | Species::Mule
+                    | Species::SkeletonHorse
+                    | Species::ZombieHorse
+                    | Species::Camel
+                    | Species::CamelHusk => m.extra.tame,
+                    _ => false,
+                };
+            if !saddleable || mob_slot_item(m, Slot::Saddle).is_some() {
+                continue;
+            }
+            let sound = match m.species() {
+                Species::Pig => Some("minecraft:entity.pig.saddle"),
+                Species::Strider => Some("minecraft:entity.strider.saddle"),
+                _ => None,
+            };
+            let at = m.position;
+            mob_set_slot(
+                m,
+                Slot::Saddle,
+                ItemStack {
+                    count: 1,
+                    ..stack.clone()
+                },
+            );
+            if let Some(sound) = sound {
+                self.audio.play(sound, Some([at.x, at.y, at.z]), 0.5, 1.0);
+            }
+            return (shrink(stack), CLICK);
+        }
+        (Some(stack), FAIL)
+    }
     /// `EquipmentDispenseItemBehavior.dispenseEquipment`: the first living
     /// entity in front that `canEquipWithDispenser` gets one of the item.
     fn dispense_equipment(&mut self, pos: Pos, facing: Direction, stack: &mut ItemStack) -> bool {
@@ -886,7 +1006,10 @@ impl Game<'_> {
             return false;
         };
         let (Some(slot), true) = (
-            info.equip_slot.as_deref().and_then(Slot::from_name),
+            info.equip_slot
+                .as_deref()
+                .and_then(Slot::from_name)
+                .or_else(|| Self::dispenser_equip_slot(&stack.item)),
             info.equip_dispensable,
         ) else {
             return false;
@@ -1045,7 +1168,11 @@ impl Game<'_> {
         let (kind, _) = horizon_client::block_entity_item::spawn_egg_on_spawner(&stack, false);
         let front = offset(pos, facing);
         let Some(id) = self.spawn_mob_at(&kind, front, facing != Direction::Up) else {
-            return Ok((Some(stack), CLICK));
+            // DispenseItemBehavior$1 pops `EntityType.spawn`'s return: a
+            // spawn that returns null still consumes the egg and posts
+            // ENTITY_PLACE at the dispenser.
+            self.post_block_game_event("minecraft:entity_place", [pos.0, pos.1, pos.2], None, None);
+            return Ok((shrink(stack), CLICK));
         };
         // EntityType.create: `finalizeSpawn` first, the egg's components after.
         if let Some(m) = self.mobs.iter_mut().find(|m| m.id == id) {
@@ -1237,25 +1364,35 @@ impl Game<'_> {
             optional_event("chest"),
         )
     }
-    /// 1.21.1 `DispenseItemBehavior$4`: horse armour goes onto a horse, not
-    /// through the equippable path — 1.21.1 has no `equippable` component, so
-    /// `dispense_equipment` never fires for it. The first `AbstractHorse` in
-    /// front that is alive, can use the body slot (only a `Horse` can: a
-    /// donkey, mule or undead horse cannot), takes this armour and is not
-    /// already wearing it, and is tamed, gets one. `setBodyArmorItem` is
+    /// 1.21.1 `DispenseItemBehavior$4`: horse armour goes onto a horse and a
+    /// wool carpet onto a llama, not through the equippable path — 1.21.1
+    /// has no `equippable` component, so `dispense_equipment` never fires
+    /// for it. The first `AbstractHorse` in front that is alive, can use
+    /// the body slot (a `Horse` or a `Llama`: a donkey, mule or undead horse
+    /// cannot), takes this body armour and is not already wearing it, and is
+    /// tamed, gets one. `isBodyArmorItem` is a horse armour for a horse and
+    /// a wool carpet for a llama. `setBodyArmorItem` is
     /// `setItemSlotAndDropWhenKilled`: the armour always drops (the port's
     /// `drop_chance` already gives a horse's body slot 2.0) and the horse
     /// stays persistent; no equip sound plays.
     fn dispense_horse_armor(&mut self, pos: Pos, facing: Direction, stack: ItemStack) -> Dispensed {
+        // Only wool carpets reach here as carpets (the match arm filters by
+        // the `wool_carpets` tag); a moss carpet is not body armour.
+        let carpet = stack.item.ends_with("_carpet");
         let front = offset(pos, facing);
         for target in self.targets_at(front) {
             let Target::Mob(i) = target else { continue };
             let m = &mut self.mobs[i];
-            if m.species() == Species::Horse
-                && m.alive()
-                && m.extra.tame
-                && mob_slot_item(m, Slot::Body).is_none()
+            let is_horse = m.species() == Species::Horse;
+            let is_llama = matches!(m.species(), Species::Llama | Species::TraderLlama);
+            if !(is_horse || is_llama)
+                || !m.alive()
+                || !m.extra.tame
+                || mob_slot_item(m, Slot::Body).is_some()
             {
+                continue;
+            }
+            if (is_horse && !carpet) || (is_llama && carpet) {
                 mob_set_slot(
                     m,
                     Slot::Body,
@@ -1964,10 +2101,9 @@ impl Game<'_> {
     fn shear_entity(&mut self, target: Pos) -> Result<bool> {
         let shears = ItemStack::new("minecraft:shears", 1);
         for t in self.targets_at(target) {
-            // Entity.shearOffAllLeashConnections comes first, for any entity.
-            if self.shear_off_leashes(t) {
-                return Ok(true);
-            }
+            // 1.21.1's ShearsDispenseItemBehavior has no leash step: only a
+            // Shearable in front is sheared, and a leashed but unshearable
+            // mob keeps its lead.
             let Target::Mob(i) = t else { continue };
             let m = &self.mobs[i];
             if !m.alive() {
@@ -2112,70 +2248,6 @@ impl Game<'_> {
             return Ok(true);
         }
         Ok(false)
-    }
-    /// `Entity.shearOffAllLeashConnections(null)`: the entity's own lead and
-    /// every lead held by it (within a 32 block box around its centre) drop;
-    /// a shear game event at the entity and a snip at its block follow.
-    fn shear_off_leashes(&mut self, t: Target) -> bool {
-        use horizon_client::mobs::{Who, leash::Holder};
-        let (holder, centre, own) = match t {
-            Target::Mob(i) => {
-                let m = &self.mobs[i];
-                let b = m.bounds();
-                (Holder::Mob(m.id), b.center(), Some(i))
-            }
-            Target::Player => {
-                let Some(v) = self.player_view() else {
-                    return false;
-                };
-                (Holder::Player, v.bounds.center(), None)
-            }
-            Target::Stand(_) => return false,
-        };
-        let area = Aabb::new(centre, centre).inflate(Vec3::new(16.0, 16.0, 16.0));
-        let mut leashed: Vec<(u32, usize)> = self
-            .mobs
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| {
-                !m.removed && m.extra.leash == Some(holder) && overlaps(m.bounds(), area)
-            })
-            .map(|(j, m)| (m.id, j))
-            .collect();
-        leashed.sort_unstable();
-        let own_leashed = own.is_some_and(|i| self.mobs[i].extra.leash.is_some());
-        if leashed.is_empty() && !own_leashed {
-            return false;
-        }
-        // Leashable.dropLeash: a lead item at the leashed entity's feet.
-        let drop = |game: &mut Self, j: usize| {
-            if horizon_client::mobs::leash::remove(&mut game.mobs[j]).is_some() {
-                let at = game.mobs[j].position;
-                game.spawn_at_location(at, 0.0, ItemStack::new("minecraft:lead", 1));
-            }
-        };
-        if let Some(i) = own.filter(|_| own_leashed) {
-            drop(self, i);
-        }
-        for (_, j) in leashed {
-            drop(self, j);
-        }
-        let (at, who) = match t {
-            Target::Mob(i) => {
-                let m = &self.mobs[i];
-                (m.position, Who::Mob(m.id))
-            }
-            _ => (
-                self.player.as_ref().map_or(Vec3::ZERO, |p| p.position),
-                Who::Player,
-            ),
-        };
-        let ctx = self.who_context(Some(who), None);
-        self.post_game_event("minecraft:shear", [at.x, at.y, at.z], ctx);
-        let block = [at.x.floor() + 0.5, at.y.floor() + 0.5, at.z.floor() + 0.5];
-        self.audio
-            .play("minecraft:item.shears.snip", Some(block), 1.0, 1.0);
-        true
     }
     /// The brush behaviour: the first armadillo in front that `brushOffScute`s.
     fn dispense_brush(&mut self, pos: Pos, facing: Direction, stack: ItemStack) -> Dispensed {
@@ -2380,11 +2452,11 @@ mod tests {
         );
     }
 
-    /// 1.21.1 `Mob.canUseSlot` is `slot != BODY`; only `Horse` overrides it
-    /// (to true for every slot) — a donkey, mule or undead horse cannot use
-    /// the body slot, and neither can any other mob.
+    /// 1.21.1 `Mob.canUseSlot` is `slot != BODY`; `Horse`, `Llama` and
+    /// `Wolf` override it (to true for every slot) — a donkey, mule or
+    /// undead horse cannot use the body slot, and neither can any other mob.
     #[test]
-    fn only_a_horse_can_use_the_body_slot() {
+    fn only_a_horse_llama_or_wolf_can_use_the_body_slot() {
         use horizon_client::mobs::{Anim, Brain, MobType, Part};
         let base = std::sync::Arc::new(MobType {
             id: "minecraft:cow".into(),
@@ -2452,6 +2524,72 @@ mod tests {
             );
         }
         assert!(mob_can_use_slot(&mob(Species::Horse), Slot::Body));
+        assert!(mob_can_use_slot(&mob(Species::Llama), Slot::Body));
+        assert!(mob_can_use_slot(&mob(Species::TraderLlama), Slot::Body));
+        assert!(mob_can_use_slot(&mob(Species::Wolf), Slot::Body));
+    }
+
+    /// 1.21.1 has no `equippable` component, so the dispenser slot comes
+    /// from the item itself: armour by its type, elytra chest, shield
+    /// offhand, saddle saddle, heads and carved pumpkin head, wolf armour
+    /// body. Horse armour, carpets and chests have their own behaviours.
+    #[test]
+    fn dispenser_slots_follow_the_1_21_1_item() {
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:iron_helmet"),
+            Some(Slot::Head)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:turtle_helmet"),
+            Some(Slot::Head)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:diamond_chestplate"),
+            Some(Slot::Chest)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:leather_leggings"),
+            Some(Slot::Legs)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:golden_boots"),
+            Some(Slot::Feet)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:elytra"),
+            Some(Slot::Chest)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:shield"),
+            Some(Slot::OffHand)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:saddle"),
+            Some(Slot::Saddle)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:wolf_armor"),
+            Some(Slot::Body)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:creeper_head"),
+            Some(Slot::Head)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:wither_skeleton_skull"),
+            Some(Slot::Head)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:carved_pumpkin"),
+            Some(Slot::Head)
+        );
+        assert_eq!(
+            Game::dispenser_equip_slot("minecraft:leather_horse_armor"),
+            None
+        );
+        assert_eq!(Game::dispenser_equip_slot("minecraft:white_carpet"), None);
+        assert_eq!(Game::dispenser_equip_slot("minecraft:chest"), None);
+        assert_eq!(Game::dispenser_equip_slot("minecraft:stone"), None);
     }
 
     /// 1.21.1 `FireworkRocketItem.getEntityPokingOutOfBlockPos`: a rocket
