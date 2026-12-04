@@ -184,8 +184,12 @@ pub fn register(m: &mut Mob) {
             g.add(6, MeleeAttack::new(f64::from(1.2_f32), true));
             g.add(7, super::dolphin::MoveToItem::default());
             g.add(8, super::dolphin::PlayWithItems);
-            g.add(8, super::dolphin::FollowPlayerRidden::new(false));
-            g.add(8, super::dolphin::FollowPlayerRidden::new(true));
+            // 1.21.1 has only `FollowBoatGoal` (one goal, boats only):
+            // 26.1 generalized it into
+            // `FollowPlayerRiddenEntityGoal` (boats and nautiluses), and
+            // the Nautilus does not exist in 1.21.1, so the two
+            // `FollowPlayerRidden` goals do not compile here.
+            g.add(8, super::dolphin::FollowBoat::new());
             // `Dolphin.registerGoals`: AvoidEntityGoal(Guardian.class, 8, 1, 1).
             g.add(
                 9,
