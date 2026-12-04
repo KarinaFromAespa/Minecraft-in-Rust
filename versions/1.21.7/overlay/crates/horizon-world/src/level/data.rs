@@ -448,6 +448,7 @@ tags! {
     supports_lily_pad = "supports_lily_pad",
     supports_frogspawn = "supports_frogspawn",
     big_dripleaf_placeable = "big_dripleaf_placeable",
+    small_dripleaf_placeable = "small_dripleaf_placeable",
     supports_small_dripleaf = "supports_small_dripleaf",
     supports_mangrove_propagule = "supports_mangrove_propagule",
     supports_hanging_mangrove_propagule = "supports_hanging_mangrove_propagule",

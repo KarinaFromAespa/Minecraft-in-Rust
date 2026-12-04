@@ -496,13 +496,6 @@ impl FeatureDefinition {
                 blocks.ok_or(DecodeError::Field("spring bindings"))?,
             )
             .map(Self::Spring),
-            "minecraft:forest_rock" => super::block_blob::BlockBlobFeature::decode_forest_rock(
-                json,
-                blocks.ok_or(DecodeError::Field("forest rock bindings"))?,
-                depth,
-                remaining,
-            )
-            .map(Self::BlockBlob),
             "minecraft:disk" => super::disk::DiskFeature::decode(
                 json,
                 blocks.ok_or(DecodeError::Field("disk bindings"))?,
@@ -802,8 +795,7 @@ impl FeatureDefinition {
                 blocks.ok_or(DecodeError::Field("iceberg bindings"))?,
             )
             .map(|f| Self::Iceberg(Box::new(f))),
-            "minecraft:ice_spike" => super::ice_spike::IceSpikeFeature::decode(
-                json,
+            "minecraft:ice_spike" => super::ice_spike::IceSpikeFeature::new(
                 blocks.ok_or(DecodeError::Field("ice spike bindings"))?,
             )
             .map(|f| Self::IceSpike(Box::new(f))),

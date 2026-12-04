@@ -590,7 +590,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
             chorus_plant: block_states("minecraft:end_stone")?,
             lily_pad,
             frogspawn: tag_states("minecraft:supports_frogspawn")?,
-            small_dripleaf: tag_states("minecraft:supports_small_dripleaf")?,
+            small_dripleaf: tag_states("minecraft:small_dripleaf_placeable")?,
             sugar_cane: tag_states("minecraft:supports_sugar_cane")?,
             sugar_cane_adjacent: tag_states("minecraft:supports_sugar_cane_adjacently")?,
             fluid_tags: [
@@ -603,8 +603,12 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 fluid_tag("minecraft:supports_sugar_cane_adjacently")?,
                 fluid_tag("minecraft:lava")?,
             ],
-            bubble_up: tag_states("minecraft:enables_bubble_column_push_up")?,
-            bubble_down: tag_states("minecraft:enables_bubble_column_drag_down")?,
+            // `BubbleColumnBlock.canSurvive` / `getColumnState` in
+            // 1.21.7: soul sand pushes up, magma drags down,
+            // hardcoded (the `enables_bubble_column_*` tags are
+            // gone; each held only its one block).
+            bubble_up: block_states("minecraft:soul_sand")?,
+            bubble_down: block_states("minecraft:magma_block")?,
         })
     }
     fn read<W: SurvivalWorld>(

@@ -221,12 +221,12 @@ fn start_anger_timer(m: &mut Mob, w: &MobWorld) {
     st(m).anger_end = w.game_time + i64::from(ticks);
 }
 /// `NeutralMob.updatePersistentAnger(level, false)`: the timer starts over
-/// every tick a target is held, so a bee's anger only runs out once the
-/// target is gone (26.1 restarted it on a new target alone when
-/// `stayAngryIfTargetPresent` is false). There is no forgiveness for a
-/// creative, spectator or Peaceful player: 26.1's immediate stop and its
-/// Peaceful check in `isValidPlayerTarget` are gone, and `Mob.getTarget`
-/// is the raw target (26.1 filtered it through `asValidTarget`).
+/// only when a new target is acquired — 1.21.7 restarts it on a new target
+/// alone (1.21.11 restarts it every tick a target is held). The anger
+/// counts down from the end time set at acquisition, so it runs out even
+/// while the target is held. There is no forgiveness for a creative,
+/// spectator or Peaceful player: 1.21.7's `NeutralMob` has no
+/// `isValidPlayerTarget` check, and `Mob.getTarget` is the raw target.
 fn update_persistent_anger(m: &mut Mob, w: &MobWorld) {
     let target = m.ai.target;
     let angry_at = get(m).and_then(|b| b.angry_at);
@@ -241,10 +241,10 @@ fn update_persistent_anger(m: &mut Mob, w: &MobWorld) {
         stop_being_angry(m);
         return;
     }
-    if let Some(target) = target {
-        if angry_at != Some(target) {
-            st(m).angry_at = Some(target);
-        }
+    if let Some(target) = target
+        && angry_at != Some(target)
+    {
+        st(m).angry_at = Some(target);
         start_anger_timer(m, w);
     }
     if angry_at.is_some() && !angry(m, w) {
@@ -1283,7 +1283,7 @@ mod tests {
     }
 
     /// `NeutralMob.updatePersistentAnger`: Peaceful does not end a bee's
-    /// anger at the player — 1.21.9 has neither 26.1's immediate stop nor
+    /// anger at the player — 1.21.7 has neither 26.1's immediate stop nor
     /// its Peaceful check in `isValidPlayerTarget`; the anger runs out
     /// only when its timer does.
     #[test]
@@ -1307,11 +1307,12 @@ mod tests {
         });
     }
 
-    /// `NeutralMob.updatePersistentAnger`: a held target restarts the anger
-    /// timer every tick, so the anger outlives its first end time; once the
-    /// target is gone the timer runs out and the anger ends.
+    /// `NeutralMob.updatePersistentAnger`: a held target does NOT restart
+    /// the anger timer in 1.21.7 — the timer starts over only on a new
+    /// target, so the anger ends at its first end time even while the
+    /// target is held (1.21.11 restarts it every tick a target is held).
     #[test]
-    fn a_held_target_restarts_a_bees_anger_timer() {
+    fn a_held_target_does_not_restart_a_bees_anger_timer() {
         with_test_world(&[], |w, _| {
             let mut w = w.clone();
             w.player = Some(crate::mobs::world::test_player(Vec3::new(1.0, 0.0, 0.0)));
@@ -1322,12 +1323,8 @@ mod tests {
             b.anger_end = w.game_time + 1;
             super::update_persistent_anger(&mut m, &w);
             let end = super::get(&m).map(|b| b.anger_end).unwrap_or(-1);
-            assert!(
-                (w.game_time + 400..=w.game_time + 780).contains(&end),
-                "timer restarted to {end}"
-            );
-            // The target gone: the timer runs out and the anger ends.
-            m.ai.target = None;
+            assert_eq!(end, w.game_time + 1, "timer restarted to {end}");
+            // The timer runs out and the anger ends with the target held.
             let b = super::st(&mut m);
             b.anger_end = w.game_time;
             super::update_persistent_anger(&mut m, &w);
@@ -1336,7 +1333,7 @@ mod tests {
     }
 
     /// `NeutralMob.updatePersistentAnger`: a creative or spectator player
-    /// is not forgiven at once — 1.21.9 has no 26.1 immediate stop, and
+    /// is not forgiven at once — 1.21.7 has no 26.1 immediate stop, and
     /// `Mob.getTarget` is the raw target; the goal layer drops such a
     /// player from the target, and only then does the timer run out.
     #[test]

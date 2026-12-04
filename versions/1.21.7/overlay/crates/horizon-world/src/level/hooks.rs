@@ -225,6 +225,12 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 Class::Scaffolding => {
                     self.schedule_tick(pos, block, 1);
                 }
+                Class::SoulSand | Class::Magma => {
+                    // `SoulSandBlock`/`MagmaBlock.onPlace`: the 20-tick
+                    // column check (`tick` calls
+                    // `BubbleColumnBlock.updateColumn` on the block above).
+                    self.schedule_tick(pos, block, 20);
+                }
                 Class::Shelf => self.shelf_on_place(pos, state, old),
                 // CarvedPumpkinBlock.onPlace: a pumpkin placed by any means may
                 // complete a golem; the caller builds it.
