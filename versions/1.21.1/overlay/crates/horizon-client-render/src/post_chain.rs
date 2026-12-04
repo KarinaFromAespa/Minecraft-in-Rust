@@ -216,7 +216,7 @@ fn numbers(v: &Value) -> Result<Vec<f32>, String> {
         .map(|x| {
             x.as_f64()
                 .map(|x| x as f32)
-                .ok_or("a value that is not a number")
+                .ok_or_else(|| "a value that is not a number".to_owned())
         })
         .collect()
 }
@@ -1353,11 +1353,11 @@ impl PostEffects {
         output: usize,
         index: &dyn Fn(&str) -> Option<usize>,
     ) -> Result<Pass, String> {
-        let &(_, vs, vs_block, vs_fields) = VERTEX
+        let &(_, vs, _vs_block, vs_fields) = VERTEX
             .iter()
             .find(|v| v.0 == program.vertex)
             .ok_or(format!("pass {n}: no vertex shader {}", program.vertex))?;
-        let &(_, fs, fs_block, fs_fields, samplers) = FRAGMENT
+        let &(_, fs, _fs_block, fs_fields, samplers) = FRAGMENT
             .iter()
             .find(|f| f.0 == program.fragment)
             .ok_or(format!("pass {n}: no fragment shader {}", program.fragment))?;
