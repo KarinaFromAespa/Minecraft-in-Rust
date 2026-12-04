@@ -2626,7 +2626,7 @@ mod namespace_tests {
         let root = std::env::temp_dir().join(format!("horizon-loot-ench-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let table = r##"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:diamond_sword",
-            "modifier": [{"type": "minecraft:set_enchantments", "enchantments": {"minecraft:sharpness": 3, "minecraft:unbreaking": 300}},
+            "functions": [{"type": "minecraft:set_enchantments", "enchantments": {"minecraft:sharpness": 3, "minecraft:unbreaking": 300}},
             {"type": "minecraft:set_enchantments", "add": true, "enchantments": {"minecraft:sharpness": 2}}]}]}]}"##;
         let files = [
             ("items.json", r#"{"minecraft:diamond_sword": {}}"#),

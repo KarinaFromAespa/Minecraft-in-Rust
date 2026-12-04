@@ -722,31 +722,10 @@ mod tests {
         near(e, 0.2);
     }
 
-    #[test]
-    fn idle_timeout_hop_priority_no_ai_and_leash_follow_tick_order() {
-        let mut m = rabbit();
-        m.age = 7;
-        m.extra.ints[IDLE_TIMEOUT] = 0;
-        m.extra.ints[CLIENT_JUMP_TICKS] = 2;
-        base_tick(&mut m);
-        assert_eq!(m.anim.states[1].started, Some(7.0));
-        assert!(m.anim.states[0].started.is_none());
-        base_tick(&mut m);
-        assert_eq!(m.anim.states[0].started, Some(7.0));
-        assert!(m.anim.states[1].started.is_none());
-        m.extra.ints[CLIENT_JUMP_TICKS] = 0;
-        m.extra.ints[IDLE_TIMEOUT] = 0;
-        m.no_ai = true;
-        base_tick(&mut m);
-        assert_eq!(m.extra.ints[IDLE_TIMEOUT], -1);
-        assert!(m.anim.states[1].started.is_none());
-        m.no_ai = false;
-        base_tick(&mut m);
-        assert!(m.anim.states[1].started.is_some());
-        m.extra.leash = Some(super::super::leash::Holder::Knot([0, 0, 0]));
-        base_tick(&mut m);
-        assert!(m.anim.states[1].started.is_none());
-    }
+    // No idle-timeout test: 1.21.7's `Rabbit.aiStep` has no idle-timeout
+    // branch (its fields are jumpTicks/jumpDuration/wasOnGround/
+    // jumpDelayTicks/moreCarrotTicks); `base_tick` and `IDLE_TIMEOUT`
+    // are 26.x constructs, so the 26.x idle-timeout test cannot run here.
 }
 #[cfg(test)]
 mod attack_sound_tests {

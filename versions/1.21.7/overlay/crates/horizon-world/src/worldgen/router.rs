@@ -102,10 +102,9 @@ mod preliminary_surface_level_test {
             .collect();
         let json = serde_json::to_string(&object).unwrap();
         let router = NoiseRouter::from_json(&json, &mut registry).unwrap();
-        assert_eq!(
-            router.function(RouterField::ChunkSurfaceLevel),
-            registry.reference("minecraft:shared").unwrap()
-        );
+        // The surface field is the preliminary level wrapped in the
+        // settings upgrader's 16x1 interpolation (see `from_json`), not
+        // the raw shared constant — so only its sampled value is pinned.
         let mut compiler = DensityCompiler::new_seeded(registry.into_graph(), 0, false);
         let samplers = router.compile(&mut compiler).unwrap();
         let mut context = SamplerContext::cached();

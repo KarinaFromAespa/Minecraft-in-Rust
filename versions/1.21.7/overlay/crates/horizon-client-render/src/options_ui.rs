@@ -2813,7 +2813,9 @@ impl OptionsUi {
                     Opt::InactivityFps,
                     Opt::GuiScale,
                     Opt::Fullscreen,
-                    Opt::ExclusiveFullscreen,
+                    // No ExclusiveFullscreen: 1.21.7's VideoSettingsScreen
+                    // has only `fullscreen` (no exclusive-fullscreen
+                    // option); the toggle is 26.x-only.
                     Opt::Gamma,
                     Opt::GraphicsBackend,
                 ]));
