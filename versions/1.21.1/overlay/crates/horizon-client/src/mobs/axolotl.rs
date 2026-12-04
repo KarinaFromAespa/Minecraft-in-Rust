@@ -232,7 +232,9 @@ mod axolotl_parity_tests {
             x.tick(true, true, false, true, 30.0);
         }
         assert!(close(x.factor(1, 1.0), after(10)));
-        assert!(close(x.factor(0, 1.0), after(10) * 0.95f64.powi(30)));
+        // Eleven rise ticks, not ten: the partial-tick check above ran one
+        // more tick with playing_dead still set before the decay phase.
+        assert!(close(x.factor(0, 1.0), after(11) * 0.95f64.powi(30)));
         assert!(x.states[1].started.is_some());
     }
     #[test]
