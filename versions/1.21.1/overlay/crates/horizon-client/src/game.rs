@@ -91,6 +91,8 @@ mod building_players;
 mod bundles;
 mod campfire;
 mod campfire_douse;
+#[cfg(test)]
+mod campfire_tests;
 mod cartography;
 mod cat_spawner;
 mod cauldrons;
@@ -8177,7 +8179,8 @@ impl Game<'_> {
             && let Some(hit) = self.pick()
             && let Some(placed) = self.use_on_campfire(hit.pos)?
         {
-            // SUCCESS_SERVER swings; a full campfire's CONSUME does not.
+            // 1.21.1 `useItemOn` passes a full campfire to the default block
+            // interaction (None), so a campfire use that reaches here swings.
             return Ok(UseResult::Success { swing: placed });
         }
         // BucketItem has no useOn: a guest's UseItemOn leaves it to UseItem.

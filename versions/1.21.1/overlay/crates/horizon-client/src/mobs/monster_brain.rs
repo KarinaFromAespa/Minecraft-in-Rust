@@ -11,7 +11,7 @@
 //! seeded when the brain is built.
 use super::{
     Mob, MobEvent, MobWorld, Species, Who,
-    brain::{Timed, living_near},
+    brain::{Timed, living_near_radius},
     goals::Cx,
     path::Path,
     villager_brain::{NEVER, Slot, Tracker, Visible, WalkTarget, compute_path, reached},
@@ -95,6 +95,28 @@ impl Memories {
         self.breeze_leaving_water.tick();
     }
 }
+
+/// `Sensor.TARGETING_RANGE` in 1.21.1: the range of every static
+/// `TargetingConditions` (`isEntityTargetable`, `isEntityAttackable`), and of
+/// `PlayerSensor`'s nearest-players list. 1.21.2 replaces it with the
+/// ticking entity's follow range (`Sensor.updateTargetingConditionRanges`,
+/// `PlayerSensor.getFollowDistance`).
+const TARGETING_RANGE: f64 = 16.0;
+/// `NearestLivingEntitySensor.radiusXZ`/`radiusY` in 1.21.1 (the plain
+/// sensor's scan); 1.21.2 inflates by the follow range instead.
+const NEAREST_LIVING_RADIUS: f64 = 16.0;
+/// `BreezeAttackEntitySensor.BREEZE_SENSOR_RADIUS` in 1.21.1 (its scan);
+/// 1.21.2 drops the override, so the breeze scans by its follow range
+/// (24.0 — the same reach, a different rule).
+const BREEZE_SENSOR_RADIUS: f64 = 24.0;
+/// `BreezeUtil.MAX_LINE_OF_SIGHT_TEST_RANGE` in 1.21.1: the line-of-sight
+/// test's fixed cap. 1.21.2 takes the larger of this and the follow range.
+const LINE_OF_SIGHT_TEST_RANGE: f64 = 50.0;
+/// `Shoot.isTargetWithinRange` in 1.21.1: the target's feet more than 2
+/// blocks (squared: 4.0) and less than 16 blocks (squared: 256.0) away.
+/// 1.21.2 drops the 2-block minimum.
+const SHOOT_MIN_RANGE_SQR: f64 = 4.0;
+const SHOOT_MAX_RANGE_SQR: f64 = 256.0;
 
 /// The sensors, in `BRAIN_PROVIDER` order (all scan every 20 ticks).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,20 +306,22 @@ fn tick_sensors(m: &mut Mob, w: &MobWorld) {
             continue;
         }
         match kind {
-            Sensor::NearestLiving => sense_living(m, w),
+            Sensor::NearestLiving => sense_living(m, w, NEAREST_LIVING_RADIUS),
             Sensor::HurtBy => sense_hurt(m, w),
             Sensor::NearestPlayers => sense_players(m, w),
             Sensor::BreezeAttack => {
-                sense_living(m, w);
+                // `BreezeAttackEntitySensor.doTick` scans with its own
+                // radius first, then picks the attackable target from it.
+                sense_living(m, w, BREEZE_SENSOR_RADIUS);
                 sense_breeze_attack(m, w);
             }
         }
     }
 }
-/// `NearestLivingEntitySensor`: everything alive within the follow range,
-/// nearest first.
-fn sense_living(m: &mut Mob, w: &MobWorld) {
-    let list = living_near(m, w);
+/// `NearestLivingEntitySensor`: everything alive within the sensor's
+/// radius, nearest first.
+fn sense_living(m: &mut Mob, w: &MobWorld, radius: f64) {
+    let list = living_near_radius(m, w, radius);
     let mm = mem(m);
     mm.mobs.set_list(list.clone());
     mm.visible_mobs.set(Visible {
@@ -329,9 +353,10 @@ fn sense_hurt(m: &mut Mob, w: &MobWorld) {
     }
 }
 /// `Sensor.isEntityTargetable`: `TargetingConditions.forNonCombat()` within
-/// the follow range, in sight.
+/// the targeting range, in sight. 1.21.1's range is the fixed
+/// `TARGETING_RANGE` (16.0); 1.21.2 uses the follow range.
 fn targetable(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     match who {
         Who::Player => m.can_see_player(w, range),
         Who::Mob(id) => {
@@ -357,11 +382,14 @@ fn can_attack(m: &Mob, w: &MobWorld, who: Who) -> bool {
     }
 }
 /// `Sensor.isEntityAttackable`: `TargetingConditions.forCombat()` within the
-/// follow range, in sight.
+/// targeting range, in sight. 1.21.1's range is the fixed `TARGETING_RANGE`
+/// (16.0); 1.21.2 uses the follow range. There is no
+/// `wasEntityAttackableLastNTicks` in 1.21.1: the breeze stops attacking as
+/// soon as the target is not attackable (see `StopAttacking`).
 fn attackable(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
     // The current ATTACK_TARGET is tested with ignoreInvisibilityTesting.
     let current = mem_ref(m).attack_target.value() == Some(who);
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     if !can_attack(m, w, who) {
         return false;
     }
@@ -406,7 +434,9 @@ fn visible_contains(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
 }
 /// `PlayerSensor`.
 fn sense_players(m: &mut Mob, w: &MobWorld) {
-    let range = m.attrs.follow_range;
+    // 1.21.1 lists the non-spectator players closer than the fixed
+    // `TARGETING_RANGE` (16.0); 1.21.2 lists those within the follow range.
+    let range = TARGETING_RANGE;
     let near = w
         .player
         .as_ref()
@@ -802,9 +832,13 @@ impl B {
                 let Some(target) = mem(m).attack_target.value() else {
                     return false;
                 };
+                // 1.21.1: `Shoot.checkExtraStartConditions` needs the target
+                // within range — more than 2 blocks and less than 16. 1.21.2
+                // drops the 2-block minimum. Out of range erases
+                // `BREEZE_SHOOT`, so the breeze stops trying to shoot.
                 let within =
                     cx.w.target_info(target)
-                        .is_some_and(|t| m.position.distance_squared(t.position) < 256.0);
+                        .is_some_and(|t| is_target_within_range(m, t.position));
                 if !within {
                     mem(m).breeze_shoot.clear();
                     return false;
@@ -1163,8 +1197,9 @@ fn point_behind(m: &mut Mob, q: &Quarry) -> Vec3 {
 /// `BreezeUtil.hasLineOfSight`.
 fn line_of_sight(m: &Mob, w: &MobWorld, target: Vec3) -> bool {
     let from = m.position;
-    let range = 50.0_f64.max(m.attrs.follow_range);
-    target.distance(from) <= range && w.clear_between(from, target, false)
+    // 1.21.1 caps the test at the fixed `LINE_OF_SIGHT_TEST_RANGE` (50.0);
+    // 1.21.2 takes the larger of that and the follow range.
+    target.distance(from) <= LINE_OF_SIGHT_TEST_RANGE && w.clear_between(from, target, false)
 }
 /// `Slide.start`.
 fn slide_start(m: &mut Mob, cx: &mut Bx) {
@@ -1218,6 +1253,22 @@ fn slide_start(m: &mut Mob, cx: &mut Bx) {
         .walk_target
         .set(WalkTarget::block(block_of(position), 0.6, 1));
 }
+/// `Shoot.isFacingTarget`: the breeze's view vector against the direction
+/// to the target's feet, more than 0.5 apart — 1.21.1 only; 1.21.2 shoots
+/// without facing the target. The view vector is vanilla's
+/// `Entity.getViewVector`, which is `Vec3.directionFromRotation` of the
+/// pitch and yaw the `lookAt` just set.
+fn is_facing_target(m: &Mob, target: Vec3) -> bool {
+    let view = Vec3::direction_from_rotation(m.head_pitch, m.yaw);
+    let to = target.subtract(m.position).normalize();
+    view.dot(to) > 0.5
+}
+/// `Shoot.isTargetWithinRange`: the target's feet more than 2 blocks and
+/// less than 16 blocks away — 1.21.1 only; 1.21.2 drops the 2-block minimum.
+fn is_target_within_range(m: &Mob, target: Vec3) -> bool {
+    let d = m.position.distance_squared(target);
+    d > SHOOT_MIN_RANGE_SQR && d < SHOOT_MAX_RANGE_SQR
+}
 /// `Shoot.tick`.
 fn shoot_tick(m: &mut Mob, cx: &mut Bx) {
     let Some(target) = mem(m).attack_target.value() else {
@@ -1232,6 +1283,12 @@ fn shoot_tick(m: &mut Mob, cx: &mut Bx) {
         return;
     }
     mm.breeze_shoot_recovering.set_ttl((), 4);
+    // 1.21.1: `Shoot.tick` only fires while facing the target — a target
+    // closer than about a block, below the eye line, is not faced even after
+    // the `lookAt` above. 1.21.2 shoots without the check.
+    if !is_facing_target(m, q.position) {
+        return;
+    }
     // 1.21.1: the charge starts at the snout (`BreezeWindCharge(Breeze,
     // Level)`), and the shot is aimed from `breeze.getY(0.5)`.
     let spawn_y = super::breeze::snout_y(m);
@@ -1585,4 +1642,273 @@ pub fn describe(m: &Mob) -> Option<(String, String)> {
     slot!("breeze_leaving_water", mm.breeze_leaving_water, unit);
     out.sort();
     Some((acts.join("|"), out.join(" ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mobs::sensor_scan_tests::kind;
+    use crate::mobs::world::{test_player, with_built_test_world, with_test_world};
+
+    /// A breeze with vanilla's follow range (24.0, `Breeze.createAttributes`).
+    fn breeze(at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = std::sync::Arc::make_mut(&mut kind);
+        k.id = "minecraft:breeze".into();
+        k.species = Species::Breeze;
+        let mut m = Mob::new(1, kind, at, 0.0);
+        m.attrs.follow_range = 24.0;
+        m
+    }
+
+    fn golem(id: u32, at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = std::sync::Arc::make_mut(&mut kind);
+        k.id = "minecraft:iron_golem".into();
+        k.species = Species::IronGolem;
+        Mob::new(id, kind, at, 0.0)
+    }
+
+    /// `Shoot.isFacingTarget` is the 1.21.1 gate on `Shoot.tick`: the
+    /// breeze's view vector against the feet-to-feet line, more than 0.5
+    /// apart. After the `lookAt`, a target ten blocks out, level with the
+    /// feet, is faced; a target half a block out is looked steeply down at
+    /// and is not.
+    #[test]
+    fn the_shoot_only_fires_at_a_target_it_faces() {
+        let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+        let far = Vec3::new(0.5, 64.0, 10.5);
+        look_at_eyes(&mut m, [far.x, far.y, far.z]);
+        assert!(is_facing_target(&m, far));
+        let near = Vec3::new(0.5, 64.0, 1.0);
+        look_at_eyes(&mut m, [near.x, near.y, near.z]);
+        assert!(!is_facing_target(&m, near));
+    }
+
+    /// `Shoot.isTargetWithinRange` in 1.21.1: 4.0 < distSqr < 256.0, both
+    /// ends exclusive — a 2-block minimum and a 16-block maximum that 1.21.2
+    /// drops the minimum of.
+    #[test]
+    fn the_shoot_only_starts_within_its_range_band() {
+        let m = breeze(Vec3::new(0.5, 64.0, 0.5));
+        for (d, within) in [
+            (1.5, false),
+            (2.0, false),
+            (2.5, true),
+            (15.0, true),
+            (16.0, false),
+            (20.0, false),
+        ] {
+            let at = Vec3::new(0.5 + d, 64.0, 0.5);
+            assert_eq!(is_target_within_range(&m, at), within, "{d} blocks out");
+        }
+    }
+
+    /// `Sensor.isEntityTargetable` / `isEntityAttackable` in 1.21.1 use the
+    /// fixed targeting range (16.0), not the follow range: a golem 20 blocks
+    /// out is inside the breeze's follow range (24.0) but neither targetable
+    /// nor attackable, while one 10 blocks out is both.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_sensor_range_is_sixteen_not_the_follow_range() {
+        let near = golem(2, Vec3::new(10.5, 64.0, 0.5)).seen(None);
+        let far = golem(3, Vec3::new(20.5, 64.0, 0.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+            init(&mut m, 0);
+            assert!(targetable(&mut m, w, Who::Mob(2)));
+            assert!(attackable(&mut m, w, Who::Mob(2)));
+            assert!(!targetable(&mut m, w, Who::Mob(3)));
+            assert!(!attackable(&mut m, w, Who::Mob(3)));
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `BreezeAttackEntitySensor` scans 24 blocks in 1.21.1 while the plain
+    /// sensor scans 16 — and the attackable pick still uses the 16-block
+    /// targeting range, so the farther golem is listed but not attacked.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_breeze_sensor_scans_twenty_four_blocks() {
+        let near = golem(2, Vec3::new(10.5, 64.0, 0.5)).seen(None);
+        let far = golem(3, Vec3::new(20.5, 64.0, 0.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+            init(&mut m, 0);
+            sense_living(&mut m, w, NEAREST_LIVING_RADIUS);
+            assert_eq!(
+                mem_ref(&m).mobs.value(),
+                Some(vec![Who::Mob(2)]),
+                "the plain sensor stops at 16 blocks"
+            );
+            sense_living(&mut m, w, BREEZE_SENSOR_RADIUS);
+            assert_eq!(
+                mem_ref(&m).mobs.value(),
+                Some(vec![Who::Mob(2), Who::Mob(3)]),
+                "the breeze sensor reaches 24 blocks, nearest first"
+            );
+            sense_breeze_attack(&mut m, w);
+            assert_eq!(
+                mem_ref(&m).nearest_attackable.value(),
+                Some(Who::Mob(2)),
+                "the 20-block golem is listed but not attackable"
+            );
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `PlayerSensor` in 1.21.1 lists the non-spectator players closer than
+    /// the fixed 16.0: a player 20 blocks out is inside the follow range but
+    /// not listed, while one 10 blocks out is listed, visible and attackable.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_player_sensor_only_lists_players_within_sixteen() {
+        let ran = with_test_world(&[], |w, _| {
+            let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+            init(&mut m, 0);
+            let far = MobWorld {
+                player: Some(test_player(Vec3::new(20.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            sense_players(&mut m, &far);
+            assert!(nearest_players(&m).is_empty());
+            let near = MobWorld {
+                player: Some(test_player(Vec3::new(10.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            sense_players(&mut m, &near);
+            assert_eq!(nearest_players(&m), vec![Who::Player]);
+            assert_eq!(
+                mem_ref(&m).nearest_visible_targetable_player.value(),
+                Some(Who::Player)
+            );
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `BreezeUtil.hasLineOfSight` in 1.21.1 caps the test at a fixed 50
+    /// blocks: a follow range of 100 must not extend it, as 1.21.2's
+    /// `max(50, follow range)` would.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_line_of_sight_test_caps_at_fifty_blocks() {
+        let ran = with_built_test_world(
+            &[],
+            |world, _| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+            },
+            |w, _| {
+                let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+                m.attrs.follow_range = 100.0;
+                assert!(!line_of_sight(&m, w, Vec3::new(0.5, 64.0, 60.5)));
+                assert!(line_of_sight(&m, w, Vec3::new(0.5, 64.0, 40.5)));
+            },
+        );
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `Shoot.tick` in 1.21.1 only fires while facing the target: the
+    /// recover delay is set either way, but the charge only flies for the
+    /// target ten blocks out, not the one half a block out below the eye line.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_shoot_only_fires_while_facing_its_target() {
+        let near = golem(2, Vec3::new(0.5, 64.0, 1.0)).seen(None);
+        let far = golem(3, Vec3::new(0.5, 64.0, 10.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            for (id, fires) in [(Who::Mob(2), false), (Who::Mob(3), true)] {
+                let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+                init(&mut m, 0);
+                set_attack_target(&mut m, Some(id));
+                mem(&mut m).breeze_shoot.set_ttl((), 60);
+                let mut lr = LegacyRandom::new(0);
+                let mut events = Vec::new();
+                let mut cx = Bx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                    now: 1000,
+                };
+                shoot_tick(&mut m, &mut cx);
+                assert!(
+                    mem_ref(&m).breeze_shoot_recovering.present(),
+                    "target {id:?}: the recover delay is set either way"
+                );
+                let shots = events
+                    .iter()
+                    .filter(|e| matches!(e, MobEvent::Projectile(_)))
+                    .count();
+                assert_eq!(shots, usize::from(fires), "target {id:?}");
+            }
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `Shoot.checkExtraStartConditions` in 1.21.1 needs the target more
+    /// than 2 blocks away: at 1.5 blocks the shoot does not start and
+    /// `BREEZE_SHOOT` is erased, while at 10 blocks it starts.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_shoot_does_not_start_too_close() {
+        let near = golem(2, Vec3::new(0.5, 64.0, 2.0)).seen(None);
+        let far = golem(3, Vec3::new(0.5, 64.0, 10.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            for (id, starts) in [(Who::Mob(2), false), (Who::Mob(3), true)] {
+                let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+                init(&mut m, 0);
+                set_attack_target(&mut m, Some(id));
+                mem(&mut m).breeze_shoot.set_ttl((), 60);
+                let mut lr = LegacyRandom::new(0);
+                let mut events = Vec::new();
+                let mut cx = Bx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                    now: 1000,
+                };
+                let mut shoot = B::Shoot(timed(20, 20));
+                assert_eq!(shoot.try_start(&mut m, &mut cx), starts, "target {id:?}");
+                assert_eq!(
+                    mem_ref(&m).breeze_shoot.present(),
+                    starts,
+                    "target {id:?}: out of range erases BREEZE_SHOOT"
+                );
+            }
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `BreezeAi` in 1.21.1 stops the attack as soon as the target is not
+    /// attackable (`!Sensor.isEntityAttackable`): a target 20 blocks out —
+    /// past the 16-block targeting range — drops the attack at once, where
+    /// 1.21.2 would remember it for 100 ticks
+    /// (`wasEntityAttackableLastNTicks(100)`).
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_breeze_stops_attacking_as_soon_as_its_target_is_not_attackable() {
+        let far = golem(2, Vec3::new(20.5, 64.0, 0.5)).seen(None);
+        let ran = with_test_world(&[far], |w, _| {
+            let mut m = breeze(Vec3::new(0.5, 64.0, 0.5));
+            init(&mut m, 0);
+            set_attack_target(&mut m, Some(Who::Mob(2)));
+            let mut lr = LegacyRandom::new(0);
+            let mut events = Vec::new();
+            let mut cx = Bx {
+                w,
+                lr: &mut lr,
+                events: &mut events,
+                now: 1000,
+            };
+            let mut stop = B::StopAttacking {
+                running: false,
+                breeze: true,
+            };
+            assert!(stop.try_start(&mut m, &mut cx));
+            assert_eq!(attack_target(&m), None);
+        });
+        assert!(ran, "prepared resources must be present");
+    }
 }

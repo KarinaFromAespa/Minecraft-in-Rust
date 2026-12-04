@@ -3150,6 +3150,9 @@ impl Game<'_> {
         // dragon where it spawned (#2083).
         let dragon = self.dragon.as_ref().is_some_and(|d| d.id as i32 == id);
         let driven = self.driven_mount().is_some_and(|m| m.id as i32 == id);
+        // `Boat.tickLerp` (1.21.1): a boat this client drives is controlled
+        // by its local instance, so a server move sets no lerp for it.
+        let driven_boat = self.controls_boat(id as u32);
         let mob = self
             .mob_index
             .get_mut(&mut self.mobs, id as u32)
@@ -3177,6 +3180,14 @@ impl Game<'_> {
                 // client moves (isLocalInstanceAuthoritative) keeps its own
                 // position, and no steps pile up for after the ride.
                 r.stepped.remove(&id);
+                return;
+            }
+            if driven_boat {
+                // `Boat.tickLerp` (1.21.1): the boat this client drives
+                // keeps its own position (`lerpSteps` is reset and the packet
+                // position synced to it), so a pending lerp is dropped and
+                // no steps pile up for after the ride.
+                r.lerps.remove(&id);
                 return;
             }
             if let Some(m) = mob {
@@ -3363,12 +3374,20 @@ impl Game<'_> {
                 // AbstractInterpolationHandler.interpolateTo: without a
                 // rotation, the one it was heading for.
                 let rotation = rotation.or_else(|| r.lerps.get(&id).and_then(|l| l.rotation));
+                // `Boat.lerpTo` (1.21.1): the packet's 3 is ignored — a boat
+                // eases toward the correction over 10 ticks, where every
+                // other entity takes 3 (1.21.2 uses the packet's steps).
+                let steps = if self.boats.iter().any(|b| b.id == id as u32) {
+                    10
+                } else {
+                    3
+                };
                 r.lerps.insert(
                     id,
                     Lerp {
                         target: position,
                         rotation,
-                        steps: 3,
+                        steps,
                     },
                 );
             }
@@ -4071,7 +4090,8 @@ impl Game<'_> {
                 if let Some(t) = self.remote.as_mut().and_then(|r| r.entities.get_mut(&p.id)) {
                     t.codec_base = position;
                 }
-                // handleTeleportEntity: lerpTo over 3 ticks, unless too far.
+                // handleTeleportEntity: lerpTo over 3 ticks — 10 for a boat
+                // (`Boat.lerpTo`, 1.21.1) — unless too far.
                 self.move_entity(
                     p.id,
                     Some(Path::Linear(position)),
@@ -7696,7 +7716,8 @@ impl Game<'_> {
                 .filter_map(|(id, l)| l.rotation.map(|r| (*id, (r.0, l.steps))))
                 .collect();
             // Boats, minecarts, projectiles and the rest ease toward the
-            // server's position over three ticks (`lerps`).
+            // server's position over three ticks (`lerps`) — ten for a boat
+            // (`Boat.lerpTo`, 1.21.1).
             let mut step = |id: u32, at: Vec3| match lerps.get_mut(&(id as i32)) {
                 Some(l) if l.steps > 0 => {
                     let n = f64::from(l.steps);
@@ -13787,6 +13808,94 @@ mod tests {
                 assert!(!super::use_ends_click(rod, gliding), "{}", rod.id);
             }
         }
+    }
+
+    /// `Boat.lerpTo` (1.21.1): a server move for a boat eases over 10 ticks,
+    /// not the packet's 3 — and a boat this client drives takes no lerp at
+    /// all (`Boat.tickLerp` resets it), so no steps pile up for after the ride.
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_boat_eases_over_ten_ticks_and_a_driven_boat_takes_no_lerp() {
+        use super::{MovePacket, Path};
+        use crate::game::{
+            Audio, Game, Options, Progress, Settings, boats::Boat, execution_role::ExecutionRole,
+            load_resources,
+        };
+        use horizon_core::geometry::Vec3;
+        use horizon_protocol::connection::Pipe;
+        use std::sync::Arc;
+        let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = ExecutionRole::Client;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        let (client, _server) = Pipe::pair();
+        game.connect_local(client, "BoatLerpTest").unwrap();
+        game.boats.push(Boat::new(
+            7,
+            Arc::from("oak"),
+            Vec3::new(0.5, 64.0, 0.5),
+            0.0,
+        ));
+        let at = [10.5, 64.0, 10.5];
+        game.move_entity(
+            7,
+            Some(Path::Linear(at)),
+            Some((90.0, 0.0)),
+            true,
+            MovePacket::Teleport,
+        );
+        let lerp = game
+            .remote
+            .as_ref()
+            .unwrap()
+            .lerps
+            .get(&7)
+            .expect("a lerp for the boat");
+        assert_eq!(lerp.steps, 10, "a boat eases over ten ticks, not three");
+        assert_eq!(lerp.target, at);
+        // Any other entity takes the packet's 3.
+        game.move_entity(8, Some(Path::Linear(at)), None, true, MovePacket::Teleport);
+        assert_eq!(
+            game.remote.as_ref().unwrap().lerps.get(&8).map(|l| l.steps),
+            Some(3)
+        );
+        // The boat this client drives takes no lerp: a pending one is dropped.
+        game.riding = Some(7);
+        game.remote.as_mut().unwrap().first_passenger = true;
+        game.move_entity(
+            7,
+            Some(Path::Linear(at)),
+            Some((90.0, 0.0)),
+            true,
+            MovePacket::Teleport,
+        );
+        assert!(
+            game.remote.as_ref().unwrap().lerps.get(&7).is_none(),
+            "a driven boat keeps its own position"
+        );
     }
 
     /// `ClientPacketListener.handleGameEvent`: verify that the game event packet
