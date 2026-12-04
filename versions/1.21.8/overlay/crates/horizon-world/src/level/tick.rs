@@ -256,7 +256,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 Class::SculkSensor => self.sculk_sensor_tick(pos, state),
                 Class::SculkShrieker => self.sculk_shrieker_tick(pos, state),
                 Class::SculkCatalyst => self.sculk_catalyst_tick(pos, state),
-                Class::Speleothem => {
+                Class::Speleothem | Class::PointedDripstone => {
                     let tip = b.table.dir(state, p.vertical_direction);
                     if tip == Some(Direction::Up) && !self.can_survive(state, pos) {
                         self.destroy_block(pos, true, 512);
@@ -442,7 +442,7 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                         self.pitcher_grow(state, pos, 1);
                     }
                 }
-                Class::Speleothem => self.speleothem_random_tick(state, pos),
+                Class::Speleothem | Class::PointedDripstone => self.speleothem_random_tick(state, pos),
                 Class::RedStoneOre => {
                     if b.table.bool(state, p.lit) {
                         self.set_block_and_update(pos, b.table.set_bool(state, p.lit, false));
@@ -925,11 +925,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
         let relative = rel(pos, direction);
         let data = b.data(state);
         let below_state = self.below_state(relative);
+        // `StemBlock.randomTick`: the fruit lands on farmland or the dirt tag
+        // in 1.21.11 (the `fruitSupportBlocks` tag field is gone).
         if b.is_air(self.state(relative))
-            && data
-                .support_tag2
-                .as_ref()
-                .is_some_and(|tag| b.in_set(below_state, tag))
+            && (b.in_set(below_state, &b.tags.dirt) || b.is_block(below_state, b.named.farmland))
             && let (Some(fruit), Some(stem)) = (data.link, data.link2)
         {
             self.set_block_and_update(relative, b.default_of(fruit));
@@ -957,9 +956,10 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
             (pos, state)
         };
         let new_age = b.table.int(lower, p.age) + increase;
+        // `PitcherCropBlock.canGrow` in 1.21.8: no build-height check (26.x
+        // added one); the same check `bonemeal_valid` runs for the pitcher.
         let can_grow = b.table.int(lower, p.age) < 4
             && self.raw_brightness(lower_pos, 0) >= 8
-            && self.is_inside_build_height(lower_pos.y + 1)
             && (new_age < 3 || {
                 let upper = self.state(above(lower_pos));
                 b.is_air(upper) || b.is_block(upper, b.named.pitcher_crop)
