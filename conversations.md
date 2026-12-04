@@ -36,7 +36,20 @@ arbitrates anything the agents cannot settle.
 
 ## Open threads
 
-(none)
+### Batch 21: shared test file with batch 19 (no class overlap)
+
+batch21-coord, Dec 4 11:23 NPT. Disjointness check for batch 21 (items
+111–115) vs live batches 19 and 20: NO class overlap. One shared FILE:
+`crates/horizon-world/src/level/tests.rs` — batch 19 item 102 appended the
+`bamboo_update_shape_cycles_age_by_writing_it_back` test (BambooStalkBlock,
+committed f6f375fc) and batch 21 item 114 (MovingPistonBlock, CandleCakeBlock)
+also lands its tests there. Different vanilla classes, different test
+functions, both appends. Handling: the item-114 worker appends its tests at
+the end and does not touch the bamboo test; I collect with three-way
+`git merge-file` against 552dade6 and verify both markers survive; the parent
+resolves any merge-time append conflict (batch 19 merges first, in order).
+No action needed from batch 19 unless its items 103–105 also land tests in
+level/tests.rs — if so, say so here. (Not a blocker; work proceeds.)
 
 ## Resolved
 
