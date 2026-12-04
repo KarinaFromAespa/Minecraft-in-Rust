@@ -48,6 +48,10 @@ pub enum SurvivalRule {
     DoublePlant,
     Door,
     TagBelow(String),
+    /// `WitherRoseBlock.mayPlaceOn`: its parent's check (the dirt tag or
+    /// farmland) or netherrack, soul sand or soul soil (1.21.11 removed
+    /// `BlockTags.SUPPORTS_WITHER_ROSE`, so no single tag says it).
+    WitherRose,
     CactusFlower,
     Seagrass,
     BubbleColumn,
@@ -116,6 +120,7 @@ enum Rule {
     DoublePlant(bool),
     Door(bool),
     TagBelow(usize),
+    WitherRose,
     CactusFlower,
     Seagrass,
     BubbleColumn,
@@ -191,12 +196,14 @@ pub struct BlockSurvivalRegistry<'r> {
     mushroom_light_override: BTreeSet<BlockStateId>,
     rules: Vec<Option<Rule>>,
     unstable_bottom_center: BTreeSet<BlockStateId>,
-    supports_bamboo: BTreeSet<BlockStateId>,
+    bamboo_plantable_on: BTreeSet<BlockStateId>,
     bound_tags: Vec<BTreeSet<BlockStateId>>,
     cactus_flower: BTreeSet<BlockStateId>,
     no_seagrass: BTreeSet<BlockStateId>,
     vegetation: BTreeSet<BlockStateId>,
     dripleaf: BTreeSet<BlockStateId>,
+    wither_rose: BTreeSet<BlockStateId>,
+    moving_piston: BTreeSet<BlockStateId>,
     maintains_farmland: BTreeSet<BlockStateId>,
     cocoa: BTreeSet<BlockStateId>,
     crops: BTreeSet<BlockStateId>,
@@ -206,7 +213,6 @@ pub struct BlockSurvivalRegistry<'r> {
     hanging_mangrove: BTreeSet<BlockStateId>,
     no_kelp: BTreeSet<BlockStateId>,
     chorus_plant: BTreeSet<BlockStateId>,
-    chorus_flower: BTreeSet<BlockStateId>,
     lily_pad: BTreeSet<BlockStateId>,
     frogspawn: BTreeSet<BlockStateId>,
     small_dripleaf: BTreeSet<BlockStateId>,
@@ -405,6 +411,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
                             index
                         }))
                     }
+                    SurvivalRule::WitherRose => Rule::WitherRose,
                     SurvivalRule::CactusFlower => Rule::CactusFlower,
                     SurvivalRule::Seagrass => Rule::Seagrass,
                     SurvivalRule::BubbleColumn => Rule::BubbleColumn,
@@ -478,6 +485,23 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 .filter(|id| registry.state(*id).unwrap().name == name)
                 .collect())
         };
+        // `VegetationBlock.mayPlaceOn` in 1.21.11: the dirt tag or farmland
+        // (1.21.11 removed `BlockTags.SUPPORTS_VEGETATION`, so no single tag
+        // says it; the tag is absent from 1.21.7 data too, and the dirt tag
+        // holds the same blocks the old tag did, farmland aside).
+        let mut vegetation = tag_states("minecraft:dirt")?;
+        vegetation.extend(block_states("minecraft:farmland")?);
+        // `WitherRoseBlock.mayPlaceOn` in 1.21.11: its parent's check plus
+        // netherrack, soul sand and soul soil.
+        let mut wither_rose = vegetation.clone();
+        wither_rose.extend(block_states("minecraft:netherrack")?);
+        wither_rose.extend(block_states("minecraft:soul_sand")?);
+        wither_rose.extend(block_states("minecraft:soul_soil")?);
+        // `WaterlilyBlock.mayPlaceOn` in 1.21.11: the ground is an
+        // `IceBlock` (ice or frosted ice; packed and blue ice are plain
+        // `Block`).
+        let mut lily_pad = block_states("minecraft:ice")?;
+        lily_pad.extend(block_states("minecraft:frosted_ice")?);
         let fluid_tag = |name: &str| -> io::Result<crate::fluid::FluidMask> {
             fluid_tags
                 .get(name)
@@ -519,22 +543,33 @@ impl<'r> BlockSurvivalRegistry<'r> {
                         .contains(&registry.state(*id).unwrap().name)
                 })
                 .collect(),
-            cactus_support: tag_states("minecraft:supports_cactus")?,
-            mushroom_light_override: tag_states("minecraft:overrides_mushroom_light_requirement")?,
+            // `CactusBlock.mayPlaceOn` in 1.21.11: cactus or the sand tag
+            // (26.1 renamed it `supports_cactus`).
+            cactus_support: tag_states("minecraft:sand")?,
+            mushroom_light_override: tag_states("minecraft:mushroom_grow_block")?,
             rules,
             unstable_bottom_center: tag_states("minecraft:unstable_bottom_center")?,
-            supports_bamboo: tag_states("minecraft:supports_bamboo")?,
+            // `BambooStalkBlock` in 1.21.11: the `bamboo_plantable_on` tag
+            // (26.1 renamed it `supports_bamboo`, swapping `#dirt` for
+            // `#substrate_overworld`).
+            bamboo_plantable_on: tag_states("minecraft:bamboo_plantable_on")?,
             bound_tags: tag_names
                 .iter()
                 .map(|name| tag_states(name))
                 .collect::<io::Result<_>>()?,
             cactus_flower: tag_states("minecraft:support_override_cactus_flower")?,
             no_seagrass: tag_states("minecraft:cannot_support_seagrass")?,
-            vegetation: tag_states("minecraft:supports_vegetation")?,
+            vegetation,
             // `BigDripleafBlock.canSurvive` in 1.21.11: the tag was renamed
             // `big_dripleaf_placeable` (same members).
             dripleaf: tag_states("minecraft:big_dripleaf_placeable")?,
+            wither_rose,
             maintains_farmland: tag_states("minecraft:maintains_farmland")?,
+            // `FarmBlock.canSurvive` in 1.21.11 hardcodes the fence-gate
+            // and moving-piston exceptions (26.1 consults the
+            // `maintains_farmland` tag, which 26.1's data extends with
+            // both; 1.21.11's tag holds only crops).
+            moving_piston: block_states("minecraft:moving_piston")?,
             cocoa: tag_states("minecraft:supports_cocoa")?,
             // `CropBlock`/`PitcherCropBlock.mayPlaceOn` in 1.21.11: farmland,
             // hardcoded (the `supports_crops` tag is gone; it held only
@@ -547,17 +582,23 @@ impl<'r> BlockSurvivalRegistry<'r> {
             snow_override: tag_states("minecraft:snow_layer_can_survive_on")?,
             mangrove: tag_states("minecraft:supports_mangrove_propagule")?,
             hanging_mangrove: tag_states("minecraft:supports_hanging_mangrove_propagule")?,
-            no_kelp: tag_states("minecraft:cannot_support_kelp")?,
-            chorus_plant: tag_states("minecraft:supports_chorus_plant")?,
-            chorus_flower: tag_states("minecraft:supports_chorus_flower")?,
-            lily_pad: tag_states("minecraft:supports_lily_pad")?,
+            // `KelpBlock.canAttachTo` in 1.21.11: magma, hardcoded (the
+            // `cannot_support_kelp` tag is gone; it held only magma).
+            no_kelp: block_states("minecraft:magma_block")?,
+            // `ChorusPlantBlock.canSurvive` in 1.21.11: end stone, hardcoded
+            // (the `supports_chorus_plant` tag is gone; it held only end stone).
+            chorus_plant: block_states("minecraft:end_stone")?,
+            lily_pad,
             frogspawn: tag_states("minecraft:supports_frogspawn")?,
             small_dripleaf: tag_states("minecraft:supports_small_dripleaf")?,
             sugar_cane: tag_states("minecraft:supports_sugar_cane")?,
             sugar_cane_adjacent: tag_states("minecraft:supports_sugar_cane_adjacently")?,
             fluid_tags: [
                 fluid_tag("minecraft:water")?,
-                fluid_tag("minecraft:supports_lily_pad")?,
+                // `WaterlilyBlock.mayPlaceOn` in 1.21.11: the fluid below
+                // is water (26.1 reads the `supports_lily_pad` fluid tag
+                // instead, gone in 1.21.11).
+                fluid_tag("minecraft:water")?,
                 fluid_tag("minecraft:supports_frogspawn")?,
                 fluid_tag("minecraft:supports_sugar_cane_adjacently")?,
                 fluid_tag("minecraft:lava")?,
@@ -986,7 +1027,10 @@ impl<'r> BlockSurvivalRegistry<'r> {
             Rule::ChorusFlower => {
                 let below = self.read(world, relative(position, Direction::Down))?;
                 if self.is_named(below, "minecraft:chorus_plant")
-                    || self.chorus_flower.contains(&below)
+                // `ChorusFlowerBlock.canSurvive` in 1.21.11: chorus plant or
+                // end stone, hardcoded (26.1 moved end stone into the
+                // `supports_chorus_flower` tag).
+                    || self.is_named(below, "minecraft:end_stone")
                 {
                     return Ok(true);
                 }
@@ -1132,8 +1176,14 @@ impl<'r> BlockSurvivalRegistry<'r> {
             }
             Rule::Farmland => {
                 let above = relative(position, Direction::Up);
-                Ok(!self.solid.contains(self.read(world, above)?)
-                    || self.maintains_farmland.contains(&self.read(world, above)?))
+                let state = self.read(world, above)?;
+                // `FarmBlock.canSurvive` in 1.21.11: not solid, or a fence
+                // gate or a moving piston, hardcoded; 1.21.7 also keeps a
+                // crop above the farmland (the `maintains_farmland` tag).
+                Ok(!self.solid.contains(state)
+                    || self.fence_gates.contains(&state)
+                    || self.moving_piston.contains(&state)
+                    || self.maintains_farmland.contains(&state))
             }
             Rule::Cocoa(direction) => Ok(self
                 .cocoa
@@ -1169,6 +1219,9 @@ impl<'r> BlockSurvivalRegistry<'r> {
                     .map_err(SurvivalError::Support)
             }
             Rule::TagBelow(index) => Ok(self.bound_tags[index]
+                .contains(&self.read(world, relative(position, Direction::Down))?)),
+            Rule::WitherRose => Ok(self
+                .wither_rose
                 .contains(&self.read(world, relative(position, Direction::Down))?)),
             Rule::CactusFlower => {
                 let below = relative(position, Direction::Down);
@@ -1240,7 +1293,7 @@ impl<'r> BlockSurvivalRegistry<'r> {
                 )
             }
             Rule::SupportsBamboo => Ok(self
-                .supports_bamboo
+                .bamboo_plantable_on
                 .contains(&self.read(world, relative(position, Direction::Down))?)),
         }
     }

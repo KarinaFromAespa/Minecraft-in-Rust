@@ -1,7 +1,9 @@
 //! The fifteen terrain-router fields of 1.21.7: the six climate fields, the
 //! four aquifer fields, the surface level and final density, and the three
 //! ore-vein fields.
-use super::{DecodeError, Object, climate::ClimateSampler, density::DensityRegistry, required};
+use super::{
+    DecodeError, Object, climate::ClimateSampler, density::DensityRegistry, required,
+};
 use horizon_core::density::{
     BinaryOp, BinarySampler, ContextBoundSampler, DensitySampler, WorldField,
     graph::{CompileError, DensityCompiler, FunctionId},
@@ -66,6 +68,54 @@ impl RouterField {
             Self::VeinRidged => "vein_ridged",
             Self::VeinGap => "vein_gap",
         }
+    }
+}
+
+#[cfg(test)]
+mod preliminary_surface_level_test {
+    use super::*;
+    use horizon_core::density::SamplerContext;
+    use std::collections::BTreeMap;
+    /// `NoiseRouter` reads 1.21.11's `preliminary_surface_level` as the
+    /// surface field when `chunk_surface_level` is absent (the 1.21.11
+    /// overworld router has no `chunk_surface_level` key).
+    #[test]
+    fn preliminary_surface_level_fills_the_surface_field() {
+        let mut registry = DensityRegistry::from_json(
+            &BTreeMap::new(),
+            &BTreeMap::from([(
+                "minecraft:shared".into(),
+                r#"{"type":"constant","value":3.5}"#.into(),
+            )]),
+        )
+        .unwrap();
+        let object: BTreeMap<_, _> = RouterField::ALL
+            .iter()
+            .map(|field| {
+                let name = if *field == RouterField::ChunkSurfaceLevel {
+                    "preliminary_surface_level"
+                } else {
+                    field.name()
+                };
+                (name, "minecraft:shared")
+            })
+            .collect();
+        let json = serde_json::to_string(&object).unwrap();
+        let router = NoiseRouter::from_json(&json, &mut registry).unwrap();
+        assert_eq!(
+            router.function(RouterField::ChunkSurfaceLevel),
+            registry.reference("minecraft:shared").unwrap()
+        );
+        let mut compiler = DensityCompiler::new_seeded(registry.into_graph(), 0, false);
+        let samplers = router.compile(&mut compiler).unwrap();
+        let mut context = SamplerContext::cached();
+        assert_eq!(
+            samplers
+                .get(RouterField::ChunkSurfaceLevel)
+                .sample_value(&mut context, [4, 99, -32])
+                .unwrap(),
+            3.5
+        );
     }
 }
 

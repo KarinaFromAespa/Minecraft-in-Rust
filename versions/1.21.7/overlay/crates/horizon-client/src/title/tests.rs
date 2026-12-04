@@ -2203,15 +2203,14 @@ fn optimizing_without_a_backup_upgrades_chunks_and_returns_to_the_list() {
     ));
     f.click("I Know What I'm Doing!");
     assert!(matches!(f.title.mode, Mode::Optimize { .. }));
-    // Nothing but a press stops it: no pad button either.
+    // The Cancel button has no pad binding of its own: Escape closes the
+    // screen instead (`shouldCloseOnEsc`'s default in 1.21.11).
     assert!(
         f.title
             .buttons(427.0, 240.0)
             .iter()
             .all(|b| b.action.is_none())
     );
-    // OptimizeWorldScreen ignores Escape.
-    f.title.escape();
     wait_while_optimizing(&mut f);
     assert!(matches!(
         f.title.mode,
@@ -2252,6 +2251,22 @@ fn cancel_stops_the_optimization() {
     assert!(matches!(f.title.mode, Mode::Optimize { .. }));
     assert_eq!(f.title.buttons(480.0, 262.0)[0].y, 65.0 + 150.0);
     f.click("Cancel");
+    assert!(matches!(f.title.mode, Mode::Select { .. }));
+    assert!(f.title.optimize.is_none());
+}
+
+#[test]
+fn escape_stops_the_optimization() {
+    let mut f = Fixture::new();
+    f.world("World", "World");
+    f.select();
+    f.click("Edit");
+    f.click("Optimize World");
+    f.click("I Know What I'm Doing!");
+    assert!(matches!(f.title.mode, Mode::Optimize { .. }));
+    // `OptimizeWorldScreen` no longer overrides `shouldCloseOnEsc` in
+    // 1.21.7: Escape closes it, cancelling the upgrader like Cancel.
+    f.title.escape();
     assert!(matches!(f.title.mode, Mode::Select { .. }));
     assert!(f.title.optimize.is_none());
 }
@@ -2489,7 +2504,7 @@ fn labels_at(f: &Fixture) -> (f32, f32, (f32, f32)) {
 }
 
 /// A button with an icon at its right end (`SpriteIconButton.TextAndIcon`, the
-/// Music & Sounds button of the Accessibility screen): `extractContents` gives
+/// Music & Sounds button of the Accessibility screen): `renderContents` gives
 /// the label `left = x + 2` and `right = x + width - spriteWidth - 4`.
 mod text_and_icon {
     use super::*;

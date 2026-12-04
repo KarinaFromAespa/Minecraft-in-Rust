@@ -1174,7 +1174,9 @@ pub const ALL: &[Def] = &[
             "entity.zombified_piglin.death"
         ],
         None,
-        Baby::Abs(0.49, 0.98, 0.78)
+        // 1.21.11: ZOMBIFIED_PIGLIN 0.6 x 1.95 scaled 0.5, eye 0.97.
+        // 26.1's own 0.49 x 0.99 / eye 0.78 BABY_DIMENSIONS is gone.
+        Baby::Abs(0.3, 0.975, 0.97)
     ),
     def!(
         Hoglin,
@@ -1418,7 +1420,7 @@ impl Def {
             Species::Sheep => &["sheep_baby"],
             Species::Chicken => &["chicken_baby", "cold_chicken"],
             Species::Rabbit => &["rabbit_baby"],
-            Species::Horse => &["horse_baby", "horse_armor"],
+            Species::Horse => &["horse_baby", "horse_armor", "horse_baby_armor"],
             Species::Donkey => &["donkey_baby"],
             Species::Mule => &["mule_baby"],
             Species::Llama => &["llama_baby"],
@@ -1427,7 +1429,7 @@ impl Def {
             Species::Panda => &["panda_baby"],
             Species::PolarBear => &["polar_bear_baby"],
             Species::Fox => &["fox_baby"],
-            Species::Wolf => &["wolf_baby", "wolf_armor"],
+            Species::Wolf => &["wolf_baby", "wolf_armor", "wolf_baby_armor"],
             Species::Sniffer => &["sniffer_baby"],
             Species::HappyGhast => &[
                 "happy_ghast_baby",
@@ -1443,7 +1445,6 @@ impl Def {
             Species::Armadillo => &["armadillo_baby"],
             Species::Axolotl => &["axolotl_baby"],
             Species::Squid => &["squid_baby"],
-            Species::GlowSquid => &["glow_squid_baby"],
             Species::Salmon => &["salmon_small", "salmon_large"],
             Species::TropicalFish => &["tropical_fish_large"],
             Species::Pufferfish => &["pufferfish_small", "pufferfish_medium"],

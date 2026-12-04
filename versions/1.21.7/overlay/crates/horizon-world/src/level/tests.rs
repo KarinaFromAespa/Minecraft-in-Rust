@@ -3333,11 +3333,20 @@ fn hand_planted_plants_survive_on_their_supports() {
         ("wheat", &[], "farmland", &[], true),
         ("wheat", &[], "dirt", &[], false),
         ("cactus", &[], "sand", &[], true),
+        ("cactus", &[], "red_sand", &[], true),
+        ("cactus", &[], "cactus", &[], true),
         ("cactus", &[], "dirt", &[], false),
         ("bamboo", &[], "dirt", &[], true),
         ("azalea", &[], "dirt", &[], true),
         ("nether_wart", &[], "soul_sand", &[], true),
         ("wither_rose", &[], "netherrack", &[], true),
+        ("wither_rose", &[], "dirt", &[], true),
+        ("wither_rose", &[], "grass_block", &[], true),
+        ("wither_rose", &[], "farmland", &[], true),
+        ("wither_rose", &[], "soul_sand", &[], true),
+        ("wither_rose", &[], "soul_soil", &[], true),
+        ("wither_rose", &[], "stone", &[], false),
+        ("wither_rose", &[], "sand", &[], false),
         ("chorus_flower", &[], "end_stone", &[], true),
         ("chorus_plant", &[], "end_stone", &[], true),
         ("big_dripleaf", &[], "dirt", &[], true),
@@ -3353,6 +3362,7 @@ fn hand_planted_plants_survive_on_their_supports() {
         ("lily_pad", &[], "ice", &[], true),
         ("lily_pad", &[], "packed_ice", &[], false),
         ("lily_pad", &[], "blue_ice", &[], false),
+        ("lily_pad", &[], "dirt", &[], false),
     ];
     for (i, (plant, plant_props, ground, ground_props, expected)) in cases.iter().enumerate() {
         let x = (i as i32) * 3;
@@ -3405,6 +3415,38 @@ fn hand_planted_plants_survive_on_their_supports() {
         survives(&mut w, cane, cane_pos),
         "sugar cane survives on dirt beside frosted ice"
     );
+}
+
+#[test]
+fn farmland_stands_under_a_fence_gate_or_moving_piston() {
+    // `FarmBlock.canSurvive` in 1.21.7: the block above is not solid, or
+    // a fence gate or a moving piston, hardcoded (26.1 consults the
+    // `maintains_farmland` tag, which 26.1's data extends with both).
+    let mut w = world!();
+    let farm_pos = BlockPos::new(0, 1, 0);
+    let above_pos = BlockPos::new(0, 2, 0);
+    let farm = w.id("farmland", &[("moisture", "0")]);
+    w.put(farm_pos, farm);
+    assert!(
+        w.b()
+            .sim(&mut w.level, &mut w.ticks)
+            .can_survive(farm, farm_pos),
+        "farmland under air"
+    );
+    for (above, stands) in [
+        ("stone", false),
+        ("oak_fence_gate", true),
+        ("moving_piston", true),
+    ] {
+        w.put(above_pos, w.id(above, &[]));
+        assert_eq!(
+            w.b()
+                .sim(&mut w.level, &mut w.ticks)
+                .can_survive(farm, farm_pos),
+            stands,
+            "farmland under {above}"
+        );
+    }
 }
 
 #[test]
@@ -4369,6 +4411,34 @@ fn a_level_can_answer_how_a_block_burns() {
         w.tick();
     }
     assert_eq!(w.get(at.offset(1, 0, 0)), glass, "and never burns it away");
+}
+
+/// `BaseFireBlock.onPlace`: fire lit inside an empty obsidian frame
+/// (Overworld) creates the portal blocks.
+#[test]
+fn fire_lit_inside_an_obsidian_frame_creates_a_portal() {
+    let mut w = world!();
+    w.floor(0, 10, "stone");
+    let obsidian = w.id("obsidian", &[]);
+    // A 4-wide, 5-tall frame at z = 0, interior 2 by 3.
+    for x in 0..4 {
+        w.set(BlockPos::new(x, 1, 0), obsidian);
+        w.set(BlockPos::new(x, 5, 0), obsidian);
+    }
+    for y in 2..5 {
+        w.set(BlockPos::new(0, y, 0), obsidian);
+        w.set(BlockPos::new(3, y, 0), obsidian);
+    }
+    w.set(BlockPos::new(1, 2, 0), w.id("fire", &[]));
+    for y in 2..5 {
+        for x in 1..3 {
+            assert_eq!(
+                w.name(BlockPos::new(x, y, 0)),
+                "nether_portal[axis=x]",
+                "the frame's interior becomes portal blocks"
+            );
+        }
+    }
 }
 
 #[test]

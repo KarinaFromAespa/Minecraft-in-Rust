@@ -959,7 +959,9 @@ pub fn tint(m: &Mob, partial: f32) -> u32 {
     let c = (shade * 255.0) as u32;
     0xFF00_0000 | c << 16 | c << 8 | c
 }
-/// `Wolf.getTexture`.
+/// `Wolf.getTexture`: 1.21.11 has no baby wolf textures (26.x adds one
+/// per variant and state) — babies wear the adult texture, on the baby
+/// model.
 /// `Wolf.getTexture`: 1.21.7 has no baby wolf textures (26.x adds one
 /// per variant and state) — babies wear the adult texture, on the baby
 /// model.

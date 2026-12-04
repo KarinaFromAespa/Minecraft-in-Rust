@@ -525,7 +525,6 @@ pub fn client_tick(m: &mut Mob, thundering: bool) {
 
 // ---- drawing ---------------------------------------------------------------
 
-/// `PandaRenderer.getTextureLocation`.
 /// `PandaRenderer.getTextureLocation`: 1.21.7 names the gene textures
 /// `{gene}_panda` and has no baby panda textures — babies wear the adult
 /// coat (26.x names them `panda_{gene}` and adds `{gene}_panda_baby`).

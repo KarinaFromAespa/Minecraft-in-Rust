@@ -79,6 +79,8 @@ mod boat_rider_fixture;
 mod boats;
 mod books;
 mod bossbars;
+#[cfg(test)]
+mod bossbars_tests;
 mod breezes;
 mod brush;
 mod buckets;
@@ -7908,7 +7910,7 @@ impl Game<'_> {
         None
     }
     /// The cauldron at `pos`, and whether water is above it
-    /// (`CauldronInteractions.isUnderWater`).
+    /// (`CauldronInteraction.isUnderWater`).
     pub(super) fn cauldron_at(
         &self,
         pos: [i32; 3],

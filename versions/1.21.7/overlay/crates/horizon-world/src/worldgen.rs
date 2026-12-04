@@ -74,7 +74,6 @@ pub mod simple_block;
 pub mod snow_freeze;
 pub mod spawn_finder;
 pub mod speleothem;
-pub mod spike;
 pub mod spring;
 pub mod state_provider;
 pub mod structure;
