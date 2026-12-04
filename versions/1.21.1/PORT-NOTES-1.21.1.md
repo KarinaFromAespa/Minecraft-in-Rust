@@ -3366,3 +3366,154 @@ fixture sensor tests, all 4 campfire tests, both
 new fireworks tests, the boat lerp + bubble tests
 — their assertions need a prepared-resources run
 to truly execute.
+
+## Rank 2, batch 19: items 101–105 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five ported,
+none no-change; rank 2 is 95/407, total 105/633.
+This branch is based on `552dade6`, deliberately
+pre-wave-2: current main cannot compile 1.21.1
+(the second wave-2 breakage — see the batch-17
+section). The ledger and PORT-NOTES were re-synced
+from main twice: at the START of this batch
+(commit `ab66640e`: entries 81–95 + sections 15–17,
+byte-identical) and again after batch 18 merged
+(commit `08f19147`: entries 96–100 + section 18),
+so the branch ledger was never stale. Verdicts and
+evidence live in `versions/1.21.1/rank2-progress.json`.
+The coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap`
+(`Allay.MAX_NOTEBLOCK_DISTANCE` = 1024 in 1.21.2
+only; 1.21.1 `DUPLICATION_ITEM` is
+`Items.AMETHYST_SHARD`; `BambooStalkBlock.updateShape`
+writes the cycled age via `setBlock` in 1.21.1;
+1.21.2 `calculateEntityAnimation` calls
+`WalkAnimationState.stop()` for passengers and dead
+mobs; `SerializableChunkData` is class-not-found in
+1.21.1 while `ChunkSerializer` has static
+`read`/`write`; 1.21.1 `FoodProperties` is a 6-field
+record and `ConsumableListener` is class-not-found).
+
+- **101 Allay — ported.** Three real 1.21.1 deltas:
+  no 1024-block note-block gate (1.21.2's
+  `MAX_NOTEBLOCK_DISTANCE` + `GlobalPos.isCloseEnough`
+  are absent in 1.21.1 — a liked note block counts
+  and deposits at any distance in the same dimension);
+  the duplication item is the hardcoded amethyst
+  shard (1.21.1 `DUPLICATION_ITEM` =
+  `Ingredient.of(Items.AMETHYST_SHARD)`; 1.21.2 uses
+  the `duplicates_allays` tag, which has no 1.21.1
+  data, so no allay could ever duplicate);
+  `createNavigation` sets no required path length
+  (1.21.2 sets 48.0f; the follow range of 48 already
+  gives the same 768 nodes). Files: new
+  `mobs/allay.rs` (727 lines), new
+  `mobs/allay/interaction.rs` (test-only rename +
+  fixture), new `game/allays.rs` (3 tag lookups →
+  `is_duplication_item`). 3 new pinning tests + 1
+  reworked interaction test, CI-owed (never executed
+  locally — once OOM-killed, once SIGTERM-killed by
+  a runtime restart; the tests compile under
+  `horizon-client-lib --lib --tests`). Carried flags:
+  none outside this item.
+- **102 Fire/liquid/bamboo blocks — ported.** One real
+  change: `BambooStalkBlock.updateShape` writes the
+  cycled age into the world (`setBlock`, flag 2) then
+  returns super; 1.21.2 returns `state.cycle(AGE)`
+  directly. `FireBlock` and `LiquidBlock` are
+  no-change (bodies identical). Files: new
+  `level/shapes.rs` (1327 lines),
+  `level/tests.rs` (+52, one pinning test,
+  fixture-gated, CI-owed). Carried flags: 10
+  pre-existing `datafix::*` lib-test failures
+  (`version.rs` hardcodes DataVersion 4079 as old
+  vs CURRENT 3955); possible bubble-column timing
+  deviation (Rust schedules a 20-tick check, vanilla
+  1.21.1 converts via `SoulSandBlock`/`MagmaBlock.onPlace`
+  directly); dead `MossyCarpet` arm in `shapes.rs`
+  (already flagged by item 93).
+- **103 Walk animation — ported (`stop()` only).**
+  1.21.2 `calculateEntityAnimation` stops the walk
+  animation for passengers and dead mobs; 1.21.1
+  updates unconditionally. Port: `update_walk_animation`
+  early-returns zeroing all three limb fields when
+  `!alive() || extra.passenger` (`living.rs`), the
+  player stop extended from `if riding` to
+  `if riding || !m.alive()` (`perspective.rs`), the
+  same stop in the remote-mob walk-update inline copy
+  (`remote.rs`, `m.extra.passenger` — the maintained
+  ride flag; a `Mob` has no `vehicle` field — the
+  first attempt used `m.vehicle.is_some()` and failed
+  the check with E0609). `CapeLayer`/`Deadmau5EarsLayer`/
+  `PlayerCapeModel` no-change (render-only;
+  `PlayerCapeModel` absent from the 1.21.1 client
+  jar); `IronBars`/`SnowLayer`/`SoulSand`/`TransparentBlock`
+  no-change (bodies identical). Files: new
+  `mobs/living.rs` (2197 lines),
+  `game/perspective.rs` (8 lines),
+  `game/remote.rs` (26 lines, stop hunk only),
+  `mobs/anim.rs` (+56, 3 tests). Two collection
+  hazards were caught before commit: the first
+  extract came from a stale assembled tree and
+  reverted item 104's `save.rs` comment renames
+  (restored to the committed form), and the
+  `remote.rs` hunk was first built on main's copy,
+  which carries batch-18 item 99's boat lerp hunks
+  — it was rebuilt from the `552dade6` form so this
+  branch carries no batch-18 content and the merge
+  stays trivial. 3 pinning tests (resource-free,
+  CI-owed — local execution OOM-killed compiling
+  `horizon-client-render` in the test profile).
+  Carried flags: `SoulSandBlock` pre-existing 1.21.1
+  gap (no `Class::SoulSand` arm in `shapes.rs`
+  `update_shape_class`, no SoulSand arm in `tick.rs`
+  `tick_block`; partial mitigation via the `Liquid`
+  tick arm); `positionScale` first-tick edge accepted
+  as equivalent.
+- **104 Chunk access — ported (no production-code
+  change).** The 1.21.1 tree already implements the
+  1.21.1 form of every named method; the delta was
+  the 1.21.2-only class name `SerializableChunkData`
+  leaking into 5 comments, corrected to
+  `ChunkSerializer`. Files: new
+  `horizon-world/src/heightmap.rs` (398 lines, test
+  module only), new
+  `horizon-client-render/src/chunk.rs` (1139 lines, 2
+  comment renames + bottom-clamp assertions), new
+  `horizon-client/src/vanillagen.rs` (1196 lines, 1
+  comment rename), `save.rs` (2 comment renames). No
+  `SerializableChunkData` string remains in the
+  1.21.1 overlay. 8 heightmap tests (6 new + 2
+  pre-existing) and 12 chunk tests executed locally
+  (8 passed, 12 passed). Carried flags:
+  `Heightmap::prime` keeps the 1.21.2-form empty-set
+  early return (behaviour-neutral, pinned by test);
+  `set_raw_data` has no production callers;
+  `ChunkSerializer` read/write is rank-4 item 607's
+  territory; the tick-container port is item 292's.
+- **105 Food/world border — ported.** Closes the food
+  part of the batch-2 item-17 component-reads gap
+  (food can now be eaten). 1.21.1 `FoodProperties`
+  is a 6-field record vs 1.21.2's 3-field record
+  implementing `ConsumableListener` (class-not-found
+  in 1.21.1); honey bottle `getUseDuration` is 40.
+  Fix: `ItemInfo::consumable_from_food` synthesises
+  a `Consumable` from `minecraft:food` when no
+  `minecraft:consumable` is present; honey-bottle
+  special case; stew effects before food in
+  `finish_consuming` (new `game/consume.rs`);
+  the 1.21.2-form border clamp removed from
+  `random_teleport`. Files: new `game/consume.rs`
+  (457 lines), `horizon-items/src/items.rs`
+  (+197/−5). 4 pinning tests, executed locally
+  (pure JSON→ItemInfo). Carried flags: milk bucket
+  unusable (`game/potions.rs:859`); chorus-fruit
+  teleport never fires; honey double-award quirk
+  not ported; `enderman.rs:654` border-clamp comment
+  is wrong; projectile border clipping belongs to
+  item 141; probe fixtures still model 1.21.2
+  (item 331's territory); netherite-burning and
+  anvil-repair parts of item 17 untouched.
