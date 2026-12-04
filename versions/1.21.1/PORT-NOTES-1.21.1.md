@@ -4057,7 +4057,38 @@ identical). The branch fixes the two errors
 that blocked `horizon-world` and
 `horizon-client-lib`; the game-lib errors are
 a separate test-health job for the line, not
-this group.
+this group. CI record (crate-tests, Dec 4):
+branch run 47350305464 on head 6a954f13
+concluded failure; main baseline run
+47350312355 on main head 43547d04 also
+concluded failure — but main's 1.21.1 cannot
+compile `horizon-world` at all (the bonemeal
+E0599 this branch fixes), so zero tests
+execute there and all 7 crates fail. The
+comparison is therefore against the last run
+where 1.21.1's tests actually executed, the
+wave-4 baseline 47299953508: protocol PASS
+both, items PASS both, client-core PASS both;
+world 10 failed, IDENTICAL both; render 3
+failed, IDENTICAL both; client FAIL both
+(lib compile — the branch's error set is the
+baseline's minus `set_age_locked_data`, which
+exists in the current tree again); client-lib
+22 failed vs 23 (one fixed:
+`save::tests::old_chunks_are_found_in_the_
+saved_records_and_old_poi_upgrade`), ZERO
+new failures. The failing set is a strict
+subset (35 vs 36), so the branch is CI-green
+by the subset criterion. New tests executed
+and passing: 420 post_chain (13), 424
+illusioner (5), 425 fog (incl. the 3 new
+swamp/rain/void-darkness tests). Not executed
+(the game lib's pre-existing compile failure,
+same on main): 419's 2 dispenser tests, 431's
+1 mace test; 434's change is a removal of 3
+`/rotate` cases, compile-verified
+transitively (horizon-command compiles as a
+dependency of horizon-client-lib).
 
 Ported (6):
 
