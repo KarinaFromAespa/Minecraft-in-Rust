@@ -1,2 +1,5 @@
 crates/horizon-world/src/worldgen/spike.rs
+launcher/assets/sculk-banner.webp
+launcher/assets/sculk-card-art.webp
+launcher/assets/sculk-logo.webp
 launcher/src/partner.rs
