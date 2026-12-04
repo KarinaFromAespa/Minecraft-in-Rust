@@ -284,6 +284,23 @@ impl Game<'_> {
             )
         })
     }
+    /// `LeadItem.leashableInArea`: the mobs on the acting player's lead in
+    /// the 7-block box around a fence post (`LeadItem.bindPlayerMobs`), not
+    /// the 32-block box `player_leashed` uses for dropping all of the
+    /// player's leads. The box is the fence block's own coordinates, and a
+    /// mob counts by its feet, as the rest of this file does.
+    pub(super) fn player_leashed_in_area(&self, fence: [i32; 3]) -> Vec<usize> {
+        let acting = self.acting_uuid();
+        (0..self.mobs.len())
+            .filter(|&i| {
+                let m = &self.mobs[i];
+                held_by_acting_player(m.extra.leash, m.extra.leash_player, acting)
+                    && (m.position.x - f64::from(fence[0])).abs() <= 7.0
+                    && (m.position.y - f64::from(fence[1])).abs() <= 7.0
+                    && (m.position.z - f64::from(fence[2])).abs() <= 7.0
+            })
+            .collect()
+    }
     /// The mobs on the acting player's lead within 32 blocks of a point
     /// (`Leashable.leashableInArea` with `getLeashHolder() == player`).
     pub(super) fn player_leashed(&self, around: glam::DVec3) -> Vec<usize> {
@@ -575,7 +592,6 @@ impl Game<'_> {
             .collect();
         let existing_boats = self.boats_on(Holder::Knot(knot_pos));
         let held_item = self.held().map(|s| s.item.to_string());
-        let sneaking = self.keys.held(Action::Sneak);
         // Shears snip every lead on the knot.
         if knot_hit && held_item.as_deref() == Some("minecraft:shears") {
             for i in existing {
@@ -588,8 +604,8 @@ impl Game<'_> {
             self.damage_held_tool();
             return true;
         }
-        let in_hand = self.player_leashed(center);
-        let boats_in_hand = self.player_led_boats(center);
+        let in_hand = self.player_leashed_in_area(knot_pos);
+        let boats_in_hand = self.player_led_boats_in_area(knot_pos);
         // The knot is only made for the lead item, or when mobs already hang on it.
         if held_item.as_deref() != Some("minecraft:lead")
             && existing.is_empty()
@@ -608,7 +624,7 @@ impl Game<'_> {
             return true;
         }
         self.forget_untied_knots();
-        let mut attached = self.tie_player_boats(center, Holder::Knot(knot_pos));
+        let mut attached = self.tie_player_boats_in_area(knot_pos, center, Holder::Knot(knot_pos));
         for j in in_hand {
             if self.can_attach_lead(j, center) {
                 self.mobs[j].extra.leash = Some(Holder::Knot(knot_pos));
@@ -618,29 +634,45 @@ impl Game<'_> {
         if attached {
             self.tie_knot(knot_pos);
         }
-        if !attached && !sneaking && knot_hit {
-            let player = self.player_center();
-            let holder = self.acting_player_uuid();
+        if !attached && knot_hit {
+            // `LeashFenceKnotEntity.interact`: nothing was tied to the knot,
+            // so the knot is discarded, and the leads it held drop — at once
+            // in creative, on the next `tickLeash` in survival (the
+            // integrated server runs that next tick; `Leashable.dropLeash`
+            // plays no sound either way, so the drop is silent here too).
+            // Only a creative drop posts the attach event.
+            let mut dropped_any = false;
             for i in existing {
-                if self.can_attach_lead(i, player) {
-                    self.mobs[i].extra.leash = Some(Holder::Player);
-                    self.mobs[i].extra.leash_player = Some(holder);
-                    attached = true;
-                }
+                let id = self.mobs[i].id;
+                self.break_leash(id, true, false);
+                dropped_any = true;
             }
-            attached |= self.take_knot_boats(knot_pos);
+            self.drop_boat_leashes(&existing_boats);
+            dropped_any |= !existing_boats.is_empty();
+            self.knot_ids.remove(&knot_pos);
+            if self.creative && dropped_any {
+                self.lead_game_event("minecraft:block_attach", [knot.x, knot.y - 0.25, knot.z]);
+            }
+            self.swing_arm();
+            return true;
         }
-        if attached {
-            let event_at = if knot_hit {
-                [knot.x, knot.y - 0.25, knot.z]
-            } else {
-                knot_pos.map(|v| f64::from(v) + 0.5)
-            };
-            self.lead_game_event("minecraft:block_attach", event_at);
-            self.lead_sound("tied", at);
+        // `LeadItem.useOn` in 1.21.1 returns `sidedSuccess` on a fence even
+        // when no mob was tied (1.21.2 returns the bind's PASS), so a lead
+        // click on a fence is always used — and swings, as SUCCESS does.
+        let used = attached || (!knot_hit && held_item.as_deref() == Some("minecraft:lead"));
+        if used {
+            if attached {
+                let event_at = if knot_hit {
+                    [knot.x, knot.y - 0.25, knot.z]
+                } else {
+                    knot_pos.map(|v| f64::from(v) + 0.5)
+                };
+                self.lead_game_event("minecraft:block_attach", event_at);
+                self.lead_sound("tied", at);
+            }
             self.swing_arm();
         }
-        attached
+        used
     }
     /// `LeashFeatureRenderer` for every lead and `LeashKnotRenderer` for the knots.
     pub(super) fn leash_geometry(&self, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
