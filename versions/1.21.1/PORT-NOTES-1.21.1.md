@@ -3366,3 +3366,88 @@ fixture sensor tests, all 4 campfire tests, both
 new fireworks tests, the boat lerp + bubble tests
 — their assertions need a prepared-resources run
 to truly execute.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form: a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, and a `LivingFallWorld::ignoring_fall_damage`
+trait method — and wave 3 added the matching trait impl to 1.21.6's
+`landing.rs`. But the 1.21.1 tree's most specific `living_fall.rs` was
+this chain's 1.21.3 copy, still the 26.x form (2-argument setter, waiver
+on the impact position alone, no trait method), so the build failed
+(E0407 at `landing.rs:648`; the 1.21.9 layer's `game/mace.rs:369` 1-arg
+call would have failed next, E0061). Vanilla 1.21.1 has the flag form:
+`Player` carries `ignoreFallDamageFromCurrentImpulse` and
+`currentImpulseImpactPos`, and `causeFallDamage` requires both the flag
+and a position — a non-wind-charge burst sets the position and clears
+the flag, so waiving on the position alone is a behaviour error, not
+just a compile error. Fixed by applying the wave-2 diff to the 1.21.3
+(and 1.21.4) `living_fall.rs` — the 1.21.3 copy is now byte-identical to
+the 1.21.9 copy — and converting this version's two 2-argument call
+sites to the 1-argument form: `game/wind.rs:426` (now sets
+`impact_position` then calls the setter, identical to 1.21.6's
+`wind.rs:426-427`) and the `creatures.rs` test (identical to 1.21.9's
+`creatures.rs:8782-8783`). The 1.21.4 copy keeps its own ceil-based
+`calculate_fall_damage` (1.21.4 ceils, 1.21.5 floors) and its
+`fall_damage_ceils_the_excess` test; only the ImpulseContext/trait/
+waiver hunks were applied to it. The same fix also heals the 1.21.4
+and 1.21.5 chains, whose `mace.rs` is the 1.21.9 copy (1-arg call)
+against the 1.21.4 2-arg `ImpulseContext`.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (wave 2, commit d8506dff: the fluid-height base is now the deflated
+interaction box's bottom, `a.y`), but this version's `arrows.rs` still
+defined the method in its `impl FluidInteractionWorld for Ticker`, so
+the build failed (E0407 at `arrows.rs:1453`, CI run 47221379394). Vanilla
+1.21.1 measures from the deflated box's bottom (`Entity.
+updateFluidHeightAndDoFluidPushing` bytecode: `getBoundingBox`,
+deflate 0.001, then `AABB.minY`) — exactly the wave-2 form — and the
+arrow consumer already supplies that box (`interaction_box` is
+`bounds(...)` deflated by 0.001, min-y `at.y`), so `a.y` equals the old
+`position.y` for arrows. No caller of the method remains anywhere in
+the tree. Fixed by deleting the 3-line method. Same deletion in
+1.21.3/1.21.4 (the same stale method sits in 1.21.5/1.21.7/1.21.8's
+`arrows.rs` overlays too — flagged for their waves, not fixed here).
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), and commit 60ef36bb removed the
+`report_caret` calls from `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`,
+but three more call sites in this version's gameplay code still used it,
+so the executable test target failed at compile once the library
+compiled: `game.rs:10109` (`should_suppress_key`), `game.rs:10472`
+(`set_preedit(None)`), `game/ime.rs` (the whole `ime_preedit`/`flush_ime`
+machinery) and `game/sign_edit.rs:844` (`report_caret`). The
+1.21.11-final forms are preedit-free (the OS shows the composition
+window itself; only committed text reaches the game). Fixed by taking
+the 1.21.11 form in this version's files: the `should_suppress_key`
+guard is deleted outright (it has no 1.21.11 counterpart — removing
+only the condition would have swallowed every key press in a text
+field), the `Ime::Preedit`/`Ime::Disabled` arms are deleted (only the
+`Commit` arm remains, with the 1.21.11 comment), `ime.rs` loses
+`ime_preedit`/`flush_ime`/`mark_committed` and the `preedit` import
+(its `WorldOptions` lines are kept — that screen is 1.21.3's, not
+1.21.11's `ShareToLan`), the now-dead `ime_area` field and its
+initializer are removed, and `sign_edit.rs` loses the single
+`report_caret` line. The `client_lib.rs` import (1.21.3 overlay) is
+deleted in the same fix. The 1.21.7 copies of these three files are
+deferred to the wave-4 collection.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, bee PathType).
+Same root cause as the 1.21.5 PathType fix: waves 2/3 renamed the mob
+`PathType` consumers to the 1.21.11 `Danger*`/`Damage*` names, but the
+provider for this chain is the 1.21.2 `path.rs` in the 26.x naming.
+This version's own `bee.rs:147` used `PathType::Fire` — it compiled
+(`Fire` exists in the 26.x provider), but it set the wrong variant:
+vanilla Bee sets `PathType.DANGER_FIRE` (javap on
+`1.21.1-server-game-named.jar`; also in the 1.21.9 jar), which in the
+26.x naming is `FireInNeighbor`, not `Fire` (= `DAMAGE_FIRE`). Fixed
+by renaming it to `FireInNeighbor` (keeping the -1.0 override, matching
+the 1.21.6/1.21.11 form `DangerFire, -1.0`). A behaviour correction,
+not a compile fix — the bee's fire malus was 16.0 (damage) instead of
+8.0 (danger). Note: the 1.21.9 overlay's `bee.rs:154` has the same
+silent wrong-variant bug (wave 2 mis-renamed it to `DamageFire`; it
+compiles there because 1.21.9's own `path.rs` is 1.21.11-form) — flagged
+for a 1.21.9 follow-up, not fixed here.

@@ -1,0 +1,1005 @@
+{
+ "worker": 1,
+ "version": "1.21.7",
+ "units": [
+  {
+   "unit_id": "19682d1a",
+   "sha": "19682d1a",
+   "item": null,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/component_patch.rs"
+   ],
+   "reason": "ComponentMap.set returns the prototype value (null when absent) instead of throwing on an unsanitized removal, matching 1.21.11's Optional patch map; verified via javap that 1.21.7 and 1.21.10 also have no DataComponentPatch$Removed class, so the Optional form is shared across E6.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:banner.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/banner.rs"
+   ],
+   "reason": "Item 263: loom dye/pattern slots accept any DyeItem / PROVIDES_BANNER_PATTERNS item instead of the 26.x-only #loom_dyes/#loom_patterns tags, which no 1.21.x version has; the replacement checks are the long-standing 1.21.x form.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:test_locate.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/commands/test_locate.rs"
+   ],
+   "reason": "Item 154: test-instance bounds are unpadded because test-instance padding is 26.x-only; no E6 version has padding, so the unpadded bounds propagate.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:test_instances.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/test_instances.rs"
+   ],
+   "reason": "Item 154: removes the padding field and all padding math from test definitions and structure boxes; padding is 26.x-only, so the removal propagates to all E6 versions.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:frog.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/frog.rs"
+   ],
+   "reason": "Item 263: frogspawn placement requires water below, dropping the 26.x-only #supports_frogspawn tag gate; the water-below rule is the classic 1.21.x FrogspawnBlock.mayPlaceOn form.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:items.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-items/src/items.rs"
+   ],
+   "reason": "Makes dye_from_name public so horizon-client (creatures.rs) can use it for the shared item-263 fix (dye checks without the 1.21.11-absent minecraft:dye component); no behaviour change alone, but it propagates with that fix.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "ec0938d4:equine.rs",
+   "sha": "ec0938d4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/equine.rs"
+   ],
+   "reason": "Item 320: removes baby-horse sound branches (entity.baby_horse.* exists in neither version; 26.1 added entity.horse.*_baby), so babies use adult events at 1.5x pitch \u2014 the 1.21.x form, shared across E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "3893f208:llama.rs",
+   "sha": "3893f208",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/llama.rs"
+   ],
+   "reason": "Item 345: llama coat textures have no llama_ prefix and no baby variants in 1.21.x (both are 26.x additions); babies wear the adult coat, the same in every E6 version.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "336b4355:game.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game.rs"
+   ],
+   "reason": "Item 354: particles in unloaded chunks get light 0 (26.x returns sky 15); Particle.getLightColor returning 0 for unloaded chunks is the classic 1.21.x form.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "336b4355:feature_catalog.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/feature_catalog.rs"
+   ],
+   "reason": "Item 361: placed-feature expansion now covers flower/no_bonemeal_flower/random_patch (RandomPatchFeature implementation); these feature types exist unchanged across E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "336b4355:spike.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/spike.rs"
+   ],
+   "reason": "Item 361: deletes the 26.x-only minecraft:spike feature type (SpikeFeature); no E6 version has it, so the deletion propagates.",
+   "remeasure": "no-signal",
+   "remeasure_hunks": []
+  },
+  {
+   "unit_id": "657b693f:breeze.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/breeze.rs"
+   ],
+   "reason": "Item 383: breeze maluses use the classic 1.21.x PathType names (DangerTrapdoor/DamageFire, -1.0); the 26.x Fire/OnTopOfTrapdoor names are the novelty, so the 1.21.x form propagates.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "657b693f:parrot.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/parrot.rs"
+   ],
+   "reason": "Item 383: parrot maluses use the classic 1.21.x PathType names (DangerFire/DamageFire, -1.0); the 26.x Fire/FireInNeighbor names are the novelty, so the 1.21.x form propagates.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "657b693f:strider.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/strider.rs"
+   ],
+   "reason": "Item 383: strider maluses use the classic 1.21.x PathType names (DangerFire/DamageFire, 0.0); the 26.x Fire/FireInNeighbor names are the novelty, so the 1.21.x form propagates.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "3310abc4:disk.rs",
+   "sha": "3310abc4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/disk.rs"
+   ],
+   "reason": "Item 401: DiskConfiguration decodes the rule-based record form (fallback + rules, no type field) and places unconditionally, because 1.21.x has no typed rule_based_state_provider (26.1 promoted it); the record form is the 1.21.x form across E6.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "1642030d:species.rs",
+   "sha": "1642030d",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs"
+   ],
+   "reason": "Item 407: a baby husk inherits Zombie's scaled dimensions (0.3 x 0.975, eye 0.93); Husk's own BABY_DIMENSIONS override is a 26.1 addition, so no E6 version has it.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "bd113126",
+   "sha": "bd113126",
+   "item": 11,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/lib.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/multiline_edit.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/preedit.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/screen_draw.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/ui.rs",
+    "versions/1.21.11/crates/horizon-client/src/client_lib.rs",
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/ime.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/sign_edit.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/window_handler.rs"
+   ],
+   "reason": "Item 11: removes the preedit overlay entirely (PreeditEvent/IMEPreeditOverlay/preedit.png are 26.x-only); 1.21.x IME input goes through charTyped with the OS composition window, the same in every E6 version.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "68844b1b",
+   "sha": "68844b1b",
+   "item": 14,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/scene_motion_probe.rs",
+    "versions/1.21.11/crates/horizon-client/src/entity_nbt.rs",
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/hand.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan_actions.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/mace.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/player_save_projection_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/wind.rs",
+    "versions/1.21.11/crates/horizon-client/src/lan/playerdata.rs",
+    "versions/1.21.11/crates/horizon-client/src/landing.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/ai.rs",
+    "versions/1.21.11/crates/horizon-client/src/motion.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/living_fall_fixture.rs",
+    "versions/1.21.11/crates/horizon-world/src/living_fall.rs"
+   ],
+   "reason": "Item 14: moves the impulse context onto Player only (1-arg setIgnoreFallDamageFromCurrentImpulse, grace 40) and ports the LAN interaction guards; verified via javap that 1.21.7 and 1.21.10 also keep the impulse context on Player (LivingEntity has none), and the ServerPlayer guards are classic 1.21.x rules.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "already-fixed",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "60a0647f",
+   "sha": "60a0647f",
+   "item": 19,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/piglin.rs"
+   ],
+   "reason": "Item 19: baby piglin ears flap around 30 degrees like adults (literal 0.5235988); the 5-degree baby angle came from 26.1's BabyPiglinModel split, which no 1.21.x version has.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "1658ecf4",
+   "sha": "1658ecf4",
+   "item": 23,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/mob_ai_probe.rs",
+    "versions/1.21.11/crates/horizon-client/src/beehive.rs",
+    "versions/1.21.11/crates/horizon-client/src/entity_nbt.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/llamas.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/mounts.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/native_hooks.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/nautili.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/pandas.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/persist.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote_mob_data.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote_mob_use.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/sulfur_bucket_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/sulfur_cubes.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/ai.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/aquatic.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/caravan.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/equine.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/goals.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/sulfur_cube.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/warden.rs",
+    "versions/1.21.11/crates/horizon-items/src/flowers.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/hooks.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs"
+   ],
+   "reason": "Item 23: deletes the 26.x-only age-lock mechanic (verified: no AGE_LOCK in 1.21.7/1.21.10 AgeableMob), shifts ageable entity-data indices down 1 as a consequence, drops the leash clause from requiresCustomPersistence (verified: it is just isPassenger() in 1.21.7/1.21.10), and restores magma bubble columns \u2014 all 26.x-vs-1.21.x differences, the same across E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "d655b9ee",
+   "sha": "d655b9ee",
+   "item": 29,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/stations.rs"
+   ],
+   "reason": "Item 29: the stonecutter resets its scroll only when the input leaves (displayRecipes goes false); resetting on every container change is the 26.x behaviour, and the input-leaves-only form is the classic StonecutterScreen rule.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "3f61d2b1",
+   "sha": "3f61d2b1",
+   "item": 34,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/piglin.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs"
+   ],
+   "reason": "Item 34: baby piglins are half their adult box (0.3 x 0.975, eyes 0.97) and StartHuntingHoglin gates on the bare presence of any visible adult piglin; the absolute baby dims and the hunted-recently filter are both 26.1 novelties.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "8ecd9e10",
+   "sha": "8ecd9e10",
+   "item": 44,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/chat.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/commands.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/commands/admin.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/commands/world_cmds.rs",
+    "versions/1.21.11/crates/horizon-command/src/tests.rs",
+    "versions/1.21.11/crates/horizon-command/src/tree_world.rs",
+    "versions/1.21.11/crates/horizon-command/src/vanilla.rs"
+   ],
+   "reason": "Item 44: restores the classic /time (set/add/query) and drops the 26.x /swing command and clock/marker system; the classic /time shape is unchanged across all 1.21.x.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "673e062c",
+   "sha": "673e062c",
+   "item": 49,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/minecarts.rs"
+   ],
+   "reason": "Item 49: minecart texture at the flat entity/minecart path and the TNT flash computed from the interpolated fuse (fuseRemainingInTicks); both are the classic 1.21.x forms, the subdir path and raw-fuse flash being 26.x changes.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "600af935",
+   "sha": "600af935",
+   "item": 54,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/chat.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/chat_tests.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/graphics_style.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/screen_draw.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/ui.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/widgets.rs",
+    "versions/1.21.11/crates/horizon-client/src/recipe_book_screen.rs",
+    "versions/1.21.11/crates/horizon-client/src/title.rs"
+   ],
+   "reason": "Item 54: cursor moves fire the chat responder (EditBox.moveCursorTo ends in onValueChange) and all three edit paths run edited() per the 1.21.11 rules; the 26.1 updateTextPosition ending is the novelty, and EditBox behaviour is stable across 1.21.x.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "095135da",
+   "sha": "095135da",
+   "item": 59,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-prepare/src/survival.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/bonemeal.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/data.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/growth_tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/survive.rs"
+   ],
+   "reason": "Item 59: hanging-moss bonemeal has no build-height guard (26.x added one) and dry vegetation binds the dry_vegetation_may_place_on tag (26.1 renamed it supports_dry_vegetation); both 1.21.x forms hold across E6 (dry vegetation itself dates to 1.21.5).",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "no-signal",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "9d3d455c",
+   "sha": "9d3d455c",
+   "item": 65,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/postprocess.rs"
+   ],
+   "reason": "Item 65: postProcessGeneration skips LiquidBlocks entirely (fluid tick only; 26.1 also gave them a block tick and shape update), with bubble columns still forming via MagmaBlock/SoulSandBlock updateShape; the skip is the classic 1.21.x chunk post-processing form.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "b263d7f4",
+   "sha": "b263d7f4",
+   "item": 69,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/entity_anim_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/ai.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/body_anim.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/fox.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/rabbit.rs"
+   ],
+   "reason": "Item 69: removes the 26.x Adult/Baby model split (one concrete model per species, BABY_TRANSFORMER for babies) across seven species' animations (rabbit procedural hop, fox single form, etc.); the single-model form is the 1.21.x form across E6.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "f03daadc",
+   "sha": "f03daadc",
+   "item": 80,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/border_render.rs"
+   ],
+   "reason": "Item 80: drops the 0.01 RENDERING_OFFSET inset from the world-border renderer; the offset exists in neither version's renderer (a Rust invention), so removing it is correct in every E6 version.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "126996d2",
+   "sha": "126996d2",
+   "item": 86,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/mob_blocks.rs"
+   ],
+   "reason": "Item 86: copper-golem antenna-block placement (model drops 2.25, statues turn Y 180 and sit on the antenna, skulls/banners/chests turn around as well as upside down); verified via javap that BlockDecorationLayer bytecode is identical in 1.21.9, 1.21.10 and 1.21.11 and the -2.25 drop matches in 1.21.9/1.21.10. Applies to 1.21.9/1.21.10 only \u2014 no copper golem exists in 1.21.5-1.21.8.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "f9557236",
+   "sha": "f9557236",
+   "item": 94,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/command_harness.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/maps.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/maps/command_exploration_map_test_file.rs"
+   ],
+   "reason": "Item 94: map data at the classic data/map_<id>.dat paths with the counter in data/idcounts.dat, and the tracked-decoration limit is >= 256; the data/minecraft/maps layout and the > limit are 26.x changes.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "dd3c920a",
+   "sha": "dd3c920a",
+   "item": 99,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/path.rs"
+   ],
+   "reason": "Item 99: drops the 26.x wide-mob diagonal gate (BIG_MOBS_CLOSE_TO_DANGER) and makes the swim BREACH test read the candidate cell itself for WATER-pathfindability; both are the classic 1.21.x pathfinding forms.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "cd92e031",
+   "sha": "cd92e031",
+   "item": 107,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/biome.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/mesher.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/mesher/tint_tests.rs"
+   ],
+   "reason": "Item 107: biome spawns parse from the classic spawners JSON (type/weight/minCount/maxCount, NaturalSpawner always draws) instead of the 26.x gameplay attribute, and tall-grass upper halves tint from the block below; both are classic 1.21.x forms.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "differs",
+    "no-signal",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "1d807ee2",
+   "sha": "1d807ee2",
+   "item": 115,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/body_anim.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/panda.rs"
+   ],
+   "reason": "Item 115: baby pandas sit like adults (no BabyPandaModel in 1.21.x; babies run PandaModel.setupAnim on the BABY_TRANSFORMER layer) and eating crumbs draw the height offset before the x offset; both are the classic 1.21.x forms.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "no-signal",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "83456f28",
+   "sha": "83456f28",
+   "item": 122,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/spectator_menu.rs"
+   ],
+   "reason": "Item 122: the spectator menu's team-icon colour square fades with the menu alpha, as TeamSelectionItem.renderIcon does; classic SpectatorGui behaviour, stable across 1.21.x.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a80c3484",
+   "sha": "a80c3484",
+   "item": 127,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/chunk_io.rs",
+    "versions/1.21.11/crates/horizon-client/src/game.rs"
+   ],
+   "reason": "Item 127: warns on low disk space after every integrated save (IntegratedServer.saveEverything calls warnOnLowDiskSpace), with dedicated servers staying quiet; the classic 1.21.x form, the 26.x sendLowDiskSpaceWarning being the refactor.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "e392a1fe",
+   "sha": "e392a1fe",
+   "item": 131,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/crash.rs"
+   ],
+   "reason": "Item 131: a worker-thread panic is logged, not reported, because 1.21.11's onThreadException has no delayed crash to relay (relayDelayCrash is 26.1-only); the log-and-carry-on form is the classic 1.21.x Util behaviour.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "41b8fa47",
+   "sha": "41b8fa47",
+   "item": 143,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/examples/probe/raid_fixture.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/raids.rs",
+    "versions/1.21.11/crates/horizon-client/src/item_sync.rs",
+    "versions/1.21.11/crates/horizon-client/src/lan/guest.rs",
+    "versions/1.21.11/crates/horizon-client/src/raid.rs",
+    "versions/1.21.11/crates/horizon-items/src/item_data.rs"
+   ],
+   "reason": "Item 143: the raid spawn ring draws its angle and jitter from ServerLevel.random (26.1 drew from the raid's own random); drawing from the level random is the classic Raid.findRandomSpawnPos form.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "9107b6f0",
+   "sha": "9107b6f0",
+   "item": 151,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/functions.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs"
+   ],
+   "reason": "Item 151: the /schedule queue lives in level.dat's Data.ScheduledEvents as {Name, TriggerTime, Callback} compounds (PrimaryLevelData holds the TimerQueue); the separate scheduled_events.dat SavedData is the 26.x form, and level.dat storage is classic across 1.21.x.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "e4a2d0c1",
+   "sha": "e4a2d0c1",
+   "item": 157,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/fishing.rs"
+   ],
+   "reason": "Item 157: the fishing-bobber texture is at the flat entity/fishing_hook path; the fishing/ subdir path is the 26.x form, and the flat path is the 1.21.x form across E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "5b1f3f2a",
+   "sha": "5b1f3f2a",
+   "item": 167,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/species.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/witch.rs"
+   ],
+   "reason": "Item 167: the witch texture is at the flat entity/witch path and witches always throw at 0.75; the witch/ subdir and the 0.45 close-range slowdown are both 26.1 changes.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  }
+ ]
+}

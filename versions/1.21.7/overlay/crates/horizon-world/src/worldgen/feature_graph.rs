@@ -62,7 +62,7 @@ pub enum FeatureDefinition {
     TwistingVines(super::nether::TwistingVinesFeature),
     WeepingVines(super::nether::WeepingVinesFeature),
     DesertWell(super::desert_well::DesertWellFeature),
-    IceSpike(super::ice_spike::IceSpikeFeature),
+    IceSpike(Box<super::ice_spike::IceSpikeFeature>),
     RandomPatch(Box<super::random_patch::RandomPatchFeature>),
     ReplaceBlobs(super::replace_blobs::ReplaceBlobsFeature),
     EndPodium(super::end_podium::EndPodiumFeature),
@@ -70,7 +70,6 @@ pub enum FeatureDefinition {
     BonusChest(super::bonus_chest::BonusChestFeature),
     ChorusPlant(super::chorus_plant::ChorusPlantFeature),
     Speleothem(super::speleothem::SpeleothemFeature),
-    Spike(super::spike::SpikeFeature),
     BlueIce(super::blue_ice::BlueIceFeature),
     UnderwaterMagma(super::underwater_magma::UnderwaterMagmaFeature),
     BlockBlob(super::block_blob::BlockBlobFeature),
@@ -133,7 +132,6 @@ pub enum FeatureExecutionError<E> {
     BonusChest(super::bonus_chest::BonusChestError<E>),
     ChorusPlant(super::chorus_plant::ChorusPlantError<E>),
     Speleothem(super::speleothem::SpeleothemError<E>),
-    Spike(super::spike::SpikeError<E>),
     BlueIce(super::blue_ice::BlueIceError<E>),
     UnderwaterMagma(super::underwater_magma::UnderwaterMagmaError<E>),
     SimpleBlock(super::simple_block::SimpleBlockError<E>),
@@ -166,7 +164,6 @@ impl<E: std::fmt::Display> std::fmt::Display for FeatureExecutionError<E> {
             Self::BonusChest(e) => e.fmt(f),
             Self::ChorusPlant(e) => e.fmt(f),
             Self::Speleothem(e) => e.fmt(f),
-            Self::Spike(e) => e.fmt(f),
             Self::BlueIce(e) => e.fmt(f),
             Self::UnderwaterMagma(e) => e.fmt(f),
             Self::SimpleBlock(e) => e.fmt(f),
@@ -420,7 +417,7 @@ impl FeatureDefinition {
             "minecraft:ice_spike" => super::ice_spike::IceSpikeFeature::new(
                 blocks.ok_or(DecodeError::Field("ice spike bindings"))?,
             )
-            .map(Self::IceSpike),
+            .map(|f| Self::IceSpike(Box::new(f))),
             "minecraft:flower" | "minecraft:random_patch" | "minecraft:no_bonemeal_flower" => {
                 let nested = |json: &str, depth: usize, remaining: &mut usize| {
                     PlacedFeatureDefinition::decode(json, depth, remaining, empty_tags, blocks)
@@ -479,13 +476,6 @@ impl FeatureDefinition {
                 blocks.ok_or(DecodeError::Field("end podium bindings"))?,
             )
             .map(Self::EndPodium),
-            "minecraft:spike" => super::spike::SpikeFeature::decode(
-                json,
-                blocks.ok_or(DecodeError::Field("spike bindings"))?,
-                depth + 1,
-                remaining,
-            )
-            .map(Self::Spike),
             "minecraft:blue_ice" => super::blue_ice::BlueIceFeature::new(
                 blocks.ok_or(DecodeError::Field("blue ice bindings"))?,
             )
@@ -506,13 +496,6 @@ impl FeatureDefinition {
                 blocks.ok_or(DecodeError::Field("spring bindings"))?,
             )
             .map(Self::Spring),
-            "minecraft:block_blob" => super::block_blob::BlockBlobFeature::decode(
-                json,
-                blocks.ok_or(DecodeError::Field("block blob bindings"))?,
-                depth,
-                remaining,
-            )
-            .map(Self::BlockBlob),
             "minecraft:disk" => super::disk::DiskFeature::decode(
                 json,
                 blocks.ok_or(DecodeError::Field("disk bindings"))?,
@@ -1030,11 +1013,6 @@ impl FeatureDefinition {
             Self::IceSpike(feature) => feature
                 .place(world, random, origin)
                 .map_err(FeatureExecutionError::IceSpike),
-            Self::RandomPatch(feature) => {
-                feature.place(world, random, origin, &mut |f, w, r, p| {
-                    f.place_in(&mut placer, w, r, p, run)
-                })
-            }
             Self::ReplaceBlobs(feature) => feature
                 .place(world, random, origin)
                 .map_err(FeatureExecutionError::ReplaceBlobs),
@@ -1053,9 +1031,6 @@ impl FeatureDefinition {
             Self::EndPodium(feature) => feature
                 .place(world, origin)
                 .map_err(FeatureExecutionError::EndPodium),
-            Self::Spike(feature) => feature
-                .place(world, random, origin)
-                .map_err(FeatureExecutionError::Spike),
             Self::BlueIce(feature) => feature
                 .place(world, random, origin)
                 .map_err(FeatureExecutionError::BlueIce),
@@ -1215,6 +1190,11 @@ impl FeatureDefinition {
             Self::RootSystem(feature) => feature.place(world, random, origin, &mut |f, w, r, p| {
                 f.place_in(&mut placer, w, r, p, run)
             }),
+            Self::RandomPatch(feature) => {
+                feature.place(world, random, origin, &mut |f, w, r, p| {
+                    f.place_in(&mut placer, w, r, p, run)
+                })
+            }
             Self::Tree(feature) => feature.place(world, random, origin, &mut |f, w, r, p| {
                 f.place_inner(w, r, p, run)
             }),

@@ -1,0 +1,1051 @@
+{
+ "worker": 2,
+ "version": "1.21.7",
+ "units": [
+  {
+   "unit_id": "fbb063b6",
+   "sha": "fbb063b6",
+   "item": 173,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/interact.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs"
+   ],
+   "reason": "Item 173: the dragon egg teleports to the first air block inside the build height; the extra non-air-block-below requirement is a 26.1 addition, and the air-only form is the classic DragonEggBlock.teleport rule.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "differs",
+    "differs",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "9f62a652",
+   "sha": "9f62a652",
+   "item": 186,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/villager.rs",
+    "versions/1.21.11/crates/horizon-client/src/mobs/zombie_villager.rs"
+   ],
+   "reason": "Item 186: drops the VillagerDataFinalized flag (the finalize gate is the spawn reason); verified via javap that the flag is absent from ZombieVillager in both 1.21.7 and 1.21.10, so it is 26.x-only.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "f3a2d795",
+   "sha": "f3a2d795",
+   "item": 220,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/bonemeal.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/growth.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs"
+   ],
+   "reason": "Item 220: sapling/azalea bonemeal is always valid (SaplingBlock.isValidBonemealTarget returns true); the build-height gate via TreeGrower.getMinimumHeight is a 26.x addition (the method does not exist in 1.21.11).",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "9be0c2a5",
+   "sha": "9be0c2a5",
+   "item": 248,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/loom.rs",
+    "versions/1.21.11/crates/horizon-client/src/screen_layout.rs"
+   ],
+   "reason": "Item 248: the loom scrollbar hover cursor fires only over the thumb (12x15 at x 119, y 13 + scrolled offset); checking the whole 56-tall track and gating on isScrollBarActive is the 26.1 form, and the thumb-only check is the classic LoomScreen rule.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "ddb21158",
+   "sha": "ddb21158",
+   "item": 272,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/data.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/tree_blocks.rs"
+   ],
+   "reason": "Item 272: leaf-distance anchors on the #logs tag; the prevents_nearby_leaf_decay tag is 26.1-only (and in 26.1 holds exactly the logs), so anchoring on logs is the 1.21.x form across E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "no-signal",
+    "differs",
+    "no-signal",
+    "no-signal",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "149b768e",
+   "sha": "149b768e",
+   "item": 307,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/spawner.rs"
+   ],
+   "reason": "Item 307: spawn rules check the raw sky light (getBrightness(SKY, pos)); subtracting the sky darken via getEffectiveSkyBrightness is the 26.1 form.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a819cc0c",
+   "sha": "a819cc0c",
+   "item": 509,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/debug_lines.rs"
+   ],
+   "reason": "Item 509: the F3 chunk-stats line includes the pU (pending uploads) field; the C:/pC:/pU:/aB: format is the classic 1.21.x debug format.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "2661c4c4",
+   "sha": "2661c4c4",
+   "item": 523,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/social.rs",
+    "versions/1.21.11/crates/horizon-client/src/social_screen.rs"
+   ],
+   "reason": "Item 523: social-screen rows show no buttons when chat is hidden (getChatStatus().isChatAllowed gate); the chat-allowed gate is the classic 1.21.x PlayerEntry behaviour.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "d8465974",
+   "sha": "d8465974",
+   "item": 541,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/trident.rs"
+   ],
+   "reason": "Item 541: drops the riptide passenger gate \u2014 Riptide works while riding in 1.21.11 (only the wet check remains); blocking Riptide while riding is a 26.1 addition.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "cfc00949",
+   "sha": "cfc00949",
+   "item": 614,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/levels.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/trading.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/world_loading.rs"
+   ],
+   "reason": "Item 614: random sequences are per-level (ServerLevel.getRandomSequences), each parked level keeping its own; per-level sequences are the classic 1.21.x form (since 1.20.2).",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "88b1ff97",
+   "sha": "88b1ff97",
+   "item": 726,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/classes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/hooks.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/interact.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/place.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/shapes.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/survive.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/snow_freeze.rs"
+   ],
+   "reason": "Item 726: block-class aliases add the classic 1.21.x class names (FarmBlock, SnowyDirtBlock, FungusBlock, RootsBlock, DirtPathBlock, RedStoneWireBlock, BedBlock, PointedDripstoneBlock) alongside the 26.x renames; the classic names are stable across all of 1.21.x.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "differs",
+    "differs",
+    "applies",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "2b1a914e",
+   "sha": "2b1a914e",
+   "item": 9,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/save.rs",
+    "versions/1.21.11/crates/horizon-world/examples/probe/datafix_world.rs",
+    "versions/1.21.11/crates/horizon-world/src/datafix/files.rs",
+    "versions/1.21.11/crates/horizon-world/src/datafix/mod.rs"
+   ],
+   "reason": "Cuts the 26.x file-fixer system (FileFixerUpper arrived with DataVersion 4772 in 26.1) and restores the pre-26.x world layout (overworld at root, DIM-1/DIM1, level.dat WorldGenSettings); no 1.21.x version has the file fixer, so the removal applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "already-fixed",
+    "differs",
+    "no-signal",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "differs",
+    "differs",
+    "no-signal",
+    "differs",
+    "differs",
+    "differs",
+    "differs",
+    "differs",
+    "differs",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:item_model.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-assets/src/item_model.rs"
+   ],
+   "reason": "Drops the per-model `transformation` field from the item-model decode: 26.x added it to every Unbaked record, no 1.21.x version has it, so the removal applies to all of E6.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:particle_type.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-core/src/particle_type.rs"
+   ],
+   "reason": "Removes the PauseMobGrowth/ResetMobGrowth particles, which are 26.x-only; no 1.21.x version registers them, so the removal applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:creatures.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/creatures.rs"
+   ],
+   "reason": "Wolf collar dyeing checks DyeItem directly instead of the #wolf_collar_dyes tag, which does not exist in 1.21.11 (26.x-only tag); vanilla 1.21.x checks DyeItem, so the fix applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:save.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/save.rs"
+   ],
+   "reason": "WorldGenSettings codec field is `generate_features`, not 26.x's `generate_structures`; all 1.21.x versions use `generate_features`, so the fix applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "a3a429f4:generator_decoration.rs",
+   "sha": "a3a429f4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/generator_decoration.rs"
+   ],
+   "reason": "Worldgen post-processing: mushrooms and magma mark their own position, nothing marks the block above (26.x moved magma above and added soul sand for bubble columns); the 1.21.11 form is the 1.21.x form, so it applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "ec0938d4:finalize.rs",
+   "sha": "ec0938d4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/finalize.rs"
+   ],
+   "reason": "variant_sound drops the baby branch: no baby_wolf sound events exist in either version, so baby wolves use their variant set at baby pitch; version-neutral fix, applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "3893f208:render.rs",
+   "sha": "3893f208",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/render.rs"
+   ],
+   "reason": "Phantom eyes texture is flat (entity/phantom_eyes) and villager type textures have no baby/ variant (26.x added the phantom/ dir and baby/ folder); the flat layout is the 1.21.x layout, so it applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "differs",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "336b4355:horizon-client/src/item_render/special.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/item_render/special.rs"
+   ],
+   "reason": "Removes the bell, book and end_cube special item models, which are 26.x-only (13 special types in 1.21.11, 16 in 26.1); no 1.21.x version has them, so the removal applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "336b4355:feature_graph.rs",
+   "sha": "336b4355",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/feature_graph.rs"
+   ],
+   "reason": "Implements RandomPatchFeature and IceSpikeFeature, adds the forest_rock decode, and removes the 26.x-only minecraft:spike and minecraft:block_blob types; flower/random_patch/ice_spike/forest_rock exist in all 1.21.x, so it applies to all of E6.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "e02e3b51:data.rs",
+   "sha": "e02e3b51",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/level/data.rs"
+   ],
+   "reason": "Note-block instruments cut 27 -> 23: the four copper trumpets are 26.x-only, and the works-above threshold moves 20 -> 16; all 1.21.x versions have 23 instruments, so it applies to all of E6.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "657b693f:creaking.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/creaking.rs"
+   ],
+   "reason": "PathType malus renames only (Damaging -> DamageOther, Fire -> DamageFire, FireInNeighbor -> DangerFire); the DANGER_*/DAMAGE_* names are the 1.21.x names (26.x renamed them), so the rename applies to all of E6.",
+   "remeasure": "already-fixed",
+   "remeasure_hunks": [
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "657b693f:hostile.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/hostile.rs"
+   ],
+   "reason": "Goal rename ClimbOnTopOfPowderSnow -> ClimbDangerPowderSnow following the PathType rename; no behaviour change, and the 1.21.x PathType names are the same across E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "657b693f:path.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/path.rs"
+   ],
+   "reason": "PathType uses the 1.21.x names (DangerFire/DamageFire/DangerOther/DamageOther/DangerPowderSnow/DangerTrapdoor, 26 types) and drops the 26.x-only BigMobsCloseToDanger branch; the DANGER_*/DAMAGE_* enum is the 1.21.x enum, so it applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "657b693f:warden.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/warden.rs"
+   ],
+   "reason": "PathType malus renames only (Damaging -> DamageOther, Fire -> DamageFire, FireInNeighbor -> DangerFire); the DANGER_*/DAMAGE_* names are the 1.21.x names, so the rename applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "657b693f:worldgen.rs",
+   "sha": "657b693f",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen.rs"
+   ],
+   "reason": "decode_noise reads the old firstOctave/amplitudes codec shape (26.3 replaced it with base_octave/octave_count/base_amplitude); all 1.21.x data uses firstOctave/amplitudes, so it applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "differs",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "3310abc4:state_provider.rs",
+   "sha": "3310abc4",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-world/src/worldgen/state_provider.rs"
+   ],
+   "reason": "RuleBasedBlockStateProvider is a standalone record (fallback + rules, no type field, used only by DiskConfiguration) and provider types use their long registry names; 26.x promoted rule-based to a registered subtype, so the 1.21.11 form is the 1.21.x form for all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "differs",
+    "already-fixed",
+    "differs",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "a576c2ec:nav.rs",
+   "sha": "a576c2ec",
+   "item": null,
+   "kind": "abatch-file",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/nav.rs"
+   ],
+   "reason": "recompute_path drops the canUpdatePath gate (26.1 added it; 1.21.11 recomputes whenever 20+ ticks elapsed, the gate living only inside createPath); no 1.21.x version has the gate, so it applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "8fab09a9",
+   "sha": "8fab09a9",
+   "item": 11,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-input/src/actions.rs",
+    "versions/1.21.11/crates/horizon-client-input/src/keybinds.rs",
+    "versions/1.21.11/crates/horizon-client/src/debug_chart.rs",
+    "versions/1.21.11/crates/horizon-client/src/debug_keys.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/debug_keys.rs"
+   ],
+   "reason": "Removes the 26.x-only F3+4 lightmap debug key (keyDebugLightmapTexture, added in 26.1); no 1.21.x version has it, so the removal applies to all of E6.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "91c3505a",
+   "sha": "91c3505a",
+   "item": 11,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/agent.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/control.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/core_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/debug_keys.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/debug_options.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/ime.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/integrated.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan_screen.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/narrator.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/options.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/pad_menu.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/play_keys.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/remote.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/screen_info.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/screens.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/split.rs",
+    "versions/1.21.11/crates/horizon-client/src/lan/mod.rs"
+   ],
+   "reason": "ShareToLanScreen replaces the 26.x WorldOptionsScreen (game-mode cycle SURVIVAL/SPECTATOR/CREATIVE/ADVENTURE, port validation, publish flow); all 1.21.x versions have ShareToLanScreen with this shape, so it applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "6c1a97d4",
+   "sha": "6c1a97d4",
+   "item": 24,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-core/src/bossbar.rs",
+    "versions/1.21.11/crates/horizon-client-core/src/gamerules.rs",
+    "versions/1.21.11/crates/horizon-client-render/examples/scene_replay.rs",
+    "versions/1.21.11/crates/horizon-client/src/game.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/autosave.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/bossbars.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/chat.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/execution_role.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/integrated.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/lan.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/leads.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/world_loading.rs",
+    "versions/1.21.11/crates/horizon-client/src/lan/playerdata.rs",
+    "versions/1.21.11/crates/horizon-client/src/net.rs",
+    "versions/1.21.11/crates/horizon-client/src/realms.rs",
+    "versions/1.21.11/crates/horizon-client/src/realms/download.rs",
+    "versions/1.21.11/crates/horizon-client/src/save.rs",
+    "versions/1.21.11/crates/horizon-client/src/title/tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/datafix/progress.rs"
+   ],
+   "reason": "Reverses the 26.x level.dat split: weather, clocks, game rules, world-gen settings, player and difficulty all live in level.dat's Data again; the split is 26.x-only, so the classic layout applies to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "differs",
+    "applies",
+    "applies",
+    "differs",
+    "applies",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "differs"
+   ]
+  },
+  {
+   "unit_id": "2a8bdfe3",
+   "sha": "2a8bdfe3",
+   "item": 27,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/rabbit.rs",
+    "versions/1.21.11/crates/horizon-world/src/block_survival.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/bonemeal.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/data.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/growth.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/survive.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tests.rs",
+    "versions/1.21.11/crates/horizon-world/src/level/tick.rs",
+    "versions/1.21.11/crates/horizon-world/src/worldgen/live.rs"
+   ],
+   "reason": "Drops the 26.x bonemeal build-height guards and crop-soil tags (supports_crops/grows_crops are 26.x-only; vanilla checks farmland directly), restores the big_dripleaf_placeable tag name and the getFlowerFeatures mechanism; all are the 1.21.x forms, so they apply to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "applies",
+    "applies",
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "eb596593",
+   "sha": "eb596593",
+   "item": 30,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/crafting.rs"
+   ],
+   "reason": "Special recipes are hardcoded per type (26.x made them data-driven; 1.21.11 hardcodes the 13 specials with category-only files); hardcoding is the 1.21.x mechanism in all of E6. Caveat: the 13-type roster and per-type ingredients are 1.21.11's data and should be confirmed per version before propagating verbatim.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "differs",
+    "applies",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "no-signal",
+    "differs",
+    "applies",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "differs",
+    "applies",
+    "applies",
+    "differs",
+    "no-signal",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "c7bbc7e1",
+   "sha": "c7bbc7e1",
+   "item": 41,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/mobs/frog.rs"
+   ],
+   "reason": "Frog lay-spawn water check: land_near_water no longer counts waterlogged blocks as water (vanilla wants an actual water block) and the TryLaySpawn citations follow the water-only class name; the water-only rule is the 1.21.x rule, so it applies to all of E6.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "applies",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "548e6031",
+   "sha": "548e6031",
+   "item": 46,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/block_entity_render.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/block_entity_render_tests.rs",
+    "versions/1.21.11/crates/horizon-client/src/banner.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/banners.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/mob_blocks.rs",
+    "versions/1.21.11/crates/horizon-client/src/item_render/special.rs"
+   ],
+   "reason": "Banner/shield cloth textures live flat at textures/entity/ (26.x moved them under entity/banner/ and entity/shield/); the flat paths are the 1.21.x layout, so the renames apply to all of E6.",
+   "remeasure": "differs",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "applies",
+    "already-fixed",
+    "differs",
+    "differs",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed"
+   ]
+  },
+  {
+   "unit_id": "47a000c5",
+   "sha": "47a000c5",
+   "item": 51,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/raids.rs"
+   ],
+   "reason": "Village siege ticks in every dimension and the raid boss bar loses its Overworld gate; the TRIAGE marks both version-neutral fixes (identical in the 26.1 and 1.21.11 jars), so they apply to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "519e01b7",
+   "sha": "519e01b7",
+   "item": 55,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/advancements.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/advancements.rs"
+   ],
+   "reason": "PlayerPredicate has no food field (26.1 added the 8th field with FoodPredicate); no 1.21.x version has it, so the removal applies to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "0d2fd182",
+   "sha": "0d2fd182",
+   "item": 61,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/sign_edit.rs"
+   ],
+   "reason": "Sign-edit cursor blinks on the frame counter (frame/6%2==0), with the underscore append cursor and bar from y-1; this is AbstractSignEditScreen's long-standing behaviour, so it applies to all of E6.",
+   "remeasure": "uncertain",
+   "remeasure_hunks": [
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "no-signal",
+    "applies",
+    "no-signal"
+   ]
+  },
+  {
+   "unit_id": "e6c46123",
+   "sha": "e6c46123",
+   "item": 66,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client/src/game/stats_screen.rs"
+   ],
+   "reason": "Drops the bogus sleep_in_straw_bed stat (in neither jar) from the stats CUSTOM table and fixes the sort-button background/arrow offset; version-neutral corrections, so they apply to all of E6.",
+   "remeasure": "applies",
+   "remeasure_hunks": [
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  },
+  {
+   "unit_id": "bc1376f6",
+   "sha": "bc1376f6",
+   "item": 71,
+   "kind": "commit",
+   "files": [
+    "versions/1.21.11/crates/horizon-client-render/src/audio.rs",
+    "versions/1.21.11/crates/horizon-client-render/src/sound_preview.rs",
+    "versions/1.21.11/crates/horizon-client/src/debug_entries.rs",
+    "versions/1.21.11/crates/horizon-client/src/debug_overlay.rs",
+    "versions/1.21.11/crates/horizon-client/src/game/debug_lines.rs"
+   ],
+   "reason": "Drops the 26.1-only F3 sound-cache debug line and fixes device/preview citations; no 1.21.x version has the F3 sound-cache line, so the removal applies to all of E6.",
+   "remeasure": "partial",
+   "remeasure_hunks": [
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "already-fixed",
+    "no-signal",
+    "already-fixed",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies",
+    "applies"
+   ]
+  }
+ ]
+}

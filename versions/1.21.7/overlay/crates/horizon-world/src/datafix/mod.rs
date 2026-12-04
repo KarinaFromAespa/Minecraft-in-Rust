@@ -382,8 +382,13 @@ pub fn saved_data_type(relative: &str) -> Option<Ty> {
     {
         return Some(Ty::SavedMapData);
     }
+    // Only the types 1.21.7's DataFixTypes defines: the other saved-data
+    // files (custom boss events, game rules, dragon fight, wandering trader,
+    // weather, scheduled events, world clocks) are read through their codecs
+    // with no data fix in 1.21.7, so they are left untouched. (1.21.11 drops
+    // world_gen_settings too; 1.21.7 keeps it — this tree's writer stores the
+    // settings in the file form, and DataFixTypes defines WORLD_GEN_SETTINGS.)
     Some(match name {
-        "minecraft/custom_boss_events" => Ty::SavedCustomBossEvents,
         // 1.21.7's `ScoreboardSaveData` type id is "scoreboard", flat
         // under `data/`; the namespaced form is 26.x's.
         "scoreboard" | "minecraft/scoreboard" => Ty::SavedScoreboard,
@@ -391,17 +396,11 @@ pub fn saved_data_type(relative: &str) -> Option<Ty> {
         // `data/`; the namespaced form is 26.x's.
         "chunks" | "minecraft/chunk_tickets" => Ty::SavedTickets,
         "minecraft/world_border" => Ty::SavedWorldBorder,
-        "minecraft/game_rules" => Ty::SavedGameRules,
-        "minecraft/ender_dragon_fight" => Ty::SavedEnderDragonFight,
-        "minecraft/wandering_trader" => Ty::SavedWanderingTrader,
         "minecraft/maps/last_id" => Ty::SavedMapIndex,
-        "minecraft/weather" => Ty::SavedWeather,
-        "minecraft/scheduled_events" => Ty::SavedScheduledEvents,
         "minecraft/world_gen_settings" => Ty::SavedWorldGenSettings,
         "minecraft/random_sequences" => Ty::SavedRandomSequences,
         "minecraft/stopwatches" => Ty::SavedStopwatches,
         "minecraft/raids" => Ty::SavedRaids,
-        "minecraft/world_clocks" => Ty::SavedWorldClocks,
         _ => return None,
     })
 }

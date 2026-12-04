@@ -37,7 +37,13 @@ impl<'a> BlockStateJsonCodec<'a> {
             counts,
         })
     }
-    /// `full` selects FULL_CODEC, which requires the object representation.
+    /// `full` selects the object form. In 1.21.7 `BlockState.CODEC` is the
+    /// object form with the NBT field names only (`Name`/`Properties`) —
+    /// a bare block-id string or the `id`/`properties` names decode-error
+    /// in 1.21.7 (javap: `StateHolder.codec` dispatches on `Name` with a
+    /// lenient `Properties` field only). `full=false` is the compact form
+    /// (string or object with either naming), kept for the 26.3-model
+    /// callers and the block-state-codec harness.
     /// Invalid/missing properties keep their defaults, as vanilla's codec does.
     /// 1.21.7-era states use the `Name`/`Properties` form (26.x renamed the
     /// fields to `id`/`properties`); both are accepted.
@@ -45,6 +51,9 @@ impl<'a> BlockStateJsonCodec<'a> {
         let value: Value = serde_json::from_str(json).map_err(|e| invalid(e.to_string()))?;
         let name = if !full && value.is_string() {
             value.as_str()
+        } else if full {
+            // 1.21.7 object form: `Name` only, never `id`.
+            value.get("Name").and_then(Value::as_str)
         } else {
             value
                 .get("id")
@@ -66,11 +75,13 @@ impl<'a> BlockStateJsonCodec<'a> {
             .default_state(&name)
             .ok_or_else(|| invalid("unknown block identifier"))?;
         let mut state = self.registry.state(default).unwrap().clone();
-        if let Some(properties) = value
-            .get("properties")
-            .or_else(|| value.get("Properties"))
-            .and_then(Value::as_object)
-        {
+        let properties_value = if full {
+            // 1.21.7 object form: `Properties` only, never `properties`.
+            value.get("Properties")
+        } else {
+            value.get("properties").or_else(|| value.get("Properties"))
+        };
+        if let Some(properties) = properties_value.and_then(Value::as_object) {
             for (key, raw) in properties {
                 if !state.properties.contains_key(key) {
                     continue;

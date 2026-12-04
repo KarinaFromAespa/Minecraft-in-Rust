@@ -1800,8 +1800,9 @@ impl Game<'_> {
         self.to_network(s).map(|s| Hashed::create(&s, &names))
     }
     /// A line in the connection's chat, with its styles, click and hover
-    /// events (ChatComponent.addMessage). The lines the Chat option hides
-    /// are dropped there (its `visibleMessageFilter`).
+    /// events (`ChatComponent.addMessage`). 1.21.11 adds every accepted
+    /// line — there is no visibility filter at add time; Hidden only
+    /// stops the draw — so this always returns true.
     pub(super) fn chat_line(
         &mut self,
         content: horizon_client::text::Text,
@@ -1818,9 +1819,6 @@ impl Game<'_> {
         signature: Option<Signature>,
         trust: ChatTrust,
     ) -> bool {
-        if !self.ui.chat.shows(source) {
-            return false;
-        }
         let text = content.plain();
         let focused = self.screen == Screen::Chat;
         if source == horizon_client::chat::ChatSource::Player {
@@ -1990,8 +1988,9 @@ impl Game<'_> {
     }
 
     /// `showMessageToPlayer`: the line joins the chat if Only Show Secure
-    /// Chat, mods and the Chat option let it through, and the narrator says
-    /// it (`sayChatQueued`).
+    /// Chat and the mods let it through, and the narrator says it
+    /// (`sayChatQueued`). The Chat option never drops a line here —
+    /// 1.21.11 has no visibility filter at add time.
     fn player_chat_line(&mut self, chat: QueuedChat) -> bool {
         let QueuedChat {
             mut line,
@@ -4661,12 +4660,11 @@ impl Game<'_> {
                 if p.event == 2 {
                     self.remote_kinetic_hit(p.id);
                 }
-                // LocalPlayer.setPermissions also refreshes an open World Options screen.
+                // LocalPlayer.setPermissions.
                 if (24..=28).contains(&p.event)
                     && self.remote.as_ref().is_some_and(|r| r.entity_id == p.id)
                 {
                     self.ui.registries.permission = (p.event - 24) as u8;
-                    self.remote_world_options_permission(p.event >= 26);
                 }
                 // Player.handleEntityEvent 22 / 23: reduced debug info on / off.
                 if (22..=23).contains(&p.event)
@@ -4877,7 +4875,6 @@ impl Game<'_> {
             C::ChangeDifficulty(p) => {
                 self.ui.difficulty = p.difficulty.clamp(0, 3) as u8;
                 self.level.difficulty_locked = p.locked;
-                self.remote_world_options_difficulty(self.ui.difficulty, p.locked);
             }
             // ClientPacketListener.handleSetHealth: LocalPlayer.hurtTo.
             C::SetHealth(p) => {
@@ -6773,8 +6770,9 @@ impl Game<'_> {
         // The server sends no passenger's position: they sit where their
         // vehicles are now.
         self.position_riders();
-        // Entity.getFluidInteractionBox asks the vehicle: a boat afloat shelters
-        // its passenger's eyes (AbstractBoat.modifyPassengerFluidInteractionBox).
+        // The boat rules ask the vehicle: a boat afloat shelters its
+        // passenger's eyes (`updateFluidOnEyes`) and skips the passenger's
+        // water state (`updateInWaterStateAndDoWaterCurrentPushing`).
         let boat = self
             .riding
             .and_then(|id| self.boats.iter().find(|b| b.id == id))
@@ -7388,9 +7386,6 @@ impl Game<'_> {
             m.previous_head_pitch = m.head_pitch;
             m.previous_limb_speed = m.limb_speed;
             m.age += 1;
-            if m.species() == horizon_client::mobs::Species::Rabbit {
-                horizon_client::mobs::rabbit::base_tick(m);
-            }
             if matches!(
                 m.species(),
                 horizon_client::mobs::Species::Horse
@@ -8549,7 +8544,7 @@ impl Game<'_> {
             } else {
                 (result, changes)
             };
-            // AbstractCauldronBlock.useItemOn, either hand: CauldronInteractions
+            // AbstractCauldronBlock.useItemOn, either hand: CauldronInteraction
             // answers on the client as on the server and only the server acts,
             // so a bucket the cauldron takes is not used again (UseItem).
             let result = if result.consumes_action() || spectator {
@@ -8940,7 +8935,7 @@ impl Game<'_> {
         if self.remote_shift_down() && hands_full {
             return (InteractionResult::Pass, DryUse::default());
         }
-        // AbstractCauldronBlock.useItemOn (CauldronInteractions): a bucket,
+        // AbstractCauldronBlock.useItemOn (CauldronInteraction): a bucket,
         // bottle or dye the cauldron takes fills or lowers it, and the click
         // ends there instead of falling through to Item.use (which would
         // empty a water bucket into the face of the cauldron).
@@ -8997,7 +8992,7 @@ impl Game<'_> {
         })
     }
 
-    /// `AbstractCauldronBlock.useItemOn` (`CauldronInteractions`) on this
+    /// `AbstractCauldronBlock.useItemOn` (`CauldronInteraction`) on this
     /// client's level: the cauldron's new state and the sound it made, or
     /// None when the item passes and `Item.use` still has its turn. The
     /// interaction player is a copy: the hand and the inventory change only
@@ -10206,11 +10201,11 @@ impl Game<'_> {
         }
     }
     /// ClientPacketListener.sendChat / sendCommand, signed with a chat
-    /// session (game/remote_chat.rs). The Chat option's Hidden and System
-    /// levels keep chat out and Hidden keeps the commands out (ChatAbilities).
+    /// session (game/remote_chat.rs). Once the chat screen is open, sending
+    /// is ungated: 1.21.7 has no `ChatAbilities` send gate.
     pub(super) fn send_chat(&mut self, message: &str) {
         let message = message.trim();
-        if message.is_empty() || !self.chat_abilities().allows(message) {
+        if message.is_empty() {
             return;
         }
         if let Some(command) = message.strip_prefix('/') {
@@ -12769,11 +12764,12 @@ mod tests {
         );
     }
 
-    /// A mod's chat goes out only from a joined player, and only what the
-    /// Chat option allows.
+    /// A mod's chat goes out only from a joined player. 1.21.11 sends
+    /// whatever is typed — the Chat option gates opening the chat screen,
+    /// not sending — so the visibility never blocks a send here.
     #[test]
     #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
-    fn mod_chat_needs_a_joined_player_and_what_the_chat_option_allows() {
+    fn mod_chat_needs_a_joined_player_whatever_the_chat_option() {
         use super::super::{
             Audio, Game, Options, Progress, Settings, execution_role::ExecutionRole, load_resources,
         };
@@ -12816,15 +12812,13 @@ mod tests {
         assert!(game.native_send_chat("/warp spawn").is_err());
         game.remote.as_mut().unwrap().joined = true;
         assert!(game.native_send_chat("  ").is_err());
-        // Full, then Commands Only, then Hidden.
-        game.settings.chat_visibility = 0;
-        assert!(game.native_send_chat("hello").is_ok());
-        assert!(game.native_send_chat("/warp spawn").is_ok());
-        game.settings.chat_visibility = 1;
-        assert!(game.native_send_chat("hello").is_err());
-        assert!(game.native_send_chat("/warp spawn").is_ok());
-        game.settings.chat_visibility = 2;
-        assert!(game.native_send_chat("/warp spawn").is_err());
+        // Full, then Commands Only, then Hidden: sending is ungated at
+        // every level once the player has joined.
+        for visibility in [0, 1, 2] {
+            game.settings.chat_visibility = visibility;
+            assert!(game.native_send_chat("hello").is_ok());
+            assert!(game.native_send_chat("/warp spawn").is_ok());
+        }
     }
 
     /// Escape and focus loss cannot pause the game while terrain is loading:

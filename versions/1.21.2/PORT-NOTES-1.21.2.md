@@ -311,3 +311,68 @@ horizon-world --lib` clean (0 errors, 0 warnings) in the assembled
 prepared 1.21.2 data exists on the VM, so the level tests skip without
 resources; execution is for CI. Before/after pass counts are therefore
 pending CI, not claimed here.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 1): wave 2's
+propagation to 1.21.9 renamed `LiveFeatures::bone_meal_features` to
+`flower_features` (the 1.21.11-final form) and removed the
+`#can_spawn_from_bone_meal` tag filter. Vanilla 1.21.2 has no such
+method or tag: `BiomeGenerationSettings` in `1.21.2-server-game-named.jar`
+has only `getFlowerFeatures` (verified by javap), and the jar's data
+carries no `can_spawn_from_bone_meal` tag file — the tag filter was the
+26.x form. But this version's `bonemeal.rs` still called the removed
+method, so the 1.21.1 and 1.21.2 builds failed at compile (E0599 at
+`bonemeal.rs:1245`). Fixed by renaming the call to `flower_features`:
+same signature, same per-biome list, now computed by the flower-type
+filter vanilla uses. The 1.21.1 tree inherits this file through the
+overlay chain. The same rename was applied to 1.21.3's and 1.21.4's
+`bonemeal.rs` (their jars likewise have only `getFlowerFeatures`).
+Restoring the removed method was considered and rejected: its tag filter
+could never match anything in these versions' data, so a restored method
+would compile but bonemeal on grass would never grow flowers.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 2): wave 3's
+propagation to 1.21.6 added a `t.bamboo_plantable_on` read to `place.rs`
+(BambooStalk placement), but this version's `data.rs` Tags table had no
+`bamboo_plantable_on` field, so the 1.21.1 and 1.21.2 builds failed at
+compile (E0609 at `place.rs:415`, baseline run 47195309911). Vanilla 1.21.2
+HAS the `#bamboo_plantable_on` tag
+(`data/minecraft/tags/block/bamboo_plantable_on.json` in
+`1.21.2-server-game-named.jar`: #sand, #dirt, bamboo, bamboo_sapling,
+gravel, suspicious_gravel — identical content in the 1.21.1 jar), so the
+field was added to this version's Tags table: a 1.21.2-port gap, not a
+propagation error. 1.21.6's own `data.rs` already has the field, so
+1.21.6's own build was never affected; only the versions whose most
+specific `data.rs` is this file (1.21.2, and 1.21.1 through the chain)
+broke. The 1.21.1 tree inherits this file.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit` — 1.21.11's
+lib.rs has no `mod preedit` and its render files have no `report_caret`
+calls) and removed the calls from 1.21.9's files. But this version's
+`multiline_edit.rs` and `ui.rs` still called `crate::preedit::report_caret`,
+so the 1.21.1 and 1.21.2 builds failed at compile (E0433, CI run
+47214361841). Fixed by removing the stale `if self.focused { report_caret }`
+blocks — the 1.21.11-final form (1.21.11's files have no such block). The
+1.21.1 tree inherits these files. Same removal in 1.21.3/1.21.4/1.21.5/1.21.8;
+1.21.7's copies are deferred to the wave-4 collection (worker 1's extract
+touches those files). Cause 4: wave 2's propagation to 1.21.9 removed the
+`PauseMobGrowth`/`ResetMobGrowth` variants from `ParticleType`, but this
+version's `particles.rs` still had the match arm for them while this
+version's most specific `particle_type.rs` (1.21.6's copy) has no such
+variants, so the build failed (E0599). Vanilla 1.21.2 has no such particles
+(javap on `1.21.2-server-game-named.jar`: no MOB_GROWTH constants in
+`ParticleType`); the variants are a 1.21.11 addition (present in 1.21.11's
+overlay `particle_type.rs` and the 26.3 commons base). Fixed by removing the
+arm — the 1.21.11-final form has no such arm, and the match's `_ => {}`
+catch-all covers the rest. Same removal in 1.21.3/1.21.4/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), but this version's `sign_edit.rs`
+still called `horizon_client::preedit::report_caret` at line 844, so the
+executable test target failed at compile once the library compiled. The
+1.21.11-final form has no such call (the OS shows the composition
+window itself). Fixed by deleting the single line — the same removal
+commit 60ef36bb made in `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`.
+The 1.21.7 copy is deferred to the wave-4 collection.

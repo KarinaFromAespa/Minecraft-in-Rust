@@ -315,7 +315,7 @@ impl BlockStateProvider {
             Self::decode(json, bindings, depth, remaining, catalog)
         }
     }
-    fn decode(
+    pub(crate) fn decode(
         json: &str,
         bindings: &StateProviderBindings<'_>,
         depth: usize,

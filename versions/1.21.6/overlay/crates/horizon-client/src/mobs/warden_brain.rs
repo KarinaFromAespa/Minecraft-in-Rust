@@ -1356,25 +1356,6 @@ mod warden_owned_memory_tests {
 
     #[test]
     fn sensor_delays_come_from_the_brain_seed() {
-        // 1.21.9's `Sensor` constructor draws each sensor's first-scan
-        // delay from the static `Sensor.RANDOM`, never the entity's
-        // random; the engine draws from the brain seed so the phases
-        // stay deterministic without consuming the mob's random.
-        let mut b = Brain::new(7);
-        b.delay_sensors();
-        let mut delay = LegacyRandom::new(7);
-        assert_eq!(
-            b.sensors[0],
-            i64::from(delay.next_int_bound(20).unwrap_or(0))
-        );
-        assert_eq!(
-            b.sensors[1],
-            i64::from(delay.next_int_bound(20).unwrap_or(0))
-        );
-    }
-
-    #[test]
-    fn sensor_delays_come_from_the_brain_seed() {
         // 1.21.6's `Sensor` constructor draws each sensor's first-scan
         // delay from the static `Sensor.RANDOM`, never the entity's
         // random; the engine draws from the brain seed so the phases

@@ -789,8 +789,7 @@ impl Game<'_> {
 
     /// `FetchProfileCommand.resolveName` and `resolveId`: the lookup runs on
     /// background threads (`Util.nonCriticalIoPool`, here the cached profile
-    /// resolver's), and the answer is reported by a later tick;
-    /// `printForEntity` reports the player's own profile at once.
+    /// resolver's), and the answer is reported by a later tick.
     pub(super) fn cmd_fetchprofile(&mut self, ctx: &Context) -> R<i32> {
         if ctx.literals.iter().any(|l| l == "name") {
             let name = match ctx.get("name") {
@@ -820,26 +819,9 @@ impl Game<'_> {
             });
             return Ok(1);
         }
-        let t = self.one_entity(ctx, "entity", false)?;
-        if t != Target::Player {
-            return Err(tr_error(
-                "commands.fetchprofile.no_profile",
-                &[self.target_name(t)],
-            ));
-        }
-        // The player in place: a guest's own profile while their command runs.
-        let id = horizon_client::lan::playerdata::ints_uuid(self.acting_uuid());
-        let name = self.acting_player_name().to_owned();
-        self.report_resolved_profile(
-            "commands.fetchprofile.entity.success",
-            Text::literal(&name),
-            &ResolvedProfile {
-                id,
-                name,
-                properties: Vec::new(),
-            },
-        );
-        Ok(1)
+        // 1.21.7's tree has no `entity` branch (26.1 added one): only
+        // `name` and `id` reach this command.
+        unreachable!("fetchprofile without a name or id literal")
     }
     /// The answers of the profile lookups that have come in
     /// (`server.execute(() -> result.ifPresentOrElse(...))`).

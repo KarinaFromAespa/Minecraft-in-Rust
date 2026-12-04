@@ -8066,3 +8066,77 @@ follow-up). Verification: `cargo check -p horizon-world --lib` clean
 could not be executed locally — no prepared 1.21.4 data exists on the
 VM, so the level tests skip without resources; execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 1): wave 2's
+propagation to 1.21.9 renamed `LiveFeatures::bone_meal_features` to
+`flower_features` (the 1.21.11-final form) and removed the
+`#can_spawn_from_bone_meal` tag filter. Vanilla 1.21.4 has no such
+method or tag: `BiomeGenerationSettings` in `1.21.4-server-game-named.jar`
+has only `getFlowerFeatures` (verified by javap), and the jar's data
+carries no `can_spawn_from_bone_meal` tag file — the tag filter was the
+26.x form. But this version's `bonemeal.rs` still called the removed
+method, so the 1.21.4 build failed at compile (E0599). Fixed by renaming
+the call to `flower_features`: same signature, same per-biome list, now
+computed by the flower-type filter vanilla uses. The same rename was
+applied to 1.21.2's and 1.21.3's `bonemeal.rs` (their jars likewise have
+only `getFlowerFeatures`); 1.21.1 inherits the 1.21.2 file.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit`) and removed
+the calls from 1.21.9's files. But this version's `multiline_edit.rs` and
+`screen_draw.rs` still called `crate::preedit::report_caret`, so the 1.21.4
+build failed at compile (E0433, CI run 47214361841). Fixed by removing the
+stale `if self.focused { report_caret }` blocks (including the
+`TextInputManager.setTextInputArea` comment in `screen_draw.rs`, which the
+1.21.11-final form also drops) — the 1.21.11-final form. This version's
+`screen_draw.rs` is also the most specific copy for the 1.21.1 tree, so the
+fix reaches 1.21.1 too. Same removal in 1.21.2/1.21.3/1.21.5/1.21.8; 1.21.7's
+copies are deferred to the wave-4 collection. Cause 4: wave 2's propagation
+to 1.21.9 removed the `PauseMobGrowth`/`ResetMobGrowth` variants from
+`ParticleType`, but this version's `particles.rs` still had the match arm
+for them while this version's most specific `particle_type.rs` (1.21.6's
+copy) has no such variants, so the build failed (E0599). Vanilla 1.21.4 has
+no such particles (javap on `1.21.4-server-named.jar`: no MOB_GROWTH
+constants in `ParticleType`). Fixed by removing the arm — the 1.21.11-final
+form has no such arm. Same removal in 1.21.2/1.21.3/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, tall-grass tint).
+Same as 1.21.3: wave 2 added the tall-grass tint test and fixed `mesher.rs`
+in the upper layers, but this version's `mesher.rs` (the most specific copy
+for the 1.21.4 chain) still sampled the upper half's tint from its own
+layer. Vanilla 1.21.1 samples the upper half at `pos.below()` (javap on
+`1.21.1-client-named.jar`, `BlockColors.lambda$createDefault$0`). Fixed by
+taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same one-line
+fix in 1.21.3.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form (a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, a `LivingFallWorld::ignoring_fall_damage`
+trait method, flag-gated `cause_living_fall_damage`) and wave 3 added
+the matching trait impl to 1.21.6's `landing.rs`. But this version's
+`living_fall.rs` still had the 26.x form, and it is the most specific
+copy for the 1.21.4/1.21.5 chains, so those builds failed too (E0407 at
+`landing.rs:648`; their `mace.rs` is the 1.21.9 copy, whose 1-arg call
+would have failed next, E0061). Vanilla 1.21.1 has the flag form (javap
+on `1.21.1-server-game-named.jar`), and the same holds for 1.21.4, so
+the 1.21.9 form is correct here. Fixed by applying the wave-2 diff
+(commit e442a668) to this file — the ImpulseContext, trait, waiver and
+test hunks only. This version's own ceil-based `calculate_fall_damage`
+(1.21.4 ceils the fall over the safe distance; 1.21.5 floors it) and its
+`fall_damage_ceils_the_excess` test are kept unchanged; the file now
+differs from the 1.21.9 copy only by that ceil form and its test.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (the fluid-height base is now the deflated interaction box's bottom,
+`a.y`), but this version's `arrows.rs` still defined the method in its
+`impl FluidInteractionWorld for Ticker`, so the 1.21.4/1.21.5 builds
+failed (E0407). Vanilla 1.21.1 measures from the deflated box's bottom
+(javap on `1.21.1-server-game-named.jar`), so the removal is
+behaviour-correct, and no caller of the method remains in the tree.
+Fixed by deleting the 3-line method. Same deletion in 1.21.1/1.21.3;
+the same stale method sits in 1.21.5/1.21.7/1.21.8's `arrows.rs`
+overlays too (flagged for their waves).

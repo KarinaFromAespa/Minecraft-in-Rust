@@ -2666,3 +2666,107 @@ follow-up). Verification: `cargo check -p horizon-world --lib` clean
 could not be executed locally — no prepared 1.21.3 data exists on the
 VM, so the level tests skip without resources; execution is for CI.
 Before/after pass counts are therefore pending CI, not claimed here.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, cause 1): wave 2's
+propagation to 1.21.9 renamed `LiveFeatures::bone_meal_features` to
+`flower_features` (the 1.21.11-final form) and removed the
+`#can_spawn_from_bone_meal` tag filter. Vanilla 1.21.3 has no such
+method or tag: `BiomeGenerationSettings` in `1.21.3-server-game-named.jar`
+has only `getFlowerFeatures` (verified by javap), and the jar's data
+carries no `can_spawn_from_bone_meal` tag file — the tag filter was the
+26.x form. But this version's `bonemeal.rs` still called the removed
+method, so the 1.21.3 build failed at compile (E0599). Fixed by renaming
+the call to `flower_features`: same signature, same per-biome list, now
+computed by the flower-type filter vanilla uses. The same rename was
+applied to 1.21.2's and 1.21.4's `bonemeal.rs` (their jars likewise have
+only `getFlowerFeatures`); 1.21.1 inherits the 1.21.2 file.
+
+E6 re-base cross-layer fixes (2026-12-04, fix queue item 4, causes 3+4).
+Cause 3: wave 2's propagation to 1.21.9 deleted the `preedit` IME module
+(a 26.x-only module; the 1.21.11-final form has no `preedit`) and removed
+the calls from 1.21.9's files. But this version's `multiline_edit.rs` and
+`ui.rs` still called `crate::preedit::report_caret`, so the 1.21.3 build
+failed at compile (E0433, CI run 47214361841). Fixed by removing the stale
+`if self.focused { report_caret }` blocks — the 1.21.11-final form. Same
+removal in 1.21.2/1.21.4/1.21.5/1.21.8; 1.21.7's copies are deferred to the
+wave-4 collection. Cause 4: wave 2's propagation to 1.21.9 removed the
+`PauseMobGrowth`/`ResetMobGrowth` variants from `ParticleType`, but this
+version's `particles.rs` still had the match arm for them while this
+version's most specific `particle_type.rs` (1.21.6's copy) has no such
+variants, so the build failed (E0599). Vanilla 1.21.3 has no such particles
+(javap on `1.21.3-server-game-named.jar`: no MOB_GROWTH constants in
+`ParticleType`). Fixed by removing the arm — the 1.21.11-final form has no
+such arm, and the match's `_ => {}` catch-all covers the rest. Same removal
+in 1.21.2/1.21.4/1.21.5.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, tall-grass tint).
+Wave 2 added the `a_tall_grass_upper_half_tints_from_the_block_below` test
+to the 1.21.9 layer's `tint_tests.rs` and fixed `mesher.rs` in the 1.21.6/
+1.21.9/1.21.11 layers, but this version's `mesher.rs` (the most specific
+copy for the 1.21.1 chain) still sampled the tall-grass upper half's tint
+from its own layer (`y`) instead of the layer below, so the 1.21.1 build
+failed the test (CI run 47221379394: got red 0xFF0000, expected green
+0x00FF00). Vanilla 1.21.1 samples the upper half at `pos.below()` (javap
+on `1.21.1-client-named.jar`, `BlockColors.lambda$createDefault$0`: HALF
+== UPPER selects `pos.below()`, registered for TALL_GRASS and LARGE_FERN).
+Fixed by taking the 1.21.6 form (`(y - 1).max(0)`) with its comment. Same
+one-line fix in 1.21.4; 1.21.7's copy is fixed at the wave-4 collection and
+1.21.8's is flagged for its wave. The test itself is right; the stale
+overlay copy was wrong.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, living-fall trait).
+Wave 2's propagation to 1.21.9 changed `ImpulseContext` to the 1.21.11
+form (a separate `ignore_fall_damage` flag, a 1-argument
+`set_ignore_fall_damage(bool)`, a `LivingFallWorld::ignoring_fall_damage`
+trait method, flag-gated `cause_living_fall_damage`) and wave 3 added
+the matching trait impl to 1.21.6's `landing.rs`. But this version's
+`living_fall.rs` was byte-identical to commons — the 26.x form, with a
+2-argument setter and the waiver on the impact position alone — and it
+is the most specific copy for the 1.21.1/1.21.2/1.21.3 chains, so those
+builds failed (E0407 at `landing.rs:648`; the 1.21.9 layer's
+`game/mace.rs:369` 1-arg call would have failed next, E0061). Vanilla
+1.21.1 has the flag form (javap on `1.21.1-server-game-named.jar`:
+`Player.ignoreFallDamageFromCurrentImpulse` plus
+`currentImpulseImpactPos`; `causeFallDamage` requires both), so the
+1.21.9 form is correct for this version and the 26.x form is wrong.
+Fixed by applying the wave-2 diff (commit e442a668) to this file; it is
+now byte-identical to the 1.21.9 copy. Do not delete this overlay: the
+1.21.4 copy also lacks the method (and carries its own ceil-based
+`calculate_fall_damage`), so deleting it would expose the 1.21.4 copy
+and the build would still fail. The 1.21.4 copy was fixed the same way,
+keeping its ceil form. The 1.21.1 overlay's two 2-argument call sites
+(`wind.rs:426`, the `creatures.rs` test) were converted to the
+1-argument form in the same fix.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, fluid-interaction
+trait). Wave 2's propagation to 1.21.9 removed
+`FluidInteractionWorld::bounding_box_min_y` from the trait and its only
+use (the fluid-height base is now the deflated interaction box's bottom,
+`a.y`), but this version's `arrows.rs` still defined the method in its
+`impl FluidInteractionWorld for Ticker`, so the 1.21.1/1.21.2/1.21.3
+builds failed (E0407). Vanilla 1.21.1 measures from the deflated box's
+bottom (javap on `1.21.1-server-game-named.jar`:
+`Entity.updateFluidHeightAndDoFluidPushing` reads `AABB.minY` after
+deflating by 0.001), so the removal is behaviour-correct, and no caller
+of the method remains in the tree. Fixed by deleting the 3-line method.
+Same deletion in 1.21.1/1.21.4; the same stale method sits in
+1.21.5/1.21.7/1.21.8's `arrows.rs` overlays too (flagged for their
+waves).
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, preedit follow-on).
+Wave 2 deleted the `preedit` IME module from the 1.21.9 layer (the
+1.21.11-final form has no `preedit`), but this version's `client_lib.rs`
+still imported it (line 24, a pure re-export) and this version's
+`game/ime.rs` still carried the whole `ime_preedit`/`flush_ime`
+machinery, so the build failed (E0432 at `client_lib.rs:24`, CI run
+47221379394; the gameplay uses would have failed next in the
+executable test target). The 1.21.11-final forms are preedit-free.
+Fixed by deleting the import and by taking the 1.21.11 form in
+`ime.rs`: `ime_preedit`/`flush_ime`/`mark_committed` and the `preedit`
+import are removed (the file now differs from 1.21.11's only by its
+doc wording and the two `WorldOptions` lines — that screen is 1.21.3's,
+not 1.21.11's `ShareToLan`). The 1.21.1 `game.rs` call sites
+(`should_suppress_key` guard, `Ime::Preedit`/`Disabled` arms,
+`flush_ime` call, dead `ime_area` field) were removed in the same fix;
+the 1.21.7 copies of these three files are deferred to the wave-4
+collection.

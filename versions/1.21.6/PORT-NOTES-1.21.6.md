@@ -797,3 +797,61 @@ count-pinning test); ai.rs:1680 age-lock particle; fetchprofile
 existence (0 hits in jar); the lang-file tool gap (en_us.json needs
 hand-carrying after any future extract); item-93 malus (never
 propagates). No commons/ changes were needed.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, warden test
+duplicate). Wave 3 created this version's `warden_brain.rs` overlay copy
+with the `sensor_delays_come_from_the_brain_seed` test defined twice
+(lines 1358 and 1377, bodies identical) — the worker added the 1.21.6-
+worded copy without deleting the 1.21.9-worded one it was copied from —
+so the 1.21.1 build failed to compile horizon-client-lib (E0428, CI run
+47221379394). Fixed by deleting the first (1.21.9-worded) copy and keeping
+the 1.21.6-worded one. Pure copy error, not a behaviour dispute (the 1.21.1
+jar's `Sensor` has the static `RANDOM` field and the no-arg constructor
+delegates to `Sensor(20)`).
+Note: wave 3's change to this version's `en_us.json` (made byte-identical
+to the 1.21.11 table) broke the 1.21.1-1.21.5 chains' graphics lang test;
+that is fixed by a 1.21.5-layer `en_us.json` (see the 1.21.5 notes), not by
+changing this file, so this version's table stays the 1.21.11 form.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, sound-cache debug
+entry). Wave 3 created this version's `debug_overlay.rs` as a new 815-line
+copy of the 1.21.11 form — production code without `sound_cache_line` —
+but kept the old test assertion at lines 665-668
+(`assert_eq!(sound_cache_line(12, 3 * 1024 * 1024 + 1), "Sound cache: 12
+buffers, 4 MiB")`). At the wave-3 baseline the assembled file came from
+the 1.21.7 overlay (which has the function), so it compiled; at the
+cross-layer head the 1.21.6 overlay shadows it, so the 1.21.1-1.21.6
+builds failed at compile (E0425 at `debug_overlay.rs:666`, CI run
+47221379394). The error is test-only: the assembled `game/debug_lines.rs`
+never calls the function. Vanilla has no such entry in any checked jar:
+the 1.21.6 client jar has no `DebugEntrySoundCache` class and no class
+file containing the string "Sound cache" (same for 1.21.9 and 1.21.11,
+per their PORT-NOTES — and the 1.21.1 client jar likewise has none, so
+the entry is absent for 1.21.1 too). Fixed by deleting the 4-line
+assertion. The function was NOT restored: that would reintroduce a
+formatter vanilla lacks and contradict the 1.21.11-final removal (the
+1.21.11 PORT-NOTES record the whole entry, match arm, function, test
+assertion and `cache_stats()` as removed). One edit heals every assembly
+downstream of 1.21.6 (1.21.5-1.21.1), since none of them has its own
+`debug_overlay.rs` overlay. This was already flagged as known leakage in
+the wave-3 notes ("1.21.6 jar has no sound-cache debug entry but the
+tree keeps the line + a count-pinning test") and never fixed.
+
+E6 re-base cross-layer fix (2026-12-04, fix queue item 4, powder-snow goal).
+Wave 3 created this version's `mobs/hostile.rs` as a byte-identical copy
+of 1.21.11's, importing and using `ClimbDangerPowderSnow` (Silverfish
+and Endermite), but the most specific `goals.rs` for the 1.21.1-1.21.6
+chains is the 1.21.1/1.21.9 copy, which defines only
+`ClimbOnTopOfPowderSnow`, so the builds failed (E0432 at `hostile.rs:6`,
+CI run 47221379394). Vanilla 1.21.1 has exactly one powder-snow goal
+class, `ClimbOnTopOfPowderSnowGoal` (javap on
+`1.21.1-server-game-named.jar`; Silverfish and Endermite both construct
+it; same class and no `ClimbDanger*` in the 1.21.2 and 1.21.9 jars) —
+`ClimbDangerPowderSnow` is a port-local rename of the 1.21.11 form (its
+own doc comment still cites `ClimbOnTopOfPowderSnowGoal`). Wave 3's
+own notes record the deliberate decision not to propagate the goals.rs
+rename for this version, but the hostile copy was still taken verbatim
+from 1.21.11. Fixed by renaming all 3 occurrences in this file to
+`ClimbOnTopOfPowderSnow`. The alternative (renaming the struct in
+`goals.rs`) was rejected: it contradicts the jar and would break
+`fox.rs`, `rabbit.rs` and `ai.rs`, which all use `ClimbOnTopOfPowderSnow`.

@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn overlay_ownership_leaves_the_real_chat_and_callbacks_untouched() {
         use horizon_client::{
-            chat::{ChatAbilities, ChatScreen, ChatVisibility, Commands},
+            chat::{ChatScreen, Commands},
             font::Font,
             hud::Rect,
         };
@@ -469,16 +469,7 @@ mod tests {
             }
         }
         let mut target = CoveredChat {
-            chat: ChatScreen::new(
-                &Measure(&font),
-                &commands,
-                "underlying",
-                false,
-                0,
-                640,
-                360,
-                ChatAbilities::new(ChatVisibility::Full),
-            ),
+            chat: ChatScreen::new(&Measure(&font), &commands, "underlying", false, 0, 640, 360),
             calls: 0,
         };
         let handled = try_field_input(&mut target, "x");

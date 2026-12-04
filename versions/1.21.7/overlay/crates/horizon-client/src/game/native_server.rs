@@ -2100,12 +2100,9 @@ mod tests {
             (ran, lines)
         };
         // sendSuccess reaches a capturing source whatever send_command_feedback says.
-        let (ran, lines) = run("time query time", false);
+        let (ran, lines) = run("time query daytime", false);
         assert!(ran && lines.len() == 1, "{lines:?}");
-        assert!(
-            lines[0].starts_with("Clock minecraft:overworld is at"),
-            "{lines:?}"
-        );
+        assert!(lines[0].starts_with("The time is "), "{lines:?}");
         // The test passes with a count, as vanilla's `execute if entity` words it.
         let (ran, lines) = run("execute if entity @e[type=minecraft:pig]", false);
         assert!(!ran, "no pig, so the test fails");
@@ -2117,7 +2114,7 @@ mod tests {
         let (ran, lines) = run("time set 1 2 3", false);
         assert!(!ran && !lines.is_empty());
         // The plain console run stays silent, and the console flag is put back.
-        let (ran, lines) = run("time query time", true);
+        let (ran, lines) = run("time query daytime", true);
         assert!(ran && lines.is_empty(), "{lines:?}");
         assert!(game.console_broadcast.is_none());
     }

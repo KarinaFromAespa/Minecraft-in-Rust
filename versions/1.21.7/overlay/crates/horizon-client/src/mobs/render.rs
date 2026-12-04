@@ -547,8 +547,10 @@ pub fn body(m: &Mob) -> (Cow<'static, str>, Cow<'_, str>) {
             baby_or(m, "squid#main", "squid_baby#main"),
             "entity/squid/squid".into(),
         ),
+        // GlowSquidRenderer: one texture and model for babies and adults
+        // alike (26.1 adds a `glow_squid_baby` texture for babies).
         S::GlowSquid => (
-            baby_or(m, "glow_squid#main", "glow_squid_baby#main"),
+            "glow_squid#main".into(),
             "entity/squid/glow_squid".into(),
         ),
         S::Dolphin => (
@@ -621,9 +623,9 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
         })
     }
     match m.species() {
-        // WolfArmorLayer, then WolfCollarLayer. The collar is one
-        // texture for both ages in 1.21.7 (26.x adds
-        // `wolf_collar_baby`); the baby model stays.
+        // WolfArmorLayer, then WolfCollarLayer. 1.21.7 renders the
+        // armour on babies too, on the baby armour model (26.x skips
+        // babies), and the collar is one texture for both ages.
         S::Wolf if m.extra.tame => {
             let model = if m.is_baby() {
                 "wolf_baby#main"
@@ -631,12 +633,17 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 "wolf#main"
             };
             // The armor, then the cracks of its damage (`Crackiness.WOLF_ARMOR`).
-            if !m.is_baby() && m.extra.body.as_deref() == Some("minecraft:wolf_armor") {
+            if m.extra.body.as_deref() == Some("minecraft:wolf_armor") {
+                let armor = if m.is_baby() {
+                    "wolf_baby_armor#main"
+                } else {
+                    "wolf_armor#main"
+                };
                 let left = (super::WOLF_ARMOR_DURABILITY - m.extra.body_damage) as f32
                     / super::WOLF_ARMOR_DURABILITY as f32;
                 push(
                     &mut v,
-                    "wolf_armor#main",
+                    armor,
                     "entity/equipment/wolf_body/armadillo_scute",
                     white,
                     false,
@@ -647,7 +654,7 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 if let Some((_, level)) = crack {
                     push(
                         &mut v,
-                        "wolf_armor#main",
+                        armor,
                         interned(format_args!("entity/wolf/wolf_armor_crackiness_{level}")),
                         white,
                         false,
@@ -736,10 +743,17 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
             if let Some(tex) = super::equine::markings(m) {
                 push(&mut v, body, tex, white, false);
             }
-            if m.extra.saddled && !m.is_baby() {
+            // The saddle renders on babies too, on the baby saddle model
+            // (1.21.11 bakes `*_BABY_SADDLE` layers; 26.x has none).
+            if m.extra.saddled {
+                let saddle = if m.is_baby() {
+                    interned(format_args!("{name}_baby#saddle"))
+                } else {
+                    interned(format_args!("{name}#saddle"))
+                };
                 push(
                     &mut v,
-                    interned(format_args!("{name}#saddle")),
+                    saddle,
                     super::equine::saddle_texture(s),
                     white,
                     false,
@@ -759,21 +773,39 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
                 // 1.21.7 has only the one horse-armour layer
                 // (`ModelLayers.HORSE_ARMOR`): the undead horses' own layer
                 // is 1.21.11's, and their renderer here uses this one.
-                let layer = "horse_armor#main";
+                // Babies wear the baby armour model (1.21.11 bakes one for
+                // the undead horses too; 26.x has neither).
+                let layer = if m.is_baby()
+                    && !matches!(s, S::ZombieHorse | S::SkeletonHorse)
+                {
+                    "horse_baby_armor#main"
+                } else {
+                    "horse_armor#main"
+                };
                 push(&mut v, layer, tex, color, false);
             }
         }
-        // SimpleEquipmentLayer: pig and strider saddles.
-        S::Pig if m.extra.saddled && !m.is_baby() => push(
+        // SimpleEquipmentLayer: pig and strider saddles — 1.21.7 renders
+        // them on babies too, on the baby saddle model (26.x has no
+        // `PIG_BABY_SADDLE` / `STRIDER_BABY_SADDLE` layers).
+        S::Pig if m.extra.saddled => push(
             &mut v,
-            "pig#saddle",
+            if m.is_baby() {
+                "pig_baby#saddle"
+            } else {
+                "pig#saddle"
+            },
             "entity/equipment/pig_saddle/saddle",
             white,
             false,
         ),
-        S::Strider if m.extra.saddled && !m.is_baby() => push(
+        S::Strider if m.extra.saddled => push(
             &mut v,
-            "strider#saddle",
+            if m.is_baby() {
+                "strider_baby#saddle"
+            } else {
+                "strider#saddle"
+            },
             "entity/equipment/strider_saddle/saddle",
             white,
             false,
@@ -838,10 +870,16 @@ pub fn layers(m: &Mob, age: f32) -> Vec<Layer> {
             } else {
                 sheep_wool_rgb(m.extra.color)
             });
-            if !m.is_baby() && (jeb || m.extra.color != 0) {
+            // SheepWoolUndercoatLayer renders on babies too in 1.21.7,
+            // on the baby undercoat model (26.x skips babies).
+            if jeb || m.extra.color != 0 {
                 push(
                     &mut v,
-                    "sheep#wool_undercoat",
+                    if m.is_baby() {
+                        "sheep_baby#wool_undercoat"
+                    } else {
+                        "sheep#wool_undercoat"
+                    },
                     "entity/sheep/sheep_wool_undercoat",
                     color,
                     false,
@@ -2471,11 +2509,9 @@ fn hand_base(
                 * glam::Mat4::from_translation(glam::Vec3::new(-0.125, 0.3125, -0.1875));
         }
     }
-    let (ox, oy, oz) = if m.is_baby() {
-        (0.0, 1.0, -4.5)
-    } else {
-        (1.0, 2.0, -10.0)
-    };
+    // `ItemInHandLayer`: the held item sits at the adult offset in
+    // 1.21.11 (26.x moves it for babies: 0, 1, -4.5).
+    let (ox, oy, oz) = (1.0, 2.0, -10.0);
     t *= glam::Mat4::from_rotation_x((-90.0f32).to_radians()) * glam::Mat4::from_rotation_y(PI);
     t *= glam::Mat4::from_translation(glam::Vec3::new(
         if left { -ox } else { ox } / 16.0,
@@ -2642,12 +2678,12 @@ pub fn held_item_transform(
         return crossed_arms_matrix(&model, base, &poses);
     }
     let mut t = hand_base(m, &model, base, &poses, &anchors, left)?;
-    // ItemInHandLayer: a STAB swing of this arm thrusts its item out
+    // ItemInHandLayer: a STAB swing thrusts the MAIN hand's item out
     // (SpearAnimations.thirdPersonAttackItem, the main hand's forward
-    // movement), and a spear in use moves with it (ArmPose.SPEAR's
+    // movement) — 1.21.11 has no attack arm; 26.x thrusts the swinging
+    // arm's item. A spear in use moves with it (ArmPose.SPEAR's
     // animateUseItem).
-    let swing_left = m.extra.swing_right_arm.map_or(m.main_arm_left(), |r| !r);
-    if m.extra.swing_stab && swing_left == left {
+    if m.extra.swing_stab && m.main_arm_left() == left {
         let forward = m
             .extra
             .main_hand
@@ -3716,14 +3752,28 @@ mod scroll_tests {
             )]
         );
         // Guards, already green before the fix: a sheared white sheep has no
-        // undercoat to keep, a baby has no undercoat at all, and an unsheared
-        // dyed sheep draws both layers as before.
+        // undercoat to keep, and an unsheared dyed sheep draws both layers
+        // as before. A baby draws both too in 1.21.7 — the undercoat
+        // renders on babies, on the baby undercoat model (26.x skips
+        // babies) — and a sheared dyed baby keeps the undercoat alone.
         assert!(wool(&sheep(0, true, false)).is_empty());
         assert_eq!(
             wool(&sheep(1, false, true)),
-            [layer("sheep_baby#wool", "entity/sheep/sheep_wool")]
+            [
+                layer(
+                    "sheep_baby#wool_undercoat",
+                    "entity/sheep/sheep_wool_undercoat"
+                ),
+                layer("sheep_baby#wool", "entity/sheep/sheep_wool")
+            ]
         );
-        assert!(wool(&sheep(1, true, true)).is_empty());
+        assert_eq!(
+            wool(&sheep(1, true, true)),
+            [layer(
+                "sheep_baby#wool_undercoat",
+                "entity/sheep/sheep_wool_undercoat"
+            )]
+        );
         assert_eq!(
             wool(&sheep(1, false, false)),
             [

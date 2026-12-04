@@ -353,7 +353,6 @@ fn suggestions_like_vanilla() {
         ]
     );
     assert_eq!(suggestions("time set 5"), ["d", "s", "t"]);
-    assert!(suggestions("time set ").contains(&"minecraft:day".to_owned()));
     // The literal times are suggested too.
     let set_suggestions = suggestions("time set ");
     for name in ["day", "noon", "night", "midnight"] {
@@ -712,8 +711,6 @@ fn world_command_trees() {
         ("rotate @s 90 0", "rotate"),
         ("rotate @s facing entity @e[limit=1] eyes", "rotate"),
         ("rotate @s facing 0 64 0", "rotate"),
-        ("swing", "swing"),
-        ("swing @e offhand whack 10", "swing"),
         ("playsound minecraft:entity.cow.ambient", "playsound"),
         (
             "playsound minecraft:block.stone.break block @s ~ ~ ~ 1 1 0.5",
@@ -1146,7 +1143,12 @@ fn time_argument_rounds_like_math_round_float() {
     // 0.49999997 + 0.5 rounds up to 1.0 in f32, but Math.round is exact.
     assert_eq!(ticks("time set 0.49999997t"), 0);
     assert_eq!(ticks("time set 0.5t"), 1);
-    assert_eq!(ticks("time add -2.5t"), -2);
+    // 1.21.11's `time add` takes TimeArgument.time(): min 0, no negatives.
+    let e = vanilla::dispatcher()
+        .parse("time add -2.5t", &reg())
+        .executable()
+        .unwrap_err();
+    assert_eq!(e.message.plain(), "argument.time.tick_count_too_low");
 }
 
 #[test]
