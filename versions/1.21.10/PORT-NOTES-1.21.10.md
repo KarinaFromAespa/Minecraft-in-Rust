@@ -504,6 +504,14 @@ Hand-merges, each jar-verified against 1.21.10's own jars:
   `EndFlashState.tick(getGameTime())`).
 - `component.rs`: ObjectContents `fallback` removed — the record is
   identical in both versions (only `contents`, no fallback field).
+- `debug_entries.rs`: the registry is 1.21.10's own 30 entries (merged
+  looking-at entries, no `detailed_memory` / `player_speed` /
+  `day_count`, `post_effect` singular, no 1.21.11 `visualize_*`
+  renderers); the status is still `inF3` and there is no `DataFixers`
+  chain for the profile — the file is loaded straight through the
+  codec and saved without a `DataVersion` key. (E6 uncertain unit
+  d06ce5b7, resolved Dec 5, 2026; `debug_lines.rs` already had the
+  merged looking-at arms.)
 - `furnace.rs`: canBurn needs room for one more item only
   (`getCount() >= getMaxStackSize()`), burn grows the output by one
   (`grow(1)`), serverTick resets the timer when the ingredient has

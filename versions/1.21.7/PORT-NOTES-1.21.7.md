@@ -3123,3 +3123,49 @@ errors, all fixed by `ae41fa35`:
 Local proof after the fixes: the loot and router tests pass in a fresh
 1.21.7 assembly, and the full cargo check is 0 errors (check 10; the
 466 warnings are pre-existing). CI re-dispatched on the new docs head.
+
+## E6 uncertain units, resolved (Dec 5, 2026)
+
+Worker U2, branch `e6-uncertain-u2` — the 4 units, each jar-verified
+against the 1.21.7 server-named jar (data version 4438):
+
+- **Item 35 (413accbc, `items.rs`) — ported via inheritance.** 1.21.7
+  has no own overlay copy of `game/commands/items.rs`; it takes the
+  1.21.9 overlay's fixed copy, and 1.21.7's `ItemInput.createItemStack`
+  is the same construct + `applyComponents` + overstack check with no
+  `validateStrict` call (0 "validate" references in the class), so the
+  strict-validation removal is correct here.
+- **Item 102 (e7e99fb1, `furnace.rs`) — ported.** `canBurn` has no
+  `iadd` (room-for-one via `getMaxStackSize`), `burn` grows with
+  `grow(1)`, and `serverTick`'s recipe-null path flows into the
+  `cookingTimer = 0` write; all three are bytecode-identical across
+  all six E6 versions, and the 26.1 control jar differs on all three.
+- **Item 168 (d06ce5b7, debug-entries registry) — not-applicable.**
+  1.21.7 has no `DebugScreenEntries` system (no class, no entry-id
+  strings in the named client jar); the tree keeps its own overlay
+  copies of `debug_entries.rs` / `game/debug_lines.rs` with the
+  45-entry roster + split arms, modelling the pre-registry F3. The
+  1.21.11 39-entry roster and datafix cutoff do not apply. (Flag:
+  the 1.21.5–1.21.8 trees still carry this 26.x-form debug-entries
+  module modelling a system vanilla lacks there — a pre-existing gap,
+  out of scope for this unit; 1.21.8 already replaced it with
+  hardcoded F3 entries.)
+- **Item 98 (01a11e2d, `component.rs`) — not-applicable.** The
+  `ObjectContents` class is absent from 1.21.7; the tree's own
+  `component.rs` overlay keeps the `inline_object` fallback read,
+  which the 1.21.9/1.21.10 removal does not cover.
+
+Side effect of the item-102 extract, kept as its own commit: 13
+overlay copies byte-identical to the parent chain were pruned
+(`choice.rs`, `block_entity_render_fixture.rs`,
+`native_client_services.rs`, `remote_mob_data.rs`, `screen_info.rs`,
+`win.rs`, `wind.rs`, `world_primitives.rs`, `fox.rs`, `goat.rs`,
+`hostile.rs`, `net.rs`, `create_world.rs` — each diffed against a
+freshly assembled 1.21.8 tree, all identical). The same extract
+also rewrote `.deletions` and dropped the three sculk-asset lines;
+that was wrong (extract's deletions computation filters `_ignored()`
+paths, and `assets/` is ignored, so it can never emit them — yet
+the lines are intentional: the 1.21.7 launcher removed the Sculk
+partner ad, and without them a fresh assembly copies the assets
+back from commons). Restored in a follow-up commit; a fresh
+1.21.7 assembly is byte-identical to the pre-extract tree.
