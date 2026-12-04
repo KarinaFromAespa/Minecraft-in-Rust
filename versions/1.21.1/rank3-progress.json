@@ -1,5 +1,10 @@
 {
  "batch": 1,
  "items": {
+  "430": {
+   "evidence": "No-change (DecoratedPotBlock, 13 methods, javap -p/-c on both named jars): all diffs are global 1.21.2 API refactors with identical pot logic \u2014 HORIZONTAL_FACING DirectionProperty->EnumProperty<Direction>; updateShape 6-arg LevelAccessor form -> 8-arg LevelReader/ScheduledTickAccess form, body identical (water tick + super); useItemOn ItemInteractionResult->InteractionResult with 1:1 constant renames; useWithoutItem body identical; getDrops LootContextParam->ContextKey; onProjectileHit !isClientSide -> instanceof ServerLevel (equivalent). Rust use_decorated_pot matches 1.21.1 line by line (insert wobble POSITIVE, ITEM_USED stat, consumeAndReturn(1), pitch 0.7+0.5*count/max, DUST_PLUME x7, BLOCK_CHANGE, SUCCESS; fail path insert_fail sound, wobble NEGATIVE; useWithoutItem does not remove the item \u2014 matches); assembled decorated_pot.rs byte-identical to commons, no 1.21.1/1.21.2 overlay. No pinning tests (no delta to pin).",
+   "module": "crates/horizon-client/src/game/decorated_pot.rs",
+   "verdict": "no-change"
+  }
  }
 }
