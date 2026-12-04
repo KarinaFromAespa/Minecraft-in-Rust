@@ -130,11 +130,13 @@ fn write_mob_leash_tag(
 }
 
 impl Game<'_> {
-    /// `LeashFenceKnotEntity.getOrCreateKnot` → `createKnot`: the first lead
-    /// tied to a fence makes its knot, a real entity with its own id (the
-    /// shared `Entity.id` counter) and UUID, whether or not anyone tracks
-    /// it. A fence that already has one keeps it — in 1.21.5 a knot outlives
-    /// its last lead, so a re-tie reuses the same entity.
+    /// `LeashFenceKnotEntity.getOrCreateKnot`: the first lead tied to a
+    /// fence makes its knot, a real entity with its own id (the shared
+    /// `Entity.id` counter) and UUID, whether or not anyone tracks it. A
+    /// fence that already has one keeps it — in 1.21.5 a knot outlives
+    /// its last lead, so a re-tie reuses the same entity. (26.1 split the
+    /// scan and the creation into `getKnot` / `createKnot`; 1.21.5 inlines
+    /// both into `getOrCreateKnot`.)
     pub(super) fn tie_knot(&mut self, fence: [i32; 3]) {
         if self.knot_ids.contains_key(&fence) {
             return;
@@ -213,7 +215,11 @@ impl Game<'_> {
     /// from `LeadItem.bindPlayerMobs`).
     pub(super) fn player_leashed(&self, fence: [i32; 3]) -> Vec<usize> {
         let acting = self.acting_uuid();
-        let (fx, fy, fz) = (f64::from(fence[0]), f64::from(fence[1]), f64::from(fence[2]));
+        let (fx, fy, fz) = (
+            f64::from(fence[0]),
+            f64::from(fence[1]),
+            f64::from(fence[2]),
+        );
         (0..self.mobs.len())
             .filter(|&i| {
                 let m = &self.mobs[i];
@@ -515,10 +521,7 @@ impl Game<'_> {
             }
         }
         if removed {
-            self.lead_game_event(
-                "minecraft:block_attach",
-                [knot.x, knot.y - 0.25, knot.z],
-            );
+            self.lead_game_event("minecraft:block_attach", [knot.x, knot.y - 0.25, knot.z]);
         }
         self.swing_arm();
         true
@@ -684,7 +687,7 @@ impl Game<'_> {
         let Some(model) = self.entity_models.leash_knot.as_ref() else {
             return;
         };
-        let Some(r) = atlas.sprites.get("entity/lead_knot/lead_knot").copied() else {
+        let Some(r) = atlas.sprites.get("entity/lead_knot").copied() else {
             return;
         };
         for p in knots {
@@ -861,7 +864,7 @@ mod rope_hold_tests {
     }
 
     #[test]
-    fn legacy_singleplayer_uuid_leash_restores_to_integrated_owner() {
+    fn legacy_offline_uuid_leash_restores_to_integrated_owner() {
         let level_player_uuid = uuid_ints(offline_uuid("Player"));
         let owner_uuid = uuid_ints(offline_uuid("Player46606"));
 
@@ -874,7 +877,7 @@ mod rope_hold_tests {
             |_| None,
             |_| None,
         )
-        .expect("restored legacy singleplayer leash");
+        .expect("restored legacy offline leash");
         assert_eq!(holder, Holder::Player);
         assert_eq!(restored_player, Some(owner_uuid));
         assert!(held_by_acting_player(

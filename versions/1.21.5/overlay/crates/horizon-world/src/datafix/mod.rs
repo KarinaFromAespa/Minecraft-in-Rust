@@ -382,27 +382,25 @@ pub fn saved_data_type(relative: &str) -> Option<Ty> {
     {
         return Some(Ty::SavedMapData);
     }
+    // Only the types 1.21.5's DataFixTypes defines (javap on the 1.21.5
+    // named jar): the other saved-data files (custom boss events, world
+    // border, game rules, dragon fight, wandering trader, weather,
+    // scheduled events, stopwatches, world clocks) are read through their
+    // codecs with no data fix in 1.21.5, so they are left untouched.
+    // 1.21.5 keeps world_gen_settings — its DataFixTypes has
+    // WORLD_GEN_SETTINGS, which 1.21.11's does not.
     Some(match name {
-        "minecraft/custom_boss_events" => Ty::SavedCustomBossEvents,
         // 1.21.5's `ScoreboardSaveData` type id is "scoreboard", flat
         // under `data/`; the namespaced form is 26.x's (the 4772 file fix
         // moves it). The old layout's flat file is upgraded in place.
         "scoreboard" | "minecraft/scoreboard" => Ty::SavedScoreboard,
-        // 1.21.5's `ForcedChunksSavedData` FILE_ID is "chunks", flat under
+        // 1.21.5's `TicketStorage` type id is "chunks", flat under
         // `data/`; the namespaced form is 26.x's.
         "chunks" | "minecraft/chunk_tickets" => Ty::SavedTickets,
-        "minecraft/world_border" => Ty::SavedWorldBorder,
-        "minecraft/game_rules" => Ty::SavedGameRules,
-        "minecraft/ender_dragon_fight" => Ty::SavedEnderDragonFight,
-        "minecraft/wandering_trader" => Ty::SavedWanderingTrader,
         "minecraft/maps/last_id" => Ty::SavedMapIndex,
-        "minecraft/weather" => Ty::SavedWeather,
-        "minecraft/scheduled_events" => Ty::SavedScheduledEvents,
         "minecraft/world_gen_settings" => Ty::SavedWorldGenSettings,
         "minecraft/random_sequences" => Ty::SavedRandomSequences,
-        "minecraft/stopwatches" => Ty::SavedStopwatches,
         "minecraft/raids" => Ty::SavedRaids,
-        "minecraft/world_clocks" => Ty::SavedWorldClocks,
         _ => return None,
     })
 }

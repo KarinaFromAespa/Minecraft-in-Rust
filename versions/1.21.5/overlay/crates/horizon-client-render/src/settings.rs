@@ -869,9 +869,8 @@ pub enum Opt {
     InGameNotification,
     SharePresence,
     DirectionalAudio,
-    /// `Options.exclusiveFullscreen`.
-    ExclusiveFullscreen,
-    /// VideoSettingsScreen's "Exclusive Fullscreen Mode": the monitor's mode to take.
+    /// VideoSettingsScreen's fullscreen-resolution row: the monitor's mode
+    /// fullscreen takes (`options.fullscreen.resolution`).
     ExclusiveMode,
     /// `Options.preferredGraphicsBackend`.
     GraphicsBackend,

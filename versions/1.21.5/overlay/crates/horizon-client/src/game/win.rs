@@ -75,10 +75,7 @@ impl Game<'_> {
                 .map_or([0.0; 4], |r| [r.u0, r.v0, r.u1 - r.u0, r.v1 - r.v0])
         };
         let fill = EndPortalFill {
-            sprites: [
-                sprite("environment/end_sky"),
-                sprite("entity/end_portal/end_portal"),
-            ],
+            sprites: [sprite("environment/end_sky"), sprite("entity/end_portal")],
             game_time: (self.world.game_time % 24000) as f32 / 24000.0,
         };
         win.screen.draw(batch, &self.gui.atlas, delta_ticks, fill);
