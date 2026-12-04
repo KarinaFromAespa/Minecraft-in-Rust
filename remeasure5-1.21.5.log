@@ -1,0 +1,206 @@
+19682d1a item None hunks 2 {'already-fixed': 2}
+a3a429f4:banner.rs item None hunks 1 {'already-fixed': 1}
+a3a429f4:test_locate.rs item None hunks 3 {'no-signal': 1, 'already-fixed': 2}
+a3a429f4:test_instances.rs item None hunks 9 {'applies': 8, 'no-signal': 1}
+a3a429f4:frog.rs item None hunks 1 {'already-fixed': 1}
+a3a429f4:items.rs item None hunks 1 {'applies': 1}
+ec0938d4:equine.rs item None hunks 4 {'applies': 4}
+3893f208:llama.rs item None hunks 1 {'already-fixed': 1}
+336b4355:game.rs item None hunks 3 {'no-signal': 1, 'applies': 2}
+336b4355:feature_catalog.rs item None hunks 1 {'already-fixed': 1}
+336b4355:spike.rs item None hunks 0 {}
+657b693f:breeze.rs item None hunks 1 {'applies': 1}
+657b693f:parrot.rs item None hunks 2 {'applies': 2}
+657b693f:strider.rs item None hunks 1 {'applies': 1}
+3310abc4:disk.rs item None hunks 3 {'already-fixed': 1, 'differs': 2}
+1642030d:species.rs item None hunks 1 {'applies': 1}
+bd113126 item 11 hunks 15 {'no-signal': 6, 'applies': 9}
+68844b1b item 14 hunks 54 {'applies': 16, 'no-signal': 16, 'already-fixed': 22}
+60a0647f item 19 hunks 2 {'already-fixed': 2}
+1658ecf4 item 23 hunks 109 {'applies': 72, 'already-fixed': 16, 'differs': 8, 'no-signal': 13}
+d655b9ee item 29 hunks 2 {'already-fixed': 2}
+3f61d2b1 item 34 hunks 4 {'already-fixed': 3, 'applies': 1}
+8ecd9e10 item 44 hunks 23 {'applies': 22, 'no-signal': 1}
+673e062c item 49 hunks 3 {'applies': 3}
+600af935 item 54 hunks 21 {'applies': 16, 'no-signal': 3, 'already-fixed': 2}
+095135da item 59 hunks 7 {'already-fixed': 7}
+9d3d455c item 65 hunks 2 {'already-fixed': 2}
+b263d7f4 item 69 hunks 30 {'applies': 16, 'no-signal': 6, 'already-fixed': 6, 'differs': 2}
+f03daadc item 80 hunks 2 {'no-signal': 1, 'already-fixed': 1}
+126996d2 item 86 hunks 4 {'applies': 4}
+f9557236 item 94 hunks 12 {'applies': 2, 'already-fixed': 10}
+dd3c920a item 99 hunks 2 {'already-fixed': 2}
+cd92e031 item 107 hunks 8 {'applies': 5, 'no-signal': 1, 'already-fixed': 2}
+1d807ee2 item 115 hunks 6 {'applies': 2, 'already-fixed': 3, 'no-signal': 1}
+83456f28 item 122 hunks 5 {'applies': 5}
+a80c3484 item 127 hunks 4 {'already-fixed': 3, 'no-signal': 1}
+e392a1fe item 131 hunks 2 {'already-fixed': 2}
+41b8fa47 item 143 hunks 19 {'already-fixed': 18, 'applies': 1}
+9107b6f0 item 151 hunks 5 {'no-signal': 3, 'applies': 1, 'differs': 1}
+e4a2d0c1 item 157 hunks 2 {'applies': 2}
+5b1f3f2a item 167 hunks 3 {'applies': 1, 'already-fixed': 2}
+fbb063b6 item 173 hunks 5 {'applies': 2, 'differs': 2, 'no-signal': 1}
+9f62a652 item 186 hunks 4 {'applies': 1, 'already-fixed': 3}
+f3a2d795 item 220 hunks 7 {'already-fixed': 2, 'no-signal': 5}
+9be0c2a5 item 248 hunks 7 {'already-fixed': 7}
+ddb21158 item 272 hunks 5 {'no-signal': 3, 'already-fixed': 2}
+149b768e item 307 hunks 1 {'applies': 1}
+a819cc0c item 509 hunks 3 {'already-fixed': 3}
+2661c4c4 item 523 hunks 10 {'no-signal': 3, 'already-fixed': 7}
+d8465974 item 541 hunks 1 {'applies': 1}
+cfc00949 item 614 hunks 8 {'no-signal': 6, 'already-fixed': 2}
+88b1ff97 item 726 hunks 16 {'already-fixed': 15, 'applies': 1}
+2b1a914e item 9 hunks 19 {'differs': 12, 'already-fixed': 4, 'no-signal': 2, 'applies': 1}
+a3a429f4:item_model.rs item None hunks 20 {'applies': 19, 'no-signal': 1}
+a3a429f4:particle_type.rs item None hunks 1 {'no-signal': 1}
+a3a429f4:creatures.rs item None hunks 1 {'applies': 1}
+a3a429f4:save.rs item None hunks 2 {'applies': 2}
+a3a429f4:generator_decoration.rs item None hunks 2 {'already-fixed': 2}
+ec0938d4:finalize.rs item None hunks 1 {'differs': 1}
+3893f208:render.rs item None hunks 3 {'applies': 3}
+336b4355:horizon-client/src/item_render/special.rs item None hunks 7 {'applies': 6, 'no-signal': 1}
+336b4355:feature_graph.rs item None hunks 11 {'no-signal': 5, 'already-fixed': 6}
+e02e3b51:data.rs item None hunks 3 {'already-fixed': 1, 'no-signal': 2}
+657b693f:creaking.rs item None hunks 1 {'applies': 1}
+657b693f:hostile.rs item None hunks 3 {'applies': 3}
+657b693f:path.rs item None hunks 9 {'already-fixed': 9}
+657b693f:warden.rs item None hunks 1 {'applies': 1}
+657b693f:worldgen.rs item None hunks 3 {'already-fixed': 3}
+3310abc4:state_provider.rs item None hunks 8 {'no-signal': 2, 'already-fixed': 6}
+a576c2ec:nav.rs item None hunks 2 {'applies': 2}
+8fab09a9 item 11 hunks 16 {'applies': 7, 'no-signal': 5, 'already-fixed': 4}
+91c3505a item 11 hunks 62 {'applies': 45, 'already-fixed': 2, 'differs': 7, 'no-signal': 8}
+6c1a97d4 item 24 hunks 86 {'already-fixed': 18, 'applies': 61, 'differs': 3, 'no-signal': 4}
+2a8bdfe3 item 27 hunks 33 {'already-fixed': 28, 'differs': 2, 'no-signal': 3}
+eb596593 item 30 hunks 18 {'differs': 5, 'applies': 6, 'no-signal': 7}
+c7bbc7e1 item 41 hunks 5 {'applies': 1, 'already-fixed': 4}
+548e6031 item 46 hunks 16 {'applies': 12, 'already-fixed': 4}
+47a000c5 item 51 hunks 2 {'already-fixed': 2}
+519e01b7 item 55 hunks 7 {'already-fixed': 4, 'no-signal': 1, 'applies': 2}
+0d2fd182 item 61 hunks 6 {'no-signal': 5, 'applies': 1}
+e6c46123 item 66 hunks 6 {'applies': 6}
+bc1376f6 item 71 hunks 13 {'applies': 6, 'already-fixed': 2, 'no-signal': 4, 'differs': 1}
+314c6143 item 81 hunks 10 {'applies': 9, 'already-fixed': 1}
+0f75c534 item 87 hunks 6 {'differs': 1, 'applies': 4, 'file-absent': 1}
+df81048c item 95 hunks 23 {'already-fixed': 17, 'applies': 4, 'no-signal': 2}
+b185e413 item 109 hunks 6 {'applies': 2, 'no-signal': 2, 'already-fixed': 2}
+0a2c8535 item 118 hunks 27 {'no-signal': 20, 'applies': 5, 'already-fixed': 2}
+6db117c1 item 124 hunks 5 {'applies': 4, 'no-signal': 1}
+9c4f39b6 item 128 hunks 4 {'applies': 1, 'already-fixed': 2, 'no-signal': 1}
+a28a24b1 item 134 hunks 13 {'already-fixed': 13}
+381dfc00 item 145 hunks 2 {'differs': 1, 'applies': 1}
+c1d68d5d item 152 hunks 3 {'applies': 1, 'already-fixed': 1, 'no-signal': 1}
+83e900d6 item 158 hunks 23 {'already-fixed': 17, 'no-signal': 4, 'differs': 2}
+227dead1 item 175 hunks 2 {'no-signal': 2}
+1e676c52 item 193 hunks 3 {'no-signal': 1, 'already-fixed': 2}
+1b14542c item 229 hunks 2 {'already-fixed': 2}
+c3be3b6c item 288 hunks 5 {'applies': 3, 'differs': 1, 'no-signal': 1}
+8fd80fe2 item 510 hunks 7 {'no-signal': 1, 'applies': 6}
+06620d7d item 533 hunks 4 {'already-fixed': 4}
+77f9fc05 item 544 hunks 5 {'differs': 1, 'already-fixed': 4}
+102062c2 item 622 hunks 1 {'already-fixed': 1}
+a3a429f4:foreign.rs item None hunks 5 {'already-fixed': 2, 'no-signal': 3}
+a3a429f4:particles.rs item None hunks 5 {'no-signal': 3, 'applies': 2}
+a3a429f4:cauldron.rs item None hunks 1 {'already-fixed': 1}
+a3a429f4:game_tests.rs item None hunks 3 {'applies': 3}
+a3a429f4:ai.rs item None hunks 2 {'applies': 2}
+ec0938d4:mounts.rs item None hunks 1 {'applies': 1}
+ec0938d4:living.rs item None hunks 1 {'applies': 1}
+3893f208:species.rs item None hunks 3 {'applies': 3}
+336b4355:worldgen.rs item None hunks 3 {'already-fixed': 2, 'no-signal': 1}
+336b4355:ice_spike.rs item None hunks 1 {'already-fixed': 1}
+657b693f:ai.rs item None hunks 2 {'applies': 2}
+657b693f:data.rs item None hunks 1 {'applies': 1}
+657b693f:llama.rs item None hunks 2 {'already-fixed': 2}
+657b693f:rabbit.rs item None hunks 2 {'applies': 2}
+657b693f:density.rs item None hunks 2 {'no-signal': 1, 'applies': 1}
+3310abc4:noise.rs item None hunks 1 {'already-fixed': 1}
+8c041f66:species.rs item None hunks 1 {'applies': 1}
+048308de item 11 hunks 50 {'applies': 28, 'no-signal': 6, 'already-fixed': 15, 'differs': 1}
+b458e196 item 12 hunks 31 {'applies': 24, 'already-fixed': 5, 'differs': 2}
+6d1b8755 item 16 hunks 20 {'applies': 16, 'already-fixed': 3, 'differs': 1}
+7cc9f0ab item 21 hunks 43 {'already-fixed': 5, 'no-signal': 9, 'applies': 23, 'differs': 6}
+729557c8 item 25 hunks 41 {'applies': 37, 'no-signal': 2, 'differs': 2}
+b6d4a76a item 31 hunks 1 {'differs': 1}
+f0650bf1 item 37 hunks 8 {'already-fixed': 4, 'differs': 3, 'no-signal': 1}
+6fa8f170 item 42 hunks 206 {'no-signal': 177, 'already-fixed': 6, 'differs': 1, 'applies': 22}
+41f3ffa5 item 47 hunks 10 {'differs': 2, 'applies': 7, 'no-signal': 1}
+d8a95890 item 52 hunks 9 {'already-fixed': 7, 'no-signal': 1, 'applies': 1}
+e7c20ebc item 56 hunks 21 {'differs': 6, 'applies': 10, 'no-signal': 5}
+5af38d04 item 62 hunks 5 {'differs': 1, 'no-signal': 2, 'already-fixed': 2}
+64b3cdcf item 67 hunks 9 {'applies': 9}
+8bcaf911 item 90 hunks 2 {'applies': 1, 'no-signal': 1}
+9f26398e item 97 hunks 8 {'differs': 1, 'no-signal': 5, 'already-fixed': 2}
+74750721 item 104 hunks 8 {'already-fixed': 8}
+130a8de8 item 112 hunks 3 {'applies': 1, 'no-signal': 1, 'already-fixed': 1}
+15a852e4 item 125 hunks 4 {'no-signal': 2, 'applies': 2}
+6991a20d item 129 hunks 3 {'no-signal': 1, 'already-fixed': 2}
+87e33f94 item 136 hunks 4 {'already-fixed': 3, 'no-signal': 1}
+3d8da36f item 147 hunks 9 {'applies': 9}
+cceba53f item 153 hunks 7 {'applies': 1, 'differs': 4, 'already-fixed': 1, 'no-signal': 1}
+6e61ec5f item 160 hunks 10 {'applies': 3, 'already-fixed': 4, 'no-signal': 3}
+55f0190e item 169 hunks 3 {'no-signal': 3}
+9176c9c8 item 178 hunks 8 {'differs': 4, 'already-fixed': 3, 'no-signal': 1}
+cde80ddb item 196 hunks 1 {'differs': 1}
+5f9ca524 item 230 hunks 2 {'differs': 1, 'no-signal': 1}
+d8e76c87 item 267 hunks 3 {'no-signal': 2, 'applies': 1}
+8bb0d059 item 292 hunks 19 {'applies': 19}
+b1b6aab4 item 483 hunks 33 {'applies': 28, 'no-signal': 3, 'differs': 2}
+c5226517 item 519 hunks 3 {'applies': 3}
+0cea8b13 item 535 hunks 10 {'already-fixed': 5, 'differs': 4, 'no-signal': 1}
+b0b48d2f item 571 hunks 12 {'already-fixed': 10, 'differs': 2}
+36e0017a item 640 hunks 3 {'differs': 3}
+7bf968b3 item 779 hunks 1 {'applies': 1}
+29ea9a93 item None hunks 12 {'already-fixed': 8, 'differs': 3, 'no-signal': 1}
+9e92320d item 1 hunks 24 {'applies': 14, 'already-fixed': 4, 'no-signal': 3, 'differs': 3}
+a3a429f4:test_instance_block.rs item None hunks 2 {'differs': 1, 'already-fixed': 1}
+a3a429f4:structure_blocks.rs item None hunks 1 {'applies': 1}
+a3a429f4:aquatic.rs item None hunks 1 {'differs': 1}
+a3a429f4:args.rs item None hunks 1 {'applies': 1}
+a3a429f4:skip.rs item None hunks 2 {'no-signal': 1, 'already-fixed': 1}
+ec0938d4:ai.rs item None hunks 2 {'applies': 2}
+3893f208:command_storage.rs item None hunks 3 {'already-fixed': 3}
+336b4355:horizon-assets/src/item_model/special.rs item None hunks 8 {'applies': 8}
+336b4355:block_blob.rs item None hunks 2 {'already-fixed': 2}
+336b4355:random_patch.rs item None hunks 1 {'already-fixed': 1}
+657b693f:bee.rs item None hunks 1 {'applies': 1}
+657b693f:fox.rs item None hunks 2 {'already-fixed': 2}
+657b693f:nav.rs item None hunks 1 {'applies': 1}
+657b693f:sniffer.rs item None hunks 1 {'applies': 1}
+657b693f:seeded.rs item None hunks 1 {'already-fixed': 1}
+3310abc4:json.rs item None hunks 2 {'already-fixed': 2}
+2e1d3532 item 11 hunks 3 {'already-fixed': 3}
+fcfc9094 item 13 hunks 11 {'applies': 8, 'no-signal': 2, 'differs': 1}
+e9feb4d7 item 17 hunks 22 {'already-fixed': 3, 'differs': 4, 'applies': 14, 'no-signal': 1}
+3418c47f item 22 hunks 33 {'applies': 8, 'no-signal': 6, 'already-fixed': 19}
+5006a736 item 26 hunks 46 {'applies': 23, 'already-fixed': 15, 'no-signal': 8}
+5f790b10 item 28 hunks 7 {'already-fixed': 1, 'applies': 5, 'no-signal': 1}
+70228bd3 item 33 hunks 6 {'already-fixed': 5, 'applies': 1}
+eaf77a3a item 38 hunks 10 {'no-signal': 6, 'applies': 2, 'differs': 2}
+9f0ce9b3 item 43 hunks 21 {'no-signal': 5, 'applies': 13, 'differs': 1, 'already-fixed': 2}
+a0e9df12 item 48 hunks 21 {'applies': 17, 'differs': 1, 'already-fixed': 3}
+2494fbef item 53 hunks 9 {'applies': 4, 'already-fixed': 5}
+b90d2c8f item 57 hunks 9 {'already-fixed': 9}
+6ec7b4f7 item 64 hunks 4 {'applies': 3, 'no-signal': 1}
+2420a909 item 68 hunks 7 {'applies': 3, 'already-fixed': 2, 'no-signal': 2}
+d2efb726 item 79 hunks 8 {'no-signal': 1, 'applies': 7}
+f9950f62 item 85 hunks 5 {'already-fixed': 5}
+9c02e55f item 105 hunks 2 {'already-fixed': 1, 'no-signal': 1}
+a34ff6a8 item 114 hunks 7 {'applies': 2, 'already-fixed': 4, 'no-signal': 1}
+b83382d1 item 121 hunks 8 {'already-fixed': 8}
+19f3b10b item 130 hunks 6 {'applies': 4, 'no-signal': 1, 'already-fixed': 1}
+b6e32542 item 137 hunks 6 {'differs': 2, 'applies': 3, 'no-signal': 1}
+1ab73a7d item 148 hunks 13 {'differs': 2, 'already-fixed': 10, 'applies': 1}
+70fa3d3c item 166 hunks 4 {'already-fixed': 4}
+8bdc182b item 171 hunks 17 {'no-signal': 6, 'applies': 3, 'already-fixed': 8}
+2dbc7977 item 182 hunks 5 {'no-signal': 2, 'applies': 3}
+6e694860 item 197 hunks 4 {'differs': 3, 'no-signal': 1}
+d4dbd579 item 212 hunks 8 {'applies': 7, 'differs': 1}
+2743d996 item 232 hunks 14 {'applies': 11, 'differs': 2, 'no-signal': 1}
+8305aaa9 item 520 hunks 2 {'already-fixed': 2}
+a2f16af9 item 538 hunks 2 {'already-fixed': 2}
+6e1af8a2 item 572 hunks 3 {'no-signal': 2, 'differs': 1}
+b4932ef6 item 666 hunks 3 {'already-fixed': 3}
+a51665f6 item 798 hunks 3 {'applies': 3}
+trees-56e86819 item None hunks 4 {'no-signal': 2, 'already-fixed': 2}
+wrote remeasure5-1.21.5.json: 205 units
