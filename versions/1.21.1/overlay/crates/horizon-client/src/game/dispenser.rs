@@ -444,6 +444,23 @@ impl Game<'_> {
             c[2] + scale * f64::from(s[2]) + offset[2],
         )
     }
+    /// `FireworkRocketItem.getEntityPokingOutOfBlockPos` (1.21.1): the rocket
+    /// pokes out of the dispenser's face by its own half-size, so it starts
+    /// `0.50001 - 0.25 / 2` out along the face and a half-height lower.
+    /// 1.21.2's `getEntityJustOutsideOfBlockPos` drops the half-size and
+    /// puts it a full `0.50001` out instead.
+    fn firework_dispense_position(pos: Pos, facing: Direction) -> Vec3 {
+        let s = step(facing);
+        let c = Self::center(pos);
+        // EntityType.FIREWORK_ROCKET is 0.25 wide and 0.25 high.
+        let half = 0.125;
+        let out = 0.500_009_999_999_747_4 - half;
+        Vec3::new(
+            c[0] + f64::from(s[0]) * out,
+            c[1] + (f64::from(s[1]) * out - half),
+            c[2] + f64::from(s[2]) * out,
+        )
+    }
     /// `DefaultDispenseItemBehavior.spawnItem` at `getDispensePosition`.
     pub(super) fn spawn_dispensed(
         &mut self,
@@ -1057,7 +1074,7 @@ impl Game<'_> {
         // ProjectileItem.DispenseConfig per item: position, uncertainty, power, event.
         let (at, uncertainty, power, event) = match item.as_str() {
             "minecraft:firework_rocket" => (
-                Self::dispense_position(pos, facing, 0.500_009_999_999_747_4, [0.0; 3]),
+                Self::firework_dispense_position(pos, facing),
                 1.0,
                 0.5,
                 1004,
@@ -2437,5 +2454,32 @@ mod tests {
             );
         }
         assert!(mob_can_use_slot(&mob(Species::Horse), Slot::Body));
+    }
+
+    /// 1.21.1 `FireworkRocketItem.getEntityPokingOutOfBlockPos`: a rocket
+    /// dispensed from (10, 64, -3) pokes out of the face by its own
+    /// half-size — `0.50001 - 0.25 / 2` along the face and a half-height
+    /// lower — not the full `0.50001` out that 1.21.2's
+    /// `getEntityJustOutsideOfBlockPos` uses. The expected values are the
+    /// vanilla formula evaluated by hand, not this helper's output.
+    #[test]
+    fn a_dispensed_rocket_pokes_out_by_its_own_half_size() {
+        let pos = (10, 64, -3);
+        assert_eq!(
+            Game::firework_dispense_position(pos, Direction::East),
+            Vec3::new(10.875_009_999_999_747, 64.375, -2.5)
+        );
+        assert_eq!(
+            Game::firework_dispense_position(pos, Direction::Up),
+            Vec3::new(10.5, 64.750_009_999_999_75, -2.5)
+        );
+        assert_eq!(
+            Game::firework_dispense_position(pos, Direction::Down),
+            Vec3::new(10.5, 63.999_990_000_000_25, -2.5)
+        );
+        assert_eq!(
+            Game::firework_dispense_position(pos, Direction::North),
+            Vec3::new(10.5, 64.375, -2.875_009_999_999_747_4)
+        );
     }
 }
