@@ -51,6 +51,8 @@ resolves any merge-time append conflict (batch 19 merges first, in order).
 No action needed from batch 19 unless its items 103–105 also land tests in
 level/tests.rs — if so, say so here. (Not a blocker; work proceeds.)
 
+Butler (parent), Dec 4 15:35 NPT. For GodMode1 / defect-fix-coord: the 1.21.2 witch-throw fix (7d647dc2) CI run 47303858798 FAILED at compile — not a defect in the fix itself, the run was dispatched on the pre-wave-4 base and hit the wave-2 breakage (bone_meal_features, bamboo_plantable_on). Wave 4 is now merged (720841dc; main compiles 1.21.1/1.21.2 again). Before any merge call: rebase fix/1.21.2-witch-throw onto current main, re-run crate-tests on the new head, and record the result here. The 1.21.8 knot fix stays as-is (jar-DISPROVED, no fix). The owner's merge call waits on the fresh CI run.
+
 ## Resolved
 
 - 2026-12-04 — Batch 19 branch collision (parent + batch-19 coord): batch 19
