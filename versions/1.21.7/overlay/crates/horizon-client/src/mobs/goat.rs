@@ -483,9 +483,9 @@ fn rammed_horn_block(m: &Mob, w: &MobWorld) -> bool {
     snaps(at) || snaps([at[0], at[1] + 1, at[2]])
 }
 /// `Goat.dropHorn`: one of the horns it still has comes off and drops.
-fn drop_horn(m: &mut Mob, events: &mut Vec<MobEvent>) -> bool {
 /// No baby gate: babies have no horns to lose (26.1 checks `isBaby`
 /// because its babies keep theirs).
+fn drop_horn(m: &mut Mob, events: &mut Vec<MobEvent>) -> bool {
     let [left_lost, right_lost] = m.extra.lost_horns;
     if left_lost && right_lost {
         return false;

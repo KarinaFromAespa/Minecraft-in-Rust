@@ -1005,15 +1005,8 @@ impl Game<'_> {
     /// The spawn-egg behaviour registered for every `SpawnEggItem.eggs()`
     /// (one anonymous `DefaultDispenseItemBehavior` in 1.21.11; 26.1's
     /// named `SpawnEggItemBehavior`): spawn the type selected by the
-    /// stack's entity data. An egg without it stays in the dispenser
-    /// (`SpawnEggItem.getType` returns null; 26.1 dropped it as an item
-    /// through the default method instead).
-        if stack
-            .data()
-            .is_some_and(|data| data.other("!minecraft:entity_data").is_some())
-        {
-            return Ok((Some(stack), CLICK));
-        }
+    /// stack's entity data, or the egg's default type when it has none
+    /// (`SpawnEggItem.getType` falls back to `defaultType`, never null).
     fn dispense_spawn_egg(
         &mut self,
         pos: Pos,

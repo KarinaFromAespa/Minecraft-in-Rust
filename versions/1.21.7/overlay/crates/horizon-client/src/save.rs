@@ -3884,10 +3884,7 @@ fn world_gen_settings_tag(
             ),
         ]),
     };
-    write_saved_data(
-        dir,
-        "world_gen_settings",
-        Tag::compound([
+    Tag::compound([
             ("seed", Tag::Long(seed)),
             (
                 "generate_features",
@@ -3916,8 +3913,7 @@ fn world_gen_settings_tag(
                     ),
                 ]),
             ),
-        ]),
-    )
+        ])
 }
 /// `Player.addAdditionalSaveData`'s impulse state: the position the
 /// current impulse struck from (`current_explosion_impact_pos`, absent

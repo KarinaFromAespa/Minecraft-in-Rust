@@ -457,7 +457,7 @@ impl Game<'_> {
         let rotation = self.test_rotation(pos);
         Some(
             self.test_instance_at(pos)?
-                .structure_box([pos.0, pos.1, pos.2], rotation),
+                .structure_box([pos.0, pos.1, pos.2], 0, rotation),
         )
     }
 
@@ -554,7 +554,7 @@ impl Game<'_> {
             // removeEntities: `getTestBounds()`, the structure's box.
             self.discard_entities_in(aabb_of(&inner));
         }
-        let corner = block.start_corner(origin, rotation);
+        let corner = block.start_corner(origin, 0, rotation);
         let settings = TemplateSettings {
             mirror: Mirror::None,
             rotation,

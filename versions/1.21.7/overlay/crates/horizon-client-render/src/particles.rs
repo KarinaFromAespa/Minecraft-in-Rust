@@ -1108,12 +1108,6 @@ impl Particle {
                 let b = (b * b) * (b * b);
                 ((sky + (b * 15.0 * 16.0) as u32).min(240), block)
             }
-            Light::Bright240 => (0, 240),
-            Light::AgeEmissionSky4 => {
-                let b = self.age as f32 / self.lifetime as f32;
-                let b = (b * b) * (b * b);
-                ((sky + (b.clamp(0.0, 1.0) * 240.0) as u32).min(240), block)
-            }
             Light::MinBlock(level) => (sky, block.max(u32::from(level) * 16)),
             Light::Firefly => (
                 0,

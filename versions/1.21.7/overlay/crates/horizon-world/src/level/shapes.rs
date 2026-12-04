@@ -729,15 +729,6 @@ impl<L: LevelAccess + ?Sized> Sim<'_, L> {
                 self.schedule_tick(pos, block, 1);
                 state
             }
-            Class::SoulSand | Class::Magma => {
-                // `SoulSandBlock`/`MagmaBlock.updateShape`: water above
-                // schedules the 20-tick column check (`tick` then calls
-                // `BubbleColumnBlock.updateColumn` on the block above).
-                if dir == Direction::Up && b.is_block(nstate, n.water) {
-                    self.schedule_tick(pos, block, 20);
-                }
-                sup!()
-            }
             Class::Seagrass => {
                 let result = sup!();
                 if !b.is_air(result) {

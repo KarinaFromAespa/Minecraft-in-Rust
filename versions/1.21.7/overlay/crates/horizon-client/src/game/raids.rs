@@ -624,6 +624,10 @@ impl Game<'_> {
             })
             .collect();
         let mut raids = std::mem::take(&mut self.raiding.raids);
+        // `Raids.tick` draws from the level random; clone it out first —
+        // `Lvl` borrows `self`, so the game's random cannot be borrowed
+        // mutably for the same call — and write the advanced state back.
+        let mut random = self.world.random.clone();
         let actions = {
             let lvl = Lvl {
                 game: self,
@@ -631,8 +635,9 @@ impl Game<'_> {
                 centers: &centers,
             };
             let members = |id: i32| infos.get(&id).cloned().unwrap_or_default();
-            raids.tick(&lvl, self.ui.rules.bool("raids"), &members)
+            raids.tick(&lvl, &mut random, self.ui.rules.bool("raids"), &members)
         };
+        self.world.random = random;
         self.raiding.raids = raids;
         for (id, (old, _)) in old_states {
             if let Some(r) = self.raiding.raids.get(id)

@@ -1153,7 +1153,7 @@ impl Game<'_> {
     fn test_origin(&self, info: &Info) -> [i32; 3] {
         let rotation = self.test_rotation(info.pos);
         self.test_instance_at(info.pos).map_or([0; 3], |b| {
-            b.start_corner([info.pos.0, info.pos.1, info.pos.2], rotation)
+            b.start_corner([info.pos.0, info.pos.1, info.pos.2], 0, rotation)
         })
     }
 

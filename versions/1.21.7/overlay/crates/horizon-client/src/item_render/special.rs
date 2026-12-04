@@ -430,6 +430,10 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
         SpecialKind::ShulkerBox { openness, .. } => add("shulker_box", &shulker_pose(*openness)),
         SpecialKind::Shield => add("shield", &none),
         SpecialKind::Trident => add("trident", &none),
+        // 1.21.7 has no bell/book/end_cube special renderers (the jar has
+        // no such models; the variants survive only until 336b4355 removes
+        // them from the enum): nothing to measure.
+        SpecialKind::Bell | SpecialKind::Book { .. } | SpecialKind::EndCube { .. } => {}
     }
     out
 }
@@ -782,6 +786,9 @@ fn submit_inner(
                 }
             }
         }
+        // 1.21.7 has no bell/book/end_cube special renderers (see extents):
+        // nothing to draw.
+        SpecialKind::Bell | SpecialKind::Book { .. } | SpecialKind::EndCube { .. } => {}
     }
 }
 

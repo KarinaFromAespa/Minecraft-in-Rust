@@ -1860,6 +1860,10 @@ fn inactive(mut w: Widget) -> Widget {
     match &mut w.kind {
         WKind::Button { active, .. } | WKind::IconButton { active, .. } => *active = false,
         _ => {}
+    }
+    w
+}
+
 /// A 20x20 sprite button (`LockIconButton` is 20x20).
 fn icon_button(x: f32, y: f32, act: Act) -> Widget {
     Widget {
@@ -1871,9 +1875,6 @@ fn icon_button(x: f32, y: f32, act: Act) -> Widget {
         list: false,
         row: 0,
     }
-}
-    }
-    w
 }
 fn option_widget(s: &Settings, opt: Opt, x: f32, y: f32, w: f32) -> Widget {
     // OptionsSubScreen.addContents: the narrator button is active only while
@@ -5342,6 +5343,16 @@ impl OptionsUi {
                             self.focus_from_keyboard = false;
                             self.can_change_value = false;
                             events.extend(self.back(s));
+                        }
+                        Act::CycleDifficulty => {
+                            // CycleButton.onValueChange: the next difficulty,
+                            // shown at once and sent to the server.
+                            let next = (self.difficulty + 1) % 4;
+                            self.difficulty = next;
+                            events.push(Event::Difficulty(next));
+                        }
+                        Act::LockDifficulty => {
+                            self.difficulty_confirm = true;
                         }
                         Act::Cycle(opt) => {
                             events.extend(self.cycle_option(s, opt, shift, self.framebuffer));

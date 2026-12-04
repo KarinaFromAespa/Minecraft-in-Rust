@@ -271,6 +271,7 @@ pub enum Mode {
     Main,
     Select {
         worlds: Vec<WorldEntry>,
+        selected: Option<usize>,
     },
     Create {
         name: String,

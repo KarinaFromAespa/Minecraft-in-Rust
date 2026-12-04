@@ -484,7 +484,6 @@ impl Loading {
             self.fullscreen.apply(
                 &window,
                 self.settings.fullscreen,
-                self.settings.file.bool("exclusiveFullscreen"),
                 preferred,
                 false,
             );
