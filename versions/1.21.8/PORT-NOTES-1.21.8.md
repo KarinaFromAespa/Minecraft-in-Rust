@@ -8065,3 +8065,149 @@ still carries those variants, so it compiles — but vanilla 1.21.8 has no
 such particles (javap on `1.21.8-server-named.jar`: no MOB_GROWTH constants
 in `ParticleType`), so the variants are a port gap, harmless, left for a
 separate cleanup. (Same gap in 1.21.7.)
+
+## E6 re-base propagation, wave 6 (1.21.8) — Dec 4–5, 2026
+
+Scope: the 205 units from the Nov 22 triage
+(`docs/e6-rebase-triage.json`, `docs/E6-REBASE.md`). Remeasured Dec 4
+against a fresh assembled 1.21.8 tree (commit `a74fa920`, chain commons
+← 1.21.11 ← 1.21.10 ← 1.21.9 ← 1.21.8): already-fixed 53, applies 32,
+partial 26, differs 54, uncertain 39, no-signal 1. Item 93's foal-scale
+malus was NEVER propagated (it is an uncertain unit; the `-1.0`
+Horse/ZombieHorse ctor malus is a 1.21.11 addition). The 11 uncertain
+units are untouched — they come last, after wave 6.
+
+The fresh 1.21.8 tree did not compile on main before the wave — 9 errors,
+all jar-verified against the 1.21.8 server-game jar. Fixed in `cf98d7d3`:
+the 1.21.8 overlay `tick.rs` / `fluids.rs` were stale 26.x-form (1.21.8
+`BubbleColumnBlock` has `canExistIn`, no `canOccupy`; no
+`supports_chorus_flower`, `supports_chorus_plant`, or `grows_crops`
+block tags — 194 block tags, only `azalea_grows_on` matches; 1.21.7 and
+1.21.9 both use the new form), and the `args.rs` re-export now includes
+`ItemDefaults`. Correction recorded during the fix: `OnShelf` was never
+in the 1.21.8 `item_model.rs` — it is in commons (26.3) and is a 1.21.9
+addition; `ItemDisplayContext` has 9 constants in the 1.21.8 jar.
+
+Collection: five worker slices, 41 units each, all applied, plus the
+item_model port by a sixth worker, collected in three commits
+(`e719acd4` horizon-world, 20 files; `52679758` horizon-client, 129
+files; `f191d06f` render / assets / prepare / items / command, 31 files
+— 180 files, +32,101/−3,885). 209 files merged clean by three-way `git
+merge-file` against the remeasure base, 35 new files copied, 20 files
+with 41 hunks conflicted, all resolved by hand with jar or template
+evidence, never by taking a whole side blind. Audit
+(`~/workspace/mcir-work/w6-audit-report.md`): 36,203 of 36,309 worker-added
+lines present in the collected tip; the 106 missing are all dispositioned
+deliberate supersessions (Climb rename revert, ChatAbilities removal,
+particles / debug-overlay / finalize / save / datafix / dragon / test-doc
+versions, body_anim wholesale). The collect script missed three new files
+(they were untracked in the worker worktrees); all three were copied
+byte-identical into the overlay and verified with `diff`:
+`item_model/special.rs` (12 special-model types, no `CopperGolemStatue`),
+`horizon-prepare/src/survival.rs` (`FarmBlock` not `FarmlandBlock`,
+WitherRose hardcoded, no `supports_wither_rose` tag),
+`blockstate/choice.rs` (variant field is `particleIcon` in 1.21.8,
+`particleMaterial` in the parent layer's copy).
+
+Worker highlights (all six finished, 41/41, nothing committed by any
+worker; worktrees left standing for audit): w6 rewrote `item_model.rs`
+(+35/−122) with a new 1.21.8-overlay `special.rs`, 96 jar-derived
+DATA_COMPONENT_TYPES; w4 moved the dragon fight to level.dat
+`DragonFight` and the wandering-trader clock into level.dat, and fixed
+the bee.rs `DamageFire` → `DangerFire` silent wrong-variant bug (same
+bug as in the 1.21.9 overlay); w1 ported `functions.rs`
+`scheduled_event_tag` / `parse_scheduled_event` with a level.dat
+round-trip, and refused the `spike.rs` deletion (1.21.8 vanilla HAS
+`SpikeFeature`; the 1.21.9 overlay restored it after the wave-2
+deletion); w3 ported the WitherRose rule variant, spawn eggs as a
+registered dispenser arm, and the `peaks_and_valleys` + F3 density
+fallback in 1.21.8 form; w5 corrected the 1.21.8 cat/wolf entity-data
+indices (+1 vs the jars — see `docs/E6-REBASE.md` wave-6 findings) and
+ported Realms `fcfc9094` with 1.21.8 adaptation; w2 reversed the U20
+level.dat split, ported the U22 special recipes, and removed the U18
+lightmap (jar-verified 26.1-only).
+
+Conflict resolutions of note (all jar-verified): chat — take w5's later
+state throughout (1.21.8 `ChatComponent.addMessage` queues with NO
+visibility check; `GuiMessage` carries no `source` field; no
+`GuiMessageSource` class; `ChatAbilities` deleted); `save.rs` — w5's
+difficulty read with `rem_euclid(4)` WRAP (`PrimaryLevelData` has no
+`DifficultySettings` field) combined with w4's `DragonFight` +
+wandering-trader write-back and w1's `ImpulseSave` / `ScheduledEvents`;
+`datafix/mod.rs` — take w3's version wholesale (1.21.8 `DataFixTypes`
+has 21 constants, `WORLD_GEN_SETTINGS` present, no
+`SAVED_DATA_WORLD_BORDER`); `ClimbDangerPowderSnow` reverted to
+`ClimbOnTopOfPowderSnow` everywhere (1.21.8 has
+`ClimbOnTopOfPowderSnowGoal`, no `ClimbDangerPowderSnowGoal`); age-lock
+fns removed again after the cargo check failed (1.21.8 `AgeableMob` has
+no `isAgeLocked` / golden-dandelion methods; no `golden_dandelion` item
+in the 1.21.8 mappings — 26.x-only mechanic).
+
+Forced cargo checks on a fresh assembly of the collected tree (513
+files, 14 deletions): lib check round 4 (`w6-collected-check4.log`) **0
+errors, 0 warnings**; lib-test check round 3
+(`w6-collected-check-tests3.log`) EXIT 0, 0 errors, 1 warning — a
+bubble-column test fn that lost its `#[test]` in a merge-file combine.
+Fixed by restoring the attribute; targeted re-check
+(`w6-collected-check-tests4.log`) 0 warnings, and the test itself runs
+and passes (`w6-soulsand-test.log`: 1 passed). Fixes along the way, all
+in the 1.21.8 overlay: SpecialKind reshape (Chest `{texture, openness}`
+only, Banner `{color}` only, ShulkerBox `{texture, openness,
+orientation}`, no CopperGolemStatue); `dye_from_name` + `DYE_NAMES`
+added to the 1.21.8 overlay's `items.rs` (1.21.8 has no `minecraft:dye`
+component; colour is `DyeItem.dyeColor`); `mob_blocks.rs` missing `}`
+restored; both `remote_world_options_*` calls removed (no
+WorldOptionsScreen / RestrictionsScreen in 1.21.8 — both 26.x);
+`set_force_game_mode` removed (dead after w2 removed its only caller);
+`thumb_hovered` marked `#[cfg(test)]` (production caller waits on item
+248's cursor-plumbing backport); duplicate test fns in `survival.rs`
+removed; `chat_tests.rs` 6-arg `ChatScreen::new` form;
+`tint_tests.rs` copied from the 1.21.9 layer into the 1.21.8 overlay
+with `let mut layered` → `let layered`.
+
+Deliberately NOT propagated (jar evidence in each case): ChatAbilities /
+GuiMessageSource (no such classes in 1.21.8); the
+`ClimbDangerPowderSnow` rename (1.21.11-only); CopperGolemStatue (1.21.9
+addition); age-lock / golden dandelion (26.x-only); WorldOptionsScreen /
+RestrictionsScreen (26.x); `set_force_game_mode` (no caller once
+`management.rs` is deleted by `.deletions`); the draft chat system
+(jar-proven absent); `/fetchprofile` (no target in 1.21.8 —
+`FetchProfileCommand` exists in the 1.21.9 jar, not 1.21.8); the
+`spike.rs` deletion (1.21.8 vanilla has `SpikeFeature`); the biome
+hunks 1/4/5 (commons `mod_content_biomes.rs` writes content-mod spawns
+as `natural_mob_spawns` attributes in 26.3 `count` form —
+template gap, fix belongs in template/commons); item 93 (see above).
+
+CI round 1 (crate-tests 1.21.8, run `47411698379` on the docs head
+`f191d06f`): failure, 0 compile errors, 33 failing tests (suite totals
+2126/1, 1751/5, 2586/27). Main's 1.21.8 tree does not compile (baseline run
+`47413756403`: 35× E0599 + 21× E0609), so there is no test baseline; triage
+by causation (recorded in `~/workspace/mcir-work/w6-ci-round1-triage.md`):
+5 wave-caused — the crafting temp-dir race from the wave-added test, the
+toast test's 26.x-prefixed texture names, the pause test expecting Share to
+LAN in remote layouts, narrator ×2 stale expectations — fixed in `3672e1a5`;
+14 pre-existing in wave-touched files (dinnerbone, item_sync ×2, names,
+projectiles, save ×4, title ×5); 14 pre-existing in untouched files
+(datapack, dialog_screen, lan_particles, launch_api, tempban, lan
+advancements ×5, multiplayer ×2, realms, server_packs). Round 2 (run
+`47431100961` on `3672e1a5`): failure, 0 compile errors, 28 failing tests —
+exactly round 1 minus the 5 fixed, 0 new (suite totals unchanged: 2126/1,
+1751/4, 2586/23). The remaining 28 are the 1.21.8 line's pre-existing
+test-health debt, not a wave regression.
+
+Carried flags (not fixed here): `motion.rs:139` loads
+`minecraft:causes_suffocation`, which 1.21.8 does not have — same loader
+question already before the owner (treat version-absent tags as empty);
+same in `game/cushions.rs`. SoulSand `onPlace` arm in `hooks.rs` was
+partly closed by w5's item-68 arm (Magma arm is w1's item 23). Template
+gap: the 1.21.11 commit `cd92e031` orphans the commons
+`mod_content_biomes.rs` producer (1.21.11's biome.rs ignores the
+attributes it writes). Item 248's `request_cursor(PointingHand)` needs
+the cursor-plumbing backport as a separate candidate. The 1.21.9
+overlay's `entity_nbt.rs` reintroduced the `VillagerDataFinalized`
+write (item 186). FLAG for the parent: the live 1.21.8 version JSON sha1
+`592a04e0877cc3f7366d7b348fdd3caba7c73447` is NOT in the lock's
+`accepted_manifest_sha1` (lock has `7493ff7b…` + 3 others) — the version
+JSON was republished again after the Dec 4 lock fix; jars are
+byte-identical to the pinned sha1s, but the lock likely needs another
+accepted-sha1 append.
