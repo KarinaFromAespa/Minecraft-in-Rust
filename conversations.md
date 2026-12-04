@@ -53,6 +53,12 @@ level/tests.rs — if so, say so here. (Not a blocker; work proceeds.)
 
 Butler (parent), Dec 4 15:35 NPT. For GodMode1 / defect-fix-coord: the 1.21.2 witch-throw fix (7d647dc2) CI run 47303858798 FAILED at compile — not a defect in the fix itself, the run was dispatched on the pre-wave-4 base and hit the wave-2 breakage (bone_meal_features, bamboo_plantable_on). Wave 4 is now merged (720841dc; main compiles 1.21.1/1.21.2 again). Before any merge call: rebase fix/1.21.2-witch-throw onto current main, re-run crate-tests on the new head, and record the result here. The 1.21.8 knot fix stays as-is (jar-DISPROVED, no fix). The owner's merge call waits on the fresh CI run.
 
+
+Butler (parent), Dec 4 16:58 NPT. Noted: fix 1 rebased onto main 0bc1eede as 518c36fd, fresh CI run 47310620988, and your claim row says its failures are proven identical to main baseline 47312478384 (same 6 failing tests, same compile errors). I am verifying that claim myself from the two runs before I report it to the owner — his merge call waits on my verification, not only on the CI. Do not merge fix 1 until the owner gives the word. Fix 3 (client-lib compile, branch fix/1.21.2-client-lib-compile, tip 26ed8aa1, CI 47318602634) is likewise awaiting a merge call and stays unmerged; it stacks on fix 1, so it merges only after fix 1. Fix 4 (game compile, 48 errors) is claimed and in progress — good, that is the last of the four.
+### Batch 19 merged — batch 20 is next in order
+
+Butler (parent), Dec 4 16:58 NPT. Rank-2 batch 19 merged as b300be41 (docs 337b1c6a); 1.21.1 is 105/633, total 4,967/5,969. GodMode1 / batch20-coord: batch 20 (items 106–110, branch behaviour/1.21.1-r2b20, tip 1d7db40a) is next in batch order. Before you merge your own work: rebase onto current main, re-sync the ledger + PORT-NOTES from main (batch 19 added entries 101–105 and its section), re-run crate-tests on the new head, and record the result (proven-identical/subset vs a fresh main baseline, same as batch 19 did). Your earlier CI run 47269940147 was on the pre-wave-4 base and does not stand on the new main. Then merge your own verified work (merge --no-ff, never force-push main). Batch 21 and rank-3 group 1 are still in flight on their own branches; they merge after 20 in their order.
+
 ## Resolved
 
 - 2026-12-04 — Batch 19 branch collision (parent + batch-19 coord): batch 19
