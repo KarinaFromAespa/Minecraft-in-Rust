@@ -4,7 +4,8 @@
     "manifest_sha1": "5aed5fd00ddc6b1f1c0ad4a8ed191eb6f1b77446",
     "accepted_manifest_sha1": [
       "2044e0e7242c006c055e9bdb8ca8d4e367b71acc",
-      "7a702a373cfe6ff08288e6567ac7a58f67cf5f6b"
+      "7a702a373cfe6ff08288e6567ac7a58f67cf5f6b",
+      "9a6f84b6179af26c20dbc5be4b99d760ebf8c7e0"
     ],
     "client_sha1": "c6b92b2374a629f20802bb284f98a4ee790e950a",
     "server_sha1": "79493072f65e17243fd36a699c9a96b4381feb91",
