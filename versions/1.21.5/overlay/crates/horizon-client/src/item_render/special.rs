@@ -361,13 +361,6 @@ fn item_transform(kind: &SpecialKind) -> Mat4 {
                 * Mat4::from_scale(Vec3::new(-1.0, -1.0, 1.0))
         }
         SpecialKind::Chest { .. } | SpecialKind::DecoratedPot => Mat4::IDENTITY,
-        // 1.21.5-only leftover kinds (absent from 1.21.11's registry, so no
-        // inline transform exists for them): identity, so the item-path
-        // pose is unchanged. Bell is unreachable from decode; Book and
-        // EndCube still decode in this tree.
-        SpecialKind::Bell | SpecialKind::Book { .. } | SpecialKind::EndCube { .. } => {
-            Mat4::IDENTITY
-        }
     }
 }
 
@@ -406,18 +399,6 @@ pub(super) fn extents(renderer: &ItemRenderer, model: &SpecialModel) -> Vec<Vec3
         SpecialKind::ShulkerBox { openness, .. } => add("shulker_box", &shulker_pose(*openness)),
         SpecialKind::Shield => add("shield", &none),
         SpecialKind::Trident => add("trident", &none),
-        // 1.21.5-only leftover kinds, mirroring `submit_inner`: the bell
-        // and book layers, nothing for the end cube (it draws nothing).
-        SpecialKind::Bell => add("bell", &none),
-        SpecialKind::Book {
-            open_angle,
-            page1,
-            page2,
-        } => add(
-            "book",
-            &book_pose(open_angle * (PI / 180.0), *page1, *page2),
-        ),
-        SpecialKind::EndCube { .. } => {}
     }
     out
 }
