@@ -2305,8 +2305,6 @@ struct Game<'a> {
     focus_after_run: Option<bool>,
     /// Whether the window currently accepts input method events.
     ime_allowed: bool,
-    /// The candidate window's area last given to the window, in pixels.
-    ime_area: Option<[i32; 4]>,
     /// When the window lost focus, while it is still without
     /// (`Minecraft.lastActiveTime`: pausing waits 500 ms).
     focus_lost: Option<Instant>,
@@ -7314,6 +7312,17 @@ impl Game<'_> {
         // Particles (ParticleEngine.extract): camera-facing quads.
         self.mark_stage(out.len(), "PARTICLES");
         let world = &self.world;
+        // `Particle.getLightColor`: 1.21.7 returns 0 when the particle's
+        // chunk is not loaded; 26.x returns sky 15 (15728640).
+        // `World::light` keeps the 26.x fallback for its other callers,
+        // so the particle path guards it here.
+        let particle_light = |b: [i32; 3]| {
+            if world.loaded(b[0], b[2]) {
+                world.light(b[0], b[1], b[2])
+            } else {
+                0
+            }
+        };
         let particle_mode = self.settings.horizon.particle_culling;
         if particle_mode == horizon_client::graphics::ParticleCullingMode::Off {
             self.particles.render(
@@ -7321,7 +7330,7 @@ impl Game<'_> {
                 self.yaw,
                 self.pitch,
                 alpha as f32,
-                &|b| world.light(b[0], b[1], b[2]),
+                &particle_light,
                 &mut out,
             );
         } else {
@@ -7345,7 +7354,7 @@ impl Game<'_> {
                     true,
                     frustum.as_ref(),
                     &mut |min, max| particle_culling.hidden(min, max),
-                    &|b| world.light(b[0], b[1], b[2]),
+                    &particle_light,
                     &mut out,
                 );
             }
@@ -8967,6 +8976,10 @@ impl Game<'_> {
     /// Copy the live player and world state into the `Level` that gets saved.
     pub(super) fn sync_level(&mut self) {
         self.level.player_impulse_grace = self.player.as_ref().map(|p| p.impulse.reset_grace_time);
+        self.level.player_impulse = self
+            .player
+            .as_ref()
+            .map(|p| crate::save::ImpulseSave::from_impulse(&p.impulse));
         self.level.player_fall_particles = self
             .player
             .as_ref()
@@ -9686,7 +9699,6 @@ impl Game<'_> {
         pr.lap("pr_projection");
         // GUI hooks project against this frame's camera, including its bob/spin and FOV.
         let mut hud = horizon_client::spans::time("hud", || self.hud(size));
-        self.flush_ime(&mut hud);
         self.native_gui_render_post(&mut hud, self.ui.hide_gui, self.focused);
         self.resolve_inline_profiles(&hud.inline_profiles);
         pr.lap("pr_hud");
@@ -10105,18 +10117,6 @@ impl Game<'_> {
         {
             title.drop_file(path.clone());
         }
-        // GLFW never hands a field the keys an input method consumes: while a
-        // composition is open, and the Enter or Escape that ends it (winit on
-        // Windows still sends that one right after `Ime::Commit`).
-        if let WindowEvent::KeyboardInput {
-            event: key_event, ..
-        } = &event
-            && key_event.state == ElementState::Pressed
-            && self.text_field_focused()
-            && horizon_client::preedit::should_suppress_key()
-        {
-            return;
-        }
         // A character that comes with no key (Windows' Alt codes, `Alt` + digits on the numeric
         // keypad: a `WM_CHAR` after the Alt is released) reaches winit as a key event with no
         // physical key. GLFW's char callback types it in the focused text field (`charTyped`),
@@ -10471,13 +10471,8 @@ impl Game<'_> {
                     self.begin_closing_save(true)?;
                 }
                 // Input method composition: the committed text types like a key's text.
+                // (1.21.7 has no preedit overlay; the OS shows the composition.)
                 WindowEvent::Ime(winit::event::Ime::Commit(text)) => self.ime_commit(&text),
-                WindowEvent::Ime(winit::event::Ime::Preedit(text, cursor)) => {
-                    self.ime_preedit(&text, cursor)
-                }
-                WindowEvent::Ime(winit::event::Ime::Disabled) => {
-                    horizon_client::preedit::set_preedit(None)
-                }
                 WindowEvent::Resized(size) => {
                     if let Some(r) = &mut self.renderer {
                         r.resize(size.width, size.height);
@@ -11898,7 +11893,6 @@ impl<'a> Game<'a> {
             unclaimed_window: false,
             focus_after_run: None,
             ime_allowed: false,
-            ime_area: None,
             focus_lost: None,
             modifiers: winit::keyboard::ModifiersState::empty(),
             fullscreen: horizon_client::window::FullscreenState::new(false),
