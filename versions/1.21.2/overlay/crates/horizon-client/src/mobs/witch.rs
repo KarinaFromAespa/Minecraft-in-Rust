@@ -231,10 +231,14 @@ fn witch_attack(m: &mut Mob, who: Who, _power: f32, cx: &mut Cx) {
         Some(Who::Mob(m.id)),
     );
     // Splash potions throw with gravity 0.05.
+    // `Witch.performRangedAttack`: `shoot(..., 0.75F, 8.0F)` at any range —
+    // javap on the 1.21.2 named server jar loads only 0.75f before the shoot
+    // call, no 0.45 anywhere in the method. The slower throw at two blocks
+    // or less was never in 1.21.2.
     p.shoot(
         &mut crate::random_source::entity(),
         [xd, yd + dist * 0.2, zd],
-        if dist <= 2.0 { 0.45 } else { 0.75 },
+        0.75,
         8.0,
     );
     cx.events.push(MobEvent::Projectile(p));
@@ -470,5 +474,44 @@ mod tests {
                 def.species
             );
         }
+    }
+
+    /// `Witch.performRangedAttack` throws at 0.75 at any range: the slower
+    /// throw at two blocks or less was never in 1.21.2. The speed is the
+    /// `shoot` speed plus its inaccuracy draw, so the check is a band a
+    /// 0.45 throw cannot reach (0.45 tops out near 0.52; 0.75 bottoms out
+    /// near 0.65).
+    #[test]
+    fn a_witch_throws_at_close_range_with_full_velocity() {
+        use horizon_core::random::LegacyRandom;
+        let mut m = witch();
+        m.ai.target = Some(Who::Player);
+        assert!(
+            crate::mobs::world::with_test_world(&[], |w, _| {
+                let mut world = w.clone();
+                world.player = Some(crate::mobs::world::test_player(Vec3::new(1.0, 0.0, 0.0)));
+                let mut events = Vec::new();
+                let mut lr = LegacyRandom::new(0);
+                let mut cx = Cx {
+                    w: &world,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                witch_attack(&mut m, Who::Player, 1.0, &mut cx);
+                let p = events
+                    .iter()
+                    .find_map(|e| match e {
+                        MobEvent::Projectile(p) => Some(p),
+                        _ => None,
+                    })
+                    .expect("the witch throws a potion");
+                let speed = p.velocity.length();
+                assert!(
+                    speed > 0.6,
+                    "a throw one block away at {speed}, not the 0.75 of 1.21.2"
+                );
+            }),
+            "a test world to throw in"
+        );
     }
 }

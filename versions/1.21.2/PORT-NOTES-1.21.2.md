@@ -376,3 +376,17 @@ executable test target failed at compile once the library compiled. The
 window itself). Fixed by deleting the single line — the same removal
 commit 60ef36bb made in `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`.
 The 1.21.7 copy is deferred to the wave-4 collection.
+
+Witch throw velocity (2026-12-04, cross-version defect flagged by
+1.21.1 batch 20): `Witch.performRangedAttack` in the 1.21.2 overlay
+threw at 0.45 at two blocks or less and 0.75 beyond, but vanilla
+1.21.2 throws at 0.75 at any range — javap on the 1.21.2 named
+server jar loads only 0.75f (offset 269) before the shoot call
+(8.0f at 272), no 0.45 anywhere in the method. The overlay now
+throws 0.75 at any range, mirroring the 1.21.1 fix (batch 20,
+item 109), with pinning test
+`a_witch_throws_at_close_range_with_full_velocity` (close-range
+throw speed band above 0.6, which a 0.45 throw cannot reach).
+The 1.21.1 renderer scale 0.9375 was deliberately NOT mirrored:
+1.21.2 dropped the renderer scale, using the `minecraft:scale`
+attribute (default 1.0) instead.
