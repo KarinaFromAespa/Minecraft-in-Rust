@@ -128,9 +128,11 @@ fn saved_data_types_cover_both_layouts() {
         Some(Ty::SavedTickets)
     );
     assert_eq!(saved_data_type("minecraft/raids.dat"), Some(Ty::SavedRaids));
-    // 1.21.5 also maps the dragon fight (1.21.11's tree does not).
+    // 1.21.5's DataFixTypes has no dragon-fight type (javap on the 1.21.5
+    // named jar): the dragon fight is read through its codec with no data
+    // fix, so its file maps to nothing.
     assert_eq!(
         saved_data_type("minecraft/ender_dragon_fight.dat"),
-        Some(Ty::SavedEnderDragonFight)
+        None
     );
 }

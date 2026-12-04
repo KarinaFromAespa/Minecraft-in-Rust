@@ -825,8 +825,10 @@ pub fn mob_to_nbt(
         // AgeableMob.addAdditionalSaveData writes nothing when canBeABaby is
         // false — the frog, the parrot, the zombie nautilus, the camel husk,
         // the slime and the magma cube: drop the ignored values a raw input
-        // compound carried rather than writing them back out.
-        for key in ["Age", "ForcedAge"] {
+        // compound carried rather than writing them back out. AgeLocked
+        // stays in the drop list even though 1.21.5 has no age lock: a raw
+        // tag from an older save can still carry the stale key.
+        for key in ["Age", "ForcedAge", "AgeLocked"] {
             map.remove(&key.into());
         }
     }

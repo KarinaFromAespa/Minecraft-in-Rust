@@ -466,7 +466,7 @@ mod tests {
             species: Species::Rabbit,
             width: 0.4,
             height: 0.5,
-            eye_height: 0.4,
+            eye_height: 0.425,
             category: "creature".into(),
             max_health: 3.0,
             speed: 0.3,
