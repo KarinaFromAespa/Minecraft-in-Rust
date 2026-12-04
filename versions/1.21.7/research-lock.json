@@ -8,7 +8,8 @@
     "accepted_manifest_sha1": [
       "5149e9aa052c041683a5b2d80aecaaabde953b87",
       "609e61c2263741a9eead28c8efde6f2e1002e5e8",
-      "d1a0cf93f1227469b8a11169e50d95fb907b9ea6"
+      "d1a0cf93f1227469b8a11169e50d95fb907b9ea6",
+      "acabd0ce56c2ee92524640c7e6c251e40808018d"
     ],
     "accepted_manifest_note": "Mojang republished the 1.21.7 version JSON (asset-index-26 hash + one x86 JVM flag); the client/server jars are byte-identical to the pinned sha1s."
   },
