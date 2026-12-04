@@ -369,7 +369,9 @@ impl crate::entity_rules::EntityRules for ArmorStand {
 #[derive(Clone, Copy)]
 pub struct ItemStep {
     old_velocity: Vec3,
-    did_move: bool,
+    /// Whether the tick took the move arm (the gate passed). Idle ticks run
+    /// no block effects in 1.21.11, so the game's bubble-column push reads it.
+    pub did_move: bool,
     /// The contact block for a clipped vertical move; idle ticks have none.
     pub vertical_contact: Option<BlockPos>,
     /// `Entity.move` with physics: where it started, what it moved, and
