@@ -16385,7 +16385,24 @@ branch tip: **0 errors** (check 4, `w5-cargo-check4.log`); 3 remaining
 warnings, all pre-existing — `item_render/special.rs` `extents` /
 `extents_of` (test-only helpers, the same in the 1.21.11 template) and
 `game/screen_info.rs` `join_lines` (unused in the base at `15e6bb40`).
-CI (crate-tests 1.21.5) dispatched on the docs head; see the wave-5 report
+
+CI round 1 (crate-tests 1.21.5, run `47352381365` on the docs head
+`ee93c5d8`): resolve + defect suite success; the crate-tests job failed
+at the horizon-client-lib lib-test compile — 9 errors, all in test code
+the wave's workers added (the lib itself was already clean). Fixed in
+`6fa10af8`: three duplicate test modules in fox.rs (byte-identical
+copies from the merge), a duplicate `mod tests` in strider.rs (kept the
+1.21.5 copy, deleted the 1.21.9 one), a duplicate test fn in
+warden_brain.rs, `custom: false` on the Transmute test literal,
+FollowTemptation test literal to the 1.21.5 tuple form, and
+`Level::read_root` to its 1.21.5 1-arg form. A full workspace
+`--tests` check after the fixes is 0 errors (`w5-alltests-check.log`);
+its one new warning (`let mut layered` in tint_tests.rs) is
+pre-existing in the untouched 1.21.9 layer. The main baseline run
+`47352413615` failed at compile as expected (`E0609: no field
+item_defaults` — the break wave 5 fixed), so there is no test
+baseline to diff against for 1.21.5; the wave-5 run stands on its
+own. CI round 2 dispatched on the fixed head; see the wave-5 report
 for the runs.
 
 The 1.21.5 tree did NOT compile on main before this wave. The cutover
