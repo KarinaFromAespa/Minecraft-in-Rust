@@ -3610,12 +3610,14 @@ impl Game<'_> {
                     modifier,
                 } => self.fall_to_passengers(mob, distance, modifier),
                 MobEvent::ShedScute { mob, at, pitch } => {
-                    // The mob already checked `shouldDropLoot` (a baby, `mob_drops`).
-                    let table = "minecraft:gameplay/armadillo_shed";
-                    let drops = self.sequence_loot(table, table, None);
-                    for d in drops {
-                        self.spawn_at_location(Vec3::new(at[0], at[1], at[2]), 0.0, d);
-                    }
+                    // `Armadillo.customServerAiStep`: 1.21.1 drops one scute
+                    // outright — there is no `gameplay/armadillo_shed` table
+                    // in 1.21.1 (it came in 1.21.2), so nothing is rolled.
+                    self.spawn_at_location(
+                        Vec3::new(at[0], at[1], at[2]),
+                        0.0,
+                        ItemStack::new("minecraft:armadillo_scute", 1),
+                    );
                     self.audio.play(
                         "minecraft:entity.armadillo.scute_drop",
                         Some(at),
@@ -7347,11 +7349,16 @@ impl Game<'_> {
         let (id, at) = (m.id, m.position);
         let feet = [at.x, at.y, at.z];
         let tool = self.held().cloned();
-        let table = "minecraft:brush/armadillo";
-        let mut stacks = self.sequence_loot(table, table, tool.as_ref());
+        // 1.21.1's brushOffScute spawns one scute outright; the
+        // brush/armadillo loot table (and dropFromEntityInteractLootTable)
+        // came in 1.21.9, so there is no table to roll here. The empty
+        // table is the no-table marker (as in drop_inventory and the lead
+        // drop): the mods hook still hears the interaction, with the scute
+        // already in the stacks.
+        let mut stacks = vec![ItemStack::new("minecraft:armadillo_scute", 1)];
         let kind = super::native_hooks::mob_kind(&self.mobs[index]);
         self.native_use_drops(
-            table,
+            "",
             feet,
             None,
             Some((id, &kind)),
