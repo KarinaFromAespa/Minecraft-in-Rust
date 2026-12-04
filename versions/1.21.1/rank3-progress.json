@@ -23,6 +23,30 @@
    "evidence": "No-change (BrushableBlockEntity, 10 methods, javap both named jars): brush/unpackLootTable/brushingCompleted/dropContent/checkReset gain ServerLevel/ItemStack params in 1.21.2 (same bodies, guards vacuous \u2014 Rust uses self.world + stored item); unpackLootTable param set CHEST vs ARCHAEOLOGY+TOOL is unobservable \u2014 all six archaeology loot tables byte-identical between versions (sha256-verified), no conditions/functions reading luck/THIS_ENTITY/ORIGIN/TOOL; constants identical (resets +40, cooldown +10, complete at 10, tick delay 2, reset -2/+4, split 10+nextInt(21), drop +0.5/+0.625, event 3008, setBlock flags 3). Rust brush_block/unpack_brush_loot/brushing_completed/brushable_tick match. Carried flag: save.rs decodes a Brushable item only when LootTable is absent, vanilla 1.21.1 loadAdditional reads it unconditionally (crafted-NBT only; shared save code \u2014 flagged, not fixed).",
    "module": "crates/horizon-client/src/game/brush.rs",
    "verdict": "no-change"
+  },
+
+  "423": {
+   "evidence": "No-change (BeehiveBlock, 14 methods, javap -p/-c both named jars, normalized bytecode diff): useItemOn/playerWillDestroy/playerDestroy/getDrops/updateShape/animateTick/etc. identical modulo return-type rename (ItemInteractionResult->InteractionResult), isClientSide->instanceof ServerLevel gate, FACING DirectionProperty->EnumProperty, updateShape signature refactor. Rust use_beehive / hive_broken_by_player / hive_emptying_blast / tick_beehive match 1.21.1. Carried flags (REAL 1.21.2 leaks in the 1.21.1 tree, in other items' files \u2014 flagged, not fixed): (1) BeehiveBlock.onExplosionHit is 1.21.2-only but the tree implements it at game/explosion.rs:1142-1144 (hive destroyed by explosion wrongly angers bees in 1.21.1; the getDrops emptying at 1081-1093 is correct and must stay); (2) BeehiveBlock.appendHoverText is 1.21.2-only but the tree implements it at item_tooltip.rs:521/595 (bees/honey lines; lang keys container.beehive.bees/honey absent from 1.21.1 en_us.json).",
+   "module": "crates/horizon-client/src/game/beehives.rs",
+   "verdict": "no-change"
+  },
+
+  "429": {
+   "evidence": "No-change (SectionOcclusionGraph, javap -p/-c both named jars): isInViewDistance delegates to ChunkTrackingView.isWithinDistance (instruction-identical; dx^2+dz^2 < viewDistance^2 with dx=max(|dx|-1,0) \u2014 matches Rust streaming::in_view_distance); onSectionCompiled vs schedulePropagationFrom byte-identical (pure rename); 1.21.2-only getOctree()/3-arg addSectionsInFrustum/LongOpenHashSet octree bookkeeping absent from the tree (no Octree in horizon-client-render); getRelativeFrom |dy blocks|>viewDistance*16 vs |dy sections|>viewDistance (equivalent, 16-aligned origins). Assembled resident.rs byte-identical to commons (no overlay in any version). Carried flag: occlusion.rs Graph::seed_outside deliberately seeds the whole box vs vanilla's in-view-distance-only seeding (verified vs 1.21.1 initializeQueueForFullUpdate) \u2014 flag for the owning item.",
+   "module": "crates/horizon-client-render/src/gfx/resident.rs",
+   "verdict": "no-change"
+  },
+
+  "428": {
+   "evidence": "No-change (PaintingRenderer, PaintingVariant, HangingEntity, PaintingRenderer$1, javap -p/-c both named jars): PaintingRenderer 1.21.2-only render-state refactor (per-cell loop identical, light precomputed vs inline); PaintingVariant gains title/author in 1.21.2 (1.21.1 record is width/height/assetId only; kebab.json verified \u2014 Rust loader tolerates absence via .get().cloned()); HangingEntity.spawnAtLocation gains ServerLevel param (body identical; Rust break_painting_by matches: centre + step*0.15, delay 10, minecraft:painting); PaintingRenderer$1 exists only in 1.21.2. Rust painting_geometry/place_painting/break_painting_by/painting_survives match 1.21.1 (bounds -0.46875, offsetForPaintingSize, thickness 0.0625, create/removeIf logic, useOn flow, dropItem). Carried flags: (1) painting_geometry is a single-quad simplification of vanilla's per-cell renderer (same in both versions \u2014 fidelity item, not a delta); (2) painting tooltip misses title/author lines in 1.21.1 (stations.rs \u2014 vanilla HangingEntityItem.appendHoverText shows painting.<id>.title/.author + dimensions); (3) dead of_stack / minecraft:painting/variant branch can never fire in 1.21.1 (no PAINTING_VARIANT component in either jar; real path is ENTITY_DATA \u2014 left as is).",
+   "module": "crates/horizon-client/src/game/paintings.rs",
+   "verdict": "no-change"
+  },
+
+  "421": {
+   "evidence": "No-change (SystemToast, IntegratedServer, MinecraftServer, javap -p/-c both named jars): visibility rule identical, only relocated (1.21.1 render() returns Visibility; 1.21.2 update() stores wantedVisibility + void render()); ToastComponent (render only) -> ToastManager (update+render); addOrUpdate/add/forceHide/reset bodies identical; onChunkLoadFailure/onChunkSaveFailure/onLowDiskSpace identical (keys chunk.toast.loadFailure/saveFailure/lowDiskSpace + checkLog, red title, ChunkPos '[x, z]'); SystemToastId display times identical (5000 default, 10000 LOW_DISK_SPACE/UNSECURE_SERVER_WARNING); IntegratedServer saveEverything/reportChunkLoadFailure/reportChunkSaveFailure/warnOnLowDiskSpace flow identical; log strings identical. Rust chunk_io.rs / toasts.rs SystemToast.update()+Slide match. Carried flags (pre-existing, not deltas): (1) Rust stores no chunk-IO crash report (vanilla storeChunkIoError); (2) Rust log line format differs from slf4j (documented deviation); (3) Rust toast stack is shaped like 1.21.2's ToastManager/update split while 1.21.1 has ToastComponent/render \u2014 behaviourally equivalent (same 600ms slide, same display-time rule).",
+   "module": "crates/horizon-client/src/chunk_io.rs",
+   "verdict": "no-change"
   }
 
  }
