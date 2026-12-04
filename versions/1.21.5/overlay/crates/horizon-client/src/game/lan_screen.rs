@@ -194,7 +194,7 @@ impl Game<'_> {
     /// ShareToLanScreen's publish message: a client system message the
     /// narrator says.
     fn send_publish_message(&mut self, message: Text) {
-        self.say_system_queued(&message);
+        self.say(&message);
         self.system_message(message);
     }
 
@@ -230,7 +230,7 @@ impl Game<'_> {
                 "commands.publish.started",
                 &[Text::literal(port.to_string())],
             );
-            self.say_system_queued(&message);
+            self.say(&message);
         }
     }
 

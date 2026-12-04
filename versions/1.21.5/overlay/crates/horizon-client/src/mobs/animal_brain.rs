@@ -723,50 +723,6 @@ fn sense_tempting(m: &mut Mob, w: &MobWorld) {
         .tempting_player
         .set_opt(tempting.then_some(Who::Player));
 }
-/// `AdultSensorAnyType`: the nearest visible adult of a followable friendly
-/// type.
-fn sense_adult(m: &mut Mob, w: &MobWorld) {
-    if !mem(m).visible_mobs.present() {
-        return;
-    }
-    let found = find_closest(m, w, |_, who| match who {
-        Who::Mob(id) => w
-            .seen(id)
-            .is_some_and(|s| !s.baby && followable_friendly(s.species)),
-        Who::Player => false,
-    });
-    mem(m).nearest_visible_adult.set_opt(found);
-}
-/// `#followable_friendly_mobs`.
-fn followable_friendly(s: Species) -> bool {
-    matches!(
-        s,
-        Species::Armadillo
-            | Species::Bee
-            | Species::Camel
-            | Species::Cat
-            | Species::Chicken
-            | Species::Cow
-            | Species::Donkey
-            | Species::Fox
-            | Species::Goat
-            | Species::Horse
-            | Species::SkeletonHorse
-            | Species::Llama
-            | Species::Mule
-            | Species::Ocelot
-            | Species::Panda
-            | Species::Parrot
-            | Species::Pig
-            | Species::PolarBear
-            | Species::Rabbit
-            | Species::Sheep
-            | Species::Sniffer
-            | Species::Strider
-            | Species::Villager
-            | Species::Wolf
-    )
-}
 
 // ---- Behaviours ------------------------------------------------------------
 
@@ -2822,62 +2778,6 @@ mod breeding_duration_tests {
             })
             .unwrap();
         assert_eq!((timed.min, timed.max), (110, 110));
-    }
-}
-
-#[cfg(test)]
-mod followable_friendly_tests {
-    use super::*;
-    /// `#followable_friendly_mobs` as the tag JSON lists it in both jars:
-    /// 25 entries. Armadillo and Bee were missing, so a baby ghastling never
-    /// followed an adult armadillo or bee.
-    #[test]
-    fn followable_friendly_matches_the_tag() {
-        for s in [
-            Species::Armadillo,
-            Species::Bee,
-            Species::Camel,
-            Species::Cat,
-            Species::Chicken,
-            Species::Cow,
-            Species::Donkey,
-            Species::Fox,
-            Species::Goat,
-            Species::Horse,
-            Species::SkeletonHorse,
-            Species::Llama,
-            Species::Mule,
-            Species::Ocelot,
-            Species::Panda,
-            Species::Parrot,
-            Species::Pig,
-            Species::PolarBear,
-            Species::Rabbit,
-            Species::Sheep,
-            Species::Sniffer,
-            Species::Strider,
-            Species::Villager,
-            Species::Wolf,
-        ] {
-            assert!(
-                followable_friendly(s),
-                "{s:?} is in #followable_friendly_mobs"
-            );
-        }
-        for s in [
-            Species::Allay,
-            Species::Axolotl,
-            Species::Frog,
-            Species::Mooshroom,
-            Species::Turtle,
-            Species::Zombie,
-            Species::Creeper,
-        ] {
-            assert!(
-                !followable_friendly(s),
-                "{s:?} is not in #followable_friendly_mobs"
-            );
-        }
     }
 }
 

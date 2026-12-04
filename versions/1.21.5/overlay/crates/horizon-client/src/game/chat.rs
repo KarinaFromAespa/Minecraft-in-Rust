@@ -951,7 +951,7 @@ impl Game<'_> {
             let message =
                 Text::translate("chat.disabled.options", &[]).with_color(text::RED);
             self.send_overlay_message(message.clone());
-            self.say_system_now(&message);
+            self.say_now(&message);
             return;
         }
         let command = prefix == "/";
