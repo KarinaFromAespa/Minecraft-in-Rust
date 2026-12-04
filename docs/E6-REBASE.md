@@ -215,3 +215,43 @@ Per version, on a branch `rebase/<version>` off main (after the 1.21.11 merge):
 ## Additional shared fixes (post-triage)
 
 - **Daylight-burn list over-burning** (1.21.7 fix merged as 651b43d3, commit 5e549e54; **corrected 2026-11-22, see below**): the programme-wide `burns_in_day` list burned Drowned, ZombieHorse and ZombieNautilus. The 1.21.7 jar shows the zombie horse has no aiStep/isSunSensitive anywhere in its chain and the zombie nautilus does not exist in 1.21.7 — those two removals stand. But the drowned DOES burn: `Drowned extends Zombie`, declares neither `aiStep` nor `isSunSensitive`, and inherits both from Zombie (`Zombie.aiStep` burns when `isSunSensitive() && isSunBurnTick()`); the husk proves the mechanism by overriding `isSunSensitive()` to false. The 651b43d3 agent had grepped each class for a direct `isSunBurnTick` call site and missed inheritance. Corrected list (jar-verified twice, re-check 2026-11-22): Skeleton, Stray, Bogged, WitherSkeleton, Zombie, ZombieVillager, Phantom, **Drowned**. The identical 10-species list is in 1.21.5, 1.21.6, 1.21.8, 1.21.9, 1.21.10, 1.21.11 and 26.2 — each version needs its own jar check before correcting (do not assume the 1.21.7 form applies, and check inheritance, not just direct call sites). Treat as a shared fix to carry over during propagation, with per-version jar verification.
+
+## Wave 5 (1.21.5) — Dec 4, 2026
+
+Remeasured against a fresh assembled 1.21.5 tree (`15e6bb40`): already-fixed
+40, applies 42, partial 32, differs 52, uncertain 38, no-signal 1 (205
+units). All 205 applied by five workers (41 each) plus a sixth worker's
+`item_model.rs` port; collected in `8ff2f1cc` (165 files, +7,485/−5,855),
+then three compile-fix commits (`fdcf4346`, `08186c80`, `cbbb5912`).
+Forced cargo check on a fresh assembly from the branch tip: 0 errors; 3
+pre-existing warnings. Full record in
+`versions/1.21.5/PORT-NOTES-1.21.5.md` (wave-5 section).
+
+Findings that change the plan for waves 6+:
+
+- The 1.21.5 tree did not compile on main before this wave. The cutover
+  extraction dropped `item_model/foreign.rs` as "converged" although it
+  differs from the 1.21.11 form by 40 lines, and the 1.21.5 overlay's
+  `item_model.rs` was left in the unported 26.3 form. A dropped file can
+  hide a wrong-form survivor that only surfaces at compile time — check
+  that a version's tree compiles before assuming the triage counts are
+  the whole story.
+- A worker's `AdultSensorAnyType` port was dead on arrival: 1.21.5 has
+  no Ghastling, no `AdultSensorAnyType` class, and no
+  `followable_friendly_mobs` tag (all jar-verified). The template
+  registers it only for the Ghastling. A unit whose only consumer is a
+  version-absent mob is "differs", not "applies" — verify the consumer
+  exists in the target jar, not just the class.
+- `git merge-file` can swallow a closing brace when both sides end with
+  an identical `}` line (here: the dragon-egg test in `level/tests.rs`)
+  and can silently drop a `dimension(` wrapper + a closing paren (here:
+  `save.rs` `world_gen_settings_tag`). Verify every merged file with a
+  real parser (rustfmt / a lexer), not raw brace counts — and the
+  cargo check is the gate, not the workers' checks (one worker's stray
+  `}` in `remote_chat.rs` was never compile-checked by that worker
+  because an earlier crate blocked its build).
+- The narrator method names differ by version: 1.21.11 has
+  `say_system_now` / `say_system_queued`, 1.21.5 has `say_now` / `say`
+  (the same `GameNarrator` calls under the older names). Workers
+  copying 1.21.11-form calls into a version whose provider is the
+  older form will break the build — adapt calls to the target's API.

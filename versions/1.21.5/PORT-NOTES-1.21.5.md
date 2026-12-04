@@ -16358,6 +16358,165 @@ is the oracle; decompiled code is a reading aid.
     surface here.
   - Verification: read / only; no code / changed.
 
+## E6 re-base propagation, wave 5 (1.21.5) — Dec 4, 2026
+
+Scope: the 204 shared units from the Nov 22 triage
+(`docs/e6-rebase-triage.json`, `docs/E6-REBASE.md`) plus the trees fix —
+**205 units total**. Remeasured Dec 4 against a fresh assembled 1.21.5 tree
+(commit `15e6bb40`): already-fixed 40, applies 42, partial 32, differs 52,
+uncertain 38, no-signal 1. The trees fix (`56e86819`) is already-fixed in
+substance in 1.21.5 — `synthesize_legacy_support_tags` is present from the
+1.21.6 layer, body byte-identical, called at load, test present — but the
+Birch e2e test was NOT ported: it pins the 1.21.7 Test World seed
+8257987075890829262 and its 40-log/271-leaf counts, and no 1.21.5 vanilla
+reference world exists. Item 93's foal-scale malus was NEVER propagated (it
+is an uncertain unit; the `-1.0` Horse/ZombieHorse ctor malus is a 1.21.11
+addition). The 34 specific and 11 uncertain units are untouched — the
+uncertain come last, after waves 4–6.
+
+Collection: five worker slices, 41 units each, all applied
+(`07641586`, `af3d0a87`, `9cb046d4`, `11135ed6`, `83983e34`), plus the
+item_model port by a sixth worker (`dc65a7b4`), collected in one commit
+(`8ff2f1cc`, 165 files, +7,485/−5,855). 195 distinct overlay files, 57
+merged by three-way `git merge-file` against `15e6bb40`, 14 files with 18
+conflicts, all resolved by hand with jar or template evidence, never by
+taking a whole side blind. Forced cargo check on a fresh assembly from the
+branch tip: **0 errors** (check 4, `w5-cargo-check4.log`); 3 remaining
+warnings, all pre-existing — `item_render/special.rs` `extents` /
+`extents_of` (test-only helpers, the same in the 1.21.11 template) and
+`game/screen_info.rs` `join_lines` (unused in the base at `15e6bb40`).
+CI (crate-tests 1.21.5) dispatched on the docs head; see the wave-5 report
+for the runs.
+
+The 1.21.5 tree did NOT compile on main before this wave. The cutover
+extraction (04c92096) dropped `item_model/foreign.rs` as "converged"
+although it differs from the 1.21.11 form by 40 lines, and the 1.21.5
+overlay's `item_model.rs` was left in the unported 26.3 form (per-model
+`transformation` JSON key, 122 DATA_COMPONENT_TYPES) while the assembled
+`foreign.rs` was the 1.21.11 form — `cargo check -p horizon-assets` failed
+with 6 errors (3x E0425 `foreign::wrap`, 3x E0063 `transformation`).
+The fix is a PORT, not a restore: 1.21.5's vanilla has NO per-model
+transformation — `CompositeModel$Unbaked` is a record with only a `models`
+field, and `ClientItem` carries model + properties + registrySwapper only
+(jar-verified). Worker 3's restore of the 1.21.2 transformation-aware
+`foreign.rs` was dropped at collection; worker 6 ported `item_model.rs`
+instead: 1,810 → 1,723 lines, per-model `transformation` removed (decoders,
+ModelLeaf/ItemModelNode fields, compose(), `foreign::wrap` calls → direct
+decode, layers Mat4::IDENTITY), DATA_COMPONENT_TYPES = 96 entries derived
+from the 1.21.5 jar (1.21.6's 116 − 21 + `minecraft:map_color`), `oversized_in_gui`
+removed entirely (1.21.6-only; `ClientItem$Properties` is a record with only
+`handAnimationOnSwap`), `swap_animation_scale` doc restored, and a new
+`item_model/tests.rs` (registry test + 26.x-transformation-ignored test
+reworded for 1.21.5). `cargo check -p horizon-assets --lib` passes 0/0 and
+`cargo test -p horizon-assets --lib item_model` passes 20/20.
+
+Other baseline breaks the workers fixed (all pre-existing, none
+worker-introduced): `registries.rs` lacked `item_defaults`
+(horizon-command item.rs E0609); PathType 26.x names used by consumers
+(bee Fire, breeze OnTopOfTrapdoor/Fire, warden Damaging/Fire, ai malus
+renames) vs the 1.21.11-form provider; the `preedit` import in
+client_lib.rs (wave 2 deleted preedit from the 1.21.9 layer);
+`bounding_box_min_y` (trait lost it in wave 2); `rabbit::base_tick`;
+`zombie_attributes` arity (now 2-arg everywhere); fox `pouncing`
+(the 1.21.5 `Fox` pose struct has no pouncing field — 1.21.5's single
+model has no pouncing pose); `save.rs` `Level.wandering_trader` field
+(1.21.6 layer referenced it, 1.21.5 overlay lacked it); duplicate test
+modules (piglin.rs two copies of baby_dims_tests/hunt_tests in the 1.21.6
+layer, survival.rs duplicate `mod tests`).
+
+Jar-grounded decisions at collection (all fresh javap against the 1.21.5
+named jar `~/workspace/mcir-work/1.21.5/jars/1.21.5-client-named.jar`):
+
+- bee.rs:154 → `DangerFire` (1.21.5 Bee sets PathType.DANGER_FIRE −1.0f).
+- dragon.rs:4005 → `EndDragonFight` (jar: class exists, `EnderDragonFight`
+  does not; `tryRespawn()` present).
+- particles.rs: AgeEmission4 dropped — PortalParticle and
+  FlyTowardsPositionParticle add f⁴·15·16 to the SKY channel
+  (`LightTexture.pack(block, sky)` = `(block<<4)|(sky<<20)`, var5 =
+  `(packed>>16)&255` = sky·16); the AgeEmissionSky4 form is correct for
+  1.21.5, the base's AgeEmission4 block-channel form is wrong. The
+  merge also produced duplicate Bright240 + AgeEmissionSky4 arms in
+  light_coords (a merge that produces duplicate match arms does NOT
+  conflict) — deduped to the template's unclamped `b*15.0*16.0` form.
+- ai.rs: the age-lock tick + 4 fns deleted (1.21.5 AgeableMob has NO age
+  lock — no AGE_LOCKED / setAgeLockedData / canAgeUp / golden dandelion;
+  only ai.rs referenced them). Same removal as wave 4's 1.21.1 fix.
+- finalize.rs: only wolves in the sound-variant doc (1.21.5 has no
+  WolfSoundVariant class and no getSoundSet on any species); the
+  `entity.baby_*` sound form rejected (SoundEvents has NO baby_wolf /
+  baby_cow / baby_cat / baby_chicken).
+- render.rs: baby glow squid kept (EntityRenderers passes both GLOW_SQUID
+  and GLOW_SQUID_BABY layers; GlowSquidRenderer takes two SquidModels).
+- rabbit.rs: texture `entity/rabbit/brown` (RabbitRenderer uses
+  `textures/entity/rabbit/brown.png`; the `rabbit_brown` /
+  `rabbit_brown_baby` form is wrong).
+- save.rs: `data/{chunks,scoreboard}.dat` (template), `generate_features`
+  (WorldGenSettings is (options, dimensions), 1.21.5 key is
+  generate_features), template field/write order (scheduled_events,
+  dragon_fight, wandering_trader — all three fields + all three writes),
+  template's parse block verbatim (flat Difficulty + rem_euclid wrap +
+  allowCommands creative default); only difficulty_settings +
+  singleplayer_uuid in the removal list (DragonFight/ScheduledEvents must
+  NOT be removed — None keeps the loaded value).
+- level/tests.rs: crop test kept (CropBlock.mayPlaceOn is
+  `state.is(Blocks.FARMLAND)` hardcoded); dragon-egg teleport test kept
+  (no support check in the jar — only an isAir check on the target).
+  The merge swallowed the dragon-egg fn's closing `}` (both sides ended
+  with an identical `}` line) — fixed at collection; verified by a real
+  Rust lexer, not raw brace counts.
+- survival.rs: the deduped file (1 `mod tests`) with 1.21.11→1.21.5
+  rewording (the other side had 2 `mod tests` with duplicate test fns —
+  would fail E0428). Jar: FarmBlock exists, FarmlandBlock does not;
+  WaterlilyBlock exists, LilyPadBlock does not; the
+  `dry_vegetation_may_place_on` tag exists.
+- item_render/special.rs: `Banner { color }` only (the enum has no Bell;
+  Banner has no wall); texture `"entity/banner_base"` (template).
+- lan_screen.rs: minimal match (the Button enum has only GameMode /
+  Commands / Start / Cancel — the expanded match references nonexistent
+  variants).
+- body_anim.rs: "1.21.5: one model" (no Adult/BabyAxolotlModel), baby-panda
+  test reworded to 1.21.5 (no BabyPandaModel, PandaModel exists),
+  "1.21.5's wiggle".
+- item_model/special.rs: hunk1 hand-merged ("11 types" jar count + the true
+  Bed/standing-sign/hanging-sign note), banner comment reworded to 1.21.5's.
+- debug_keys.rs: three-charts-one-format! (matches the 1.21.11 template
+  `[String; 2]`).
+
+Two worker-introduced brace errors found and fixed at collection:
+`game/remote_chat.rs` had a stray extra `}` after worker 4's
+`send_unsigned_command` condition change (its cargo check never caught it —
+horizon-client was blocked by the item_defaults break), and
+`level/tests.rs` lost the dragon-egg fn's closing `}` to the merge (above).
+Both verified depth 0 by a real lexer after the fix.
+
+Deliberately NOT propagated:
+
+- Item 93's foal-scale malus (uncertain unit; see above).
+- The Birch e2e worldgen test (trees fix; pins a 1.21.7 seed/counts).
+- `item_model/special.rs` is still the unported 26.x form (flagged by
+  worker 6, NOT fixed in this wave): 1.21.5's special registry has 11
+  types (banner, bed, chest, conduit, decorated_pot, hanging_sign, head,
+  shield, shulker_box, standing_sign, trident), but the overlay decodes
+  bell/book/end_cube/copper_golem_statue (none in 1.21.5), banner
+  `attachment` (1.21.5 BannerSpecialRenderer$Unbaked has only `baseColor`),
+  chest `chest_type` (1.21.5 chest Unbaked has only `texture` + `openness`),
+  and lacks shulker `orientation` (1.21.5 ShulkerBoxSpecialRenderer$Unbaked
+  HAS `orientation: Direction`). Needs its own port item.
+- Item 109 copper golems don't exist in the 1.21.5 jar (template-carried
+  dead code, applied per remeasure).
+- scoreboard.rs CUSTOM_STATS still lists sleep_in_straw_bed (left; 1.21.11
+  keeps it too).
+- SpecialKind still carries Bell/Book/EndCube/CopperGolemStatue though
+  1.21.5's registry has 11 types (see special.rs above).
+
+Carried flags: the `ClimbDangerPowderSnow` rename (1.21.11 overlay's
+goals.rs struct is named `ClimbDangerPowderSnow`, doc cites vanilla
+`ClimbOnTopOfPowderSnowGoal`; the 1.21.5 jar has class
+`ClimbOnTopOfPowderSnowGoal`) — the ai.rs endermite test's `has()` string
+was updated to the new Rust type name at collection. The 1.21.5
+`item_model.rs` port is done; `special.rs` is the remaining unported
+item-model file.
+
 ## What remains, by cause
 
 ### Behaviour work from the diff (in progress — rank 1 done)
