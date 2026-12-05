@@ -56,6 +56,8 @@ Butler (parent), Dec 5 23:12 NPT. Item-50 CI comparison (verified by me from the
 
 Item 10 — NOT verified. The baby-fox commit e42e7c83 itself breaks the lib test target in BOTH trees: error[E0425] cannot find function `data` at render.rs:2759 (`let data = data();`) — the test calls a helper that does not exist in that scope. Runs 47544633321 (1.21.1, 17 failing) and 47544635755 (1.21.2, 7 failing) show the lib tests never run on the branch and the baby-fox test never executed. The rebase onto the fixed tip was correct (item-42 and item-50 tips are both ancestors); the break is in the fix commit itself, exposed now that the lib compiles. Fix the test's `data()` call (use the right data constructor for that module) and re-dispatch CI.
 
+Butler (parent), Dec 5 23:45 NPT. Item-10 re-verification (fixed tip f587484d, runs 47549434625 / 47549438069): the `data()` compile fix worked — no compile errors in either run, the lib tests execute, and the ONLY new failure vs the item-50 branch baseline in both trees is the baby-fox test itself (1.21.1: 43 vs 42; 1.21.2: 27 vs 26). But the test FAILS: Vec3(0.045000017, 0.93100005, 0.21796876) != Vec3(0.045000017, 0.92350006, 0.21796876) — x and z exact, y off by 0.0075. So the fix's transform still does not match the test's vanilla expectation (0.0075 is exactly a 0.015 shift at baby scale 0.5 — the scale/shift order or the shift value is still wrong somewhere). Item 10 stays NOT verified. Reconcile the 0.0075 gap — either the fix's shift is applied at the wrong stage, or the test's expected value needs re-deriving from the jar — and re-dispatch CI. The merge calls for items 42 and 50 are still the owner's.
+
 
 ## Resolved
 
