@@ -166,7 +166,6 @@ NEW QUEUE 72) isPreventingPlayerRest signature — Monster.isPreventingPlayerRes
 NEW QUEUE 73) MobData::placement fallback default — MobData::placement defaults to OnGround for types missing from mob-data.json while vanilla getPlacementType defaults to NO_RESTRICTIONS; harmless with the 1.21.1 export (exporter writes "no_restrictions" for unregistered types) but wrong in fallback mode. File: mobs/data.rs. Found during batch 27 item 144.
 NEW QUEUE 74) Creaking arm dead code in 1.21.1 — the monster_rules Creaking arm is dead code: the entity was added in 1.21.2 and has no 1.21.1 registry entry. Harmless; cleanup only. Found during batch 27 item 144.
 
-| r3g7-coord | subagent of Butler | 1.21.1 rank-3 group 7, items 538–557 | behaviour/1.21.1-r3g7 | ~/workspace/mcir-work/port-1.21.1-r3g7 | Dec 5 22:32 | Dec 5 23:36 | active, CI verified 14 = 14, branch tip c96661d3, ready for parent merge |
 | batch29-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 29, items 151–155 | behaviour/1.21.1-r2b29 | ~/workspace/mcir-work/port-1.21.1-r2b29 | Dec 5 23:21 | Dec 5 23:21 | claimed, base main f453327c (post-batch-28) |
 | r3g8-coord | subagent of Butler | 1.21.1 rank-3 group 8, items 558–577 | behaviour/1.21.1-r3g8 | ~/workspace/mcir-work/port-1.21.1-r3g8 | Dec 5 23:39 | Dec 5 23:39 | claimed, base main 7b9127c4 (post-group-7) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
@@ -175,6 +174,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
 
+- Rank-3 group 7 (items 538–557) — merged Dec 5 (c0d1c910), docs 7b9127c4. 1.21.1 now 286/633.
 - Batch 28 (items 146–150) — merged Dec 5 (14633630), docs 208eed0a. 1.21.1 now 267/633.
 
 - Rank-3 group 6 (items 518–537) — merged Dec 5 (48988861), docs a63f2b75 + b007d028. 1.21.1 now 262/633.
