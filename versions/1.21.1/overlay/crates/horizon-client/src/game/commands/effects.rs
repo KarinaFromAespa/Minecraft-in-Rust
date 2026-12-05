@@ -328,7 +328,8 @@ mod enchant_command_tests {
     use super::*;
     use crate::game::{Audio, Options, Progress, Settings, load_resources};
     use horizon_client::{chunk::Chunk, items::ItemStack, motion::PlayerMotion};
-    use horizon_core::position::{ChunkPos, Vec3};
+    use horizon_core::geometry::Vec3;
+    use horizon_core::position::ChunkPos;
     use std::sync::Arc;
 
     /// A game with a player standing in a loaded chunk, as the fishing
