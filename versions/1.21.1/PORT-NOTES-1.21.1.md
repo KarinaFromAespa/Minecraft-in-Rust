@@ -6751,3 +6751,231 @@ they are unexecuted in CI and must run once the chain break is fixed.
 The updated `certificates_response` test (render suite) executes and
 passes in both runs. The re-sync commit b49f2507 is docs-only
 (PORT-NOTES), so the CI head covers the code exactly.
+
+## Rank 3, group 7: items 538-557 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly (four workers clean, one
+with exactly two files changed), spot-verified the
+load-bearing jar claims with fresh `javap` (553,
+540, 554), and committed. One ported, eighteen
+no-change; 556 is Realms -- deferred, no ledger
+entry, same as 418/427/506. Branch based on main
+`6bf8c511` (post-group-6); main moved only by coord
+commits while this group ran (defect item-50/item-10
+threads, queue items 77-87), touching no `commons/`
+files and none of this group's files, and the rank-3
+ledger was unchanged (117 entries, 419-537).
+Verdicts and evidence live in
+`versions/1.21.1/rank3-progress.json`.
+
+- **538 dialog_screen -- no-change.** `Checkbox`
+`renderWidget` only: 1.21.1 RenderSystem/setColor/
+old `blitSprite` vs 1.21.2 `ARGB.white`/new
+`blitSprite` overload; same sprites and layout.
+Rust uses only `getBoxSize` (= 17, byte-identical)
+for the dialog boolean-input layout and never
+models `renderWidget`. Menu chrome.
+- **539 allay -- no-change.**
+`AllayAi.shouldDepositItemsAtLikedNoteblock`:
+1.21.2 adds a leading `GlobalPos.isCloseEnough
+(..., 1024)` gate; 1.21.1 has none. The 1.21.1
+no-gate form is already modelled and pinned in
+`mobs/allay.rs` (two tests). The named module is
+only the pickup-cooldown test file and does not
+touch deposit logic.
+- **540 bundles -- no-change.**
+`ItemSlotMouseAction` is absent from the 1.21.1
+client jar and present in 1.21.2 as a 422-byte
+interface with 4 abstract methods -- added in
+1.21.2, the report's `removed: true` is inverted.
+Rust carries no modelling of it (only a
+doc-comment mention) and implements bundle
+wheel/unselect behaviour directly in 1.21.1 form.
+- **541 cat_spawner -- no-change.**
+`CatSpawner.spawnCat`: 1.21.1
+`EntityType.create(level)` + `MobSpawnType.NATURAL`
+vs 1.21.2 `create(level, EntitySpawnReason.NATURAL)`.
+Pure 1.21.2 rename, behaviour identical. Rust
+`spawn_cat` finalizes as a natural spawn; the
+natural flag only gates jockey rolls, which cats do
+not have. Carried flag (cosmetic only): the tree's
+shared spawn-reason type is named after the 1.21.2
+form (`mobs/finalize.rs::Reason` documented as
+`EntitySpawnReason`, `creatures.rs` doc citing
+`EntityType.create(level, reason)`); naming only,
+no behaviour, out of scope -- not changed.
+- **542 raid -- no-change.** `RaidCommand`
+`spawnLeader`: 1.21.2 `EntityType.create(Level)` ->
+`create(Level, EntitySpawnReason.COMMAND)`,
+`getLeaderBannerInstance` ->
+`getOminousBannerInstance` (1.21.2 adds `RARITY` =
+UNCOMMON; 1.21.1 sets none),
+`MobSpawnType.COMMAND` -> `EntitySpawnReason.COMMAND`.
+Rust already matches 1.21.1: `spawnleader` rolls the
+0.06 leader draw and wears the no-rarity banner with
+drop chance 2.0 (pinned by the spill.rs
+ominous-banner test).
+- **543 friends -- no-change.**
+`ShareToLanScreen` static init: 1.21.1 uses `.new`
+keys (`selectWorld.allowCommands.new`,
+`lanServer.port.unavailable.new`,
+`lanServer.port.invalid.new`); 1.21.2 reverted to
+the plain keys. Rust does not implement
+ShareToLanScreen at all (only comments reference
+it). Menu chrome.
+- **544 lan_screen -- no-change.**
+`PopupScreen.renderBackground`: 1.21.1
+`RenderSystem.clear(256, Minecraft.ON_OSX)` + old
+`blitSprite` vs 1.21.2 `clear(256)` +
+`blitSprite(Function, ...)`. Geometry identical
+(18/36 insets), already modelled in `Popup::new`;
+the differing calls are render-backend/menu-chrome
+Rust does not model.
+- **545 mob_looting -- no-change.**
+`EnchantmentEffectComponents`: pure type rename
+`LootContextParamSet` -> `ContextKeySet` in 1.21.2;
+field names byte-identical, no behaviour change.
+Rust models neither type.
+- **546 mount_menu -- no-change.**
+`HorseInventoryScreen.renderBg`: 1.21.2 switches
+from `blit`/`blitSprite` (int form) to the sprite
+API (`blit` with Function + float UVs + 256
+texture). Same sprites, positions, sizes:
+background 176x166, chest slots 90x54 at (+79,+17)
+width columns*18, saddle slot (+7,+17), armour slot
+(+7,+35), entity preview (26,18)-(78,70) scale 17,
+0.25f. Rust `draw_mount_background` already matches
+the 1.21.1 geometry exactly. Menu chrome.
+- **547 moving_pistons -- no-change.**
+`PistonHeadRenderer.renderBlock`: normalised
+bytecode diff is EMPTY. Only difference is the field
+descriptor: `DirectionalBlock.FACING` declared
+`DirectionProperty` in 1.21.1 vs
+`EnumProperty<Direction>` in 1.21.2. Pure type
+widening, zero behaviour change; Rust reads
+`facing` as a string. Note: the item's "1 method
+changed" is a differ artefact of the field-type
+widening (identical bytecode).
+- **548 native_profiles -- no-change.**
+`GameProfileCache.getAsync`: 1.21.2 wraps
+`Util.backgroundExecutor()` (now returning
+`TracingExecutor`) with `.forName("getProfile")`.
+Same supplier, same callback, same `requests` map;
+executor naming/tracing only. Rust does not model
+the executor.
+- **549 saving -- no-change.**
+`GenericMessageScreen.renderBackground`: 1.21.1
+`renderBlurredBackground(partialTick)` vs 1.21.2
+`renderBlurredBackground()`. Parent-class signature
+change; panorama + blur + menu background still
+rendered. Rust's save screen never calls the blur.
+- **550 scoreboard -- no-change.**
+`EntitySelectorOptions`: two 1.21.2-side refactors,
+behaviour identical -- the `predicate=` lambda goes
+from 2-arg `Provider.get(Registries.PREDICATE, key)`
++ `LootContextParam` to 1-arg `get(key)` +
+`ContextKey` (same lookup, missing -> false before
+negation, same THIS_ENTITY/ORIGIN/SELECTOR test),
+and the `type=` suggestion lambda goes
+`getTagNames()` -> `getTags()` (same tag locations;
+suggestions not modelled in Rust). Rust
+`selector_extra_filter` already implements the
+1.21.1 semantics exactly.
+- **551 screens -- no-change.**
+`SpriteIconButton$CenteredIcon.renderWidget`:
+1.21.1 5-arg `blitSprite(sprite, x, y, w, h)` vs
+1.21.2 6-arg form with `RenderType.guiTextured` as
+the function -- the same render type the 5-arg form
+uses by default. No visual difference. Rust
+`sprite_scaled` already matches 1.21.1 (plain
+stretch, untinted, x+3.0 for a 20-wide button /
+15-wide sprite). Menu chrome.
+- **552 game_rules_screen -- no-change.**
+`EditGameRulesScreen$RuleList`: only difference is
+`GameRules.visitGameRuleTypes` going from static to
+instance method -- identical visitation and sort.
+Rust `rows()`/`available_rules()` enumeration is
+unchanged between the versions. Menu chrome.
+- **553 recipes -- ported.** `SelectableRecipe` and
+its whole family (`SingleInputSet`,
+`SingleInputEntry`, `display.SlotDisplay`) do NOT
+exist in 1.21.1 and were added in 1.21.2 -- the
+report's `removed: true` is inverted.
+`ClientboundUpdateRecipesPacket` is a plain class
+holding `List<RecipeHolder<?>>` in 1.21.1 vs a
+record holding property sets + stonecutter
+`SingleInputSet` in 1.21.2. Rust `update_recipes`
+wrote the 1.21.2 form, which the LAN host sends raw
+to every guest on join and on `/reload` -- a vanilla
+1.21.1 client reads the sets' count (9) as the
+holders' count and fails on the first holder.
+Rewrote `update_recipes` to the 1.21.1 holder form
+(varint holder count, then per holder the id string,
+the serializer id varint, and the serializer's
+fields, in `RecipeManager` registration order;
+serializer ids 0-22 in registry order, per-type
+field order verified against the 1.21.1 jars and the
+adapter's official-bytes fixture), removed the
+now-unused `PROPERTY_SETS`, rewrote the two tests
+that pinned the 1.21.2 layout and added
+`update_recipes_writes_1_21_1_holders` (one recipe
+of each kind, read back field for field). New
+1.21.1-overlay `lan/recipes.rs`; `lan/advancements.rs`
+tests only. Carried flags: results with data
+components are written with no components (as
+before -- the network copy carries none); a mod's
+recipe type (serializer outside the 23 vanilla
+ones) is left out of the packet (still reaches
+Horizon clients via the `horizon:recipe_content`
+channel); the `brewing_*` property sets are gone
+with the 1.21.2 packet form (1.21.1 has no brewing
+recipes in `UpdateRecipes`). The three
+`update_recipes` tests are unexecuted in CI (the
+lib break blocks the test target); the
+horizon-protocol adapter recipes oracle passes 6/6
+locally and the encoder was hand-traced against its
+official-bytes fixture field for field.
+- **554 legacy_combat -- no-change.**
+`ToolMaterial` does not exist in 1.21.1 (`Tier`
+interface + `Tiers` enum); 1.21.2 replaced them
+with the `ToolMaterial` record (same six
+constants). The only `ToolMaterial` mentions in the
+crates tree are two comments in `legacy_combat.rs`
+about 1.8.9's `Item.ToolMaterial.getDamageVsEntity`
+-- the module models 1.8.9 legacy combat by design
+and carries no dead 1.21.2-form modelling.
+- **555 dolphin -- no-change.**
+`Dolphin$DolphinSwimWithPlayerGoal.canUse`:
+`dolphin.level()` -> `getServerLevel(dolphin)` +
+`Level.getNearestPlayer` ->
+`ServerLevel.getNearestPlayer`; the `tick()` hunk
+is constant-pool renumbering. Pure refactor. Rust
+`SwimWithPlayer` already matches the 1.21.1 form on
+every point: `forNonCombat().range(10)
+.ignoreLineOfSight()`, swimming + not-target checks,
+`distanceToSqr < 256.0` continue, Dolphin's Grace
+100 ticks on start and on a 1-in-6 roll in tick,
+6.25 nav-stop distance.
+- **556 realms/download -- deferred.** `RealmsUpload
+WorldPacker` is a Realms class (present in 1.21.2,
+absent in 1.21.1). No ledger entry, no code change,
+same as 418/427/506. If Realms is ever un-deferred,
+the 1.21.1 upload path stays the older
+`FileUpload`/`RealmsUploadScreen` flow -- the new
+worldupload classes must not be back-ported.
+- **557 flat -- no-change.**
+`PresetFlatWorldScreen$PresetsList`: only change is
+`RegistryAccess.registryOrThrow` -> `lookupOrThrow`
+in the constructor (same argument, same result);
+nested `Entry` only changes in `blitSlotBg` (1.21.2
+`blitSprite` gained a `Function` parameter; same
+sprite, same 18x18). Rust reads the preset JSONs
+directly and has no counterpart to rename. Menu
+chrome.
