@@ -703,6 +703,31 @@
    "evidence": "Ported (jar-verified): IceBlock.melt emitted a block_destroy game event vanilla 1.21.1 never emits — 1.21.1 melt bytecode is ultraWarm ? removeBlock(pos, false) : setBlockAndUpdate(water) + neighborChanged(pos, water, pos) with no gameEvent call, and 1.21.2 melt differs only in the neighborChanged null-Orientation argument; removed the spurious game_event_state from ice_melt in hooks.rs (rustfmt clean, patch applies cleanly). All other judged methods match 1.21.1: PistonHeadBlock playerWillDestroy (creative + fitting base -> destroyBlock(base, false)), onRemove (fitting base destroyed with drops, same-block guard at call sites), neighborChanged (canSurvive -> forward to base), updateShape (opposite==facing && !canSurvive -> air, shapes.rs), canSurvive (fitting base or moving piston same facing), isFittingBase (sticky->sticky_piston, extended, same facing); FrostedIceBlock onPlace (schedule 60-120), neighborChanged (changed-is-frosted && fewerThan(2) -> melt), tick and slightlyMelt (tick.rs, formula and 20-40 reschedule verified); IceBlock randomTick (block light > 11 - lightBlock -> melt) and playerDestroy (silk-touch tag holds only silk_touch; ultraWarm early return outcome-equivalent); SpongeBlock onPlace / neighborChanged / tryAbsorbWater (wet sponge flags 2, absorb sound 1.0/1.0) and removeWaterBreadthFirstSearch (BFS depth 6, cap 65, visited dedupe, pickup/Liquid/kelp predicate, count > 1). The remaining 1.21.1-vs-1.21.2 differences are signature-only refactors (Orientation, getLightBlock()). One out-of-scope defect recorded below (ice_destroyed_by_player blocks_motion tag read, left unfixed per the 26.1.1/26.1.2 ice-melt-gap owner decision).",
    "module": "crates/horizon-world/src/level/hooks.rs",
    "verdict": "ported"
+  },
+  "151": {
+   "evidence": "No-change (jar-verified): PortalShape (1.21.1 vs 1.21.2 server jars, javap -c -p): 1.21.2 only refactored the class \u2014 final fields, a public findAnyShape plus a value constructor, static BlockGetter helpers, createPortalBlocks(LevelAccessor) \u2014 with identical search arithmetic, bounds (2..=21 by 3..=21) and identical getRelativePosition / findCollisionFreePosition bytecode. The Rust port in horizon-world level/portal.rs and portal_travel.rs already matches 1.21.1 on all 20 methods, including the isValid && numPortalBlocks == 0 empty-frame rule and the flags-18 portal fill. A real gap was found in a different file and queued, not fixed here: the game layer's flint-and-steel path (game/nether_portal.rs try_light_portal) re-lights partially broken portals that vanilla's BaseFireBlock.onPlace leaves broken.",
+   "module": "crates/horizon-world/src/level/mod.rs",
+   "verdict": "no-change"
+  },
+  "152": {
+   "evidence": "No-change (jar-verified): Horse.getBreedOffspring is logic-identical to 1.21.2 (same nextInt(9)/nextInt(5) variant and markings draws; only the create call gains the 1.21.2 spawn-reason argument), Horse.mobInteract differs only in the makeMad return (1.21.1 sidedSuccess, 1.21.2 SUCCESS), which the probe does not surface, and BeeEnterHiveGoal.start/canBeeUse match 1.21.1 (plain getBlockEntity + instanceof, no isTooFarAway gate; the 1.21.2 helper's extra check is subsumed by the 2.0-block gate). The probe file already models the 1.21.1 behaviour.",
+   "module": "crates/horizon-client/examples/probe/mob_ai_probe.rs",
+   "verdict": "no-change"
+  },
+  "153": {
+   "evidence": "Ported (jar-verified): 1.21.1 ServerChunkCache.tickChunks random-ticks a chunk only when ChunkMap.anyPlayerCloseEnoughForSpawning holds (DistanceManager's FixedPlayerDistanceChunkTracker(8)), but the Rust tick_blocks random-ticked out to the simulation distance (default 10), so chunks 9-10 from any player grew crops, formed ice and took precipitation in Rust and not in vanilla. The port adds the 8-chunk anchor gate (spectators only with spectators_generate_chunks, fake players excluded, headless fixtures still tick everywhere) to tick_blocks_with_scratch in block_ticks.rs.",
+   "module": "crates/horizon-client/src/game/block_ticks.rs",
+   "verdict": "ported"
+  },
+  "154": {
+   "evidence": "Ported (jar-verified): RedStoneOreBlock.useItemOn always returns SUCCESS for an ore click because BlockPlaceContext.canPlace is the clicked block's canBeReplaced, false for non-replaceable ore, so the Rust PASS-for-any-block-item branch was removed; SpawnUtil.trySpawnMob's world-border check on each candidate was added to try_summon_warden. SculkShriekerBlock's four flagged methods are byte-identical in behaviour (the only 1.21.2 differences are the getOcclusionShape and updateShape signature refactors), and RedStoneOreBlock.spawnParticles differs only in the isSolidRender call shape, matching the Rust port's constants and draw order.",
+   "module": "crates/horizon-client/src/game/sculk.rs",
+   "verdict": "ported"
+  },
+  "155": {
+   "evidence": "No-change (jar-verified): AllayModel.setupAnim matches the Rust anim() line by line (flap, idle bob, dance/spin, wing and arm poses, double-precision root bob), and the 1.21.2 differences are a render-state refactor plus two 1.21.2-only additions \u2014 GlobalPos.isCloseEnough and Vec3i.distChessboard \u2014 neither of which exists in 1.21.1. Allay.VibrationUser's canReceiveVibration in 1.21.1 is plain same-dimension plus exact-pos equality, which the Rust code already implements with no 1024-block gate, pinned by tests.",
+   "module": "crates/horizon-client/src/mobs/allay.rs",
+   "verdict": "no-change"
   }
  }
 }
