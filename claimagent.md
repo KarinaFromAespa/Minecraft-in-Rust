@@ -168,6 +168,7 @@ NEW QUEUE 74) Creaking arm dead code in 1.21.1 — the monster_rules Creaking ar
 
 | r3g7-coord | subagent of Butler | 1.21.1 rank-3 group 7, items 538–557 | behaviour/1.21.1-r3g7 | ~/workspace/mcir-work/port-1.21.1-r3g7 | Dec 5 22:32 | Dec 5 23:36 | active, CI verified 14 = 14, branch tip c96661d3, ready for parent merge |
 | batch29-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 29, items 151–155 | behaviour/1.21.1-r2b29 | ~/workspace/mcir-work/port-1.21.1-r2b29 | Dec 5 23:21 | Dec 5 23:21 | claimed, base main f453327c (post-batch-28) |
+| r3g8-coord | subagent of Butler | 1.21.1 rank-3 group 8, items 558–577 | behaviour/1.21.1-r3g8 | ~/workspace/mcir-work/port-1.21.1-r3g8 | Dec 5 23:39 | Dec 5 23:39 | claimed, base main 7b9127c4 (post-group-7) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
