@@ -4563,6 +4563,108 @@ Rust toast stack is shaped like 1.21.2's
   reads `.local/horizon-client/26.3`
   resources (queued).
 
+## Rank 2, batch 23: items 121–125 (5 of 407)
+
+- **121 Names — ported.** ItemFrameRenderer.shouldShowName
+  and MobRenderer.shouldShowName (1.21.1): the frame gate
+  (HUD visible, non-empty item with a custom name, the frame
+  under the crosshair, within 64 blocks — frames are never
+  discrete) and the mob gate (LivingEntityRenderer's
+  distance/team/no-team rules, then a visible custom name or
+  the mob under the crosshair) were already ported in
+  names.rs (collect_name_tags) and scoreboard.rs (name_shown
+  / team_shows_name). The one gap was LivingEntityRenderer's
+  `entity != cameraEntity` clause: the camera entity never
+  shows its name when it has no team. Rust hard-coded
+  NameView.is_camera to false, so a spectated mob (or
+  spectated player) kept its name tag. Fixed by setting
+  is_camera from remote_camera_id() — the entity a server
+  attached the view to via SetCamera (`/spectate`) — or the
+  player's own remote entity id. 1.21.2's RenderState
+  refactor and its move of the distance checks out of
+  shouldShowName were deliberately not mirrored.
+- **122 Fangs — ported.** Evoker fangs in 1.21.1: the fangs
+  entity (life 22 ticks, bite at warmup -8 in a 0.5 x 0.8
+  box inflated 0.2 sideways, 6 damage, twelve crit particles
+  when life hits 14) and its renderer (animation progress
+  from life - 2 over 20 ticks, jaws snapping with zRot PI ∓
+  amount * 0.35 * PI and the base rising by (bite + sin(bite
+  * 2.7)) * 7.2) are ported as 1.21.1 has them, including
+  the 1.21.1-only details the 1.21.2 jars changed: the
+  renderer keeps the direct entity-render form (the 1.21.2
+  render-state refactor was not imported), dealDamageTo
+  keeps the 1.21.1 hurt call (not 1.21.2's hurtServer), and
+  the evoker keeps isAlliedTo (not 1.21.2's renamed
+  considersEntityAsAlly). One behaviour was fixed in this
+  item: a dead evoker's fangs now still deal indirect magic
+  and run post-attack effects, because 1.21.1's getOwner
+  keeps returning the casting evoker after death (its body
+  lingers twenty ticks); only fangs with no owner ever named
+  deal plain magic. Known gap, out of scope for this item:
+  register_evoker in mobs/illager.rs still registers the
+  1.21.2-only Creaking-avoid goal at priority 3 (queued for
+  the coordinator); it never fires in a 1.21.1 world, which
+  has no Creaking.
+- **123 Navigation — ported.** 1.21.1's PathNavigation has
+  no required path length: the max path distance is the
+  mob's live follow range and the visited-node budget is
+  floor(base follow range * 16), fixed when the navigation
+  is made. The port previously used the 1.21.2 form
+  (getMaxPathLength = max(follow range, 16),
+  updatePathfinderMaxVisitedNodes on every follow-range
+  change), which let short-range mobs path too far — evokers
+  and vindicators (follow range 12) could path 16 blocks —
+  and inflated node budgets after spawn (up to 285 nodes for
+  a base-16 mob, 1399 for a leader zombie, vs 256 and 560 in
+  1.21.1). This item removes the 16.0 floor from the max
+  path length and makes the node-budget update a no-op, so
+  the budget stays at the construction value;
+  setRequiredPathLength is kept as an inert field write for
+  its callers elsewhere. The remaining 1.21.2 differences in
+  these two classes (profiler fetch, isSolidRender
+  signature, ground surface-search loop form) are refactors
+  with identical behaviour and were not changed.
+- **124 Potions — ported.** PotionContents (item 124):
+  1.21.1's record has three components (potion, customColor,
+  customEffects) and no customName — the 1.21.2 additions
+  (customName component, getName, applyToLivingEntity,
+  onConsume, ConsumableListener) were deliberately not
+  mirrored. The colour path is already faithful:
+  getColorOptional mixes only visible effects weighted by
+  amplifier + 1 with integer-division channel averages,
+  getColor falls back to the base colour 0x385DC6, and the
+  POTIONS table reproduces all 46 of 1.21.1's potions. The
+  one correction was in the EFFECTS table, which carried the
+  26.3-era breath_of_the_nautilus entry that 1.21.1's
+  39-effect MobEffects registry does not have; it was
+  removed, leaving exactly 1.21.1's 39 effects in
+  registration order. Two out-of-scope findings were queued,
+  not fixed: thrown-potion splash particles ignore a stack's
+  custom colour (game/potions.rs uses the potion-mix colour
+  where vanilla calls the custom-colour-aware
+  PotionContents.getColor()), and brewing.rs's
+  contents_name_key cites and implements the 1.21.2 getName
+  custom_name branch, which is unreachable on valid 1.21.1
+  data.
+- **125 Piston push — ported.** PistonMovingBlockEntity's
+  1.21.1 form differs from 1.21.2 in two behaviours this
+  module now matches: a piston's moveEntityByPiston does not
+  apply block effects (Entity.applyEffectsFromBlocks is a
+  1.21.2 addition; in 1.21.1 plates, tripwires, cobwebs,
+  powder snow and bubble columns sense a pushed entity on
+  that entity's own tick instead, so the push-time triggers
+  were removed from move_pushed), and a slime block moved by
+  a piston never moves a server player — the push skips LAN
+  guests entirely while the client's own copy still pushes
+  and launches its local player. The other changed methods
+  are 1.21.2-only refactors with no 1.21.1 behaviour to
+  port: finalTick and tick call the three-argument
+  neighborChanged(pos, block, pos) (Orientation does not
+  exist in 1.21.1), getCollisionRelatedBlockState and
+  getCollisionShape differ only in the FACING property's
+  declared type, loadAdditional only drops an asLookup()
+  call, and getPushDirection is new in 1.21.2.
+
 ## CI — verified on the exact head
 
 Run **47505748781** on head `edea67ce` (rebased onto post-batch-21 main):
@@ -5169,3 +5271,22 @@ re-rebased tree: world/prepare/render lib + lib-test 0 errors 0
 warnings; client-lib the same 5 errors only. The round-1 runs
 47506523810 / 47506552798 are superseded (their baseline predates the
 batch-22 merge) and do not stand on the new main.
+
+Batch 23 (Dec 5): rebased onto post-r3g2/defect-stack main
+`4e041014` as `3a392ece` (6 commits; the fangs.rs overlay from
+r3g2's jaw fix was merged with this batch's owner fix by 3-way
+merge — different regions, no overlap). Run **47510988364** on
+the exact head `3a392ece`: completed, conclusion failure
+(expected — this line has pre-existing failures). **Failing-test
+sets proven identical to the fresh main-baseline run 47510990970
+on `4e041014`: 14 = 14, zero new, zero fixed** (failing-test
+lists extracted from the saved crate-tests artifacts and diffed;
+comparison in `~/workspace/mcir-work/ci-runs/b23-fresh-compare.txt`).
+Per-crate passed counts identical: 3169 each (protocol 429,
+items 124, world 477, client-core 82, render 2057). No new tests
+were added in this batch; the horizon-client-lib suite does not
+compile in either run (same 5 pre-existing errors: E0432
+ClimbDangerPowderSnow, E0599 DamageFire/DangerFire/
+DangerPowderSnow), so the lib unit tests still do not execute
+on CI. The old-head runs 47509647719 vs baseline 47509649803
+were also proven identical (14 = 14) before the rebase.

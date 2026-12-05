@@ -167,12 +167,13 @@ impl Game<'_> {
         // Every player in the box, the server's players too.
         let pos = f.pos;
         // `EvokerFangs.dealDamageTo`: indirectMagic(fangs, owner) while the
-        // owner lives, plain magic (nobody to name) once it is gone.
-        let owner = self
-            .mobs
-            .iter()
-            .any(|m| m.id == f.owner && m.alive())
-            .then_some(f.owner);
+        // owner is known. `EvokerFangs.getOwner` returns the evoker the fangs
+        // were cast with even after it dies — the reference is never cleared,
+        // and its body lingers twenty ticks (`LivingEntity.tickDeath`,
+        // mirrored in `tick_mobs`) — so a dead owner still owns its fangs.
+        // Plain magic (nobody to name) only when no owner was ever named
+        // (`f.owner == 0`, the remote / summoned case).
+        let owner = (f.owner != 0).then_some(f.owner);
         let bite = move |g: &mut Self| {
             if let Some(p) = g.player_view()
                 && p.alive
@@ -196,8 +197,12 @@ impl Game<'_> {
             .filter(|m| is_illager(m.species()))
             .map(|m| m.id)
             .collect();
-        // A missing owner hurts everyone (`currentOwner == null`).
-        let owner_known = illagers.contains(&f.owner);
+        // A missing owner hurts everyone (`getOwner() == null`): no owner
+        // was ever named for these fangs. The owner's team is whatever the
+        // scoreboard still holds for it (`None` once it has left the list,
+        // which is the teamless case in practice — only evokers cast fangs,
+        // and they join no team on their own).
+        let owner_known = f.owner != 0;
         let team_of = |id: u32| teams.of(horizon_client::mobs::Who::Mob(id));
         let allies: Vec<u32> = if owner_known {
             self.mobs
