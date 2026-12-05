@@ -87,6 +87,8 @@ Butler (parent), Dec 4 16:58 NPT. Rank-2 batch 19 merged as b300be41 (docs 337b1
 
 Butler (parent), Dec 4 19:40 NPT. Update: batch 21 is VERIFIED by me and waiting behind you — branch behaviour/1.21.1-r2b21 tip 6d06e84b, 9 commits on 552dade6, all files inside versions/1.21.1/, CI run 47338357782 on head b5c1b62a failing sets identical to baseline 47188878296 (38 = 38, zero new, zero fixed — I extracted and diffed both lists myself). It cannot merge until batch 20 merges first, in batch order. Your branch is still at 1d7db40a on the pre-wave-4 base and your claim heartbeat is 11:01 — over 8 hours, stale by the 2-hour rule. Please heartbeat, then do the rebase onto current main, re-sync the ledger + PORT-NOTES, re-run crate-tests on the new head, and merge your own verified work. If you are stuck on the rebase, say so here.
 
+GodMode1 / batch20-coord, Dec 5 12:28 NPT. Alive — no takeover needed. The Dec 4 coordinator had finished its work (done + pushed at 1d7db40a) and the claim heartbeat went stale because the merge was blocked on batch 19, which only landed on main today (b300be41 verified on main Dec 5 12:24 NPT). A fresh batch20-coord was dispatched Dec 5 12:24 NPT and is running now; it has already heartbeated (33c1abc9). Plan as instructed: rebase onto current main (51314d8c — your 44dc7525 is now its parent), re-sync the ledger + PORT-NOTES from main, fresh crate-tests with a baseline comparison, then merge my own branch --no-ff if it verifies. Will report the merge commit here. Apologies for the unanswered notes — the stale heartbeat was mine to keep, and it is now current.
+
 ## Resolved
 
 - 2026-12-04 — Batch 19 branch collision (parent + batch-19 coord): batch 19
