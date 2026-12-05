@@ -522,6 +522,126 @@
    "evidence": "No-change (GrowingPlantBlock, javap -p/-c on both named jars): getStateForPlacement(LevelAccessor) -> (RandomSource); body is return defaultBlockState(); in both -- the parameter is never read, and the caller change is unobservable. (The report's \"3 methods\" overcounts: only 2 differ semantically after normalisation.)",
    "module": "crates/horizon-world/src/level/survive.rs",
    "verdict": "no-change"
+  },
+
+  "518": {
+   "evidence": "No-change (DownloadedPackSource, javap -p/-c on both named jars): DownloadedPackSource identical 1.21.1 vs 1.21.2; DownloadedPackSource$3 differs only by getToasts()/ToastComponent -> getToastManager()/ToastManager rename (4 lines). Rust PackNotifier in game/server_packs.rs already implements the 1.21.1 toast/progress/failure logic exactly.",
+   "module": "widely named: client/resources/server",
+   "verdict": "no-change"
+  },
+
+  "519": {
+   "evidence": "No-change (ScrollWheelHandler, MacosUtil, javap -p/-c on both named jars): ScrollWheelHandler does not exist in 1.21.1; its 1.21.2 onMouseScroll is the same logic as 1.21.1 MouseHandler.onScroll inline accumulation, already in mouse.rs. MacosUtil.IS_MACOS is a new 1.21.2 field used only by Window/GlStateManager; mouse code in both versions gates on Minecraft.ON_OSX, matching Rust cfg!(target_os = \"macos\") + option gate.",
+   "module": "crates/horizon-client-input/src/mouse.rs",
+   "verdict": "no-change"
+  },
+
+  "520": {
+   "evidence": "No-change (ShapeRenderer, javap -p/-c on both named jars, constant-pool normalised): ShapeRenderer does not exist in 1.21.1 (methods live in LevelRenderer); 15-arg renderLineBox identical (432 lines, only ldc/ldc_w encoding) and the renderShape lambda behaviourally identical (manual Mth.sqrt normalise + float colour vs JOML normalise + packed ARGB). Rust already uses the 1.21.1 outline stroke 0x66000000; secondary/high-contrast outlines are 1.21.2-only.",
+   "module": "crates/horizon-client-render/src/gfx/core_lines.rs",
+   "verdict": "no-change"
+  },
+
+  "521": {
+   "evidence": "No-change (SectionOcclusionGraph$GraphStorage, javap -p/-c on both named jars): 1.21.1 GraphStorage(int) + LinkedHashSet renderSections vs 1.21.2 GraphStorage(ViewArea) + Octree; the runUpdates search itself is structurally identical in both versions (same BFS, same 60-block distant test, same ray walk with 28.0/3600.0 constants). Rust occlusion.rs implements that search with dense bit arrays and no GraphStorage equivalent, so the storage change has no behavioural surface.",
+   "module": "crates/horizon-client-render/src/gfx/occlusion.rs",
+   "verdict": "no-change"
+  },
+
+  "522": {
+   "evidence": "Ported (HeightMapRenderer, javap -p/-c on both named jars): the 1.21.1->1.21.2 diffs are pure callee moves (renderVoxelShape/addChainedFilledBoxVertices), bodies byte-identical after normalisation; collision-box geometry and heightmap colours/offsets already matched 1.21.1. The port: the layer set was wrong -- the 1.21.1 chunk packet sends only WORLD_SURFACE + MOTION_BLOCKING (usage CLIENT), while Rust filtered on the shared send_to_client, which also admits MOTION_BLOCKING_NO_LEAVES (LIVE_WORLD). Added local heightmap_client_types() (WS + MB only) in heightmap_shapes plus a pinning test. New 1.21.1-overlay game/debug_renderers.rs.",
+   "module": "crates/horizon-client/src/game/debug_renderers.rs",
+   "verdict": "ported"
+  },
+
+  "523": {
+   "evidence": "No-change (PlayerEntry, javap -p/-c on both named jars): both changed methods differ only by the 1.21.2 blitSprite(Function, ...) overload and the FastColor -> ARGB rename -- behaviour-neutral. Rust view construction already matches 1.21.1 (button conditions via chat_visibility() != Hidden, verified against 1.21.1 ChatStatus bytecode; hidden/removed/local, onHiddenOrShown keys, sort).",
+   "module": "crates/horizon-client/src/game/social.rs",
+   "verdict": "no-change"
+  },
+
+  "524": {
+   "evidence": "Ported (ChunkBorderRenderer, CommonColors, javap -p/-c on both named jars + 26.3 client jar): CommonColors values match 1.21.1 exactly; 1.21.2 DARK_PURPLE/HIGH_CONTRAST_DIAMOND correctly absent. The port: Rust chunk_borders was a faithful port of the 26.3 emitGizmos, not of 1.21.1 -- removed the always-on-top section cuboid (absent in 1.21.1), outer columns 4.0 -> 1.0, major lines 4.0 -> 2.0 (debugLineStrip(1.0)/(2.0) in 1.21.1). Y-range was already the 1.21.1 form. Updated the chunk_borders_match_the_renderer test. New 1.21.1-overlay gizmos.rs.",
+   "module": "crates/horizon-client/src/gizmos.rs",
+   "verdict": "ported"
+  },
+
+  "525": {
+   "evidence": "No-change (SkullModelBase, javap -p/-c on both named jars): the 1.21.2 change is constructor-only (takes a ModelPart root); Rust never constructs Java models. skull_pose formulas verified against the 1.21.1 subclasses, including the dragon jaw double Math.sin (so f64::sin is the right oracle) and the piglin ears asymmetric 1.2 factor (left only).",
+   "module": "crates/horizon-client/src/item_render/special.rs",
+   "verdict": "no-change"
+  },
+
+  "526": {
+   "evidence": "Ported (Equippable/Equippable$Builder, javap -p/-c on both named jars): Equippable does not exist in either 1.21.1 jar (and DataComponents has no EQUIPPABLE), but exists in 1.21.2. 1.21.1 LivingEntity.getEquipmentSlotForItem uses Equipable.get(stack) (item class -- ArmorItem, ElytraItem, ShieldItem->OFFHAND); 1.21.2 reads the per-stack component. Removed the per-stack minecraft:equippable branch from Menu::equippable in menu/equippable.rs (sole file changed); slot now comes only from the item default. Rewrote both tests to 1.21.1 behaviour: fabricated component ignored; shield quick-moves to offhand (slot 45). New 1.21.1-overlay menu/equippable.rs.",
+   "module": "crates/horizon-client/src/menu/equippable.rs",
+   "verdict": "ported"
+  },
+
+  "527": {
+   "evidence": "No-change (NestedLootTable, javap -p/-c on both named jars): differs only in HolderGetter$Provider.get arity (2-arg in 1.21.1 vs 1-arg in 1.21.2); same lookup, same EMPTY fallback; CODEC field value identical. Rust codec.rs only checks the value holder structurally.",
+   "module": "crates/horizon-command/src/codec.rs",
+   "verdict": "no-change"
+  },
+
+  "528": {
+   "evidence": "No-change (DirtPathBlock, javap -p/-c on both named jars): differs only in the updateShape signature (1.21.2 LevelAccessor split); logic identical, SHAPE = FarmBlock.SHAPE in both. Rust oracle.rs only uses the class name + prepared 15/16 shape.",
+   "module": "crates/horizon-port-pack/src/oracle.rs",
+   "verdict": "no-change"
+  },
+
+  "529": {
+   "evidence": "No-change (SlabBlock, javap -p/-c on both named jars): differs only in the same updateShape signature refactor; placeLiquid bytecode identical. Rust structure.rs models placeLiquid (double-slab refusal), unchanged.",
+   "module": "crates/horizon-world/src/worldgen/structure.rs",
+   "verdict": "no-change"
+  },
+
+  "530": {
+   "evidence": "No-change (CastleCorridorStairsPiece, CastleStalkRoom, javap -p/-c on both named jars): differ only in the declared type of StairBlock.FACING (DirectionProperty in 1.21.1 -> EnumProperty in 1.21.2) -- a Java type rename with identical states. Rust sets facings by name, so it already matches 1.21.1.",
+   "module": "crates/horizon-world/src/worldgen/structure/fortress.rs",
+   "verdict": "no-change"
+  },
+
+  "531": {
+   "evidence": "No-change (OceanRuinPiece, javap -p/-c on both named jars): the two changed methods are handleDataMarker (MobSpawnType -> EntitySpawnReason rename only) and getHeight (getMinBuildHeight() -> getMinY() rename only). Rust already matches 1.21.1 on both (min-height floor scan via min_y(), drowned via spawn_nbt finalize + persistence, air/water by sea level -- pinned by the existing test).",
+   "module": "crates/horizon-world/src/worldgen/structure/ocean_ruin.rs",
+   "verdict": "no-change"
+  },
+
+  "532": {
+   "evidence": "No-change (DesertPyramidPiece, JungleTemplePiece, javap -p/-c on both named jars): only the FACING type rename (StairBlock, TripWireHookBlock) plus constant-pool renumbering of identical RedStoneWireBlock fields. Rust sets all of these by property name.",
+   "module": "crates/horizon-world/src/worldgen/structure/temple.rs",
+   "verdict": "no-change"
+  },
+
+  "533": {
+   "evidence": "Ported (TeleportTransition, javap -p/-c on both named jars): TeleportTransition does not exist in 1.21.1; it is 1.21.2's rename of 1.21.1's DimensionTransition. A name-normalised bytecode diff shows the record otherwise identical (same missingRespawnBlock, playPortalSound 1032, placePortalTicket, findAdjustedSharedSpawnPos) except new asPassenger/relatives fields. One real leak: place_pearl in end_gateway.rs used the 1.21.2 pearl exit (zero motion, rotation 0); 1.21.1 EndGatewayBlock.getPortalDestination gives a pearl calculateExitMovement = (0, -1, 0) and keeps its yaw/pitch (Entity.changeDimension). Ported place_pearl to velocity (0, -1, 0) with rotation kept, and updated its test (one-tick fall to 100.0 - 1.03 * f64::from(0.99_f32), verified bit-exact offline). New 1.21.1-overlay end_gateway.rs.",
+   "module": "widely named: world/level/portal",
+   "verdict": "ported"
+  },
+
+  "534": {
+   "evidence": "Ported (AccountProfileKeyPairManager, javap -p/-c on the 1.21.1, 1.21.2, 1.21.3, 1.21.4 and 1.21.5 named jars): the 1.21.1->1.21.2 delta itself is only an executor return-type change (Util.nonCriticalIoPool), but Rust parse_certificates read the certificates endpoint publicKeySignatureV2, while 1.21.1 parsePublicKey reads KeyPairResponse.publicKeySignature() (3 V1 calls, 0 V2 in each jar). Ported to /publicKeySignature, updated the doc comment and the certificates_response test fixture/assertion. The rest of the class already matched 1.21.1 (1-hour refresh interval, dueRefresh = refreshedAfter < now). New 1.21.1-overlay render auth.rs.",
+   "module": "crates/horizon-client-render/src/auth.rs",
+   "verdict": "ported"
+  },
+
+  "535": {
+   "evidence": "No-change (GlslPreprocessor, javap -p/-c on both named jars): 1.21.2 only adds injectDefines (plus ShaderDefines, a class absent from 1.21.1 entirely); the rest of GlslPreprocessor is byte-identical. Rust has no injectDefines.",
+   "module": "crates/horizon-client-render/src/core_shader.rs",
+   "verdict": "no-change"
+  },
+
+  "536": {
+   "evidence": "No-change (EffectsInInventory, javap -p/-c on both named jars): EffectsInInventory does not exist in 1.21.1 (added in 1.21.2). Its 1.21.1 home, EffectRenderingInventoryScreen, has all seven methods with identical numeric-constant sequences to the 1.21.2 class -- a pure extraction. Rust already implements that exact layout.",
+   "module": "crates/horizon-client-render/src/inventory_effects.rs",
+   "verdict": "no-change"
+  },
+
+  "537": {
+   "evidence": "No-change (PlayerSocialManager, javap -p/-c on both named jars): the only delta is Util.ioPool() return type in startOnlineMode; logic identical.",
+   "module": "crates/horizon-client-render/src/social.rs",
+   "verdict": "no-change"
   }
 
  }
