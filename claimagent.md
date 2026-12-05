@@ -169,13 +169,14 @@ NEW QUEUE 88) Flint-and-steel re-lights partially broken portals — game/nether
 NEW QUEUE 89) Spawn-candidate set lacks the isNaturalSpawningAllowed gate — natural_spawning.rs spawning_chunks keeps candidates by loaded_ticking && ticking_chunk only; vanilla 1.21.1 tickChunks calls spawnForChunk only inside isNaturalSpawningAllowed (entity sections ticking) && anyPlayerCloseEnoughForSpawning, so when view distance exceeds simulation distance Rust spawns in block-ticking-but-not-entity-ticking chunks where vanilla spawns nothing. Found during batch 29 item 153 (report ~/workspace/mcir-work/b29-i153-report.txt).
 NEW QUEUE 90) Spawn-candidate boundary is Euclidean, not Chebyshev-8 — natural_spawning.rs close_enough_for_spawning requires dx*dx+dz*dz < 16384.0 from the chunk centre; vanilla uses FixedPlayerDistanceChunkTracker(8) (<= 8 chunks on both axes), so diagonal corner chunks at Chebyshev 8 never spawn in Rust although vanilla includes them, and they never accrue inhabited time. Found during batch 29 item 153 (report ~/workspace/mcir-work/b29-i153-report.txt).
 
-| batch29-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 29, items 151–155 | behaviour/1.21.1-r2b29 | ~/workspace/mcir-work/port-1.21.1-r2b29 | Dec 5 23:21 | Dec 6 00:03 | items done, pushed 8aae545a; CI dispatched |
 | r3g8-coord | subagent of Butler | 1.21.1 rank-3 group 8, items 558–577 | behaviour/1.21.1-r3g8 | ~/workspace/mcir-work/port-1.21.1-r3g8 | Dec 5 23:39 | Dec 5 23:39 | claimed, base main 7b9127c4 (post-group-7) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
+
+- Batch 29 (items 151–155) — merged Dec 6 (2c846d9a), docs 832f18f6. 1.21.1 now 291/633.
 
 - Rank-3 group 7 (items 538–557) — merged Dec 5 (c0d1c910), docs 7b9127c4. 1.21.1 now 286/633.
 - Batch 28 (items 146–150) — merged Dec 5 (14633630), docs 208eed0a. 1.21.1 now 267/633.
