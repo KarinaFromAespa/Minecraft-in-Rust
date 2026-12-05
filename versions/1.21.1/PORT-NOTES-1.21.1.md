@@ -7265,3 +7265,20 @@ CI: branch run 47559571628 on docs head 6e8a3511 vs fresh main baseline 47559575
 - **159 feature_region — no-change.** ProtoChunk.setBlockState is behaviourally identical in both versions and matched by set_chunk_block/set_block_worldgen; WorldGenRegion.ensureCanWrite is matched by can_write (radius predicate, live center chunk, y in [-64, 0) with retrogen). The 1.21.2 differences are refactors only (carving-mask collapse, PackedTicks, addPackedPostProcess). Existing tests and the feature_region parity oracle pin this.
 
 - **160 overlay — no-change.** CreeperRenderer.getWhiteOverlayProgress matches Rust creeper_progress exactly (flash every other tenth of swelling, else clamp 0.5-1.0), pinned by creeper_flashes_like_vanilla; the scale wobble formula matches term for term in mobs/render.rs. 1.21.1 vs 1.21.2 is a pure render-state refactor.
+
+CI record: crate-tests run 47558738955 on the branch head 119c991b is
+failure-identical to the fresh main baseline run 47558750661 on main
+7af33e65 -- both fail exactly one job (`crate tests 1.21.1 (linux)`),
+named failing-test sets identical, 14 = 14, zero differences either way
+(10 datafix + datapack + graphics_ui + 2 packs, all pre-existing).
+Per-crate passed counts identical except horizon-world (478 branch vs 479
+baseline): the one extra baseline pass is
+worldgen::structure::processor::tests::blackstone_replace_map_matches_vanilla_1_21_1,
+added by r3g8, which merged after this branch's base and so does not exist
+in the branch tree -- not a regression. Defect suite JSON byte-identical
+on both runs (fail 5, not-covered 4, pass 2). The batch adds new tests in
+the horizon-client / horizon-client-lib test targets, which do not compile
+in either run (the pre-existing client-lib errors of defect items 42/50,
+error blocks byte-identical between runs), so they are unexecuted in CI
+and must run once the chain break is fixed. No compile error in path.rs,
+collisions.rs or ominous_item_spawner.rs in either run.
