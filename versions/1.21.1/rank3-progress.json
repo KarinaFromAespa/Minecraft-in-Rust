@@ -838,6 +838,21 @@
    "evidence": "No-change (VideoSettingsScreen, javap -p/-c on both named jars): only options() differs - 1.21.2 adds the inactivityFpsLimit row (bobView moves last); pure menu chrome under the owner's standing rule. Note: the tree's settings model already carries inactivityFpsLimit (default \"afk\"), an option vanilla 1.21.1 lacks - that belongs to the Options class, a different item (defect queue item 30 covers the inactivityFpsLimit finding).",
    "module": "widely named: client/gui/screens/options",
    "verdict": "no-change"
+  },
+  "578": {
+   "evidence": "No-change (SocialInteractionsScreen, javap -p/-c on both named jars): only renderBackground differs - the two blitSprite calls switch from the 1.21.1 overload blitSprite(ResourceLocation, int, int, int, int) to the 1.21.2 overload blitSprite(Function, ResourceLocation, int, int, int, int) passing RenderType::guiTextured; same sprites, coordinates, order, output. Pure Java API plumbing + menu chrome. Rust social_screen.rs draw already draws the same background/search sprites.",
+   "module": "widely named: client/gui/screens/social",
+   "verdict": "no-change"
+  },
+  "579": {
+   "evidence": "No-change (ServerPlaceRecipe$CraftingMenuAccess, javap -p/-c on both named jars): the class is ABSENT in 1.21.1 and PRESENT in 1.21.2 (report label inverted) - 1.21.2 extracted the interface from RecipeBookMenu and renamed the counting type (StackedContents concrete Int2IntOpenHashMap, ascending stacking-id order, to generic StackedContents<T> with StackedItemContents wrapper, holder hash order). The 1.21.1 form is already modelled in the 1.21.1 overlay menu/place.rs (rank-2 batch 8 item 48, f1b68aac): stacked_contents() ends with set_order(registry_order); place_recipe() notes no AbstractCraftingMenu in 1.21.1; clear_grid()/recipe_in_grid() cover the other two methods.",
+   "module": "widely named: recipebook",
+   "verdict": "no-change"
+  },
+  "580": {
+   "evidence": "No-change (PlaceCommand, javap -p/-c on both named jars): only the private lambda lambda$placeStructure$18 differs - 1.21.1 builds the per-chunk BoundingBox with getMinBuildHeight()/getMaxBuildHeight(), 1.21.2 with getMinY()/getMaxY()+1; the accessors are renames with compensating +1 (getMaxY() = minY+height-1), so the box is identical in both versions (e.g. -64/320). Rust growth.rs place_structure already models it (comment cites the 1.21.2 form). Carried flag: Rust's clip box tops at max_y()-1 = 319 inclusive vs Java's 320 inclusive in both versions; unobservable (y=320 is outside build height).",
+   "module": "widely named: server/commands",
+   "verdict": "no-change"
   }
 
  }

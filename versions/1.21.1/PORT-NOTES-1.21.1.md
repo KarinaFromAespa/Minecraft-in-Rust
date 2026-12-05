@@ -7197,3 +7197,60 @@ option vanilla 1.21.1 lacks -- that belongs to the
 item 30 covers the inactivityFpsLimit finding).
 
 CI: branch run 47554680612 on docs head 7b8aeb4b vs fresh main baseline 47554745105 on 03c91790 (post-batch-29 main) -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets differ by exactly one test -- the new `blackstone_replace_map_matches_vanilla_1_21_1` test, which executes and passes in CI (world 479 vs 478) -- zero lost; all other per-suite passed counts identical (render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. The updated flowers test also executes and passes in CI (`every_flower_maps_to_its_blocks_stew_effect ... ok`). No other new/updated test in this group executes in CI (none live in the client-lib target).
+
+## Rank 3, group 9: items 578-580 (3 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Three workers
+(one item each), each in its own worktree, never
+committing; the coordinator collected, spot-verified
+the load-bearing jar claims with fresh `javap`
+(578 blitSprite overload change; 579
+CraftingMenuAccess absent in 1.21.1; 580
+getMinBuildHeight/getMaxBuildHeight rename with
+compensating +1), and diffed the (empty) collection
+against a pristine assembly. No Rust file changed.
+
+- **578 SocialInteractionsScreen -- no-change.** Only
+`renderBackground` differs -- the two `blitSprite`
+calls switch from the 1.21.1 overload
+`blitSprite(ResourceLocation, int, int, int, int)` to
+the 1.21.2 overload
+`blitSprite(Function, ResourceLocation, int, int, int,
+int)` passing `RenderType::guiTextured`; same sprites,
+coordinates, order, output. Pure Java API plumbing +
+menu chrome. Rust `social_screen.rs` draw already
+draws the same background/search sprites.
+- **579 ServerPlaceRecipe$CraftingMenuAccess --
+no-change.** The class is ABSENT in 1.21.1 and PRESENT
+in 1.21.2 (report label inverted) -- 1.21.2 extracted
+the interface from `RecipeBookMenu` and renamed the
+counting type (`StackedContents` concrete
+`Int2IntOpenHashMap`, ascending stacking-id order, to
+generic `StackedContents<T>` with `StackedItemContents`
+wrapper, holder hash order). The 1.21.1 form is
+already modelled in the 1.21.1 overlay `menu/place.rs`
+(rank-2 batch 8 item 48, `f1b68aac`):
+`stacked_contents()` ends with
+`set_order(registry_order)`; `place_recipe()` notes no
+`AbstractCraftingMenu` in 1.21.1; `clear_grid()` /
+`recipe_in_grid()` cover the other two methods.
+Consistent with group-7 item 553 (packet-level recipe
+sync, no overlap).
+- **580 PlaceCommand -- no-change.** Only the private
+lambda `lambda$placeStructure$18` differs -- 1.21.1
+builds the per-chunk `BoundingBox` with
+`getMinBuildHeight()` / `getMaxBuildHeight()`, 1.21.2
+with `getMinY()` / `getMaxY() + 1`; the accessors are
+renames with compensating `+1` (`getMaxY()` =
+`minY + height - 1`), so the box is identical in both
+versions (e.g. -64 / 320). Rust `growth.rs`
+`place_structure` already models it (comment cites
+the 1.21.2 form). Carried flag: Rust's clip box tops
+at `max_y() - 1` = 319 inclusive vs Java's 320
+inclusive in both versions; unobservable (y=320 is
+outside build height).
+
+CI: branch run 47559571628 on docs head 6e8a3511 vs fresh main baseline 47559575189 on 7af33e65 -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets identical (3172 = 3172), per-suite passed counts identical (world 479, render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. No new/updated test in this group executes in CI (none live outside the client-lib target, which does not compile on either run).
