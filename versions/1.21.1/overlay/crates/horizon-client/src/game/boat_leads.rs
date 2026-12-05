@@ -387,7 +387,7 @@ impl Game<'_> {
 
     /// `LeadItem.leashableInArea` for boats: the acting player's boats on a
     /// lead whose centre is in the 7-block box around a fence post.
-    pub(super) fn player_led_boats_in_area(&self, fence: [i32; 3]) -> Vec<usize> {
+    pub(super) fn player_led_boats_in_area(&mut self, fence: [i32; 3]) -> Vec<usize> {
         (0..self.boats.len())
             .filter(|&i| {
                 let c = center(&self.boats[i]);
