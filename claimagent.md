@@ -167,6 +167,7 @@ NEW QUEUE 73) MobData::placement fallback default — MobData::placement default
 NEW QUEUE 74) Creaking arm dead code in 1.21.1 — the monster_rules Creaking arm is dead code: the entity was added in 1.21.2 and has no 1.21.1 registry entry. Harmless; cleanup only. Found during batch 27 item 144.
 
 | r3g7-coord | subagent of Butler | 1.21.1 rank-3 group 7, items 538–557 | behaviour/1.21.1-r3g7 | ~/workspace/mcir-work/port-1.21.1-r3g7 | Dec 5 22:32 | Dec 5 22:32 | claimed, base main b007d028 (post-group-6) |
+| batch29-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 29, items 151–155 | behaviour/1.21.1-r2b29 | ~/workspace/mcir-work/port-1.21.1-r2b29 | Dec 5 23:21 | Dec 5 23:21 | claimed, base main f453327c (post-batch-28) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
