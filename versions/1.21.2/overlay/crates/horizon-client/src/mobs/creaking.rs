@@ -9,7 +9,6 @@ use super::{
     anim::{Poses, State},
     keyframes::Animation,
     monster_brain,
-    path::PathType,
 };
 use crate::containers::BlockEntity;
 use horizon_core::{geometry::Vec3, random::RandomSource};
@@ -54,14 +53,10 @@ pub fn can_move(m: &Mob) -> bool {
 pub fn is_active(m: &Mob) -> bool {
     m.extra.flag
 }
-/// `Creaking.setTransient`: bind to the heart at `pos` and avoid damage.
+/// `Creaking.setTransient`: bind to the heart at `pos` (1.21.2 has no
+/// malus calls here — the 1.21.11 `setTransient` malus is a later addition).
 pub fn set_transient(m: &mut Mob, pos: [i32; 3]) {
     m.extra.home = Some(pos);
-    m.set_malus(PathType::Damaging, 8.0);
-    m.set_malus(PathType::PowderSnow, 8.0);
-    m.set_malus(PathType::Lava, 8.0);
-    m.set_malus(PathType::Fire, 0.0);
-    m.set_malus(PathType::FireInNeighbor, 0.0);
 }
 /// `Creaking.setTearingDown`: the heart was broken by someone.
 pub fn set_tearing_down(m: &mut Mob) {
