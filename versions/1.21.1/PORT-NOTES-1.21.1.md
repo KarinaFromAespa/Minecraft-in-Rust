@@ -5290,3 +5290,193 @@ ClimbDangerPowderSnow, E0599 DamageFire/DangerFire/
 DangerPowderSnow), so the lib unit tests still do not execute
 on CI. The old-head runs 47509647719 vs baseline 47509649803
 were also proven identical (14 = 14) before the rebase.
+
+## Rank 3, group 3: items 458-477 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Twenty workers
+(one per item), each in its own worktree, never
+committing; the coordinator collected, spot-verified
+the load-bearing jar claims with fresh `javap`, and
+committed. Eleven ported, nine no-change; this
+group closes 20 items. Branch based on main
+`4e671684`, reset onto post-batch-23 main `a56819f5`
+before collecting (batch 23 merged `eab058d1`,
+1.21.2 defect stack `05d4b7dc`; the move touches no
+`commons/` files and none of this group's files);
+the ledger was re-synced from main (38 entries,
+419-457). Verdicts and evidence live in
+`versions/1.21.1/rank3-progress.json`. Coordinator
+spot-verified: 459's copper absence (1 copper
+mention left, a doc comment) and the file differing
+from the 1.21.8 overlay only in the version number
+in that comment; 476's loot table absent from both
+1.21.1 jars (unzip -l count 0/0); 469's
+`minecraft:speleothems` tag absent from both jars
+(0/0); 460's `replaceable()` still at the spread
+site (line 377); 467's diff only the two fixes +
+comments + `ram_tests` module. Batch 23 merged to
+main (`eab058d1`) while this group ran, taking
+1.21.1 to 163/633; once this group (+20) merges,
+1.21.1 is 183/633 and rank 3 is 58/163.
+
+- **458 Item use — no-change.**
+  `ItemInHandRenderer` use-animation switch
+  byte-identical (NONE/EAT/DRINK/BLOCK/BOW/SPEAR/
+  BRUSH, same bow/trident charge formulas); other
+  changed methods are rendering outside this module.
+  Carried flags: map-hand branch uses the 1.21.2
+  `map_id` route instead of 1.21.1's
+  `is(FILLED_MAP)`; sleeve-visibility question
+  unverified.
+- **459 Golems — ported.** 1.21.1 has no copper
+  golem; removed `copper_golem_base` +
+  `try_spawn_copper_golem` (snow/iron only). New
+  overlay `game/golems.rs` (source 1.21.7 overlay).
+  Carried flags: 1.21.7 overlay still has the
+  copper code (needs a 1.21.7-jar check); other
+  copper-golem support in the 1.21.1 tree
+  (`game/copper_golems.rs`, `golem_gift_tests.rs`,
+  `minecraft:copper_golem`) may be dead 1.21.9
+  template code.
+- **460 Ruined portal — ported.**
+  `placeNetherrackOrMagma` is unconditional in
+  vanilla; Rust gated drip columns on
+  `replaceable()`, skipping air fills and desyncing
+  the 0.07 magma RNG draws. Made it unconditional;
+  replaceability stays at the spread call site.
+  New overlay `worldgen/structure/ruined_portal.rs`
+  (source commons) + test `drip_column_fills_air`.
+  1.21.2's cold-check change (seaLevel+17)
+  correctly not ported.
+- **461 Multiplayer — no-change.** Only a
+  synthetic-accessor visibility change + blit
+  refactor. Carried flag: 250 ms double-click
+  window missing.
+- **462 Minimap — no-change.** All 62 `MapColor`
+  constants identical; 1.21.2's `calculateARGBColor`
+  rename is not a 1.21.1 gap.
+- **463 Debug chart — ported.** Rust used lowercase
+  `"30 fps"` / `"60 fps"` / `"{tps:.1} tps"`;
+  1.21.1 bytecode uses `"30 FPS"` / `"60 FPS"` /
+  `"%.1f TPS"`. Fixed 3 literals + 6 comment-only
+  method-name alignments. New overlay (source
+  1.21.9 overlay) + test
+  `chart_labels_use_vanilla_capitals`. 1.21.2-only
+  `getFullHeight()` not ported.
+- **464 Text commands — ported.** Vanilla
+  `parseSelector` never checks trailing data, so
+  `"@a foo"` parses as the `@a` selector; Rust
+  required `!reader.can_read()`, forcing such names
+  literal. Dropped the guard in
+  `resolve_score_component`. New overlay (source
+  1.21.3 overlay).
+- **465 Render tick — no-change.**
+  `getHorizonHeight` is `isFlat ?
+  getMinBuildHeight() : 63.0`; 1.21.2 only renames
+  the accessor. Carried flags: no Rust counterpart
+  for client-side `gameRules`/`getGameRules()`;
+  `getClearColorScale()` unimplemented anywhere;
+  stale comment citing
+  `SkyRenderer.shouldRenderDarkDisc`.
+- **466 LAN/conn — ported.** 1.21.1
+  `finishLoginAndWaitForClient` sends the game
+  profile with `strictErrorHandling = true`
+  (`iconst_1`); Rust sent `false`. Fixed to `true`
+  + new test
+  `login_sends_the_profile_with_strict_error_handling`.
+  Modified existing 1.21.1 overlay `lan/conn.rs`.
+  Carried flags: horizon-protocol `login.rs` doc
+  comment wrongly says the flag is false in 1.21.1;
+  `net.rs:1648` fake server sends false;
+  `handleKeepAlive` accepts any id without
+  disconnecting on mismatch (identical in both
+  versions — coordinator/commons decision); no
+  keep-alives during configuration phase
+  (pre-existing, both versions).
+- **467 Goat — ported.**
+  `PrepareRamNearestTarget`/`RamTarget`
+  behaviourally identical across versions, but two
+  genuine 1.21.1 deviations in `goat.rs`:
+  `dropHorn` had a baby check (neither jar has one)
+  and ramming head rot used 52.5 degrees for babies
+  (vanilla uses 30.0 degrees for all). Both fixed +
+  two new tests. New overlay (source 1.21.3
+  overlay). Carried flags: ram knockback ignores
+  shield blocking (needs a `blocking` field on
+  `PlayerView` + game plumbing); `nearest_target`
+  lacks world-border check and `canBeSeenByAnyone`
+  modelling (framework plumbing).
+- **468 Trim material — no-change.** 1.21.2 package
+  move + override-map key change don't affect the
+  reference path. Carried flag: direct-holder trim
+  materials are 5 fields in vanilla but Horizon's
+  pin form is 2 fields across `trim.rs`/`skip.rs`/
+  `raw.rs` — pre-existing limitation, coordinator
+  decision.
+- **469 Falling — ported.** `is_stalactite` required
+  the `minecraft:speleothems` tag, which exists in
+  NEITHER jar (verified 0/0), so no falling
+  stalactite ever spawned. Now checks
+  `is_block(pointed_dripstone) &&
+  vertical_direction == Down`. New overlay (source
+  commons). Carried flags: same dead tag lookup in
+  `speleothem.rs`, `place.rs:1409`, `shapes.rs:1194`
+  — same one-line fix needed in each.
+- **470 Place — no-change.** Chorus/scaffolding
+  outcomes identical. Carried flags: absent
+  `supports_chorus_plant` tag breaks DOWN end-stone
+  connections in `shapes.rs:345-356` and
+  `canSurvive` in `survive.rs:132,137` — vanilla
+  hardcodes `END_STONE`; `build.tooHigh` never
+  emitted on the integrated-server path.
+- **471 Lightning — no-change.** Geometry
+  byte-identical across versions (4 layers x 14
+  segments x 4 quads = 224, widths
+  0.1+layer*0.2, colour 0.45/0.45/0.5/0.3).
+- **472 Panorama — no-change.** Behaviourally
+  identical. Carried flags: panorama overlay never
+  drawn, cube fade not plumbed, 4-pass jitter not
+  reproduced — all pre-existing.
+- **473 Block pattern — no-change.** Wither
+  patterns/spawn sequence already match. Carried
+  flags: missing below-min-height early return in
+  `check_wither_spawn`; no parallel-axis throw in
+  `translate_and_rotate`; golem patterns not
+  re-checked.
+- **474 Profiles — ported.** 1.21.1 `setIdleTimeout`
+  always sends `commands.setidletimeout.success`;
+  the disabled reply is 1.21.2-only (key absent
+  from 1.21.1 lang). `idle_timeout_reply` no longer
+  branches on `minutes > 0`. New overlay (source
+  commons) + rewritten test.
+- **475 Growth — ported.** Vanilla fires
+  `ITEM_USED_ON_BLOCK` twice for a shears crop
+  (in-method before the change +
+  `ServerPlayerGameMode` after); Rust fired it once,
+  after, so a pre-crop-state location predicate
+  could never grant. Added the pre-crop trigger.
+  New overlay (source commons), 5 lines.
+- **476 Pumpkin — ported.** Carving rolled the
+  1.21.9 loot table `minecraft:carve/pumpkin`,
+  absent from 1.21.1 data, so no seeds dropped.
+  Replaced with fixed `ItemStack(pumpkin_seeds, 4)`
+  (same fix the 1.21.4/1.21.7 layers carry). New
+  overlay (source 1.21.3 overlay).
+- **477 Wandering trader — ported.** Rust
+  `nearest_bell` scanned a 97^3 cube with no sphere
+  cap; vanilla `PoiManager.find` only sees bells
+  with `distSqr <= range^2`. Added `bell_in_range`
+  filter + test `bell_range_is_a_sphere_not_a_cube`.
+  New overlay (source 1.21.6 overlay). Carried
+  flags: `doMobSpawning` clock freeze (Rust freezes
+  `tick_delay`/`spawn_delay` when the rule is off;
+  vanilla counts down and resets — caller gate in
+  `creatures.rs:1131`); `hasEnoughSpace` uses
+  `full_collision` where vanilla requires empty
+  collision shape per block (needs a new fact via
+  the Java exporter); bell pick order is nearest,
+  vanilla is first-in-scan-order (approximation
+  kept, documented).
