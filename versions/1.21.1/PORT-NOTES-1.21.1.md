@@ -5480,3 +5480,45 @@ main (`eab058d1`) while this group ran, taking
   the Java exporter); bell pick order is nearest,
   vanilla is first-in-scan-order (approximation
   kept, documented).
+
+## CI — verified on the exact head
+
+Run **47514797900** on head `f2a61b15`:
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47514809743 on `4047c409`:
+14 = 14, zero new, zero fixed** (extracted from the
+per-crate logs with unanchored grep after stripping
+ANSI codes, and diffed by the coordinator).
+Per-suite: protocol 426 = 426 ok, identifier_codec
+3 = 3 ok, items 124 = 124 ok, world 478 passed / 10
+failed (head) vs 477 / 10 (base) — the +1 is the new
+`drip_column_fills_air` test, executed and passing
+in the head run; core 82 = 82 ok, render 2057
+passed / 4 failed = 2057 / 4. The 14 failures are
+10 datafix tests (horizon-world) + 4 render tests
+(datapack `create_world_installs_its_packs`,
+graphics_ui `every_graphics_text_is_in_the_language_table`,
+packs `compatibility_ranges` and
+`overlays_and_filters`) — all pre-existing, none in
+this group's files. horizon-client-lib fails to
+compile on both runs with the same 5 pre-existing
+mobs errors (`ClimbDangerPowderSnow` + 4 `PathType`
+variants); the new tests in the client lib
+(`chart_labels_use_vanilla_capitals`,
+`login_sends_the_profile_with_strict_error_handling`,
+`baby_goat_drops_a_horn`,
+`ramming_head_rot_is_thirty_degrees_for_baby_and_adult`,
+`the_idle_timeout_reply_always_names_the_minutes`,
+`bell_range_is_a_sphere_not_a_cube`) therefore
+could not execute in CI either — they type-check in
+the forced local check and must run once the mobs
+chain break is fixed. Defect suite: success on both
+runs. Local verification on a fresh assembled 1.21.1
+tree: `cargo check -p horizon-client -p
+horizon-world --lib` exit 101 with exactly the 5
+pre-existing errors, 0 in this group's files;
+`cargo check -p horizon-world --lib` exit 0;
+`cargo check -p horizon-client-lib --lib --tests`
+exit 101 with the identical error set;
+`rustfmt --check` passes on all 11 touched files.
