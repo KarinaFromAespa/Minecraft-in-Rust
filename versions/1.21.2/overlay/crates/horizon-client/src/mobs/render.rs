@@ -2695,6 +2695,26 @@ pub fn held_item_stack(extra: &super::Extra, off_hand: bool) -> Option<crate::it
 mod tests {
     use super::*;
 
+    /// An empty `MobData` for transform-only tests (no states, packs or
+    /// random textures): `posed_body` reads the default pose from it.
+    fn data() -> MobData {
+        MobData {
+            states: Vec::new(),
+            placements: Default::default(),
+            heightmaps: Default::default(),
+            animations: Default::default(),
+            villager_hats: Default::default(),
+            cem: Default::default(),
+            random_textures: std::sync::RwLock::new(Default::default()),
+            emissive: Default::default(),
+            blinks: Default::default(),
+            biome_tags: Default::default(),
+            entity_tags: Default::default(),
+            pois: Default::default(),
+            species_placements: Default::default(),
+        }
+    }
+
     /// A baby zombie's armour reads the `humanoid_baby` textures for every
     /// slot, not the adult `humanoid`/`humanoid_leggings` ones (#7302).
     #[test]
