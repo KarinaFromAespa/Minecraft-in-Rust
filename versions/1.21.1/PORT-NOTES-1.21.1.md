@@ -7282,3 +7282,11 @@ in either run (the pre-existing client-lib errors of defect items 42/50,
 error blocks byte-identical between runs), so they are unexecuted in CI
 and must run once the chain break is fixed. No compile error in path.rs,
 collisions.rs or ominous_item_spawner.rs in either run.
+
+CI record (rebased head): crate-tests run 47572473578 on the rebased head
+4466fc2f (base main b5586022) is failure-identical to the fresh main
+baseline run 47572485216 on main b5586022 -- named failing-test sets
+identical, 14 = 14, per-crate passed counts identical in every crate
+(world 479 = 479; the r3g8 blackstone test now runs and passes on the
+branch). Defect suite JSON and _summary.txt byte-identical; client /
+client-lib error blocks byte-identical (pre-existing item-42/50 break).
