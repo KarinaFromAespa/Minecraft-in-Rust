@@ -171,6 +171,7 @@ NEW QUEUE 90) Spawn-candidate boundary is Euclidean, not Chebyshev-8 — natural
 
 | r3g8-coord | subagent of Butler | 1.21.1 rank-3 group 8, items 558–577 | behaviour/1.21.1-r3g8 | ~/workspace/mcir-work/port-1.21.1-r3g8 | Dec 5 23:39 | Dec 6 00:37 | active, CI verified 14 = 14, branch tip 522bb5d2, ready for parent merge |
 | batch30-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 30, items 156–160 | behaviour/1.21.1-r2b30 | ~/workspace/mcir-work/port-1.21.1-r2b30 | Dec 6 00:21 | Dec 6 00:21 | claimed, base main 03c91790 (post-batch-29) |
+| r3g9-coord | subagent of Butler | 1.21.1 rank-3 group 9 (tail), items 578–580 | behaviour/1.21.1-r3g9 | ~/workspace/mcir-work/port-1.21.1-r3g9 | Dec 6 00:41 | Dec 6 00:41 | claimed, base main ef3ac65e (post-group-8) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
