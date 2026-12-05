@@ -16739,6 +16739,19 @@ WATER test) that the 1.21.11 form does not carry.
 
 ## E6 uncertain units, resolved (Dec 5, 2026)
 
+Coordinator CI follow-up (Dec 5): two wave-caused CI failures fixed on
+`fix/e6-rebase-propagation`. (1) Item 446: the copper-golem statue
+texture paths in this version's own `block_entity_render.rs` still used
+the old names (`copper_golem_exposed` etc.) while the inherited
+`block_entity_render_tests.rs` (from 1.21.9) uses the jar-verified new
+names (`exposed_copper_golem` etc.) — the sprite lookup missed and the
+statue cache test rendered 0 vertices. Renamed the three paths to the
+new names. (2) Crafting temp-dir race: the `the_1_21_11_specials`
+test shared `horizon-specials-<pid>` with the pre-existing specials
+test; gave it its own dir (`horizon-specials-1211-<pid>`, the wave-6
+precedent for 1.21.8). CI after the fixes: 25 failing tests, identical
+to the fresh main baseline and to wave 5 round 3.
+
 Worker U2, branch `e6-uncertain-u2` — the 4 units, each jar-verified
 against the 1.21.5 client-named jar (data version 4325). No code
 changes for this version; all four units resolve through inheritance

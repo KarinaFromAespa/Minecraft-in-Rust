@@ -858,6 +858,18 @@ from 1.21.11. Fixed by renaming all 3 occurrences in this file to
 
 ## E6 uncertain units, resolved (Dec 5, 2026)
 
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 446: the copper-golem statue texture
+paths in this version's own `block_entity_render.rs` still used the old
+names (`copper_golem_exposed` etc.) while the inherited
+`block_entity_render_tests.rs` (from 1.21.9) uses the jar-verified new
+names — the sprite lookup missed and the statue cache test rendered 0
+vertices. Renamed the three paths to the new names. CI after the fix:
+5 failing tests (the copper-statue one fixed, 0 new); the lib still
+fails to compile with the same pre-existing errors as main
+(`ClimbDangerPowderSnow`, `transmute_material_bounds`, duplicate
+module, `Special::Transmute`).
+
 Worker U2, branch `e6-uncertain-u2` — the 4 units, each jar-verified
 against the 1.21.6 client-named jar (data version 4435):
 

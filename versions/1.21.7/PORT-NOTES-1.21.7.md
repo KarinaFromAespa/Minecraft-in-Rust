@@ -3126,6 +3126,15 @@ Local proof after the fixes: the loot and router tests pass in a fresh
 
 ## E6 uncertain units, resolved (Dec 5, 2026)
 
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 446: the copper-golem statue texture
+paths in this version's own `block_entity_render.rs` still used the old
+names (`copper_golem_exposed` etc.) while the inherited
+`block_entity_render_tests.rs` (from 1.21.9) uses the jar-verified new
+names — the sprite lookup missed and the statue cache test rendered 0
+vertices. Renamed the three paths to the new names. CI after the fix:
+SUCCESS (0 failures), identical to the fresh main baseline.
+
 Worker U2, branch `e6-uncertain-u2` — the 4 units, each jar-verified
 against the 1.21.7 server-named jar (data version 4438):
 

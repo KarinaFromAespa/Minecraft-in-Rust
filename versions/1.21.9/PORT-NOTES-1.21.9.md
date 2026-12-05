@@ -539,6 +539,14 @@ subset rule.
 
 ## E6 uncertain units, resolved (Dec 5, 2026)
 
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 168: U2's port corrected the debug
+registry to the jar-verified 30 entries (was 45, the wrong 1.21.11
+form), but the `rows_put_a_category_before_each_section` test still
+expected 47 rows (45 + 2 headings). Updated it to 32 rows (30 + 2
+headings). CI after the fix: 14 failing tests, identical to the fresh
+main baseline.
+
 Four of the 11 uncertain units from the Nov 22 triage (`docs/E6-REBASE.md`)
 resolved with jar checks against 1.21.9's own jars (branch
 `e6-uncertain-u2`, worker U2). All four ported to 1.21.9:
