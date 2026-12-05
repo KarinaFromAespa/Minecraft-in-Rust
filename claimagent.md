@@ -167,13 +167,13 @@ NEW QUEUE 72) isPreventingPlayerRest signature — Monster.isPreventingPlayerRes
 NEW QUEUE 73) MobData::placement fallback default — MobData::placement defaults to OnGround for types missing from mob-data.json while vanilla getPlacementType defaults to NO_RESTRICTIONS; harmless with the 1.21.1 export (exporter writes "no_restrictions" for unregistered types) but wrong in fallback mode. File: mobs/data.rs. Found during batch 27 item 144.
 NEW QUEUE 74) Creaking arm dead code in 1.21.1 — the monster_rules Creaking arm is dead code: the entity was added in 1.21.2 and has no 1.21.1 registry entry. Harmless; cleanup only. Found during batch 27 item 144.
 
-| batch27-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 27, items 141–145 | behaviour/1.21.1-r2b27 | ~/workspace/mcir-work/port-1.21.1-r2b27 | Dec 5 19:41 | Dec 5 21:47 | claimed, base main 4a88a84e (post-batch-26); file-disjointness verified: r3g5 modules (498-517) share only crates/horizon-client/src/projectiles.rs via item 501 (WindCharge/BreezeWindCharge classes) vs my item 141 (ThrowableProjectile) — disjoint classes, batch 19/21 precedent; no overlap with defect-fix-coord files; heartbeat Dec 5 21:47: pre-rebase CI proven-identical 14 = 14 (47537546942 vs 47537549725); rebased onto main b2aed189 (r3g5 merged), tip cf617fda, PORT-NOTES conflict resolved (both sections kept); fresh CI re-run dispatched 47539682313 vs baseline 47539684694, awaiting comparison |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
 
+- Batch 27 (items 141–145) — merged Dec 5 (500502d9), docs 855d3e69. 1.21.1 now 242/633.
 - Rank-3 group 5 (items 498–517) — merged Dec 5 (28f8e48b), docs c349555d. 1.21.1 now 237/633.
 - Batch 26 (items 136–140) — merged Dec 5 (febeaeea), docs db6e3cf0. 1.21.1 now 218/633.
 - Rank-3 group 4 (items 478–497) — merged Dec 5 (760a5e9e), docs 313389cd. 1.21.1 now 213/633.
