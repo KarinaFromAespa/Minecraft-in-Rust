@@ -6775,6 +6775,8 @@ ledger was unchanged (117 entries, 419-537).
 Verdicts and evidence live in
 `versions/1.21.1/rank3-progress.json`.
 
+CI: branch run 47549189435 on docs head 9d68cc3e vs fresh main baseline 47549193244 on 62aaa62e (post-batch-28 main) -- both failure, failing sets 14 = 14 identical, zero new, zero fixed; passing-test name sets identical (3171 = 3171); per-suite passed counts identical (world 478, render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. The three `update_recipes` tests are unexecuted in CI (the lib break blocks the test target) and must run once the chain break is fixed.
+
 - **538 dialog_screen -- no-change.** `Checkbox`
 `renderWidget` only: 1.21.1 RenderSystem/setColor/
 old `blitSprite` vs 1.21.2 `ARGB.white`/new
