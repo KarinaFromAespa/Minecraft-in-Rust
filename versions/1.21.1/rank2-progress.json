@@ -577,6 +577,31 @@
    "evidence": "PORTED \u2014 javap-verified against the 1.21.1 server and client jars: PistonMovingBlockEntity differs from 1.21.2 in 7 methods, of which only moveEntityByPiston changes behaviour in a way this module implements (1.21.2 adds Entity.applyEffectsFromBlocks() after the piston move; the method does not exist in 1.21.1, and 1.21.1's Entity.move applies no block effects \u2014 they land on the entity's own tick via checkInsideBlocks), and moveCollidedEntities is unchanged between versions but Rust missed its slime rule (a ServerPlayer in a slime block's path is skipped outright: no launch, no push). The patch removes the push-time block effects (pressure-plate/tripwire/button/rail triggers, projectile cobweb and powder-snow stuck plus bubble columns) from move_pushed and skips LAN guests (server players) on slime pushes, keeping the client-side local player push and the Entity.move stuck-multiplier consumption; the remaining named methods (finalTick, getCollisionRelatedBlockState, getCollisionShape, loadAdditional, tick) differ from 1.21.2 only by the 1.21.2-only Orientation neighbour call, the DirectionProperty -> EnumProperty rename, or the dropped asLookup() call, and are unchanged here; getPushDirection is new in 1.21.2 and is not added.",
    "module": "crates/horizon-client/src/game/piston_push.rs",
    "verdict": "ported"
+  },
+  "126": {
+   "evidence": "No-change (jar-verified): broadcastOptions, getBackgroundColor (float and int overloads), load, processOptions (61 keys), processDumpedOptions (27 keys), constructor defaults and buildPlayerInformation (8 fields, particle status stripped by the 1.21.1 adapter) all match 1.21.1; the 8 same-number lambda diffs collapse under option-pairing to 3 real 1.21.2 changes (clouds-target clear, mainHand/allowServerListing broadcast) already covered in Rust by the remote tick re-send, the rest being lambda renumbering. 1.21.2-only options inactivityFpsLimit / rotateWithMinecart / highContrastBlockOutline and the missing 1.21.1 keys hideBundleTutorial / graphicsMode / rawMouseInput / touchscreen are queued as defects, not fixed here.",
+   "module": "crates/horizon-client-render/src/settings.rs",
+   "verdict": "no-change"
+  },
+  "127": {
+   "evidence": "No-change: javap -c -p 1.21.1 vs 1.21.2 server-game-named.jar, all 5 getCloneItemStack bodies byte-identical after normalization (AttachedStemBlock/StemBlock seed, BigDripleafStemBlock BIG_DRIPLEAF, BambooSaplingBlock BAMBOO, GrowingPlantBodyBlock getHeadBlock incl. CaveVinesPlantBlock GLOW_BERRIES override); BaseContainerBlockEntity.loadAdditional identical except 1.21.2-only HolderLookup arg to LockCode.fromTag; Rust clone_item + load_block_name match 1.21.1; no edit, empty patch, rustfmt clean. Known divergence queued as defect: vanilla data remove block CustomName leaves the container name in place, Rust clears it (deliberate, test-pinned).",
+   "module": "crates/horizon-client/src/game/block_items.rs",
+   "verdict": "no-change"
+  },
+  "128": {
+   "evidence": "No-change: PlayerList rerun vs 1.21.1 jar \u2014 placeNewPlayer, reloadResources, remove, respawn, sendAllPlayerInfo all already 1.21.1 in hub.rs (SetCarriedItem name, no enderpearls, 601-tick latency, RootVehicle reattach after placement, respawn packet order); no 1.21.2-form code in file; no edit. Queued defects: (1) UpdateRecipes payload in 1.21.2 wire form (lan/recipes.rs update_recipes) \u2014 vanilla 1.21.1 guest cannot parse it; (2) initial recipe book never sent (first_tick().recipe_book dropped; reload() ADD return dropped); (3) respawn-anchor deplete sound uses the 1.21.2 stored-position lookup (game/server_travel.rs resolve_server_respawn), where 1.21.1's stand-up-position check effectively never fires.",
+   "module": "crates/horizon-client/src/lan/hub.rs",
+   "verdict": "no-change"
+  },
+  "129": {
+   "evidence": "No-change: javap -c -p 1.21.1 vs 1.21.2 named jars, 26/26 flagged methods compared; all 1.21.2 diffs are refactors (Orientation plumbing, DirectionProperty->EnumProperty, InteractionResult types, signature reorders) or signature-only changes with identical bodies; Rust matches 1.21.1 bytecode for DiodeBlock.neighborChanged/getAlternateSignal/getInputSignal/getSignal/shouldPrioritize/updateNeighborsInFront/checkTickOnNeighbor/tick, ButtonBlock.getShape/updateNeighbours/press/checkPressed, ComparatorBlock.getInputSignal/checkTickOnNeighbor/calculateOutputSignal/refreshOutputState, BasePressurePlateBlock.checkPressed, CopperBulbBlock.checkAndFlip/neighborChanged, and RedStoneWireBlock.updatePowerStrength (1.21.1 owner). DefaultRedstoneWireEvaluator flag is backwards: class is ADDED in 1.21.2, absent in 1.21.1. No edit; empty patch.",
+   "module": "crates/horizon-world/src/level/redstone.rs",
+   "verdict": "no-change"
+  },
+  "130": {
+   "evidence": "No-change: kinds.rs decor() matches 1.21.1 ItemCooldowns.getCooldownPercent (clamp((end-(tick+partial))/(end-start))) and tick() drop rule (end<=tickCount) on all generatable cases; getCooldownGroup is 1.21.2-only and correctly absent; javap -c -p 1.21.1 vs 1.21.2 client+server jars; rustfmt clean; empty patch verified with patch --dry-run -p1. Defect queued, not fixed: VanillaHudOracle.java:538 calls addCooldown(ItemStack,int), absent in 1.21.1 (javac probe fails vs 1.21.1, passes vs 1.21.2), blocking the hud oracle compile.",
+   "module": "crates/horizon-client/examples/probe/hud_fixture/kinds.rs",
+   "verdict": "no-change"
   }
 
  }
