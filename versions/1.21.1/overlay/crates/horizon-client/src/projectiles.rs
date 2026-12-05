@@ -1709,7 +1709,7 @@ mod tests {
             ProjectileKind::SmallFireball,
             ProjectileKind::LargeFireball { power: 1 },
         ] {
-            assert!(drawn(kind), "{kind:?}");
+            assert!(drawn(kind.clone()), "{kind:?}");
         }
         // Llama spit has its own renderer, and arrows, tridents, wind
         // charges, wither skulls and the dragon fireball have theirs.
@@ -1720,7 +1720,7 @@ mod tests {
             ProjectileKind::DragonFireball,
             ProjectileKind::WitherSkull { dangerous: false },
         ] {
-            assert!(!drawn(kind), "{kind:?}");
+            assert!(!drawn(kind.clone()), "{kind:?}");
         }
     }
     #[test]
