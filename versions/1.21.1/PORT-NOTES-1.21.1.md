@@ -6291,3 +6291,189 @@ identical (protocol 429, items 124, world 478, client-core 82, render 2057);
 horizon-client and horizon-client-lib fail to compile in both runs with the
 same pre-existing errors (defect items 42/50), so the game tests never ran
 in either run.
+
+## Rank 3, group 5: items 498-517 (19 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly, spot-verified the
+load-bearing jar claims with fresh `javap`, and
+committed. Four ported, fifteen no-change; item 506
+is Realms -- deferred by the owner, never worked (no
+ledger entry, same as 418/427) -- so this group closes
+19 items. Branch based on main `5c40bd23`; batch 26
+merged (`febeaeea`) and batch 27 claimed while this
+group ran -- the moves touch no `commons/` files and
+none of this group's files, and the rank-3 ledger was
+unchanged (78 entries, 419-497). Verdicts and evidence
+live in `versions/1.21.1/rank3-progress.json`.
+
+- **498 RedstoneTorchBlock -- no-change.** The 1.21.2
+delta is the experimental-redstone `Orientation` API
+(`notifyNeighbors`, `randomOrientation`, 3-arg
+`updateNeighborsAt`), which does not exist in 1.21.1
+at all; the tree already does the plain 6-direction
+2-arg update in a 1.21.1 world (`redstone_experiments()`
+false).
+- **499 translucency -- ported.** The tree carried the
+1.21.2 form (clamped `TranslucencyPointOfView` dedup; the
+class does not exist in 1.21.1). `SortState::update` now
+implements the 1.21.1 rule: re-sort on any camera-section
+change or when the section is axis-aligned with the camera
+section; skip only an exactly unmoved camera. One test
+updated, two new tests added (6 translucency tests pass).
+New 1.21.1-overlay `gfx/translucency.rs`. Carried flag:
+`gfx.rs` frame scheduling still mirrors 1.21.2 (nearby +
+rotating eighth) vs 1.21.1's flat 15/frame -- a timing
+difference, outside this module.
+- **500 stats_screen -- no-change.** `StatFormatter`
+bytecode-identical; the screen changes are a 1.21.2 blit
+overload (same pixels), a pure rename (`getDescription`
+-> `getName`), and the new 1.21.2-only `TOOLTIP_STYLE`
+component, which the Rust does not read.
+- **501 windcharge -- no-change.** The 1.21.2 behavioural
+delta (hide a wind charge when `tickCount < 2 && dist^2 <
+12.25`) has no Rust counterpart -- wind charges already
+render unconditionally, the 1.21.1 way; the breeze spawn
+height (`snout_y = eye_y - 0.4`) was already the 1.21.1
+form.
+- **502 jigsaw -- ported (one exact-form change).** 1.21.2
+introduces the `StructureTemplate$JigsawBlockInfo` record
+and rewrites the pool lookup through it (behaviour-neutral;
+Rust already matches the 1.21.1 NBT form) -- except the lazy
+`getFirstFreeHeight` sentinel: 1.21.1 `-1`, 1.21.2
+`Integer.MIN_VALUE`. Rust used `i32::MIN`; changed all
+three sites in `Placer::children` to `-1`. Behaviourally
+equivalent (pure heightmap recompute); no test added. New
+1.21.1-overlay `jigsaw.rs` (assembled copy equals the 1.21.7
+overlay = commons for this file). Carried flag: the item
+496 corner (synthetic feature-pool jigsaw named
+`minecraft:bottom` vs Rust `name: None`) is distinct and
+still open.
+- **503 effects -- no-change.** The 1.21.2 delta is
+signature-only: `applyEffectTick` gains a `ServerLevel`
+first parameter; bodies identical (Bad Omen: raid omen 600
+ticks; Poison: 1 magic damage while above one health,
+interval `25 >> amp`). Rust already mirrors 1.21.1 exactly.
+- **504 signs -- no-change.** 1.21.2 moves the sign-model
+render into a `drawSpecial` lambda with `Model` instead of
+`SignModel` (same translate 31, scale 62.5, light 15728880).
+Rust renders no 3D sign model in the editor.
+- **505 spectator menu -- ported (player face).**
+`PlayerMenuItem.renderIcon` sets its own colour
+`(1,1,1,alpha/255)` -- the face is full-bright and ignores
+the caller's dimming -- while `TeleportToTeamMenuCategory`
+just blits and takes the caller's colour. Rust's `icon()`
+applied the brightness-dimmed tint to the player face too;
+fixed the `Item::Player` arm to `white(alpha)`. Two new
+tests (disabled player's face `0x7FFF_FFFF`, team-category
+icon `0x7F3F_3F3F`). Existing 1.21.1-overlay
+`spectator_menu.rs` (478's). The two new tests could not
+execute in-tree (5 pre-existing client-lib compile errors
+block the test target); they need CI.
+- **506 Realms upload -- deferred.** All four classes are
+`com/mojang/realmsclient/client/worldupload/`, absent from
+the 1.21.1 jar, added in 1.21.2 (the report's `removed:true`
+is inverted). The 1.21.1 upload path is the older
+`FileUpload`/`RealmsUploadScreen` flow. No code change, no
+ledger entry. If Realms is ever un-deferred, the new
+worldupload classes must not be back-ported to 1.21.1.
+- **507 PresetEditor -- no-change.** Only delta is
+`flatWorldConfigurator` private (1.21.1) -> public (1.21.2);
+bytecode otherwise differs only by 1.21.2 registry-API
+renames. EDITORS map identical (FLAT,
+SINGLE_BIOME_SURFACE), matching the Rust gate.
+- **508 OverworldBiomeBuilder -- no-change.** 1.21.2 adds
+the `Modifier` enum (NONE/WINTER_DROP) and a plateau-picker
+branch gated on WINTER_DROP; the no-arg ctor delegates to
+`Modifier.NONE`, so the default path is identical to 1.21.1.
+`isDeepDarkRegion` bytecode-identical. No WINTER_DROP mirror
+exists in the Rust tree; must not be back-ported.
+- **509 loot odds -- no-change.** Both classes differ only
+by the `LootContextParam` -> `ContextKey` rename; no logic
+change. 1.21.1 behaviour verified directly
+(`BinomialWithBonusCount` = count + successes in level+extra
+trials; uniform/ore add nothing at level 0), matching
+`odds.rs`.
+- **510 gametest/framework -- no-change.** 1.21.2's
+`getStartCorner` is a pure extraction of the rotation switch
+(math identical; Rust `start_corner` matches both); the extra
+`setMetaData` call in `createNewEmptyStructureBlock` has no
+Rust mirror (Rust uses `TestInstanceBlock`); `TestCommand`'s
+new constants are 1.21.2-only names for values 10/100 already
+literals in the Rust tree.
+- **511 SquidInkParticle -- no-change.** Only delta is
+Mojang's `FastColor$ARGB32` -> `ARGB` rename; arithmetic
+identical. The Rust tree mirrors neither name. Carried flag:
+`environment_attributes.rs:291` doc comment cites
+`ARGB.from8BitChannel` (the 1.21.2 name). Doc-only.
+- **512 pack_screen -- no-change.** Only delta is
+`GuiGraphics.blit/blitSprite` gaining a render-type
+`Function` parameter in 1.21.2, plus `getRowTop` becoming
+directly callable. Rust `screen_draw::blit/sprite` already
+have the 1.21.1 form.
+- **513 SuggestionProviders -- ported.** 1.21.1 has
+`ALL_RECIPES` (`minecraft:all_recipes`, suggests
+`RecipeManager.getRecipeIds()`); 1.21.2 removed it when
+`RecipeCommand` moved to `ResourceKeyArgument`. The Rust
+tree carried the 1.21.2 form: `provider()` didn't map
+`all_recipes`, so the node fell back to `ArgType::Id("none")`
+and `/recipe give/take <tab>` completed nothing on a 1.21.1
+server. Fix adds `Suggests::AllRecipes` + the
+`minecraft:all_recipes` mapping, with a new end-to-end test
+(`recipe give @s st` -> `["minecraft:stick",
+"minecraft:stone_sword"]`). The HoverEvent half is no-change
+(only a `DefaultedRegistry.get` -> `getValue` callee rename).
+New 1.21.1-overlay copies `horizon-command/src/lib.rs` +
+`network.rs` (commons must keep the provider absent for
+1.21.2+).
+- **514 TickCommand -- no-change.** Real delta: 1.21.1
+`String.format("%.1f", ...)` (JVM default locale) ->
+1.21.2 `String.format(Locale.ROOT, "%.1f", ...)` in three
+methods; observable only under a comma-decimal OS locale.
+The Rust tree already carries the 1.21.2 form via
+`format_fixed` and already matches 1.21.1 under the default
+locale. A faithful port needs OS-locale detection, which
+doesn't exist in the tree -- flagged for coordinator/owner
+decision, not guessed. Test added pinning the default-locale
+outputs (`tick_command_fixed_one_decimal` in `java_text.rs`;
+executes and passes standalone).
+- **515 GameModeSwitcherScreen -- no-change.** Delta is
+rendering-API only: `blitSprite`/`blit` gain a
+texture-lookup `Function` parameter in 1.21.2,
+`RenderSystem.enableBlend()` dropped. Same sprites, same
+26x26 slots, same 125x75 geometry -- already matched by the
+Rust draw code.
+- **516 DownloadQueue -- no-change.** Internal executor swap
+`ProcessorMailbox<Runnable>` -> `ConsecutiveExecutor`; both
+are sequential in-order executors; the Rust `Queue` (single
+thread + channel) already matches 1.21.1's observable
+behaviour.
+- **517 GrowingPlantBlock -- no-change.**
+`getStateForPlacement(LevelAccessor)` -> `(RandomSource)`;
+body is `return defaultBlockState();` in both -- the
+parameter is never read, and the caller change is
+unobservable. (The report's "3 methods" overcounts: only 2
+differ semantically after normalisation.)
+
+CI record: crate-tests run 47532953789 on the branch head 857a7e48 is
+failure-identical to the main baseline run 47532988327 on main 525464b5 --
+both fail exactly one job (`crate tests 1.21.1 (linux)`), named failing-test
+sets identical, 14 = 14, zero differences either way (10 datafix + datapack
++ graphics_ui + 2 packs, all pre-existing); per-crate passed counts identical
+except render 2060 vs 2057 (+3: the two new translucency tests and the new
+java_text test, all executed and passing in CI). The 513 horizon-command test
+executes and passes locally (55/55) but the CI workflow does not run
+horizon-command's lib tests, so it is unexecuted in CI; the two 505 spectator
+tests are unexecuted in CI (and locally) because the 5 pre-existing
+client-lib compile errors block the test target. Defect suite success on both
+runs. horizon-client and horizon-client-lib fail to compile in both runs with
+the same pre-existing errors (defect items 42/50), so the game tests never ran
+in either run. Note: protocol shows 426 passed in both runs here vs 429 in
+batch 26's record -- head and base agree, so no group-caused change; the
+drift is in the baseline between runs, flagged for the parent.

@@ -400,7 +400,13 @@ fn icon(out: &mut Vec<GuiDraw>, item: &Item, x: i32, y: i32, brightness: f32, al
         Item::TeleportToTeam { .. } => {
             out.push(sprite("spectator/teleport_to_team", x, y, 16, 16, tint));
         }
-        Item::Player(m) => crate::tab_list::face(out, &m.skin, x + 2, y + 2, 12, true, false, tint),
+        Item::Player(m) => {
+            // `PlayerMenuItem.renderIcon`: `setColor(1, 1, 1, alpha / 255)` —
+            // the face is full-bright even for a disabled item, unlike a
+            // team's face (`TeamSelectionItem.renderIcon`), which takes the
+            // brightness. 1.21.2 keeps this (`ARGB.white(alpha)`).
+            crate::tab_list::face(out, &m.skin, x + 2, y + 2, 12, true, false, white(alpha))
+        }
         Item::Team(t) => {
             if let Some(rgb) = t.color {
                 // `TeamSelectionItem.renderIcon`: the square fades with the
@@ -464,5 +470,44 @@ mod tests {
         let mut out = Vec::new();
         icon(&mut out, &item, 10, 20, 1.0, 1.0);
         assert_eq!(fill_color(&out), None);
+    }
+
+    /// `PlayerMenuItem.renderIcon` sets its own colour, `setColor(1, 1, 1,
+    /// alpha / 255)`: a disabled player's face stays full-bright, unlike a
+    /// team's face, which takes the brightness.
+    #[test]
+    fn a_disabled_players_face_stays_full_bright() {
+        let player = Item::Player(Member {
+            uuid: 1,
+            name: "A".to_owned(),
+            skin: "skin".to_owned(),
+            enabled: false,
+        });
+        let mut out = Vec::new();
+        icon(&mut out, &player, 10, 20, 0.25, 0.5);
+        assert!(!out.is_empty());
+        // `white(0.5)`: alpha byte floor(0.5 * 255) = 127, channels 255.
+        assert!(out.iter().all(|d| match d {
+            GuiDraw::Blit { color, .. } => *color == 0x7FFF_FFFF,
+            _ => false,
+        }));
+    }
+
+    /// `TeleportToTeamMenuCategory.renderIcon` blits its sprite as-is, so it
+    /// takes the caller's colour: dimmed when disabled, faded with the menu.
+    #[test]
+    fn the_team_category_icon_takes_the_brightness() {
+        let item = Item::TeleportToTeam { enabled: false };
+        let mut out = Vec::new();
+        icon(&mut out, &item, 10, 20, 0.25, 0.5);
+        // `colorFromFloat(0.5, 0.25, 0.25, 0.25)`: floor(0.5 * 255) = 127,
+        // floor(0.25 * 255) = 63 per channel.
+        assert_eq!(
+            out.iter().find_map(|d| match d {
+                GuiDraw::Sprite { color, .. } => Some(*color),
+                _ => None,
+            }),
+            Some(0x7F3F_3F3F)
+        );
     }
 }
