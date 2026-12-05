@@ -728,6 +728,31 @@
    "evidence": "No-change (jar-verified): AllayModel.setupAnim matches the Rust anim() line by line (flap, idle bob, dance/spin, wing and arm poses, double-precision root bob), and the 1.21.2 differences are a render-state refactor plus two 1.21.2-only additions \u2014 GlobalPos.isCloseEnough and Vec3i.distChessboard \u2014 neither of which exists in 1.21.1. Allay.VibrationUser's canReceiveVibration in 1.21.1 is plain same-dimension plus exact-pos equality, which the Rust code already implements with no 1024-block gate, pinned by tests.",
    "module": "crates/horizon-client/src/mobs/allay.rs",
    "verdict": "no-change"
+  },
+  "156": {
+   "evidence": "Ported (jar-verified): WalkNodeEvaluator.getStart water rise now requires canFloat() && mob.isInWater() (m.in_water); getPathTypeOfMob wide-mob BigMobsCloseToDanger branch removed (no such PathType in 1.21.1, 26-value enum; a wide mob half in water costs WATER 8.0, not 4.0); isDiagonalValid wide-mob rejection removed; can_reach_without_collision step clamp removed (ceil(0) runs zero iterations). Four pinning tests added, each failing pre-fix. 1.21.1 form lives in the 1.21.1 overlay (commons untouched). Fly getStart small-mob random fallback queued as defect 91.",
+   "module": "crates/horizon-client/src/mobs/path.rs",
+   "verdict": "ported"
+  },
+  "157": {
+   "evidence": "No-change (jar-verified): all shared CollisionGetter methods byte-identical 1.21.1 vs 1.21.2; clipIncludingBorder, getBlockAndLiquidCollisions and 3-arg noCollision are 1.21.2-only and not mirrored; noCollision/findSupportingBlock/findFreePosition/isAbove/canStandOnFluid/strider liquid shape all match 1.21.1 in the Rust code. Two doc comments corrected (cited methods that do not exist in 1.21.1). Player-spawn liquid rejection queued as defect 92.",
+   "module": "crates/horizon-client-render/src/collisions.rs",
+   "verdict": "no-change"
+  },
+  "158": {
+   "evidence": "Ported (jar-verified): 1.21.1 OminousItemSpawnerRenderer spins from world game time, rotLerp(partialTick, wrapDegrees((gameTime-1)*40), wrapDegrees(gameTime*40)); Rust had the 1.21.2 age-based form. New pure spin_degrees(game_time, partial_tick) with test spin_follows_world_game_time_not_entity_age. Create delay, tickServer warning/spawn timing, tickClient particles, spawnItem events, DispenseConfig values, save/load and addParticles all matched. Trident-as-thrown-projectile gap queued as defect 93.",
+   "module": "crates/horizon-client/src/game/ominous_item_spawner.rs",
+   "verdict": "ported"
+  },
+  "159": {
+   "evidence": "No-change (jar-verified): ProtoChunk.setBlockState behaviourally identical in both versions and matched by set_chunk_block/set_block_worldgen; WorldGenRegion.ensureCanWrite matched by can_write (radius predicate, live center chunk, y in [-64, 0) with retrogen). 1.21.2 differences are refactors only (carving-mask collapse, PackedTicks, addPackedPostProcess). Existing tests and the feature_region parity oracle pin this.",
+   "module": "crates/horizon-world/src/worldgen/feature_region.rs",
+   "verdict": "no-change"
+  },
+  "160": {
+   "evidence": "No-change (jar-verified): CreeperRenderer.getWhiteOverlayProgress matches Rust creeper_progress exactly (flash every other tenth of swelling, else clamp 0.5-1.0), pinned by creeper_flashes_like_vanilla; scale wobble formula matches term for term in mobs/render.rs. 1.21.1 vs 1.21.2 is a pure render-state refactor.",
+   "module": "crates/horizon-client-render/src/overlay.rs",
+   "verdict": "no-change"
   }
  }
 }

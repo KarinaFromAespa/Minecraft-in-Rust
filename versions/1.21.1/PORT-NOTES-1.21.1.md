@@ -7254,3 +7254,39 @@ inclusive in both versions; unobservable (y=320 is
 outside build height).
 
 CI: branch run 47559571628 on docs head 6e8a3511 vs fresh main baseline 47559575189 on 7af33e65 -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets identical (3172 = 3172), per-suite passed counts identical (world 479, render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. No new/updated test in this group executes in CI (none live outside the client-lib target, which does not compile on either run).
+## Rank 2, batch 30: items 156–160 (5 of 407)
+
+- **156 path — ported.** Four genuine 1.21.1 gaps in crates/horizon-client/src/mobs/path.rs, all verified with javap -c -p on both versions' named jars (Walk/Fly bytecode byte-identical across versions; PathFinder differs only by 1.21.2-only setMaxVisitedNodes and the profiler-free findPath, neither mirrored): Walk getStart's water rise now requires canFloat() && mob.isInWater() (m.in_water) instead of rising whenever the feet block holds water; getPathTypeOfMob's wide-mob BigMobsCloseToDanger branch is removed (no such PathType in 1.21.1, 26-value enum; a wide mob half in water costs WATER 8.0, not 4.0); isDiagonalValid's wide-mob rejection is removed; can_reach_without_collision's .max(1.0) step clamp is removed (ceil(0) runs zero iterations, so a mob centred exactly on a node is never checked against its own box). Four pinning tests added, each failing pre-fix. The 1.21.1 form lives in the 1.21.1 overlay (commons untouched), since fixes 2 and 3 remove forms that may be correct for the 26.3 base. One out-of-scope gap queued as defect item 91: Fly getStart's small-mob fallback tries 10 random positions in the inflated AABB, which needs the mob's RandomSource threaded into PathMob/Finder.
+
+- **157 collisions — no-change.** All shared CollisionGetter methods are byte-identical 1.21.1 vs 1.21.2; clipIncludingBorder, getBlockAndLiquidCollisions and 3-arg noCollision are 1.21.2-only and not mirrored; noCollision, findSupportingBlock (tie keeps larger), findFreePosition, isAbove, canStandOnFluid and the strider liquid shape all match 1.21.1 in crates/horizon-client-render/src/collisions.rs. Two doc comments corrected (they cited methods that do not exist in 1.21.1). One out-of-scope gap queued as defect item 92: initial_spawn.rs player_fits() uses no_collision_or_liquid (the 1.21.2 noCollisionNoLiquid), while 1.21.1 ServerPlayer's spawn search uses plain 2-arg noCollision, so spawns touching liquid are wrongly rejected.
+
+- **158 ominous_item_spawner — ported.** 1.21.1 OminousItemSpawnerRenderer spins the item from world game time — rotLerp(partialTick, wrapDegrees((gameTime-1)*40), wrapDegrees(gameTime*40)) — so all spawners turn in step with the world; the Rust code had the 1.21.2 age-based form. New pure spin_degrees(game_time, partial_tick) in crates/horizon-client/src/game/ominous_item_spawner.rs, with test spin_follows_world_game_time_not_entity_age. Create delay 60-120, tickServer warning/spawn timing, tickClient particles every 5 ticks, spawnItem events (3021, ENTITY_PLACE, override events 1018/1051/1004), all DispenseConfig values, save/load tags and addParticles spread/velocity all matched. One out-of-scope gap queued as defect item 93: a trident dropped by an ominous item spawner falls as an ItemEntity instead of being shot down, because the projectile() table omits it and shoot_projectile_item in game/dispenser.rs would also need a Trident-kind mapping.
+
+- **159 feature_region — no-change.** ProtoChunk.setBlockState is behaviourally identical in both versions and matched by set_chunk_block/set_block_worldgen; WorldGenRegion.ensureCanWrite is matched by can_write (radius predicate, live center chunk, y in [-64, 0) with retrogen). The 1.21.2 differences are refactors only (carving-mask collapse, PackedTicks, addPackedPostProcess). Existing tests and the feature_region parity oracle pin this.
+
+- **160 overlay — no-change.** CreeperRenderer.getWhiteOverlayProgress matches Rust creeper_progress exactly (flash every other tenth of swelling, else clamp 0.5-1.0), pinned by creeper_flashes_like_vanilla; the scale wobble formula matches term for term in mobs/render.rs. 1.21.1 vs 1.21.2 is a pure render-state refactor.
+
+CI record: crate-tests run 47558738955 on the branch head 119c991b is
+failure-identical to the fresh main baseline run 47558750661 on main
+7af33e65 -- both fail exactly one job (`crate tests 1.21.1 (linux)`),
+named failing-test sets identical, 14 = 14, zero differences either way
+(10 datafix + datapack + graphics_ui + 2 packs, all pre-existing).
+Per-crate passed counts identical except horizon-world (478 branch vs 479
+baseline): the one extra baseline pass is
+worldgen::structure::processor::tests::blackstone_replace_map_matches_vanilla_1_21_1,
+added by r3g8, which merged after this branch's base and so does not exist
+in the branch tree -- not a regression. Defect suite JSON byte-identical
+on both runs (fail 5, not-covered 4, pass 2). The batch adds new tests in
+the horizon-client / horizon-client-lib test targets, which do not compile
+in either run (the pre-existing client-lib errors of defect items 42/50,
+error blocks byte-identical between runs), so they are unexecuted in CI
+and must run once the chain break is fixed. No compile error in path.rs,
+collisions.rs or ominous_item_spawner.rs in either run.
+
+CI record (rebased head): crate-tests run 47572473578 on the rebased head
+4466fc2f (base main b5586022) is failure-identical to the fresh main
+baseline run 47572485216 on main b5586022 -- named failing-test sets
+identical, 14 = 14, per-crate passed counts identical in every crate
+(world 479 = 479; the r3g8 blackstone test now runs and passes on the
+branch). Defect suite JSON and _summary.txt byte-identical; client /
+client-lib error blocks byte-identical (pre-existing item-42/50 break).
