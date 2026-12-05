@@ -277,7 +277,7 @@ impl Game<'_> {
         // its name when it has no team — a mob or player a server attached the
         // view to (`/spectate`, `remote_camera_id`), or the player's own
         // remote entity when the view is the player's own.
-        let camera = self.remote_camera_id().or(local_entity_id);
+        let camera_id = self.remote_camera_id().or(local_entity_id);
         let ridden = collect_vehicle_ids(
             &self.mobs,
             self.remote_vehicle_ids(),
@@ -340,7 +340,7 @@ impl Game<'_> {
                 distance_sqr,
                 invisible_to_viewer: invisible,
                 hud_hidden: self.ui.hide_gui,
-                is_camera: camera == Some(m.id),
+                is_camera: camera_id == Some(m.id),
                 is_vehicle: ridden.contains(&m.id),
             };
             // MobRenderer.shouldShowName: a visible name, or the mob under the
