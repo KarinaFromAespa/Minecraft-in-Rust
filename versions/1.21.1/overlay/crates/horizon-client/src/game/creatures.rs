@@ -8379,7 +8379,17 @@ impl Game<'_> {
                 }
                 continue;
             }
-            if let Some(stack) = a.drawn_item() {
+            // `ThrownItemRenderer.render`: a thrown item is hidden for its
+            // first two ticks within 3.5 blocks of the camera (not in the
+            // thrower's face). The flame below is not hidden: the dispatcher
+            // draws it after the renderer returns (`EntityRenderDispatcher.render`).
+            let hidden = a.drawn_as_thrown_item()
+                && horizon_client::projectiles::thrown_item_hidden(
+                    a.age,
+                    glam::DVec3::from_array(at),
+                    camera,
+                );
+            if !hidden && let Some(stack) = a.drawn_item() {
                 let owner = super::item_draw::owner_at(at, 0.0, a.kind.id());
                 let state = self.resolve_item(&stack, DisplayContext::Ground, Some(&owner), 0);
                 let pose = glam::Mat4::from_translation(c)
@@ -8399,13 +8409,16 @@ impl Game<'_> {
             // returns (a fire charge until `setItem` gave it another), its model
             // at the renderer's scale for the kind. `packed` is already 15, the
             // renderer's full bright.
-            if let Some(stack) = a.item.as_ref() {
+            if !hidden && let Some(stack) = a.item.as_ref() {
                 let owner = super::item_draw::owner_at(at, 0.0, a.kind.id());
                 let state = self.resolve_item(stack, DisplayContext::Ground, Some(&owner), 0);
                 let pose = glam::Mat4::from_translation(c)
                     * glam::Mat4::from_quat(self.camera_orientation())
                     * glam::Mat4::from_scale(glam::Vec3::splat(a.sprite_scale()));
                 self.submit_item_world(&state, pose, packed, out);
+                continue;
+            }
+            if hidden {
                 continue;
             }
             let Some(name) = a.item_sprite() else {
