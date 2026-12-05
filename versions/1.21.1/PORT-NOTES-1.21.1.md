@@ -4090,6 +4090,35 @@ same on main): 419's 2 dispenser tests, 431's
 transitively (horizon-command compiles as a
 dependency of horizon-client-lib).
 
+Rebase re-verification (continuation r3g1cont, Dec 5): rebased onto
+main `29951747` as `5d1e0515` (18 commits; the two compile-fix commits
+`121e467a`/`5997b441` dropped as already on main via `267ee475`; the
+stale re-sync commit `a707673a` dropped as empty — its content is
+superseded by main; ledger 101–115 + sections 19–21 taken from main,
+group-1 section appended after batch 21). Run **47503670215** on the exact
+head `5d1e0515`: completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets proven identical to
+the fresh main-baseline run 47503674763 on `fc4649d8`: 14 = 14, zero
+new, zero fixed** (extracted from `--log-failed` and diffed by the
+continuation coordinator). Per-suite: world 474 passed (baseline 474),
+render 2056 passed (baseline 2052, +4: 3 fog + 1 post_chain tests new
+on this branch, all `ok` on CI); protocol 426, items 124, core 82
+identical. The horizon-client-lib suite does not compile in either run
+(same 5 pre-existing errors: E0432 `ClimbDangerPowderSnow` import;
+E0599 `DamageFire`, `DangerFire`, `DangerPowderSnow` PathType
+variants — in `hostile.rs`/`data.rs`/`sniffer.rs`/`strider.rs`,
+files this group never touches), and the horizon-client suite is
+blocked on the same dependency failure, so 419's 2 dispenser tests
+and 431's mace test still do not execute. Local forced `cargo check`
+on the rebased tree: render/command/world lib + lib-test 0 errors 0
+warnings; client-lib the same 5 errors only; the game lib blocked by
+the same dependency failure; `rustfmt --check` clean on all 10 touched
+leaf files. (`/tmp` was 100% full — a 512M `write-test-1g` scratch
+file — and blocked the hidapi build script; deleted, `TMPDIR`
+redirected to the workspace for the re-run.) The earlier run
+47350305464 on `6a954f13` is superseded and does not stand on the
+new main.
+
 Ported (6):
 
 - 419 dispenser — no `equippable` component in
