@@ -738,6 +738,106 @@
    "evidence": "No-change (PresetFlatWorldScreen$PresetsList, javap -p/-c on both named jars): only change is RegistryAccess.registryOrThrow -> lookupOrThrow in the constructor (same argument, same result); nested Entry only changes in blitSlotBg (1.21.2 blitSprite gained a Function parameter; same sprite, same 18x18). Rust reads the preset JSONs directly and has no counterpart to rename. Menu chrome.",
    "module": "crates/horizon-client/src/title/flat.rs",
    "verdict": "no-change"
+  },
+  "558": {
+   "evidence": "No-change (ToastManager$ToastInstance, javap -p/-c on both named jars): class absent from 1.21.1 (ToastComponent$ToastInstance instead; ToastManager is the 1.21.2 rename); the 1.21.2 update()+render() split is a refactor of identical slide math (portion = clamp((now-start)/600,0,1)^2, inverted while HIDE; start rebased on change; finished when HIDE and now-start > 600). Rust Slide::update already implements the 1.21.1 semantics.",
+   "module": "crates/horizon-client/src/toasts.rs",
+   "verdict": "no-change"
+  },
+  "559": {
+   "evidence": "Ported (FlowerBlock, javap -p/-c on both named jars): getShape's only delta is getOffset(BlockGetter, BlockPos) -> getOffset(BlockPos), signature-only, same shape/offset. But FLOWER_STEW_EFFECTS listed the 1.21.4 eyeblossoms (open/closed, blindness 220 / nausea 140); \"eyeblossom\" occurs 0 times in both jars. Removed the two entries (table 16 -> 14); test updated. Spot-verified by coordinator with fresh javap/unzip.",
+   "module": "crates/horizon-items/src/flowers.rs",
+   "verdict": "ported"
+  },
+  "560": {
+   "evidence": "No-change (WoodType, javap -p/-c on both named jars): 1.21.2 adds PALE_OAK (registered between DARK_OAK and CRIMSON; full pale-oak block set + BlockSetType.PALE_OAK in 1.21.2, none in 1.21.1). Rust models no wood-type registry (wood_type is a free-form mod-content name), so nothing to prune.",
+   "module": "crates/horizon-mods/src/content.rs",
+   "verdict": "no-change"
+  },
+  "561": {
+   "evidence": "No-change (DamageResistant, javap -p on both named jars): class absent from 1.21.1 (no DAMAGE_RESISTANT in DataComponents either); 1.21.2-only component (TagKey<DamageType> types). Rust hash code already has no arm for it; module doc says the pin predates it.",
+   "module": "crates/horizon-protocol/src/item/hash/gameplay.rs",
+   "verdict": "no-change"
+  },
+  "562": {
+   "evidence": "No-change (ExperimentalRedstoneUtils, javap -p on both named jars): class absent from both 1.21.1 jars; 1.21.2-new (initialOrientation/withFront). Rust models it behind redstone_experiments(), which can never be true in 1.21.1 (FeatureFlags.REDSTONE_EXPERIMENTS does not exist in 1.21.1); removing the commons module would break 1.21.2+ for zero 1.21.1 behaviour change.",
+   "module": "crates/horizon-world/src/level/orientation.rs",
+   "verdict": "no-change"
+  },
+  "563": {
+   "evidence": "No-change (ExperimentalRedstoneWireEvaluator, javap -p on both named jars): class absent from both 1.21.1 jars; 1.21.2-new evaluator. Only caller branches to it when redstone_experiments() is true (never in 1.21.1); default path matches 1.21.1 vanilla, which has no RedstoneWireEvaluator abstraction.",
+   "module": "crates/horizon-world/src/level/redstone/experimental.rs",
+   "verdict": "no-change"
+  },
+  "564": {
+   "evidence": "No-change (TriState, javap -p on both named jars): enum absent from both 1.21.1 jars; 1.21.2-new (TRUE/FALSE/DEFAULT + toBoolean). Rust defines no TriState type; behaviour encoded as Option<bool>, exactly the TRUE/FALSE/DEFAULT semantics. Only mention is one doc comment.",
+   "module": "crates/horizon-world/src/level/timeline.rs",
+   "verdict": "no-change"
+  },
+  "565": {
+   "evidence": "No-change (BuddingAmethystBlock, javap -p/-c on both named jars): identical method sets; randomTick byte-identical except AmethystClusterBlock.FACING's declared type (DirectionProperty -> EnumProperty<Direction>), a behaviour-neutral refactor in a different class. Rust has no DirectionProperty concept; budding_amethyst_tick and geode code already match.",
+   "module": "crates/horizon-world/src/worldgen/cave.rs",
+   "verdict": "no-change"
+  },
+  "566": {
+   "evidence": "No-change (PaleMossDecorator, javap -p on both named jars): class absent from both 1.21.1 jars; 1.21.2 pale-garden addition. Rust handling unreachable on 1.21.1 data (no pale_moss/pale_oak/creaking_heart in 1.21.1 worldgen data); the PaleMoss variant is template-carried dead code - removal would span files outside this item (template cleanup, not a behaviour port).",
+   "module": "crates/horizon-world/src/worldgen/feature_catalog.rs",
+   "verdict": "no-change"
+  },
+  "567": {
+   "evidence": "No-change (EndCityPieces$EndCityPiece, javap -p/-c on both named jars): identical method sets; only handleDataMarker differs - EntityType.SHULKER.create(level) -> create(level, EntitySpawnReason.STRUCTURE), pure API refactor, identical behaviour. Rust already matches (shulker/chest/elytra branches).",
+   "module": "crates/horizon-world/src/worldgen/structure/end_city.rs",
+   "verdict": "no-change"
+  },
+  "568": {
+   "evidence": "Ported (BlackstoneReplaceProcessor, javap -p/-c on both named jars): vanilla bytecode identical between versions (all 23 map entries agree, IRON_BARS -> CHAIN in both jars). Rust's map used the 26.x name \"iron_chain\" (absent in 1.21.1; resolves to air) - fixed to \"chain\", plus a test pinning all 23 entries. Reachability caveat: no vanilla 1.21.1 template contains iron bars, so the entry cannot fire on vanilla data today. Spot-verified by coordinator with fresh javap.",
+   "module": "crates/horizon-world/src/worldgen/structure/processor.rs",
+   "verdict": "ported"
+  },
+  "569": {
+   "evidence": "No-change (ShipwreckPieces$ShipwreckPiece, javap -p/-c on both named jars): only postProcess differs - getMaxBuildHeight() -> getMaxY() + 1, provably the same value (minY + height); Rust already uses max_y() + 1 = 320. Did not touch the known latent saved_templates test defect (item 640).",
+   "module": "crates/horizon-world/src/worldgen/structure/saved_templates.rs",
+   "verdict": "no-change"
+  },
+  "570": {
+   "evidence": "No-change (ScatteredFeaturePiece, javap -p/-c on both named jars): identical method sets; only updateHeightPositionToLowestGroundHeight differs - getMaxBuildHeight() -> getMaxY() + 1, provably equal (320 both forms). Rust lowest_ground already computes max_y() + 1.",
+   "module": "crates/horizon-world/src/worldgen/structure/simple.rs",
+   "verdict": "no-change"
+  },
+  "571": {
+   "evidence": "No-change (PoolAliasLookup, javap -p/-c on both named jars): identical method sets; only lambda$create$2 differs - the requireNonNull exception message renders ResourceKey.toString() vs key.location(). Exception text only; lookup behaviour identical and Rust resolve_aliases matches it.",
+   "module": "crates/horizon-world/src/worldgen/structure/start.rs",
+   "verdict": "no-change"
+  },
+  "572": {
+   "evidence": "No-change (TreeDecorator$Context, javap -p/-c on both named jars): 1.21.2 adds checkBlock(BlockPos, Predicate) delegating to isStateAtPosition; 1.21.1 lacks it and Rust models nothing of it (no check_block; predicate checks covered by Decorate::has). Correct 1.21.1 behaviour is its absence.",
+   "module": "crates/horizon-world/src/worldgen/tree/decorator.rs",
+   "verdict": "no-change"
+  },
+  "573": {
+   "evidence": "No-change (VaultBlockEntity$Client, javap -p/-c on both named jars): identical method sets; the single-line bytecode diff is only VaultBlock.FACING's declared type (DirectionProperty -> EnumProperty) in emitConnectionParticlesForNearbyPlayers, byte-identical behaviour. Module mapping is a name-similarity false positive - java_launch.rs builds the Java launch command and mentions no vault/block entity.",
+   "module": "launcher/src/java_launch.rs",
+   "verdict": "no-change"
+  },
+  "574": {
+   "evidence": "No-change (Screenshot, javap -p/-c on both named jars): identical method sets; only _grab differs - Util.ioPool() returns TracingExecutor (1.21.2-only wrapper) vs ExecutorService; screenshot logic byte-identical. No Rust code models the executor; screenshots.rs only lists/deletes saved pictures.",
+   "module": "launcher/src/screenshots.rs",
+   "verdict": "no-change"
+  },
+  "575": {
+   "evidence": "No-change (CriteriaTriggers, javap -p/-c on both named jars): 1.21.2 renames killed_by_crossbow -> killed_by_arrow and adds a firedFromWeapon predicate + ItemStack param; 1.21.1 fires only for crossbow-shot arrows. Rust already models the 1.21.1 crossbow-only trigger exactly (adv::killed_by_crossbow, crossbow-gated caller, tests pinning the 1.21.1 criterion id). Porting the rename would make 1.21.1 wrong.",
+   "module": "widely named: advancements",
+   "verdict": "no-change"
+  },
+  "576": {
+   "evidence": "No-change (TabNavigationBar, javap -p/-c on both named jars): only render() differs - explicit blend + old blit vs new blit(Function, ...) with identical output (same texture, coordinates, result). No Rust code models that render path; the modelled methods (keyPressed, getNextTabIndex) are unchanged.",
+   "module": "widely named: client/gui/components/tabs",
+   "verdict": "no-change"
+  },
+  "577": {
+   "evidence": "No-change (VideoSettingsScreen, javap -p/-c on both named jars): only options() differs - 1.21.2 adds the inactivityFpsLimit row (bobView moves last); pure menu chrome under the owner's standing rule. Note: the tree's settings model already carries inactivityFpsLimit (default \"afk\"), an option vanilla 1.21.1 lacks - that belongs to the Options class, a different item (defect queue item 30 covers the inactivityFpsLimit finding).",
+   "module": "widely named: client/gui/screens/options",
+   "verdict": "no-change"
   }
 
  }

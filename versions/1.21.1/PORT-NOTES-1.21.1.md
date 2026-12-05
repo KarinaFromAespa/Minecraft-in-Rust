@@ -7008,3 +7008,190 @@ nested `Entry` only changes in `blitSlotBg` (1.21.2
 sprite, same 18x18). Rust reads the preset JSONs
 directly and has no counterpart to rename. Menu
 chrome.
+
+## Rank 2, batch 29: items 151–155 (5 of 407)
+
+- **151 PortalShape — no-change.** PortalShape (net/minecraft/world/level/portal/PortalShape, 20 methods) is a NO-CHANGE rerun for 1.21.1. The 1.21.2 diff is a pure refactor — the class became immutable with a public findAnyShape, static BlockGetter helpers and createPortalBlocks(LevelAccessor) — while the frame search, the 2..=21 by 3..=21 bounds, the empty-frame rule (valid and zero portal blocks), the obsidian FRAME predicate, and the getRelativePosition / findCollisionFreePosition helpers are unchanged from 1.21.1, verified method by method with javap -c -p on both versions' named server jars. The Rust implementation (Sim::find_portal_shape / find_empty_portal_shape / create_portal_blocks in crates/horizon-world/src/level/portal.rs, relative_position / collision_free_position in portal_travel.rs, exposed through level/mod.rs) already matches 1.21.1 on every method; the single field-value difference (a shape with no bottom-left reports width/height 0,0 in Rust versus 1,1 in 1.21.1's constructor) is unobservable, since both forms are invalid and incomplete and no vanilla caller fills an invalid shape. Existing coverage stands: the nether_portal parity harness already exercises findEmptyPortalShape and createPortalBlocks against the Java oracle across valid, clipped, broken and occupied frames. One out-of-scope gap found and queued as defect item 88: the game layer's flint-and-steel path (game/nether_portal.rs try_light_portal) re-lights partially broken portals that vanilla's BaseFireBlock.onPlace leaves broken; the horizon-world Sim path is already correct. No code changed and no patch was produced.
+
+- **152 mob_ai_probe — no-change.** Item 152 (mob_ai_probe.rs — Horse, BeeEnterHiveGoal) is a NO-CHANGE rerun. Checked Horse.getBreedOffspring, mobInteract, containerChanged, isBodyArmorItem, hurtArmor, finalizeSpawn and the setVariant bridge, and BeeEnterHiveGoal.canBeeUse, canBeeContinueToUse and start, method by method with javap -c -p on the 1.21.1 and 1.21.2 server-game-named jars. The 1.21.1-only methods (containerChanged, isBodyArmorItem) and the 1.21.2-only one (hurtArmor) are outside what the probe models; finalizeSpawn and getBreedOffspring differ only by the 1.21.2 spawn-reason API (MobSpawnType becomes EntitySpawnReason, EntityType.create gains a BREEDING argument) with identical behaviour; mobInteract differs only in the makeMad return value (sidedSuccess in 1.21.1, SUCCESS in 1.21.2), which the probe discards; and BeeEnterHiveGoal.start in 1.21.1 is the plain getBlockEntity + instanceof + addOccupant form the probe already implements, the 1.21.2 getBeehiveBlockEntity helper's isTooFarAway check being unreachable at start time. No file was edited; rustfmt is clean and the patch is empty.
+
+- **153 block_ticks — ported.** ServerChunkCache.tick/tickChunks: tick() matches 1.21.1 as-is (purge on running ticks, distance-manager updates, unload via save_chunks_eagerly). tickChunks() differed in one place: its random-tick chunk set. Vanilla 1.21.1 gates level.tickChunk behind isNaturalSpawningAllowed AND anyPlayerCloseEnoughForSpawning — the natural spawn chunk tracker's 8 chunks — so random ticks (thunder, precipitation, random block/fluid ticks) run only within 8 chunks of a player, whatever the simulation distance; the Rust code random-ticked out to the simulation distance instead. Fixed in crates/horizon-client/src/game/block_ticks.rs (tick_blocks_with_scratch) by requiring each ticking chunk to be within 8 chunks of an anchoring player (non-spectator, or spectator with spectators_generate_chunks; fake players do not anchor; headless fixtures with no tickets still tick everywhere). 1.21.2's changes here are a behaviour-preserving refactor (split tickChunks, forEachSpawnCandidateChunk over the same tracker, filtered spawn categories, broadcast only for changed holders) and were not ported. Two out-of-scope gaps in natural_spawning.rs found and queued as defects 89 (missing isNaturalSpawningAllowed gate) and 90 (Euclidean instead of Chebyshev-8 spawn boundary).
+
+- **154 sculk — ported.** The 1.21.2-vs-1.21.1 diff for sculk.rs is almost entirely renames: SculkShriekerBlock's stepOn, onRemove, tick and lambdas are byte-identical, with only the getOcclusionShape and updateShape signatures refactored in 1.21.2; RedStoneOreBlock.spawnParticles differs only in the isSolidRender() call shape and useItemOn only in its return type; SpawnUtil.trySpawnMob differs only in MobSpawnType becoming EntitySpawnReason. The rerun nevertheless found two real gaps against 1.21.1: use_redstone_ore let a held block item fall through to placement, where vanilla always consumes the click because the ore can never be replaced, and try_summon_warden skipped SpawnUtil's world-border check on each candidate. Both are fixed in sculk.rs (use_redstone_ore now always returns SUCCESS; try_summon_warden skips out-of-border candidates before searching for a spawn position), with rustfmt clean and the patch dry-run verified; the remaining behaviour (shrieker step/remove/tick, ore particles, random-tick unlighting, animate-tick particles, warden spawn search and obstruction check) matches 1.21.1.
+
+- **155 allay — no-change.** 1.21.1 AllayModel.setupAnim is unchanged from 1.21.2 in every formula — the 1.21.2 diff is the EntityModel<AllayRenderState> refactor plus the new GlobalPos.isCloseEnough / Vec3i.distChessboard helpers, none of which 1.21.1 has. The Rust allay.rs already ports the 1.21.1 form: setupAnim's flap, dance, spin, wing and arm math verified against 1.21.1 bytecode; the vibration listener keeps 1.21.1's ungated same-dimension/exact-position check (no 1024-block gate) for both hearing a liked note block and depositing at it, pinned by the no-distance-gate parity tests. No change needed.
+
+CI record: crate-tests run 47552898533 on the branch head 8aae545a is
+failure-identical to the fresh main baseline run 47552901504 on main
+c00067ed -- both fail exactly one job (`crate tests 1.21.1 (linux)`),
+named failing-test sets identical, 14 = 14, zero differences either way
+(10 datafix + datapack + graphics_ui + 2 packs, all pre-existing);
+passing-test name sets identical (3173 unique names in both, zero new,
+zero lost) and per-crate passed counts identical (protocol 429, items 124,
+world 478, core 82, render 2060). Defect suite JSON byte-identical
+on both runs (fail 5, not-covered 4, pass 2). The batch adds no new
+executing test: its new/updated tests live in the horizon-client /
+horizon-client-lib test targets, which do not compile in either run (the
+5 pre-existing client-lib errors of defect items 42/50, identical in
+both runs), so they are unexecuted in CI and must run once the chain
+break is fixed. No compile error in block_ticks.rs or sculk.rs in either
+run.
+
+## Rank 3, group 8: items 558-577 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly (three workers clean,
+two with exactly one file changed each), spot-verified
+the load-bearing jar claims with fresh `javap`
+(559 eyeblossom absent from both jars; 568
+IRON_BARS -> CHAIN in both jars), and committed.
+Two ported, eighteen no-change; no Realms item in
+this range. Branch based on main `974308bf`
+(post-group-7); main moved only by the batch-29
+merge plus coord commits while this group ran,
+touching no `commons/` files and none of this
+group's files, and the rank-3 ledger was unchanged
+(136 entries, 419-557). Verdicts and evidence live
+in `versions/1.21.1/rank3-progress.json`.
+
+- **558 ToastManager$ToastInstance -- no-change.**
+1.21.2's `ToastManager` is a rename of 1.21.1's
+`ToastComponent`; the `update()` + `render()`
+split is a refactor of identical slide math
+(portion = clamp((now-start)/600,0,1)^2, inverted
+while HIDE; start rebased on change; finished when
+HIDE and now-start > 600). Rust `Slide::update`
+already implements the 1.21.1 semantics. (Doc
+comments name the 1.21.2 class/fields; cosmetic.)
+- **559 FlowerBlock -- ported.** `getShape`'s only
+delta is `getOffset(BlockGetter, BlockPos)` ->
+`getOffset(BlockPos)`, signature-only. But
+`FLOWER_STEW_EFFECTS` listed the 1.21.4 eyeblossoms
+(open/closed, blindness 220 / nausea 140);
+"eyeblossom" occurs 0 times in both jars. Removed
+the two entries (table 16 -> 14); test updated.
+- **560 WoodType -- no-change.** 1.21.2 adds
+`PALE_OAK` (full pale-oak block set +
+`BlockSetType.PALE_OAK` in 1.21.2, none in 1.21.1).
+Rust models no wood-type registry (`wood_type` is
+a free-form mod-content name), so nothing to prune.
+- **561 DamageResistant -- no-change.** Class
+absent from 1.21.1 (no `DAMAGE_RESISTANT` in
+`DataComponents` either); 1.21.2-only component.
+Rust hash code already has no arm for it.
+- **562 ExperimentalRedstoneUtils -- no-change.**
+Class absent from both 1.21.1 jars; 1.21.2-new.
+Rust models it behind `redstone_experiments()`,
+which can never be true in 1.21.1 (the flag does
+not exist there); removing the commons module
+would break 1.21.2+ for zero 1.21.1 behaviour change.
+- **563 ExperimentalRedstoneWireEvaluator --
+no-change.** Class absent from both 1.21.1 jars;
+1.21.2-new evaluator. Only caller branches to it
+when the flag is on (never in 1.21.1); default path
+matches 1.21.1 vanilla, which has no
+`RedstoneWireEvaluator` abstraction.
+- **564 TriState -- no-change.** Enum absent from
+both 1.21.1 jars; 1.21.2-new (TRUE/FALSE/DEFAULT +
+`toBoolean`). Rust defines no `TriState` type;
+behaviour encoded as `Option<bool>`, exactly the
+TRUE/FALSE/DEFAULT semantics. Only mention is one
+doc comment.
+- **565 BuddingAmethystBlock -- no-change.**
+Identical method sets; `randomTick` byte-identical
+except `AmethystClusterBlock.FACING`'s declared
+type (`DirectionProperty` ->
+`EnumProperty<Direction>`), a behaviour-neutral
+refactor in a different class. Rust has no
+`DirectionProperty` concept; `budding_amethyst_tick`
+and geode code already match.
+- **566 PaleMossDecorator -- no-change.** Class
+absent from both 1.21.1 jars; 1.21.2 pale-garden
+addition. Rust handling unreachable on 1.21.1 data
+(no pale_moss/pale_oak/creaking_heart in 1.21.1
+worldgen data); the PaleMoss variant is
+template-carried dead code -- removal would span
+files outside this item (template cleanup, not a
+behaviour port).
+- **567 EndCityPiece -- no-change.** Identical
+method sets; only `handleDataMarker` differs --
+`EntityType.SHULKER.create(level)` ->
+`create(level, EntitySpawnReason.STRUCTURE)`,
+pure API refactor, identical behaviour. Rust
+already matches (shulker/chest/elytra branches).
+- **568 BlackstoneReplaceProcessor -- ported.**
+Vanilla bytecode identical between versions (all
+23 map entries agree, IRON_BARS -> CHAIN in both
+jars). Rust's map used the 26.x name "iron_chain"
+(absent in 1.21.1; resolves to air) -- fixed to
+"chain", plus a test pinning all 23 entries.
+Reachability caveat: no vanilla 1.21.1 template
+contains iron bars, so the entry cannot fire on
+vanilla data today.
+- **569 ShipwreckPiece -- no-change.** Only
+`postProcess` differs -- `getMaxBuildHeight()` ->
+`getMaxY() + 1`, provably the same value (minY +
+height); Rust already uses `max_y() + 1` = 320.
+Did not touch the known latent `saved_templates`
+test defect (item 640).
+- **570 ScatteredFeaturePiece -- no-change.**
+Identical method sets; only
+`updateHeightPositionToLowestGroundHeight` differs
+-- `getMaxBuildHeight()` -> `getMaxY() + 1`,
+provably equal (320 both forms). Rust
+`lowest_ground` already computes `max_y() + 1`.
+- **571 PoolAliasLookup -- no-change.** Identical
+method sets; only `lambda$create$2` differs -- the
+requireNonNull exception message renders
+`ResourceKey.toString()` vs `key.location()`.
+Exception text only; lookup behaviour identical
+and Rust `resolve_aliases` matches it.
+- **572 TreeDecorator$Context -- no-change.**
+1.21.2 adds `checkBlock(BlockPos, Predicate)`
+delegating to `isStateAtPosition`; 1.21.1 lacks it
+and Rust models nothing of it (no `check_block`;
+predicate checks covered by `Decorate::has`).
+Correct 1.21.1 behaviour is its absence.
+- **573 VaultBlockEntity$Client -- no-change.**
+Identical method sets; the single-line bytecode
+diff is only `VaultBlock.FACING`'s declared type
+(`DirectionProperty` -> `EnumProperty`) in
+`emitConnectionParticlesForNearbyPlayers`,
+byte-identical behaviour. Module mapping is a
+name-similarity false positive -- `java_launch.rs`
+builds the Java launch command and mentions no
+vault/block entity.
+- **574 Screenshot -- no-change.** Identical
+method sets; only `_grab` differs -- `Util.ioPool()`
+returns `TracingExecutor` (1.21.2-only wrapper) vs
+`ExecutorService`; screenshot logic byte-identical.
+No Rust code models the executor; `screenshots.rs`
+only lists/deletes saved pictures.
+- **575 CriteriaTriggers -- no-change.** 1.21.2
+renames `killed_by_crossbow` -> `killed_by_arrow`
+and adds a `firedFromWeapon` predicate + `ItemStack`
+param; 1.21.1 fires only for crossbow-shot arrows.
+Rust already models the 1.21.1 crossbow-only trigger
+exactly (tests pinning the 1.21.1 criterion id).
+Porting the rename would make 1.21.1 wrong.
+- **576 TabNavigationBar -- no-change.** Only
+`render()` differs -- explicit blend + old `blit`
+vs new `blit(Function, ...)` with identical output
+(same texture, coordinates, result). No Rust code
+models that render path; the modelled methods
+(`keyPressed`, `getNextTabIndex`) are unchanged.
+- **577 VideoSettingsScreen -- no-change.** Only
+`options()` differs -- 1.21.2 adds the
+`inactivityFpsLimit` row (`bobView` moves last);
+pure menu chrome under the owner's standing rule.
+Carried flag: the tree's settings model already
+carries `inactivityFpsLimit` (default "afk"), an
+option vanilla 1.21.1 lacks -- that belongs to the
+`Options` class, a different item (defect queue
+item 30 covers the inactivityFpsLimit finding).
