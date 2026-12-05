@@ -549,7 +549,9 @@ mod tests {
     #[test]
     fn rows_put_a_category_before_each_section() {
         let all = rows("");
-        assert_eq!(all.len(), 47);
+        // 30 entries (jar-verified: 1.21.11's 39 minus the 9
+        // `visualize_*` renderers) + 2 category headings.
+        assert_eq!(all.len(), 32);
         assert!(matches!(all[0], Row::Category(Category::Text)));
         let renderer = all
             .iter()

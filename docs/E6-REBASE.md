@@ -70,9 +70,9 @@ The shared set is the E6-common behaviour the 1.21.11 port restored: 26.x-only m
 
 - **Copper golem (items 86, 109, 446):** the golem exists only in 1.21.9/1.21.10. Items 86 and 109 are classified shared but apply to those two versions only — for 1.21.5–1.21.8 they are N/A (feature absent), not "differs". Item 446 (golem statue textures) is uncertain for the same reason; it propagates only to 1.21.9/1.21.10.
 - **Item 16 (block-entity renderers):** the copper-chest Christmas arm only engages in 1.21.9+; inert in 1.21.5–1.21.8. Safe to apply everywhere.
-- **Item 751 (villager_trades):** uncertain — the hardcoded-listings mechanism is shared, but the 297 + 94 listing tables are 1.21.11 data. Each version needs its own tables transcribed from its jar.
-- **Item 93 (foal scale):** uncertain — the 0.5 foal scale is shared, but the Horse/ZombieHorse −1.0 ctor malus is a 1.21.11 addition (verified against the 1.21.11 control jar; no E6 Horse sets it). **Propagating the malus to E6 would be wrong.**
-- **Item 155 (lightmap):** uncertain — the lightmap-shader rewrite is shared, but the `EnvironmentAttributes` removals are 1.21.11-specific (that system was added in 1.21.11; the class is absent from all E6 jars).
+- **Item 751 (villager_trades):** RESOLVED — the decompiled `VillagerTrades` is byte-identical across 1.21.5–1.21.10 and the 1.21.11 Rust tables are byte-identical to 1.21.10's, so the same 297 + 94 tables port to every version (ported 1.21.5–1.21.9; 1.21.10 already-fixed). No per-version transcription needed.
+- **Item 93 (foal scale):** RESOLVED by U3 — the 0.5 foal scale is shared and was ported to 1.21.5/1.21.6/1.21.7/1.21.9 (1.21.8 inherits the fixed 1.21.9 form; 1.21.10 already 0.5); the Horse/ZombieHorse −1.0 ctor malus is a 1.21.11 addition (verified against the 1.21.11 control jar; no E6 Horse sets it) and was **not propagated anywhere**. **Propagating the malus to E6 would be wrong.**
+- **Item 155 (lightmap):** RESOLVED by U3 — the lightmap-shader rewrite is shared and was ported to 1.21.9 (already present in 1.21.10; N/A for 1.21.5–1.21.8, which use the older `lightmap.fsh`); the `EnvironmentAttributes` removals are 1.21.11-specific (that system was added in 1.21.11; the class is absent from all E6 jars) and were ported nowhere.
 
 ### Files that do not exist in the targets
 
@@ -98,17 +98,17 @@ These are verified splits, not guesses — each mixes shared and specific parts,
 
 | Unit | Item | The split |
 |---|---|---|
-| 2e3435dd | 39 | 104-entry `DATA_COMPONENT_TYPES` list is 1.21.11-specific; the framed-needle owner fallback is shared. Needs splitting. |
-| 93827f03 | 15 | Four unrelated sub-changes (prediction teleport removal, squid baby dims, end-flash clock, signed-command chat gate); no version boundary in the diff/TRIAGE. |
-| a232303d | 20 | Baby-villager type box at getAgeScale 0.5 + finalizeSpawn biome typing; needs jar checks per version. |
-| 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. |
-| e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. |
-| d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. |
-| 0b6cd98e | 751 | Villager-trades mechanism shared; the 297 + 94 listing tables are 1.21.11 data (see scope caveats). |
-| cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: propagates only to 1.21.9/1.21.10. |
-| 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. |
-| 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. |
-| f44d4ec9 | 155 | Lightmap rewrite shared; `EnvironmentAttributes` removals specific. |
+| 2e3435dd | 39 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): framed-needle owner fallback ported to 1.21.5–1.21.10 (NeedleDirectionHelper entity-representation fallback in all six jars); 104-entry `DATA_COMPONENT_TYPES` list NOT ported — all six E6 jars register the same 96 types (1.21.11's 104 = 96 + 8 new ones). 1.21.6/1.21.7/1.21.9 overlays still carry stale 116/122/116-entry lists (missing `map_color`) — recorded, not fixed here. |
+| 93827f03 | 15 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): (a) prediction teleport removal and (b) squid baby dims via `Baby::Scale` ported to 1.21.5–1.21.10 (no `onTeleport`/`lastTeleportSequence`, no squid `getDefaultDimensions`/`BABY_DIMENSIONS` in any E6 jar); (c) end-flash clock on game time and (d) signed-command chat gate ported to 1.21.9/1.21.10 ONLY (`EndFlashState` / `openSignedCommandSendConfirmationWindow` exist only there); lunge renames ported NOWHERE (no spear/lunge in any E6 jar). |
+| a232303d | 20 | RESOLVED by e6-uncertain-u1 (see `uncertain-u1-report.md`): baby-villager type box at getAgeScale 0.5, villager finalizeSpawn biome typing (command/egg/spawner/dispenser only), and `VillagerDataFinalized` write removal ported to 1.21.5–1.21.10 (no `Villager.getDefaultDimensions`/`BABY_DIMENSIONS`/`DATA_VILLAGER_DATA_FINALIZED` in any E6 jar; villager finalizeSpawn bytecode identical in all six); zombie-villager gate NOT ported — 1.21.5–1.21.8 type unconditionally at finalizeSpawn, 1.21.9/1.21.10 set the type at construction (`initializeVillagerData`). |
+| 413accbc | 35 | Drops `createItemStack` strict validation; TRIAGE compares 26.1 vs 1.21.11 only, so whether 1.21.5–1.21.10 validate is unverified. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** no E6 version calls `validateStrict` (javap: construct + `applyComponents` + overstack check only, 0 validate refs; 26.1 control does). Ported to 1.21.9; already-fixed in 1.21.10; 1.21.5–1.21.8 via inheritance. |
+| e7e99fb1 | 102 | Furnace timer reset + canBurn/burn room-for-one; TRIAGE compares 26.1 vs 1.21.11 only. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** all six E6 versions match the 1.21.11 form (canBurn 0 `iadd`, burn `grow(1)`, timer reset on no recipe; bytecode-identical across all six; 26.1 differs on all three). Ported to 1.21.9, 1.21.7, 1.21.6; already-fixed in 1.21.10; 1.21.5, 1.21.8 via inheritance. |
+| d06ce5b7 | 168 | Shared logic mixed with 1.21.11-specific data: debug-entries registry cut 45 → 39, debug-profile cutoff. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** split by version — 1.21.9/1.21.10 have a 30-entry registry (1.21.11's 39 minus the 9 `visualize_*` renderers, no DataFixer/profile), ported in per-version form; 1.21.5–1.21.8 have no such system (not-applicable). The 39-entry roster and data-version cutoff were ported nowhere. |
+| 0b6cd98e | 751 | RESOLVED — tables jar-verified byte-identical across 1.21.5–1.21.11 (decompiled `VillagerTrades` identical; 1.21.11 Rust tables byte-identical to 1.21.10's), so the same tables port to every version. Ported: 1.21.5–1.21.9 (1.21.9: 7da07a19; 1.21.5–1.21.8: branch `e6-uncertain-u4`); 1.21.10 already-fixed (own port). |
+| cfaa397f:block_entity_render.rs | 446 | Copper-golem textures: resolved by U3 — ported to 1.21.9/1.21.10 only (jar-verified same names); N/A for 1.21.5–1.21.8 (no golem in jars). Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
+| 7d8448ac | 93 | Foal 0.5 scale shared; Horse/ZombieHorse −1.0 malus is 1.21.11-only. Do not propagate the malus. Resolved by U3 — 0.5 ported to 1.21.5/1.21.6/1.21.7/1.21.9; 1.21.8 inherits the fixed 1.21.9 form (test pinned); 1.21.10 already 0.5; malus verified absent everywhere. Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
+| 01a11e2d | 98 | `ObjectContents` absent in 1.21.6–1.21.8, present without a fallback field in 1.21.9/1.21.10 — version split. **Resolved Dec 5, 2026 (worker U2, `uncertain-u2-report.md`):** class also absent in 1.21.5 (verified). Ported to 1.21.9/1.21.10 (already-fixed in 1.21.10); not-applicable in 1.21.5–1.21.8. |
+| f44d4ec9 | 155 | Lightmap rewrite shared; `EnvironmentAttributes` removals specific. Resolved by U3 — rewrite ported to 1.21.9 (already present in 1.21.10), N/A for 1.21.5–1.21.8 (older `lightmap.fsh`); removals + turtle-egg default change not ported anywhere. Branch `e6-uncertain-u3`, report `uncertain-u3-report.md`. |
 
 ## The trees fix (1.21.7-origin shared fix)
 

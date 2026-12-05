@@ -504,6 +504,21 @@ Hand-merges, each jar-verified against 1.21.10's own jars:
   `EndFlashState.tick(getGameTime())`).
 - `component.rs`: ObjectContents `fallback` removed — the record is
   identical in both versions (only `contents`, no fallback field).
+- `debug_entries.rs`: the registry is 1.21.10's own 30 entries (merged
+  looking-at entries, no `detailed_memory` / `player_speed` /
+  `day_count`, `post_effect` singular, no 1.21.11 `visualize_*`
+  renderers); the status is still `inF3` and there is no `DataFixers`
+  chain for the profile — the file is loaded straight through the
+  codec and saved without a `DataVersion` key. (E6 uncertain unit
+  d06ce5b7, resolved Dec 5, 2026; `debug_lines.rs` already had the
+  merged looking-at arms.)
+
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 168: U2's port corrected the debug
+registry to the jar-verified 30 entries (was 45, the wrong 1.21.11
+form), but the `rows_put_a_category_before_each_section` test still
+expected 47 rows (45 + 2 headings). Updated it to 32 rows (30 + 2
+headings). CI after the fix: SUCCESS (0 failures).
 - `furnace.rs`: canBurn needs room for one more item only
   (`getCount() >= getMaxStackSize()`), burn grows the output by one
   (`grow(1)`), serverTick resets the timer when the ingredient has

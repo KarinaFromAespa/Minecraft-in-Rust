@@ -8211,3 +8211,39 @@ write (item 186). FLAG for the parent: the live 1.21.8 version JSON sha1
 JSON was republished again after the Dec 4 lock fix; jars are
 byte-identical to the pinned sha1s, but the lock likely needs another
 accepted-sha1 append.
+
+## E6 uncertain units, resolved (Dec 5, 2026)
+
+Coordinator CI follow-up (Dec 5): two wave-caused CI failures fixed on
+`fix/e6-rebase-propagation`. (1) Item 93: the new 1.21.8 overlay
+`species.rs` (created by U1 for the item-20 baby-villager port, copied
+from 1.21.9's pre-fix form) still carried the old 0.7 foal scale for
+Horse/SkeletonHorse/ZombieHorse; U3's test pin expected 0.5. Corrected
+all three to `Baby::Scale(0.5, None)` (jar-verified). (2) Item 446:
+the copper-golem statue texture paths in this version's own
+`block_entity_render.rs` still used the old names while the inherited
+test uses the jar-verified new names — renamed the three paths. CI
+after the fixes: 28 failing tests, identical to wave 6 round 2.
+
+Four of the 11 uncertain units from the Nov 22 triage (`docs/E6-REBASE.md`)
+resolved with jar checks against 1.21.8's own jars (branch
+`e6-uncertain-u2`, worker U2). No 1.21.8 code changes were needed:
+
+- Item 35 (`game/commands/items.rs`) and item 102 (`furnace.rs`):
+  ported by inheritance — 1.21.8 has no overlay copy of either file,
+  so it takes the 1.21.9 overlay's fixed copies. The jar evidence is
+  identical to 1.21.9's: `ItemInput.createItemStack` never calls
+  `validateStrict` (no such call anywhere in the class), and
+  `AbstractFurnaceBlockEntity`'s canBurn/burn/serverTick are
+  bytecode-identical to 1.21.9's (room-for-one, `grow(1)`, timer reset
+  on no recipe).
+- Item 168 (`debug_entries.rs`, `game/debug_lines.rs`):
+  not-applicable — the `DebugScreenEntries` registry does not exist in
+  1.21.8 (no such class and no entry-id strings in either the named
+  server jar or the named client jar; the system arrives in 1.21.9).
+  The tree already models the pre-registry F3: `debug_entries.rs` is
+  deleted from the 1.21.8 overlay and `debug_lines.rs` keeps the
+  hardcoded left/right entry lists.
+- Item 98 (`component.rs`): not-applicable — the `ObjectContents`
+  class does not exist in 1.21.8 (added in 1.21.9), and the tree has
+  no `inline_object` fallback read to remove.

@@ -855,3 +855,63 @@ from 1.21.11. Fixed by renaming all 3 occurrences in this file to
 `ClimbOnTopOfPowderSnow`. The alternative (renaming the struct in
 `goals.rs`) was rejected: it contradicts the jar and would break
 `fox.rs`, `rabbit.rs` and `ai.rs`, which all use `ClimbOnTopOfPowderSnow`.
+
+## E6 uncertain units, resolved (Dec 5, 2026)
+
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 446: the copper-golem statue texture
+paths in this version's own `block_entity_render.rs` still used the old
+names (`copper_golem_exposed` etc.) while the inherited
+`block_entity_render_tests.rs` (from 1.21.9) uses the jar-verified new
+names — the sprite lookup missed and the statue cache test rendered 0
+vertices. Renamed the three paths to the new names. CI after the fix:
+5 failing tests (the copper-statue one fixed, 0 new); the lib still
+fails to compile with the same pre-existing errors as main
+(`ClimbDangerPowderSnow`, `transmute_material_bounds`, duplicate
+module, `Special::Transmute`).
+
+Worker U2, branch `e6-uncertain-u2` — the 4 units, each jar-verified
+against the 1.21.6 client-named jar (data version 4435):
+
+- **Item 35 (413accbc, `items.rs`) — ported via inheritance.** 1.21.6
+  has no own overlay copy of `game/commands/items.rs`; it takes the
+  1.21.9 overlay's fixed copy through the chain, and 1.21.6's
+  `ItemInput.createItemStack` is the same construct +
+  `applyComponents` + overstack check with no `validateStrict` call
+  (0 "validate" references in the class), so the strict-validation
+  removal is correct here.
+- **Item 102 (e7e99fb1, `furnace.rs`) — ported.** `canBurn` has no
+  `iadd` (room-for-one via `getMaxStackSize`), `burn` grows with
+  `grow(1)`, and `serverTick`'s recipe-null path flows into the
+  `cookingTimer = 0` write; all three are bytecode-identical across
+  all six E6 versions, and the 26.1 control jar differs on all three.
+  The port is identical in shape to the 1.21.9 port.
+- **Item 168 (d06ce5b7, debug-entries registry) — not-applicable.**
+  1.21.6 has no `DebugScreenEntries` system (no class, no entry-id
+  strings in the named client jar); the tree keeps its own overlay
+  copies of `debug_entries.rs` (45-entry roster + `upgrade`, now
+  pruned as identical to the 1.21.7 overlay's copy, which the tree
+  still takes) and `game/debug_lines.rs` (split arms, kept — it
+  differs from the parent's), modelling the pre-registry F3. The
+  1.21.11 39-entry roster and datafix cutoff do not apply. (Flag:
+  the 1.21.5–1.21.8 trees still carry this 26.x-form debug-entries
+  module modelling a system vanilla lacks there — a pre-existing gap,
+  out of scope for this unit; 1.21.8 already replaced it with
+  hardcoded F3 entries.)
+- **Item 98 (01a11e2d, `component.rs`) — not-applicable.** The
+  `ObjectContents` class is absent from 1.21.6; the tree's inherited
+  `component.rs` keeps the `inline_object` fallback read, which the
+  1.21.9/1.21.10 removal does not cover.
+
+Side effect of the item-102 extract, kept as its own commit: 58
+overlay copies byte-identical to the parent chain were pruned (each
+diffed against a freshly assembled 1.21.7 tree — all 58 identical,
+0 differ, 0 absent from the parent). The same extract also rewrote
+`.deletions` and dropped the two
+`mods/rreturn/assets/rreturn/lang/{en_us,ru_ru}.json` lines; that was
+wrong (extract's deletions computation filters `_ignored()` paths,
+and `assets/` is ignored, so it can never emit them — yet the lines
+are intentional: the parent provides both files and the 1.21.6 tree
+must not have them). The lines were restored to their original
+content, so `.deletions` is unchanged from before the extract; a
+fresh 1.21.6 assembly is byte-identical to the pre-extract tree.

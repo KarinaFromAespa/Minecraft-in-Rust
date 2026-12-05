@@ -537,6 +537,48 @@ debug-options row-count and lan_screen guest-layout tests, so they no
 longer fail), world/core/items/protocol PASS on both. CI-green by the
 subset rule.
 
+## E6 uncertain units, resolved (Dec 5, 2026)
+
+Coordinator CI follow-up (Dec 5): one wave-caused CI failure fixed on
+`fix/e6-rebase-propagation`. Item 168: U2's port corrected the debug
+registry to the jar-verified 30 entries (was 45, the wrong 1.21.11
+form), but the `rows_put_a_category_before_each_section` test still
+expected 47 rows (45 + 2 headings). Updated it to 32 rows (30 + 2
+headings). CI after the fix: 14 failing tests, identical to the fresh
+main baseline.
+
+Four of the 11 uncertain units from the Nov 22 triage (`docs/E6-REBASE.md`)
+resolved with jar checks against 1.21.9's own jars (branch
+`e6-uncertain-u2`, worker U2). All four ported to 1.21.9:
+
+- Item 35 (`game/commands/items.rs`): `ItemInput.createItemStack`
+  never calls `validateStrict` in 1.21.9 — javap shows only the
+  `ItemStack` ctor, `applyComponents` and the overstack check, no
+  `validateStrict` call anywhere in the class (the 26.1 control jar
+  does call it and carries `ERROR_MALFORMED_ITEM`). The malformed
+  check and `item_validation_components` are deleted.
+- Item 102 (`furnace.rs`): `canBurn` needs room for one more item
+  only (no `iadd` in the bytecode), `burn` grows the output by one
+  (`grow(1)`), and `serverTick` resets the timer when the ingredient
+  has no recipe (the recipe-null path flows into the `cookingTimer =
+  0` write; 26.1 instead jumps past all timer writes).
+- Item 168 (`debug_entries.rs`, `game/debug_lines.rs`): 1.21.9's
+  `DebugScreenEntries` is a 30-entry registry — the merged
+  `looking_at_block` / `looking_at_fluid` entries, no
+  `detailed_memory`, `player_speed` or `day_count`, `post_effect`
+  singular, and none of the 1.21.11 `visualize_*` renderers. The
+  status is still `inF3` (the 4650 rename to `inOverlay` postdates
+  1.21.9), and there is no `DataFixers` chain for the profile:
+  `debug-profile.json` is loaded straight through
+  `SerializedOptions.CODEC` and saved without a `DataVersion` key.
+  The 1.21.11 39-entry roster and its 4671 chain cutoff were NOT
+  ported. (`debug_entries.rs` is a new 1.21.9 overlay copy; it was
+  inherited from 1.21.10 before.)
+- Item 98 (`component.rs`): `ObjectContents` has no `fallback`
+  field in 1.21.9 (the record carries only `contents`) — the
+  fallback read is dropped and the plain text is always the
+  object's description.
+
 ## Spike regression — restored during wave 3 (Dec 3, 2026)
 
 Wave-2 worker 3 (b3169c15) deleted
