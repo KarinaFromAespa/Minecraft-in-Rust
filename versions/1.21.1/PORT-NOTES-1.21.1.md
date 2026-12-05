@@ -6460,3 +6460,20 @@ body is `return defaultBlockState();` in both -- the
 parameter is never read, and the caller change is
 unobservable. (The report's "3 methods" overcounts: only 2
 differ semantically after normalisation.)
+
+CI record: crate-tests run 47532953789 on the branch head 857a7e48 is
+failure-identical to the main baseline run 47532988327 on main 525464b5 --
+both fail exactly one job (`crate tests 1.21.1 (linux)`), named failing-test
+sets identical, 14 = 14, zero differences either way (10 datafix + datapack
++ graphics_ui + 2 packs, all pre-existing); per-crate passed counts identical
+except render 2060 vs 2057 (+3: the two new translucency tests and the new
+java_text test, all executed and passing in CI). The 513 horizon-command test
+executes and passes locally (55/55) but the CI workflow does not run
+horizon-command's lib tests, so it is unexecuted in CI; the two 505 spectator
+tests are unexecuted in CI (and locally) because the 5 pre-existing
+client-lib compile errors block the test target. Defect suite success on both
+runs. horizon-client and horizon-client-lib fail to compile in both runs with
+the same pre-existing errors (defect items 42/50), so the game tests never ran
+in either run. Note: protocol shows 426 passed in both runs here vs 429 in
+batch 26's record -- head and base agree, so no group-caused change; the
+drift is in the baseline between runs, flagged for the parent.
