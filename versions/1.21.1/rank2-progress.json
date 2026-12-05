@@ -753,6 +753,31 @@
    "evidence": "No-change (jar-verified): CreeperRenderer.getWhiteOverlayProgress matches Rust creeper_progress exactly (flash every other tenth of swelling, else clamp 0.5-1.0), pinned by creeper_flashes_like_vanilla; scale wobble formula matches term for term in mobs/render.rs. 1.21.1 vs 1.21.2 is a pure render-state refactor.",
    "module": "crates/horizon-client-render/src/overlay.rs",
    "verdict": "no-change"
+  },
+  "161": {
+   "evidence": "Ported (jar-verified): both 1.21.2 method names cited in packs.rs do not exist in 1.21.1 - loadBlockStateDefinitionStack is 1.21.2-only (1.21.1 has private loadBlockStateDefinitions, whose per-layer putAll semantics already match Rust merge() + catalog stacking); isAbleToClearAnyPack is 1.21.2-only, used only by triggerResourcePackRecovery (absent in 1.21.1), and the 1.21.1 rollback guard getSelectedIds().size() > 1 is already implemented exactly. Doc citations corrected to the 1.21.1 forms; pinning test rollback_clears_only_when_a_selected_pack_still_exists added. No behaviour change. Two out-of-scope gaps queued as defects 98 (lone required server pack) and 99 (catalog keeps applying higher layers after a bad one).",
+   "module": "crates/horizon-client-render/src/packs.rs",
+   "verdict": "ported"
+  },
+  "162": {
+   "evidence": "No-change (jar-verified): SimpleSoundInstance forMusic/forLocalAmbience/forUI, AbstractSoundInstance, MinecartSoundInstance and RidingMinecartSoundInstance all match the 1.21.1 form; the only 1.21.2 difference is the getLocation() to location() accessor rename, plus a 1.21.2-only off-rails NewMinecartBehavior silence check not mirrored. Out-of-scope gap queued as defect 94: Rust for_ui uses the UI sound source, but vanilla 1.21.1 forUI uses MASTER and 1.21.1 has no UI source.",
+   "module": "crates/horizon-client-render/src/sound_engine.rs",
+   "verdict": "no-change"
+  },
+  "163": {
+   "evidence": "Ported (jar-verified): the old code was the 1.21.2 form - poses() wrote to outer_glass/inner_glass, which do not exist in the 1.21.1 model, so the writes were dropped and the glass never bobbed, tilted or spun. 1.21.1 has no EndCrystalModel and no ModelPart.rotateBy; its renderer drives the PoseStack directly and its layer is flat (glass/cube/base, all pose ZERO). glass now gets lift 24 + y*8 px with rotation spin*tilt; cube gets the same lift, rotation spin*tilt*tilt*spin*tilt*spin, scale 0.875^2. y() already matched getY exactly. Pinning tests added (getY recomputation; per-part matrices vs the bytecode chain at 6 ages). Out-of-scope gap queued as defect 97: the inner glass second draw is missing (needs a second glass draw in game/end.rs).",
+   "module": "crates/horizon-client/src/end_crystal.rs",
+   "verdict": "ported"
+  },
+  "164": {
+   "evidence": "No-change (jar-verified): the 7 differing ServerEntity methods are the constructor, sendChanges, sendPairingData, the 3 getLastSent* getters (int-vs-byte rotation encoding, client-unobservable) and handleMinecartPosRot (new in 1.21.2); Rust already matches the 1.21.1 form - no minecart branch is reachable (the minecraft:minecart_improvements flag occurs in no 1.21.1 class), equipment loop output identical, getters have no users. Out-of-scope gap queued as defect 96: the 1.21.1 tree carries full-precision entity position sync (EntityState.precise + full_precision_required) that exists in neither 1.21.1 nor 1.21.2.",
+   "module": "crates/horizon-client/src/lan/entity.rs",
+   "verdict": "no-change"
+  },
+  "165": {
+   "evidence": "No-change (jar-verified): 1.21.1 has no ClientboundLoginFinishedPacket (that is the 1.21.2 form); Rust uses GameProfile only and sends LoginAcknowledged, brand, ClientInformation in vanilla handleGameProfile order. handleHello matches (auth, then Key + encryption; LAN servers warn and continue on auth failure). RegistryDataCollector keeps TagCollector as a top-level class and collects at FinishConfiguration, matching Rust configure(). Out-of-scope gap queued as defect 95: the lan_auth oracle calls lambda$handleHello$0, but the jar has only lambda$handleHello$1.",
+   "module": "crates/horizon-client/src/net.rs",
+   "verdict": "no-change"
   }
  }
 }
