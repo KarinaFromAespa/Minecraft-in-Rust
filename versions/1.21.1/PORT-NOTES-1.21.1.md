@@ -6734,3 +6734,20 @@ that exact layout.
 - **537 social -- no-change.** The only delta is
 `Util.ioPool()`'s return type in `startOnlineMode`;
 logic identical.
+
+CI record: crate-tests run 47542580250 on the branch head b49f2507 is
+failure-identical to the fresh main baseline run 47542621251 on main
+ebcf26a7 -- both fail exactly one job (`crate tests 1.21.1 (linux)`),
+named failing-test sets identical, 14 = 14, zero differences either way
+(10 datafix + datapack + graphics_ui + 2 packs, all pre-existing);
+passing-test name sets identical (3171 unique names in both, zero new,
+zero lost) and per-crate passed counts identical (world 478, render
+2060, protocol 426, items 124, core 82). Defect suite success on both
+runs. The group adds no new executing test: its new/updated tests live
+in the horizon-client / horizon-client-lib test targets, which do not
+compile in either run (the 5 pre-existing client-lib errors, plus the
+batch-27 E0382 in projectiles.rs test code, identical in both runs), so
+they are unexecuted in CI and must run once the chain break is fixed.
+The updated `certificates_response` test (render suite) executes and
+passes in both runs. The re-sync commit b49f2507 is docs-only
+(PORT-NOTES), so the CI head covers the code exactly.
