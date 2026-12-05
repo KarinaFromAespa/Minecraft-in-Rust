@@ -277,7 +277,11 @@ fn bright<L: SpawnLevel>(l: &L, x: i32, y: i32, z: i32) -> bool {
 }
 /// `Mob.checkMobSpawnRules`.
 fn mob_rules<L: SpawnLevel>(s: Species, l: &L, reason: Reason, x: i32, y: i32, z: i32) -> bool {
-    reason.is_spawner() || is_valid_spawn(s, l, x, y - 1, z)
+    // In 1.21.1 this compares against `SPAWNER` only; 1.21.2 changed it to
+    // `EntitySpawnReason.isSpawner`, which also accepts `TRIAL_SPAWNER`.
+    // The predicates that use 1.21.1's `MobSpawnType.isSpawner`
+    // (spawner or trial spawner) call `reason.is_spawner()` themselves.
+    reason == Reason::Spawner || is_valid_spawn(s, l, x, y - 1, z)
 }
 /// `Monster.checkMonsterSpawnRules`.
 fn monster_rules<L: SpawnLevel>(
@@ -317,7 +321,15 @@ pub fn check_spawn_rules<L: SpawnLevel>(
     z: i32,
 ) -> bool {
     use Species as S;
-    if !allowed_in_peaceful(s) && l.peaceful() {
+    // In 1.21.1 neither `Mob.checkMobSpawnRules` (the warden's predicate)
+    // nor the spawner early-return of `Slime.checkSlimeSpawnRules` looks at
+    // the difficulty, so the gate must not fire for a warden or for a
+    // spawner-spawned slime; 1.21.2 gave the warden a monster predicate and
+    // moved the slime's peaceful check first.
+    if !allowed_in_peaceful(s)
+        && l.peaceful()
+        && !(s == S::Warden || (s == S::Slime && reason.is_spawner()))
+    {
         return false;
     }
     let below = |l: &L| name(l, x, y - 1, z).to_owned();
@@ -368,15 +380,23 @@ pub fn check_spawn_rules<L: SpawnLevel>(
             tag(l, "minecraft:armadillo_spawnable_on", x, y - 1, z) && bright(l, x, y, z)
         }
         S::Bat => {
-            if y >= l.world_surface(x, z) || random.next_boolean() {
+            // `Bat.checkBatSpawnRules` in 1.21.1 spawns below the sea level;
+            // 1.21.2 changed the ceiling to the world-surface heightmap and
+            // added the `bats_spawnable_on` tag. Halloween (bound 7, no coin
+            // flip) is not modelled: the date is not on `SpawnLevel`.
+            if y >= l.sea_level() || random.next_boolean() {
                 return false;
             }
             if raw_brightness(l, x, y, z, l.sky_darken()) > random.next_int_bound(4).unwrap_or(0) {
                 return false;
             }
-            tag(l, "minecraft:bats_spawnable_on", x, y - 1, z) && mob_rules(s, l, reason, x, y, z)
+            mob_rules(s, l, reason, x, y, z)
         }
-        S::Blaze | S::Breeze | S::Zoglin => mob_rules(s, l, reason, x, y, z),
+        S::Blaze => mob_rules(s, l, reason, x, y, z),
+        // `SpawnPlacements` in 1.21.1 registers neither the breeze nor the
+        // zoglin, so `checkSpawnRules` answers true for them; 1.21.2
+        // registers both with `checkAnyLightMonsterSpawnRules`.
+        S::Breeze | S::Zoglin => true,
         S::Camel => tag(l, "minecraft:camels_spawnable_on", x, y - 1, z) && bright(l, x, y, z),
         S::CamelHusk | S::Husk | S::Parched => {
             monster_rules(s, l, reason, random, x, y, z)
@@ -398,20 +418,24 @@ pub fn check_spawn_rules<L: SpawnLevel>(
             if !mob_rules(s, l, reason, x, y, z) {
                 return false;
             }
-            reason.is_spawner()
-                || !l.player_near(
-                    f64::from(x) + 0.5,
-                    f64::from(y) + 0.5,
-                    f64::from(z) + 0.5,
-                    5.0,
-                )
+            // 1.21.1 has no spawner exemption here; 1.21.2 lets spawners
+            // through without the nearby-player check.
+            !l.player_near(
+                f64::from(x) + 0.5,
+                f64::from(y) + 0.5,
+                f64::from(z) + 0.5,
+                5.0,
+            )
         }
         S::IronGolem
         | S::SnowGolem
         | S::Villager
         | S::Phantom
         | S::Shulker
-        | S::WanderingTrader => mob_rules(s, l, reason, x, y, z),
+        | S::WanderingTrader
+        // 1.21.1 registers the warden with `Mob.checkMobSpawnRules`;
+        // 1.21.2 moved it to `checkMonsterSpawnRules`.
+        | S::Warden => mob_rules(s, l, reason, x, y, z),
         S::Frog => tag(l, "minecraft:frogs_spawnable_on", x, y - 1, z) && bright(l, x, y, z),
         S::Ghast => {
             !l.peaceful()
@@ -502,8 +526,7 @@ pub fn check_spawn_rules<L: SpawnLevel>(
         | S::Illusioner
         | S::Ravager
         | S::Vex
-        | S::Vindicator
-        | S::Warden => monster_rules(s, l, reason, random, x, y, z),
+        | S::Vindicator => monster_rules(s, l, reason, random, x, y, z),
         // Types without a SpawnPlacements registration.
         _ => true,
     }
@@ -862,5 +885,350 @@ mod light_draw_tests {
                 }
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod spawn_rule_delta_tests {
+    use super::*;
+    use crate::mobs::{MobWorld, world::with_built_test_world};
+    use horizon_core::random::LegacyRandom;
+
+    /// A `MobWorld` view with pinned light and player proximity, so the
+    /// tests below do not depend on the test world's lighting or players.
+    struct Pinned<'a> {
+        inner: &'a MobWorld<'a>,
+        sky: i32,
+        block: i32,
+        player_near: bool,
+    }
+    impl SpawnLevel for Pinned<'_> {
+        fn state(&self, x: i32, y: i32, z: i32) -> horizon_world::registry::BlockStateId {
+            self.inner.state(x, y, z)
+        }
+        fn facts(&self) -> &crate::blocks::BlockFacts {
+            self.inner.facts()
+        }
+        fn mob_data(&self) -> &crate::mobs::data::MobData {
+            self.inner.mob_data()
+        }
+        fn block_tag(&self, tag: &str, block: &str) -> bool {
+            self.inner.block_tag(tag, block)
+        }
+        fn biome_tag(&self, tag: &str, x: i32, y: i32, z: i32) -> bool {
+            self.inner.biome_tag(tag, x, y, z)
+        }
+        fn sky_light(&self, _x: i32, _y: i32, _z: i32) -> i32 {
+            self.sky
+        }
+        fn block_light(&self, _x: i32, _y: i32, _z: i32) -> i32 {
+            self.block
+        }
+        fn sky_darken(&self) -> i32 {
+            0
+        }
+        fn thundering(&self) -> bool {
+            false
+        }
+        fn sea_level(&self) -> i32 {
+            self.inner.sea_level()
+        }
+        fn world_surface(&self, x: i32, z: i32) -> i32 {
+            self.inner.world_surface(x, z)
+        }
+        fn peaceful(&self) -> bool {
+            self.inner.peaceful()
+        }
+        fn dimension_type(&self) -> &horizon_world::dimension_type::DimensionFacts {
+            self.inner.dimension_type()
+        }
+        fn surface_slime_chance(&self, x: i32, y: i32, z: i32) -> f32 {
+            self.inner.surface_slime_chance(x, y, z)
+        }
+        fn world_seed(&self) -> i64 {
+            self.inner.world_seed()
+        }
+        fn player_near(&self, _x: f64, _y: f64, _z: f64, _distance: f64) -> bool {
+            self.player_near
+        }
+    }
+
+    /// `Warden` is registered with `Mob.checkMobSpawnRules` in 1.21.1, so
+    /// it needs no darkness; 1.21.2 moved it to `checkMonsterSpawnRules`.
+    /// Bright light (sky 15, no block light) can never pass
+    /// `isDarkEnoughToSpawn` (raw brightness 15 beats the 0..=7 light test).
+    #[test]
+    fn warden_needs_no_darkness_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                world.set(0, 69, 0, stone).unwrap();
+            },
+            |w, _| {
+                let level = Pinned {
+                    inner: w,
+                    sky: 15,
+                    block: 0,
+                    player_near: false,
+                };
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Warden,
+                    &level,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `SpawnPlacements` in 1.21.1 registers neither the breeze nor the
+    /// zoglin, so `checkSpawnRules` answers true for them even with air
+    /// below; 1.21.2 registers both with `checkAnyLightMonsterSpawnRules`.
+    #[test]
+    fn breeze_and_zoglin_have_no_spawn_rule_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, _| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+            },
+            |w, _| {
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Breeze,
+                    w,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Zoglin,
+                    w,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `Mob.checkMobSpawnRules` in 1.21.1 compares against `SPAWNER` only:
+    /// a trial spawner still needs a valid block below, while a plain
+    /// spawner does not. 1.21.2 accepts both through `isSpawner`.
+    #[test]
+    fn a_trial_spawner_still_needs_a_valid_block_below_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, _| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+            },
+            |w, _| {
+                // Dark: `isDarkEnoughToSpawn` always passes here (raw
+                // brightness 0), so only the block below can refuse.
+                let level = Pinned {
+                    inner: w,
+                    sky: 0,
+                    block: 0,
+                    player_near: false,
+                };
+                let mut random = LegacyRandom::new(0);
+                assert!(!check_spawn_rules(
+                    Species::Zombie,
+                    &level,
+                    Reason::TrialSpawner,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Zombie,
+                    &level,
+                    Reason::Spawner,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `Endermite.checkEndermiteSpawnRules` in 1.21.1 has no spawner
+    /// exemption from the nearby-player check; 1.21.2 lets spawners through.
+    #[test]
+    fn a_spawner_endermite_still_needs_no_player_nearby_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, _| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+            },
+            |w, _| {
+                let level = Pinned {
+                    inner: w,
+                    sky: 0,
+                    block: 0,
+                    player_near: true,
+                };
+                let mut random = LegacyRandom::new(0);
+                assert!(!check_spawn_rules(
+                    Species::Endermite,
+                    &level,
+                    Reason::Spawner,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `Bat.checkBatSpawnRules` in 1.21.1 spawns below the sea level;
+    /// 1.21.2 changed the ceiling to the world-surface heightmap and added
+    /// the `bats_spawnable_on` tag.
+    #[test]
+    fn bat_spawns_below_the_sea_level_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, registry| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                world.set(0, 61, 0, stone).unwrap();
+            },
+            |w, _| {
+                // Sea level in this world is 63.
+                assert_eq!(w.sea_level(), 63);
+                let level = Pinned {
+                    inner: w,
+                    sky: 0,
+                    block: 0,
+                    player_near: false,
+                };
+                // At the sea level a bat never spawns, before any draw.
+                let mut random = LegacyRandom::new(0);
+                assert!(!check_spawn_rules(
+                    Species::Bat,
+                    &level,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    63,
+                    0
+                ));
+                // Below it, in the dark, with a valid block below: seed 4096
+                // is the first whose `nextBoolean` is false (Java `Random`,
+                // re-derived in Python), and brightness 0 passes any
+                // bound-4 draw.
+                let mut random = LegacyRandom::new(4096);
+                assert!(check_spawn_rules(
+                    Species::Bat,
+                    &level,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    62,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `Slime.checkSlimeSpawnRules` in 1.21.1 answers a spawner before its
+    /// peaceful check, so a slime spawner fires in peaceful; 1.21.2 moved
+    /// the peaceful check first. The warden's 1.21.1 predicate never looks
+    /// at the difficulty either.
+    #[test]
+    fn a_slime_spawner_fires_in_peaceful_in_1_21_1() {
+        let ran = with_built_test_world(
+            &[],
+            |world, _| {
+                world.chunks.insert(
+                    (0, 0),
+                    std::sync::Arc::new(crate::chunk::Chunk::empty(0, 0)),
+                );
+            },
+            |w, _| {
+                let peaceful = MobWorld {
+                    difficulty: crate::mobs::spawning::LocalDifficulty::new(0, 18000, 0, 0.0),
+                    ..w.clone()
+                };
+                assert!(peaceful.peaceful());
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Slime,
+                    &peaceful,
+                    Reason::Spawner,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+                let mut random = LegacyRandom::new(0);
+                assert!(!check_spawn_rules(
+                    Species::Slime,
+                    &peaceful,
+                    Reason::Natural,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+                let mut random = LegacyRandom::new(0);
+                assert!(check_spawn_rules(
+                    Species::Warden,
+                    &peaceful,
+                    Reason::Spawner,
+                    &mut random,
+                    0,
+                    70,
+                    0
+                ));
+            },
+        );
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
     }
 }
