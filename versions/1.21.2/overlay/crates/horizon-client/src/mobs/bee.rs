@@ -151,7 +151,9 @@ pub fn register(m: &mut Mob) {
     m.ai.nav.kind = NavKind::Flying;
     m.ai.nav.can_open_doors = false;
     m.set_required_path_length(48.0);
-    m.set_malus(PathType::Fire, -1.0);
+    // Vanilla `Bee` sets DANGER_FIRE here, not DAMAGE_FIRE: the 26.3-form
+    // `Fire` in this file was the wrong variant (1.21.11's file agrees).
+    m.set_malus(PathType::DangerFire, -1.0);
     m.set_malus(PathType::Water, -1.0);
     m.set_malus(PathType::WaterBorder, 16.0);
     m.set_malus(PathType::Cocoa, -1.0);
