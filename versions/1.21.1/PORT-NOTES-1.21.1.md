@@ -3968,3 +3968,32 @@ runs 11 (10 in the loop + 1 in the partial-tick
 check); fixed as `b5c1b62a` (`after(10)` to
 `after(11)`), re-dispatched, green by the
 identical-failure rule.
+
+Rebase re-verification (continuation b21cont, Dec 5): rebased onto
+main `691559e2` as `2262bbc7` (8 commits; the stale re-sync commit
+`82821ff9` dropped as empty — its content is superseded by main;
+ledger 101–110 + sections 19–20 taken from main, section 21
+appended; `level/tests.rs` merged cleanly, batch 19's bamboo test
+and item 114's tests both present). Run **47499000153** on the exact
+head `2262bbc7`: completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets proven identical to
+the fresh main-baseline run 47499060244 on `e7d676ad`: 14 = 14, zero
+new, zero fixed** (extracted from `--log-failed` and diffed by the
+continuation coordinator). Per-suite: world 474 passed (baseline 471,
++3: the 3 new item-114 piston/candle tests, all `ok` on CI), render
+2052 passed (baseline 2051, +1: the new streaming priority test,
+`ok` on CI); protocol 426+3+0, items 124, client-core 82 identical.
+The horizon-client-lib suite does not compile in either run (same 5
+pre-existing errors: E0432 `ClimbDangerPowderSnow` import;
+E0599 `DamageFire`, `DangerFire`, `DangerPowderSnow` PathType
+variants — in `hostile.rs`/`data.rs`/`sniffer.rs`/`strider.rs`,
+files this batch never touches; pre-existing on main since the
+wave-4 PathType renames), and the horizon-client suite is blocked on
+the same dependency failure, so the axolotl air-holds test and the
+crafter advancement-box test — both executed `ok` on the old base
+(run 47338357782) — do not execute on current main, and the 6 frame
+tests do not execute either. Local forced `cargo check` on the
+rebased tree confirms the same 5 errors only, 0 warnings, and
+`rustfmt --check` clean on all 5 touched leaf files. The earlier run
+47338357782 on `b5c1b62a` is superseded and does not stand on the
+new main.
