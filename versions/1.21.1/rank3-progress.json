@@ -642,6 +642,102 @@
    "evidence": "No-change (PlayerSocialManager, javap -p/-c on both named jars): the only delta is Util.ioPool() return type in startOnlineMode; logic identical.",
    "module": "crates/horizon-client-render/src/social.rs",
    "verdict": "no-change"
+  },
+
+  "538": {
+   "evidence": "No-change (Checkbox, javap -p/-c on both named jars): only renderWidget differs -- 1.21.1 RenderSystem/setColor/old blitSprite vs 1.21.2 ARGB.white/new blitSprite overload; same sprites and layout. Rust uses only getBoxSize (= 17, byte-identical) for the dialog boolean-input layout and never models renderWidget. Menu chrome.",
+   "module": "crates/horizon-client/src/dialog_screen.rs",
+   "verdict": "no-change"
+  },
+  "539": {
+   "evidence": "No-change (AllayAi, javap -p/-c on both named jars): changed method shouldDepositItemsAtLikedNoteblock -- 1.21.2 adds a leading GlobalPos.isCloseEnough(..., 1024) gate; 1.21.1 has none. The 1.21.1 no-gate form is already modelled and pinned in mobs/allay.rs (noteblock_deposit_has_no_distance_gate_in_1_21_1, vibration_reception_has_no_noteblock_distance_gate_in_1_21_1). The named module is only the pickup-cooldown test file and does not touch deposit logic.",
+   "module": "crates/horizon-client/src/game/allay_pickup_cooldown_tests.rs",
+   "verdict": "no-change"
+  },
+  "540": {
+   "evidence": "No-change (ItemSlotMouseAction, javap on both named jars): the class is ABSENT from the 1.21.1 client jar and present in 1.21.2 as a 422-byte interface with 4 abstract methods -- added in 1.21.2, the report's removed:true is inverted. Rust carries no modelling of it (only a doc-comment mention) and implements bundle wheel/unselect behaviour directly in 1.21.1 form.",
+   "module": "crates/horizon-client/src/game/bundles.rs",
+   "verdict": "no-change"
+  },
+  "541": {
+   "evidence": "No-change (CatSpawner, javap -p/-c on both named jars): changed method spawnCat -- 1.21.1 EntityType.create(level) + MobSpawnType.NATURAL vs 1.21.2 create(level, EntitySpawnReason.NATURAL). Pure 1.21.2 rename, behaviour identical. Rust spawn_cat finalizes as a natural spawn; the natural flag only gates jockey rolls, which cats do not have.",
+   "module": "crates/horizon-client/src/game/cat_spawner.rs",
+   "verdict": "no-change"
+  },
+  "542": {
+   "evidence": "No-change (RaidCommand, javap -p/-c on both named jars): spawnLeader -- 1.21.2 EntityType.create(Level) -> create(Level, EntitySpawnReason.COMMAND), getLeaderBannerInstance -> getOminousBannerInstance (1.21.2 adds RARITY = UNCOMMON; 1.21.1 sets none), MobSpawnType.COMMAND -> EntitySpawnReason.COMMAND. Rust already matches 1.21.1: spawnleader rolls the 0.06 leader draw and wears the no-rarity banner with drop chance 2.0 (pinned by the spill.rs ominous-banner test).",
+   "module": "crates/horizon-client/src/game/commands/raid.rs",
+   "verdict": "no-change"
+  },
+  "543": {
+   "evidence": "No-change (ShareToLanScreen, javap -p/-c on both named jars): static init -- 1.21.1 uses .new keys (selectWorld.allowCommands.new, lanServer.port.unavailable.new, lanServer.port.invalid.new); 1.21.2 reverted to the plain keys. Rust does not implement ShareToLanScreen at all (only comments reference it). Menu chrome.",
+   "module": "crates/horizon-client/src/game/friends.rs",
+   "verdict": "no-change"
+  },
+  "544": {
+   "evidence": "No-change (PopupScreen, javap -p/-c on both named jars): renderBackground -- 1.21.1 RenderSystem.clear(256, Minecraft.ON_OSX) + old blitSprite vs 1.21.2 clear(256) + blitSprite(Function, ...). Geometry identical (18/36 insets), already modelled in Popup::new; the differing calls are render-backend/menu-chrome Rust does not model.",
+   "module": "crates/horizon-client/src/game/lan_screen.rs",
+   "verdict": "no-change"
+  },
+  "545": {
+   "evidence": "No-change (EnchantmentEffectComponents, javap -p/-c on both named jars): pure type rename LootContextParamSet -> ContextKeySet in 1.21.2; field names byte-identical, no behaviour change. Rust models neither type.",
+   "module": "crates/horizon-client/src/game/mob_looting.rs",
+   "verdict": "no-change"
+  },
+  "546": {
+   "evidence": "No-change (HorseInventoryScreen, javap -p/-c on both named jars): renderBg -- 1.21.2 switches from blit/blitSprite (int form) to the sprite API (blit with Function + float UVs + 256 texture). Same sprites, positions, sizes (background 176x166, chest 90x54 at +79,+17, saddle +7,+17, armour +7,+35, preview (26,18)-(78,70) scale 17). Rust draw_mount_background already matches the 1.21.1 geometry exactly. Menu chrome.",
+   "module": "crates/horizon-client/src/game/mount_menu.rs",
+   "verdict": "no-change"
+  },
+  "547": {
+   "evidence": "No-change (PistonHeadRenderer, javap -p/-c on both named jars): normalised bytecode diff of renderBlock is EMPTY. Only difference is the field descriptor: DirectionalBlock.FACING declared DirectionProperty in 1.21.1 vs EnumProperty<Direction> in 1.21.2. Pure type widening, zero behaviour change; Rust reads facing as a string.",
+   "module": "crates/horizon-client/src/game/moving_pistons.rs",
+   "verdict": "no-change"
+  },
+  "548": {
+   "evidence": "No-change (GameProfileCache, javap -p/-c on both named jars): getAsync -- 1.21.2 wraps Util.backgroundExecutor() (now returning TracingExecutor) with .forName(\"getProfile\"). Same supplier, same callback, same requests map; executor naming/tracing only. Rust does not model the executor.",
+   "module": "crates/horizon-client/src/game/native_profiles.rs",
+   "verdict": "no-change"
+  },
+  "549": {
+   "evidence": "No-change (GenericMessageScreen, javap -p/-c on both named jars): renderBackground -- 1.21.1 renderBlurredBackground(partialTick) vs 1.21.2 renderBlurredBackground(). Parent-class signature change; panorama + blur + menu background still rendered. Rust's save screen never calls the blur.",
+   "module": "crates/horizon-client/src/game/saving.rs",
+   "verdict": "no-change"
+  },
+  "550": {
+   "evidence": "No-change (EntitySelectorOptions, javap -p/-c on both named jars): two 1.21.2-side refactors, behaviour identical -- the predicate= lambda goes from 2-arg Provider.get(Registries.PREDICATE, key) + LootContextParam to 1-arg get(key) + ContextKey (same lookup, missing -> false before negation, same THIS_ENTITY/ORIGIN/SELECTOR test), and the type= suggestion lambda goes getTagNames() -> getTags() (same tag locations; suggestions not modelled in Rust). Rust selector_extra_filter already implements the 1.21.1 semantics exactly.",
+   "module": "crates/horizon-client/src/game/scoreboard.rs",
+   "verdict": "no-change"
+  },
+  "551": {
+   "evidence": "No-change (SpriteIconButton$CenteredIcon, javap -p/-c on both named jars): renderWidget -- 1.21.1 5-arg blitSprite(sprite, x, y, w, h) vs 1.21.2 6-arg form with RenderType.guiTextured as the function, the same render type the 5-arg form uses by default. No visual difference. Rust sprite_scaled already matches 1.21.1 (plain stretch, untinted, x+3.0 for a 20-wide button / 15-wide sprite). Menu chrome.",
+   "module": "crates/horizon-client/src/game/screens.rs",
+   "verdict": "no-change"
+  },
+  "552": {
+   "evidence": "No-change (EditGameRulesScreen$RuleList, javap -p/-c on both named jars): only difference is GameRules.visitGameRuleTypes going from static to instance method -- identical visitation and sort. Rust rows()/available_rules() enumeration is unchanged between the versions. Menu chrome.",
+   "module": "crates/horizon-client/src/game_rules_screen.rs",
+   "verdict": "no-change"
+  },
+  "553": {
+   "evidence": "Ported (SelectableRecipe$SingleInputSet, javap -p on both named jars): the class and its whole family (SelectableRecipe, SingleInputEntry, display.SlotDisplay) do NOT exist in 1.21.1 and were added in 1.21.2 -- the report's removed:true is inverted. ClientboundUpdateRecipesPacket is List<RecipeHolder<?>> in 1.21.1 vs property sets + stonecutter SingleInputSet in 1.21.2. Rust update_recipes wrote the 1.21.2 form, which the LAN host sends raw to every guest -- a vanilla 1.21.1 client reads the sets' count as the holders' count and fails. Rewrote update_recipes to the 1.21.1 holder form (serializer ids 0-22 in registry order, per-type field order verified against the 1.21.1 jars and the adapter's official-bytes fixture), removed the now-unused PROPERTY_SETS, rewrote the two tests that pinned the 1.21.2 layout and added update_recipes_writes_1_21_1_holders. The three update_recipes tests are unexecuted in CI (lib break); the horizon-protocol adapter recipes oracle passes 6/6 locally.",
+   "module": "crates/horizon-client/src/lan/recipes.rs",
+   "verdict": "ported"
+  },
+  "554": {
+   "evidence": "No-change (ToolMaterial, javap -p on both named jars): ToolMaterial does not exist in 1.21.1 (Tier interface + Tiers enum); 1.21.2 replaced them with the ToolMaterial record (same six constants). The only ToolMaterial mentions in the crates tree are two comments in legacy_combat.rs about 1.8.9's Item.ToolMaterial.getDamageVsEntity -- the module models 1.8.9 legacy combat by design and carries no dead 1.21.2-form modelling.",
+   "module": "crates/horizon-client/src/legacy_combat.rs",
+   "verdict": "no-change"
+  },
+  "555": {
+   "evidence": "No-change (Dolphin$DolphinSwimWithPlayerGoal, javap -p/-c on both named jars): canUse only -- dolphin.level() -> getServerLevel(dolphin) + Level.getNearestPlayer -> ServerLevel.getNearestPlayer; the tick() hunk is constant-pool renumbering. Pure refactor. Rust SwimWithPlayer already matches the 1.21.1 form on every point: forNonCombat().range(10).ignoreLineOfSight(), swimming + not-target checks, distanceToSqr < 256.0 continue, Dolphin's Grace 100 ticks on start and on a 1-in-6 roll in tick, 6.25 nav-stop distance.",
+   "module": "crates/horizon-client/src/mobs/dolphin.rs",
+   "verdict": "no-change"
+  },
+  "557": {
+   "evidence": "No-change (PresetFlatWorldScreen$PresetsList, javap -p/-c on both named jars): only change is RegistryAccess.registryOrThrow -> lookupOrThrow in the constructor (same argument, same result); nested Entry only changes in blitSlotBg (1.21.2 blitSprite gained a Function parameter; same sprite, same 18x18). Rust reads the preset JSONs directly and has no counterpart to rename. Menu chrome.",
+   "module": "crates/horizon-client/src/title/flat.rs",
+   "verdict": "no-change"
   }
 
  }
