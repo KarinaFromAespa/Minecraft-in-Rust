@@ -5522,3 +5522,107 @@ pre-existing errors, 0 in this group's files;
 `cargo check -p horizon-client-lib --lib --tests`
 exit 101 with the identical error set;
 `rustfmt --check` passes on all 11 touched files.
+
+## Rank 2, batch 24: items 126–130 (5 of 407)
+
+All five items are no-change, jar-verified method by method against
+the 1.21.1 and 1.21.2 named jars (`javap -c -p`, constant-pool
+renumbering and line-number shifts ignored). No Rust code was edited;
+all five patches are empty.
+
+- **126 Settings — no-change.** `Options` in 1.21.1 vs 1.21.2:
+  broadcastOptions, getBackgroundColor (float and int overloads),
+  load, processOptions (61 keys), processDumpedOptions (27 keys),
+  constructor defaults and buildPlayerInformation (8 fields, the
+  extra particle_status stripped on the wire for 1.21.1 servers by
+  the protocol adapter) all match 1.21.1. The 8 same-number lambda
+  diffs collapse to 3 real 1.21.2 changes once lambdas are paired to
+  their option by use-site (numbers shift when options are added):
+  the clouds-target clear and the broadcastOptions calls on mainHand
+  and allowServerListing changes, all already covered in Rust (no
+  persistent clouds target; broadcasts happen through the remote
+  tick re-send). Deliberately not mirrored: the three 1.21.2-only
+  options, the FramerateLimitTracker throttling, the
+  ARGB.colorFromFloat rewrite of getBackgroundColor, the
+  broadcastClientInformation listener call, and the 9-argument
+  ClientInformation. Defects queued, not fixed here: the 1.21.2-only
+  options inactivityFpsLimit / rotateWithMinecart /
+  highContrastBlockOutline are implemented or offered in the 1.21.1
+  tree, and the 1.21.1-only keys hideBundleTutorial / graphicsMode /
+  rawMouseInput / touchscreen are missing from the Rust TABLE and
+  dropped on load+save.
+- **127 Block items — no-change.** `BlockState.getCloneItemStack`
+  for AttachedStemBlock, StemBlock, BigDripleafStemBlock,
+  BambooSaplingBlock and GrowingPlantBodyBlock, and
+  `BaseContainerBlockEntity.loadAdditional`, verified against the
+  1.21.1 server jar. Stems pick their seeds, big dripleaf stem picks
+  big dripleaf, bamboo sapling picks bamboo, plant bodies pick their
+  head block's item (kelp, twisting/weeping vines, cave vines plant
+  picks glow berries via its override), and container names load from
+  `CustomName`. The 1.21.1-vs-1.21.2 differences are all 1.21.2-only
+  API refactors (updateShape signature, DirectionProperty to
+  EnumProperty, LockCode HolderLookup argument, registryOrThrow
+  rename), none mirrored. One deliberate divergence is recorded for
+  the coordinator: vanilla `data remove block CustomName` leaves the
+  container's name in place (loadAdditional only sets when present),
+  while Rust clears it — queued as a defect, with the caveat that
+  making it vanilla-faithful would break placement and needs an
+  owner/coordinator call.
+- **128 LAN hub — no-change.** `PlayerList` re-verified against the
+  1.21.1 server jar: place_new_player, reload_resources,
+  remove_guest, respawn/respawned and the sendAllPlayerInfo paths
+  already follow 1.21.1 — the held-slot packet keeps its 1.21.1 name
+  (SetCarriedItem, not 1.21.2's SetHeldSlot), there is no enderpearl
+  persistence, the latency broadcast runs every 601 ticks as in
+  PlayerList.tick, the RootVehicle ride is restored after placement,
+  and the respawn boolean flip in 1.21.2 is behaviourally identical.
+  Three defects found and queued, none fixed here: the UpdateRecipes
+  packet is built in the 1.21.2 wire form (property sets + stonecutter
+  SingleInputSet) instead of 1.21.1's List<RecipeHolder>, so a vanilla
+  1.21.1 guest cannot parse it at login or /reload; the initial
+  recipe book (combined recipe packet INIT) is computed but never
+  sent on join and its ADD return is dropped on /reload; and the
+  respawn-anchor deplete sound uses 1.21.2's stored-respawn-position
+  lookup, where 1.21.1's stand-up-position check effectively never
+  plays it.
+- **129 Redstone — no-change.** All 26 flagged methods re-verified
+  against the 1.21.1 jar: the 1.21.2 differences are Orientation
+  plumbing, a DirectionProperty to EnumProperty declaration change,
+  an InteractionResult type split, and updateShape/onExplosionHit
+  signature changes, none of which change behaviour, and the Rust
+  code already implements the 1.21.1 form (the Orientation paths
+  reduce to the plain 1.21.1 calls because 1.21.1 has no
+  redstone-experiments flag). Note the pin report's "removed" flag
+  for DefaultRedstoneWireEvaluator is backwards: that class does not
+  exist in 1.21.1 at all and was added in 1.21.2; in 1.21.1 the wire
+  evaluation lives in RedStoneWireBlock.updatePowerStrength, which
+  the Rust wire_update_power already mirrors exactly. No edit made.
+- **130 Item cooldowns — no-change.** The hud fixture's cooldown
+  shade recomputes 1.21.1's getCooldownPercent exactly — remaining =
+  duration - (elapsed + partial), clamped to [0, 1], with 0.0 once
+  tick() has dropped the entry (duration <= elapsed) — and 1.21.2's
+  group-keyed form (getCooldownGroup, ResourceLocation keys, Record
+  CooldownInstance) is correctly not mirrored, as none of it exists
+  in 1.21.1. Known gap, not in this file: the hud oracle
+  (VanillaHudOracle.java:538) calls the 1.21.2-only
+  addCooldown(ItemStack, int), so the oracle does not compile
+  against the 1.21.1 jar and the hud harness cannot run its oracle
+  until that line is fixed for 1.21.1 — queued as a defect.
+
+## CI — verified on the exact head
+
+Run **47516668436** on head `cbd42d8c` (rebased onto post-r3g3 main
+`c63bd37d`): completed, conclusion failure (expected — this line has
+pre-existing failures). **Failing-test sets proven identical to the
+fresh main-baseline run 47516670367 on `c63bd37d`: 14 = 14, zero new,
+zero fixed** (failing-test lists extracted from the saved crate-tests
+artifacts and diffed; comparison in
+`~/workspace/mcir-work/ci-runs/b24-fresh2-compare.txt`). Per-crate
+passed counts identical: 3170 each (protocol 429, items 124, world
+478, client-core 82, render 2057). No new tests were added in this
+batch; the horizon-client-lib suite does not compile in either run
+(same 5 pre-existing errors: E0432 ClimbDangerPowderSnow, E0599
+DamageFire/DangerFire/DangerPowderSnow), so the lib unit tests still
+do not execute on CI. The earlier runs 47514339659 vs baseline
+47514343588 and 47515593932 vs baseline 47515595965 were also proven
+identical (14 = 14) before the rebases.
