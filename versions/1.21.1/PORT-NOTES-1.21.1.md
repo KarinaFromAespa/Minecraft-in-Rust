@@ -6477,3 +6477,192 @@ the same pre-existing errors (defect items 42/50), so the game tests never ran
 in either run. Note: protocol shows 426 passed in both runs here vs 429 in
 batch 26's record -- head and base agree, so no group-caused change; the
 drift is in the baseline between runs, flagged for the parent.
+
+## Rank 3, group 6: items 518-537 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly, spot-verified the
+load-bearing jar claims by reading the diffs, and
+committed. Five ported, fifteen no-change; no Realms
+item in this range. Branch based on main `b47a7164`
+(post-group-5); batch 27 claimed while this group ran
+-- the moves are coord-only and touch no `commons/`
+files and none of this group's files, and the rank-3
+ledger was unchanged (97 entries, 419-517). Verdicts
+and evidence live in
+`versions/1.21.1/rank3-progress.json`.
+
+- **518 pack source -- no-change.** `DownloadedPackSource`
+identical 1.21.1 vs 1.21.2; `$3` differs only by the
+`getToasts()`/`ToastComponent` -> `getToastManager()`/
+`ToastManager` rename. Rust `PackNotifier` already
+implements the 1.21.1 toast/progress/failure logic
+exactly. Carried flag: two comments in
+`game/server_packs.rs` name the 1.21.2 `ToastManager`
+class where 1.21.1 says `ToastComponent` --
+comment-only, left as-is.
+- **519 mouse -- no-change.** `ScrollWheelHandler` does
+not exist in 1.21.1; its 1.21.2 `onMouseScroll` is the
+same logic as 1.21.1 `MouseHandler.onScroll`'s inline
+accumulation, already in `mouse.rs`. `MacosUtil.IS_MACOS`
+is 1.21.2-only, used only by `Window`/`GlStateManager`;
+mouse code in both versions gates on
+`Minecraft.ON_OSX`, matching Rust's
+`cfg!(target_os = "macos")` + option gate.
+- **520 core_lines -- no-change.** `ShapeRenderer` does
+not exist in 1.21.1 (methods live in `LevelRenderer`);
+`renderLineBox` identical (432 lines, only `ldc`/`ldc_w`
+encoding) and the `renderShape` lambda behaviourally
+identical. Rust already uses the 1.21.1 outline stroke
+`0x66000000`; secondary/high-contrast outlines are
+1.21.2-only.
+- **521 occlusion -- no-change.** 1.21.1
+`GraphStorage(int)` + `LinkedHashSet` vs 1.21.2
+`GraphStorage(ViewArea)` + `Octree`; the `runUpdates`
+search itself is structurally identical (same BFS, same
+60-block distant test, same ray walk with 28.0/3600.0
+constants). Rust implements that search with dense bit
+arrays and no `GraphStorage` equivalent, so the storage
+change has no behavioural surface.
+- **522 debug_renderers -- ported.** The 1.21.1->1.21.2
+diffs are pure callee moves, bodies byte-identical;
+collision-box geometry and heightmap colours/offsets
+already matched 1.21.1. The port: the layer set was
+wrong -- the 1.21.1 chunk packet sends only
+WORLD_SURFACE + MOTION_BLOCKING (`usage == CLIENT`),
+while Rust filtered on the shared `send_to_client`,
+which also admits MOTION_BLOCKING_NO_LEAVES
+(`LIVE_WORLD`). Added a local
+`heightmap_client_types()` (WS + MB only) in
+`heightmap_shapes` plus a pinning test. New
+1.21.1-overlay `game/debug_renderers.rs`. Carried flag:
+the shared `HeightmapType::send_to_client` still admits
+MBNL -- it also feeds `debug_overlay.rs:378` (F3 "CH"
+line) and the heightmap probe; needs a version-aware
+fix outside this item's files. Also: vanilla
+`getCollisions` includes entity collision shapes, Rust
+draws block shapes only (pre-existing gap), and shapes
+are recomputed every frame vs vanilla's 100 ms cache.
+- **523 social -- no-change.** Both `PlayerEntry`
+methods differ only by the 1.21.2
+`blitSprite(Function, ...)` overload and the
+`FastColor` -> `ARGB` rename -- behaviour-neutral. Rust
+view construction already matches 1.21.1.
+- **524 gizmos -- ported.** `CommonColors` values match
+1.21.1 exactly; the 1.21.2 additions correctly absent.
+The port: Rust `chunk_borders` was a faithful port of
+the 26.3 `emitGizmos`, not of 1.21.1 -- removed the
+always-on-top section cuboid (absent in 1.21.1), outer
+columns 4.0 -> 1.0, major lines 4.0 -> 2.0
+(`debugLineStrip(1.0)`/`(2.0)` in 1.21.1). Y-range was
+already the 1.21.1 form. Updated the
+`chunk_borders_match_the_renderer` test. New
+1.21.1-overlay `gizmos.rs`.
+- **525 special -- no-change.** The 1.21.2
+`SkullModelBase` change is constructor-only (takes a
+`ModelPart` root); Rust never constructs Java models.
+`skull_pose` formulas verified against the 1.21.1
+subclasses, including the dragon jaw's double
+`Math.sin` (so `f64::sin` is the right oracle) and the
+piglin ears' asymmetric `1.2` factor (left only).
+- **526 equippable -- ported.** `Equippable`/
+`Equippable$Builder` do not exist in either 1.21.1 jar
+(and `DataComponents` has no `EQUIPPABLE`), but exist
+in 1.21.2. 1.21.1's `LivingEntity.getEquipmentSlotForItem`
+uses `Equipable.get(stack)` (item class -- ArmorItem,
+ElytraItem, ShieldItem->OFFHAND); 1.21.2 reads the
+per-stack component. Removed the per-stack
+`minecraft:equippable` branch from
+`Menu::equippable`; the slot now comes only from the
+item's default. Rewrote both tests to 1.21.1 behaviour:
+a fabricated component is ignored; a shield
+quick-moves to the offhand (slot 45). New
+1.21.1-overlay `menu/equippable.rs`. Carried flags:
+with genuine 1.21.1 data, `equip_slot` is None for
+armor (items.rs reads it from the item's default
+equippable component, which 1.21.1 data cannot
+contain, except the shield fallback) -- wiring the
+`Equipable` class->slot mapping into the item table
+belongs to items.rs/prepare, not this file; mount-equip
+for 1.21.1 horse armor can never match via
+`equippable()` (no `HorseArmorItem` class).
+- **527 codec -- no-change.** `NestedLootTable` differs
+only in `HolderGetter$Provider.get` arity (2-arg in
+1.21.1 vs 1-arg in 1.21.2); same lookup, same EMPTY
+fallback; CODEC field `value` identical.
+- **528 oracle -- no-change.** `DirtPathBlock` differs
+only in the `updateShape` signature (1.21.2
+`LevelAccessor` split); logic identical,
+`SHAPE = FarmBlock.SHAPE` in both.
+- **529 structure -- no-change.** `SlabBlock` differs
+only in the same `updateShape` signature refactor;
+`placeLiquid` bytecode identical.
+- **530 fortress -- no-change.** `CastleCorridorStairsPiece`/
+`CastleStalkRoom` differ only in the declared type of
+`StairBlock.FACING` (`DirectionProperty` ->
+`EnumProperty`) -- a Java type rename with identical
+states. Rust sets facings by name.
+- **531 ocean_ruin -- no-change.** The two changed
+methods are `handleDataMarker` (`MobSpawnType` ->
+`EntitySpawnReason` rename only) and `getHeight`
+(`getMinBuildHeight()` -> `getMinY()` rename only).
+Rust already matches 1.21.1 on both.
+- **532 temple -- no-change.** Only the `FACING` type
+rename (`StairBlock`, `TripWireHookBlock`) plus
+constant-pool renumbering of identical
+`RedStoneWireBlock` fields.
+- **533 portal -- ported.** `TeleportTransition` does
+not exist in 1.21.1; it is 1.21.2's rename of 1.21.1's
+`DimensionTransition`, otherwise identical except new
+`asPassenger`/`relatives` fields. One real leak:
+`place_pearl` in `end_gateway.rs` used the 1.21.2 pearl
+exit (zero motion, rotation 0); 1.21.1's
+`EndGatewayBlock.getPortalDestination` gives a pearl
+`calculateExitMovement` = (0, -1, 0) and keeps its
+yaw/pitch (`Entity.changeDimension`). Ported
+`place_pearl` to velocity (0, -1, 0) with rotation kept,
+and updated its test (one-tick fall to
+`100.0 - 1.03 * f64::from(0.99_f32)`, verified bit-exact
+offline with a standalone rustc check). New
+1.21.1-overlay `end_gateway.rs`.
+- **534 auth -- ported.** The 1.21.1->1.21.2 delta itself
+is only an executor return-type change
+(`Util.nonCriticalIoPool`), but Rust `parse_certificates`
+read the certificates endpoint's `publicKeySignatureV2`,
+while 1.21.1's `parsePublicKey` reads
+`KeyPairResponse.publicKeySignature()` -- verified
+across the 1.21.1, 1.21.2, 1.21.3, 1.21.4 and 1.21.5
+named jars (3 V1 calls, 0 V2 each). Ported to
+`/publicKeySignature`, updated the doc comment and the
+`certificates_response` test fixture/assertion. The rest
+of the class already matched 1.21.1 (1-hour refresh
+interval, `dueRefresh` = `refreshedAfter < now`). New
+1.21.1-overlay render `auth.rs`. Carried flags: the V2
+form also lives outside this item's files
+(`horizon-protocol/src/secure_chat.rs:811` test helper,
+`docs/microsoft-account.md:315`,
+`tools/secure_chat_client_e2e.py` mock) and in the
+1.21.7/1.21.8 overlays' `auth.rs`, which may need the
+same port; `PlayerSocialManager`'s hide/block-list/
+online-mode methods have no Rust implementation
+anywhere (pre-existing gap, both versions agree).
+- **535 core_shader -- no-change.** 1.21.2 only adds
+`injectDefines` (plus `ShaderDefines`, a class absent
+from 1.21.1 entirely); the rest of `GlslPreprocessor`
+is byte-identical. Rust has no `injectDefines`.
+- **536 inventory_effects -- no-change.**
+`EffectsInInventory` does not exist in 1.21.1 (added in
+1.21.2). Its 1.21.1 home,
+`EffectRenderingInventoryScreen`, has all seven methods
+with identical numeric-constant sequences to the 1.21.2
+class -- a pure extraction. Rust already implements
+that exact layout.
+- **537 social -- no-change.** The only delta is
+`Util.ioPool()`'s return type in `startOnlineMode`;
+logic identical.
