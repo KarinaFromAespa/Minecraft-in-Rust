@@ -7290,3 +7290,31 @@ identical, 14 = 14, per-crate passed counts identical in every crate
 (world 479 = 479; the r3g8 blackstone test now runs and passes on the
 branch). Defect suite JSON and _summary.txt byte-identical; client /
 client-lib error blocks byte-identical (pre-existing item-42/50 break).
+## Rank 2, batch 31: items 161–165 (5 of 407)
+
+- **161 packs — ported.** Both 1.21.2 method names cited in crates/horizon-client-render/src/packs.rs do not exist in 1.21.1 (javap on the 1.21.1 named jars): `loadBlockStateDefinitionStack` is 1.21.2-only — 1.21.1 has private `loadBlockStateDefinitions`, whose per-layer putAll semantics already match Rust's `merge()` + catalog stacking; `isAbleToClearAnyPack` is 1.21.2-only, used only by the new `triggerResourcePackRecovery` (absent in 1.21.1), and 1.21.1's rollback guard `getSelectedIds().size() > 1` is already implemented exactly (1.21.2's `rollbackResourcePacks` is byte-identical to 1.21.1's). Doc citations corrected to the 1.21.1 forms; pinning test `rollback_clears_only_when_a_selected_pack_still_exists` added. No behaviour change. Two out-of-scope gaps queued as defects 98 (lone required server pack) and 99 (catalog keeps applying higher blockstate layers after a bad one).
+
+- **162 sound_engine — no-change.** `SimpleSoundInstance` forMusic/forLocalAmbience/forUI, `AbstractSoundInstance`, `MinecartSoundInstance` and `RidingMinecartSoundInstance` all match the 1.21.1 form (javap -c on the 1.21.1 client-named.jar, diffed against 1.21.2): the only 1.21.2 difference is the `getLocation()` to `location()` accessor rename, plus a 1.21.2-only off-rails `NewMinecartBehavior` silence check not mirrored. One out-of-scope gap queued as defect 94: Rust `for_ui` uses the UI sound source, but vanilla 1.21.1 `forUI` uses MASTER and 1.21.1 has no UI source at all.
+
+- **163 end_crystal — ported.** The old code was the 1.21.2 form: `poses()` wrote to `outer_glass`/`inner_glass`, which do not exist in the 1.21.1 model, so those writes went to `Poses::dummy` and were dropped — the glass never bobbed, tilted or spun, and the cube got only `tilt*spin` at scale 1. 1.21.1 has no `EndCrystalModel` and no `ModelPart.rotateBy`; its renderer drives the PoseStack directly and its layer is flat (`glass`/`cube`/`base`, all pose ZERO). `glass` now gets lift `24 + y*8` px with rotation `spin*tilt`; `cube` gets the same lift, rotation `spin*tilt*tilt*spin*tilt*spin`, scale `0.875^2` (uniform scales commute, so this equals vanilla's full chain). `y()` already matched `getY` exactly and is unchanged. Pinning tests added (`getY` recomputation; per-part matrices vs the bytecode chain at 6 ages). One out-of-scope gap queued as defect 97: the inner glass second draw is missing (needs a second glass draw in `game/end.rs`).
+
+- **164 lan/entity — no-change.** The 7 differing `ServerEntity` methods are the constructor, `sendChanges`, `sendPairingData`, the 3 `getLastSent*` getters (int-vs-byte rotation encoding, client-unobservable — packet bytes identical) and `handleMinecartPosRot` (new in 1.21.2); Rust already matches the 1.21.1 form — no minecart branch is reachable (the `minecraft:minecart_improvements` flag string occurs in no 1.21.1 class), the equipment loop output is identical in both versions, and the getters have no users in the tree. One out-of-scope gap queued as defect 96: the 1.21.1 tree carries full-precision entity position sync (`EntityState.precise` + `full_precision_required`) that exists in neither 1.21.1 nor 1.21.2.
+
+- **165 net — no-change.** 1.21.1 has no `ClientboundLoginFinishedPacket` (that is the 1.21.2 form); Rust uses GameProfile only and sends LoginAcknowledged, brand, ClientInformation in vanilla's exact `handleGameProfile` order. `handleHello` matches (auth, then Key + encryption; LAN servers warn and continue on auth failure). `RegistryDataCollector` keeps `TagCollector` as a top-level class and collects at FinishConfiguration, matching Rust's `configure()`. One out-of-scope gap queued as defect 95: the `lan_auth` oracle calls `lambda$handleHello$0`, but the jar has only `lambda$handleHello$1`.
+
+
+CI record: crate-tests run 47577778167 on the branch head fd947b9e is
+failure-identical to the fresh main baseline run 47577813074 on main
+b2068887 -- both fail exactly one job (`crate tests 1.21.1 (linux)`),
+named failing-test sets identical, 14 = 14, zero differences either way
+(10 datafix + datapack + graphics_ui + 2 packs, all pre-existing).
+Per-crate passed counts identical except horizon-client-render (2061
+branch vs 2060 baseline): the one extra branch pass is the new pinning
+test packs::tests::rollback_clears_only_when_a_selected_pack_still_exists.
+Defect suite JSON and _summary.txt byte-identical (fail 5, not-covered 4,
+pass 2). The batch's new end_crystal tests live in the horizon-client-lib
+test target, which does not compile in either run (the pre-existing
+client-lib errors of defect items 42/50, error blocks byte-identical
+between runs), so they are unexecuted in CI and must run once the chain
+break is fixed. No compile error in packs.rs, sound_engine.rs,
+end_crystal.rs, lan/entity.rs or net.rs in either run.
