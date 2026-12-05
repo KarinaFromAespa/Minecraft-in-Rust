@@ -427,6 +427,101 @@
    "evidence": "No-change (AdvancementWidget, AdvancementsScreen, AdvancementTab, AdvancementTabType, javap -p/-c on both named jars): all four classes differ only by the 1.21.2 GuiGraphics.blit/blitSprite API refactor (RenderType::guiTextured function parameter); drawn geometry is identical, and the Rust screen already matches 1.21.1 on every checked constant (window 252x140, frame 26 at +3, icon +8/+5, 16x16 tiles, scissor 234x113, centering 117/56, tab sizes/positions/icon offsets/sprite names).",
    "module": "crates/horizon-client/src/game/advancements_screen.rs",
    "verdict": "no-change"
+  },
+  "498": {
+   "evidence": "No-change (RedstoneTorchBlock, javap -p/-c on both named jars): the 1.21.2 delta is the experimental-redstone Orientation API (notifyNeighbors, randomOrientation, 3-arg updateNeighborsAt), which does not exist in 1.21.1 at all (no Orientation/ExperimentalRedstoneUtils classes in 1.21.1); the tree already does the plain 6-direction 2-arg update in a 1.21.1 world (redstone_experiments() false). tick/hasNeighborSignal/burnout/animateTick bytecode-identical.",
+   "module": "crates/horizon-world/src/level/ticks.rs",
+   "verdict": "no-change"
+  },
+  "499": {
+   "evidence": "Ported (ResortTransparencyTask, TranslucencyPointOfView, javap -p/-c on both named jars): TranslucencyPointOfView does not exist in 1.21.1 (class not found); it is new in 1.21.2 (clamped pov dedup). 1.21.1 re-sorts a section when the camera crossed a section boundary or the section is axis-aligned with the camera section (isAxisAlignedWith, any axis equal), max 15/frame; the tree carried the 1.21.2 clamped-pov skip. SortState::update now implements the 1.21.1 rule (re-sort on section change or axis alignment; skip only an exactly unmoved camera) + last_camera field; 1 test updated, 2 new tests (6 translucency tests pass). File: new 1.21.1-overlay gfx/translucency.rs. Carried flag: gfx.rs frame scheduling still mirrors 1.21.2 (nearby + rotating eighth) vs 1.21.1's flat 15/frame -- timing only, outside this module.",
+   "module": "crates/horizon-client-render/src/gfx/translucency.rs",
+   "verdict": "ported"
+  },
+  "500": {
+   "evidence": "No-change (StatsScreen$ItemStatisticsList/ItemRow, StatFormatter, javap -p/-c on both named jars): StatFormatter bytecode-identical; screen changes are a 1.21.2 blit overload (same pixels), a pure rename (getDescription -> getName), and the new 1.21.2-only TOOLTIP_STYLE component, which the Rust does not read. Rust already renders the 1.21.1 form.",
+   "module": "crates/horizon-client/src/game/stats_screen.rs",
+   "verdict": "no-change"
+  },
+  "501": {
+   "evidence": "No-change (WindCharge, BreezeWindCharge, javap -p/-c on both named jars): the 1.21.2 behavioural delta (hide a wind charge when tickCount < 2 and dist^2 < 12.25) has no Rust counterpart -- wind charges already render unconditionally, the 1.21.1 way; the breeze spawn height (snout_y = eye_y - 0.4) was already the 1.21.1 form. explode() bodies identical.",
+   "module": "widely named: world/entity/projectile/windcharge",
+   "verdict": "no-change"
+  },
+  "502": {
+   "evidence": "Ported (JigsawPlacement$Placer, javap -p/-c on both named jars): 1.21.2 introduces the StructureTemplate$JigsawBlockInfo record and rewrites readPoolKey/canAttach/pool lookup through it (behaviour-neutral; Rust already matches the 1.21.1 NBT form) -- except the lazy getFirstFreeHeight sentinel: 1.21.1 -1 (iconst_m1, three sites), 1.21.2 Integer.MIN_VALUE. Rust used i32::MIN; changed all three sites in Placer::children to -1. Behaviourally equivalent (pure heightmap recompute); no test added (nothing observable to pin). File: new 1.21.1-overlay jigsaw.rs. Carried flag: item 496 corner (synthetic feature-pool jigsaw named minecraft:bottom vs Rust name None) is distinct and still open.",
+   "module": "widely named: world/level/levelgen/structure/pools",
+   "verdict": "ported"
+  },
+  "503": {
+   "evidence": "No-change (BadOmenMobEffect, PoisonMobEffect, javap -p/-c on both named jars): the 1.21.2 delta is signature-only -- applyEffectTick gains a ServerLevel first parameter; bodies identical (Bad Omen: ServerPlayer, not spectator, not peaceful, in village, raid omen level check -> RAID_OMEN 600 ticks; Poison: health > 1 -> 1 magic damage, interval 25 >> amp). Rust already mirrors 1.21.1 exactly.",
+   "module": "crates/horizon-client-render/src/effects.rs",
+   "verdict": "no-change"
+  },
+  "504": {
+   "evidence": "No-change (SignEditScreen, javap -p/-c on both named jars): 1.21.2 moves the sign-model render into a drawSpecial lambda with Model instead of SignModel (same translate 31, scale 62.5, light 15728880; TEXT_SCALE 0.9765628f unchanged). Rust renders no 3D sign model in the editor (2D sprite only).",
+   "module": "crates/horizon-client-render/src/signs.rs",
+   "verdict": "no-change"
+  },
+  "505": {
+   "evidence": "Ported (PlayerMenuItem, TeleportToTeamMenuCategory, javap -p/-c on both named jars): PlayerMenuItem.renderIcon sets its own colour (1,1,1,alpha/255) -- the face is full-bright and ignores the caller's dimming -- while TeleportToTeamMenuCategory just blits and takes the caller's colour. Rust icon() applied the brightness-dimmed tint to the player face too; fixed the Item::Player arm to white(alpha). Two new tests (disabled player's face 0x7FFF_FFFF, team-category icon 0x7F3F_3F3F); the team-category icon already matched (test-pinned). File: 1.21.1-overlay spectator_menu.rs (478's). Carried flag: the two new tests could not execute in-tree (5 pre-existing client-lib compile errors block the test target); they need CI.",
+   "module": "crates/horizon-client/src/game/spectator.rs",
+   "verdict": "ported"
+  },
+  "507": {
+   "evidence": "No-change (PresetEditor, javap -p/-c on both named jars): only delta is flatWorldConfigurator private (1.21.1) -> public (1.21.2); bytecode otherwise differs only by 1.21.2 registry-API renames. EDITORS map identical (FLAT, SINGLE_BIOME_SURFACE), matching the Rust gate.",
+   "module": "crates/horizon-client/src/title/create_world.rs",
+   "verdict": "no-change"
+  },
+  "508": {
+   "evidence": "No-change (OverworldBiomeBuilder, javap -p/-c on both named jars): 1.21.2 adds the Modifier enum (NONE/WINTER_DROP), a PLATEAU_BIOMES_VARIANT_WINTER_DROP table, and a plateau-picker branch gated on WINTER_DROP; the no-arg ctor delegates to Modifier.NONE, so the default path is identical to 1.21.1. isDeepDarkRegion bytecode-identical (erosion < -0.225, depth > 0.9), matching the Rust comment. No WINTER_DROP mirror exists in the Rust tree; must not be back-ported.",
+   "module": "crates/horizon-port-pack/src/upgrade/settings.rs",
+   "verdict": "no-change"
+  },
+  "509": {
+   "evidence": "No-change (ApplyBonusCount, MatchTool, javap -p/-c on both named jars): both classes differ only by the LootContextParam -> ContextKey rename (ImmutableSet.of -> Set.of, getParamOrNull -> getOptionalParameter); no logic change. 1.21.1 behaviour verified directly (BinomialWithBonusCount = count + successes in level+extra trials; uniform/ore add nothing at level 0), matching odds.rs.",
+   "module": "crates/horizon-world/src/loot/odds.rs",
+   "verdict": "no-change"
+  },
+  "510": {
+   "evidence": "No-change (StructureUtils, TestCommand, javap -p/-c on both named jars): 1.21.2's getStartCorner is a pure extraction of the rotation switch (math identical; Rust start_corner matches both); the extra setMetaData call in createNewEmptyStructureBlock has no Rust mirror (Rust uses TestInstanceBlock); TestCommand's new constants are 1.21.2-only names for values 10/100 already literals in the Rust tree.",
+   "module": "widely named: gametest/framework",
+   "verdict": "no-change"
+  },
+  "511": {
+   "evidence": "No-change (SquidInkParticle + providers, javap -p/-c on both named jars): only delta is Mojang's FastColor$ARGB32 -> ARGB rename; arithmetic identical (GlowInk color(255, 204, 31, 102), Provider color(255, 255, 255, 255)). The Rust tree mirrors neither name. Carried flag: environment_attributes.rs:291 doc comment cites ARGB.from8BitChannel (the 1.21.2 name). Doc-only.",
+   "module": "crates/horizon-client-core/src/particle_type.rs",
+   "verdict": "no-change"
+  },
+  "512": {
+   "evidence": "No-change (TransferableSelectionList$PackEntry, TransferableSelectionList, javap -p/-c on both named jars): only delta is GuiGraphics.blit/blitSprite gaining a render-type Function parameter in 1.21.2, plus getRowTop becoming directly callable. Rust screen_draw::blit/sprite already have the 1.21.1 form (no render-type parameter).",
+   "module": "crates/horizon-client-render/src/pack_screen.rs",
+   "verdict": "no-change"
+  },
+  "513": {
+   "evidence": "Ported (SuggestionProviders, HoverEvent$EntityTooltipInfo, javap -p/-c on both named jars): 1.21.1 has ALL_RECIPES (minecraft:all_recipes, suggests RecipeManager.getRecipeIds()); 1.21.2 removed it when RecipeCommand moved to ResourceKeyArgument. The Rust tree carried the 1.21.2 form: provider() didn't map all_recipes, so the node fell back to ArgType::Id(\"none\") and /recipe give/take <tab> completed nothing on a 1.21.1 server. Fix adds Suggests::AllRecipes + the minecraft:all_recipes mapping, with a new end-to-end test (recipe give @s st -> [minecraft:stick, minecraft:stone_sword]). The HoverEvent half is no-change (only a DefaultedRegistry.get -> getValue callee rename). Files: new 1.21.1-overlay copies horizon-command/src/lib.rs + network.rs (commons must keep the provider absent for 1.21.2+).",
+   "module": "crates/horizon-client/src/game/chat.rs",
+   "verdict": "ported"
+  },
+  "514": {
+   "evidence": "No-change (TickCommand, javap -p/-c on both named jars + JVM locale oracle): real delta -- 1.21.1 String.format(\"%.1f\", ...) (JVM default locale) -> 1.21.2 String.format(Locale.ROOT, \"%.1f\", ...) in three methods; observable only under a comma-decimal OS locale (de_DE prints 20,0 vs 20.0). The Rust tree already carries the 1.21.2 form via format_fixed and already matches 1.21.1 under the default locale. A faithful port needs OS-locale detection, which doesn't exist in the tree -- flagged for coordinator/owner decision, not guessed. Test added pinning the default-locale outputs (tick_command_fixed_one_decimal in java_text.rs; executes and passes standalone).",
+   "module": "crates/horizon-client/src/game/commands/misc.rs",
+   "verdict": "no-change"
+  },
+  "515": {
+   "evidence": "No-change (GameModeSwitcherScreen, GameModeSlot, javap -p/-c on both named jars): delta is rendering-API only -- blitSprite/blit gain a texture-lookup Function parameter in 1.21.2, RenderSystem.enableBlend() dropped from render(). Same sprites, same 26x26 slots, same 125x75 geometry -- already matched by the Rust draw code.",
+   "module": "crates/horizon-client/src/game/gamemode_switcher.rs",
+   "verdict": "no-change"
+  },
+  "516": {
+   "evidence": "No-change (DownloadQueue, javap -p/-c on both named jars): internal executor swap ProcessorMailbox<Runnable> -> ConsecutiveExecutor (constructor, downloadBatch, close); runDownload/getFileInfo byte-identical. Both are sequential in-order executors; the Rust Queue (single thread + channel) already matches 1.21.1's observable behaviour.",
+   "module": "crates/horizon-client/src/server_packs/download.rs",
+   "verdict": "no-change"
+  },
+  "517": {
+   "evidence": "No-change (GrowingPlantBlock, javap -p/-c on both named jars): getStateForPlacement(LevelAccessor) -> (RandomSource); body is return defaultBlockState(); in both -- the parameter is never read, and the caller change is unobservable. (The report's \"3 methods\" overcounts: only 2 differ semantically after normalisation.)",
+   "module": "crates/horizon-world/src/level/survive.rs",
+   "verdict": "no-change"
   }
 
  }
