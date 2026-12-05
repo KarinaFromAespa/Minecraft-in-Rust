@@ -5730,3 +5730,486 @@ identical (14 = 14) before the rebases.
   render.rs, which 1.21.1 does not have; and a check that the
   camel_baby model carries the 0.45 scale and 1.834375 lift from
   renderToBuffer.
+## Rank 3, group 4: items 478-497 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly, spot-verified the
+load-bearing jar claims with fresh `javap`, and
+committed. Six ported, fourteen no-change; this
+group closes 20 items. Branch based on main
+`c63bd37d`; batch 24 merged (`f88fb4b5`) and batch
+25 merged (`8de25cb8`) while this group ran — the
+moves touch no `commons/` files and none of this
+group's files, and the rank-3 ledger was unchanged
+(58 entries, 419-477); PORT-NOTES was re-synced
+from main (batches 24 and 25's sections taken
+wholesale).
+Verdicts and evidence live in
+`versions/1.21.1/rank3-progress.json`. Coordinator
+spot-verified: 494's early return (`tickCount < 2`
+then `distanceToSqr < 12.25d`) in the 1.21.1
+`ThrownItemRenderer`; 489's integer fuse
+(`getFuse()` then `iconst_5`/`idiv`/`irem`) in the
+1.21.1 `TntRenderer` vs 1.21.2's float
+`fuseRemainingInTicks`; 483's `getHoverName`
+(CUSTOM_NAME, else ITEM_NAME, else `getName`) in
+the 1.21.1 `ItemStack`. Batch 25 merged (`8de25cb8`) while this group ran
+(the pin on main still reads 188/633 pending its
+docs sync); once this group (+20) merges, 1.21.1
+is 213/633 and rank 3 is 78/163.
+
+- **478 Spectator menu — ported.** The jar diff is
+  only the `renderIcon(GuiGraphics, float, int)`
+  → `(GuiGraphics, float, float)` signature change
+  across all 6 classes — a behaviour-neutral
+  refactor. But checking the Rust code against the
+  1.21.1 jar found one real gap:
+  `TeamSelectionItem.renderIcon` fills the
+  team-colour square with `Mth.color(...) |
+  ((int)(fade*255) << 24)` — the square fades with
+  the menu — while the Rust `icon()` used a
+  hardcoded alpha 255. Fix: fill alpha `255` →
+  `as8(alpha)` in the Team branch, plus two
+  `#[cfg(test)]` tests (fade 1.0 → 0xFFFF8040, 0.5
+  → 0x7FFF8040, disabled+0.5 → 0x7F3F2010;
+  colourless team draws no square). Channel math
+  verified exact: vanilla's `Mth.color` pipeline
+  equals the existing truncation for all 256
+  channels at brightness 0.25/1.0. Everything else
+  matched (call-site brightness 1.0/0.25, sprite
+  icons ignoring both params, UUID ordering in
+  `players_page`, team select → players category).
+- **479 Feature world — no-change, with a
+  deliberate deviation.** `MonsterRoomFeature.place`
+  differs by one line only: `getMinBuildHeight()`
+  (1.21.1) vs `getMinY()` (1.21.2) — pure rename;
+  Rust's `world.min_y()` matches, and the rest of
+  `place` matches 1.21.1 line-by-line.
+  `BeehiveDecorator.place` has a REAL difference:
+  1.21.1 shuffles nest candidates with unseeded
+  `Collections.shuffle(list)` (nondeterministic,
+  consumes no worldgen draws); 1.21.2 changed it to
+  seeded `Util.shuffle(list, random)`, which is
+  what the Rust code implements. The shuffle lives
+  in `worldgen/tree/decorator.rs` — not one of this
+  item's files — and porting it faithfully would
+  make Rust worldgen nondeterministic (breaking
+  regen determinism), and Mojang fixed exactly this
+  in 1.21.2. Coordinator decision: keep the
+  deterministic 1.21.2 form, recorded here.
+- **480 Mansion — no-change.** Both diffs are
+  renames with identical behaviour
+  (`getMinBuildHeight`→`getMinY` in `afterPlace`;
+  `ChestBlock.FACING` declared type
+  `DirectionProperty`→`EnumProperty` and
+  `MobSpawnType.STRUCTURE`→`EntitySpawnReason.STRUCTURE`
+  in the piece handler). Rust `after_place`
+  verified line-by-line against the 1.21.1 bytecode
+  (min build height, union box, `isEmptyBlock` =
+  air/cave_air/void_air, `y > min_y`, cobble flag
+  2); `post_process` markers match (Chest facings,
+  Mage→evoker, Warrior→vindicator,
+  Allays→1+nextInt(3)). Carried flag: for a
+  hypothetical `Chest*` marker other than the five
+  real ones, vanilla leaves facing at default North
+  unrotated while Rust rotates North. No such marker
+  exists in the templates.
+- **481 Bots main — no-change.** 1.21.2 added
+  empty-section tracking (`loadedEmptySections`,
+  `onSectionEmptinessChanged`,
+  `drop`/`addEmptySections`); 1.21.1 has none of
+  it, and the bots (no renderer, no sections)
+  correctly have none. The bots' held-chunk
+  accounting (insert on chunk packet, remove on
+  forget only if held, wait to move until the
+  standing chunk is held) mirrors 1.21.1's
+  `replace`/`drop` at chunk granularity. Carried
+  flag: bots don't handle `SetChunkCacheCenter`/
+  `Radius`, so they can't implement 1.21.1's
+  `inRange` ignore; the server enforces view
+  distance, so out-of-range packets don't arrive in
+  practice.
+- **482 Pack atlas — no-change.**
+  `SectionCompiler.compile` differs by one call
+  only: 1.21.1 `BlockState.isSolidRender
+  (BlockGetter, BlockPos)` vs 1.21.2
+  `isSolidRender()`. Both read the same cached
+  value — 1.21.1 returns `cache.solidRender`
+  (computed in the `Cache` ctor as
+  `state.isSolidRender(EmptyBlockGetter.INSTANCE,
+  BlockPos.ZERO)` =
+  `canOcclude() &&
+  isShapeFullBlock(getOcclusionShape(...))`),
+  1.21.2 returns the precomputed `solidRender`
+  field by the same formula. Pure refactor. Rust
+  already carries that per-state boolean as
+  `Info.solid` (`mesher.rs`, documented
+  "`isSolidRender`", exposed as
+  `MeshFacts.solid_render`); `pack_atlas.rs` only
+  mentions `compile` in a comment. No edit.
+- **483 Enchant command — ported.** The only
+  normalized bytecode difference is the
+  `ERROR_INCOMPATIBLE` argument: 1.21.1 uses
+  `stack.getItem().getName(stack)` =
+  `Component.translatable(getDescriptionId(stack))`,
+  the plain item name ignoring custom names; 1.21.2
+  uses `stack.getHoverName()` (custom name when
+  present — verified `ItemStack.getHoverName` in
+  the 1.21.1 jar: CUSTOM_NAME, else ITEM_NAME, else
+  `getName`). The Rust code used hover-name
+  semantics (`custom_name().unwrap_or(names.item
+  (...))`) — the 1.21.2 behaviour. Changed
+  `crates/horizon-client/src/game/commands/effects.rs`
+  (new 1.21.1 overlay) so the incompatible error now
+  passes `self.pack.names.item(&stack.item)` (plain
+  `item.<ns>.<path>`/`block.<ns>.<path>` name).
+  Added `#[cfg(test)] mod enchant_command_tests`
+  with
+  `incompatible_enchant_names_the_plain_item_not_the_custom_name`:
+  a custom-named stick ("Excalibur") +
+  `/enchant @s minecraft:sharpness` fails, and the
+  captured failure text must contain "Stick" and not
+  "Excalibur" (`#[ignore]`d, needs
+  `HORIZON_TEST_RESOURCES`). Carried flag:
+  `cmd_enchant` never enchants a mob's held item
+  (mobs hold bare item ids) and reports
+  `incompatible` whenever a mob holds anything;
+  vanilla 1.21.1 enchants a compatible mob-held
+  item. Pre-existing port limitation, unrelated to
+  this delta — not changed.
+- **484 Item commands — no-change.**
+  `ItemCommands.applyModifier` differs only in
+  types: `LootContextParam` → `ContextKey`,
+  `LootContextParamSet` → `ContextKeySet` (the
+  1.21.2 context-key generalization). Logic
+  identical in both: `LootParams.Builder(level)
+  .withParameter(ORIGIN, source.getPosition())
+  .withOptionalParameter(THIS_ENTITY,
+  source.getEntity()).create(COMMAND)`, `LootContext`
+  with empty random, visited entry,
+  `function.apply`, then
+  `limitSize(getMaxStackSize())`. Rust already does
+  the same (`apply_item_modifier` gets `origin =
+  source.pos`, `this = source.entity` view; callers
+  clamp to max stack size). No edit.
+- **485 Golem defense — no-change.**
+  `DefendVillageTargetGoal.canUse` differs only in
+  how the level is reached: 1.21.1 `golem.level()` +
+  `Level.getNearbyEntities/getNearbyPlayers` vs 1.21.2
+  `getServerLevel(golem)` + `ServerLevel` overloads
+  — same queries, same results. The rest is
+  identical: box = golem bounds inflated (10, 8,
+  10); reputation ≤ −100 sets `potentialTarget`;
+  null → false; spectator/creative player target →
+  false. The Rust tests already pin exactly this
+  (−100 targets, −95 does not, guest in survival),
+  and the Rust goal in `mobs/golem.rs` matches
+  (inflate 10/8/10, `reputation <= -100`,
+  creative/spectator → false). No edit.
+- **486 Revenge home — no-change.**
+  `TargetGoal.canAttack` differs by a signature
+  refactor only: `TargetingConditions.test` gains a
+  `ServerLevel` parameter and the selector type
+  changes from `Predicate<LivingEntity>` to
+  `Selector(LivingEntity, ServerLevel)`. For this
+  item's path (`HurtByTargetGoal.canUse` →
+  `canAttack(lastHurtByMob, HURT_BY_TARGETING)`),
+  there is no selector, the attacker is non-null (so
+  the difficulty check, the only level-dependent
+  branch, is never taken), and `mustReach=false` —
+  so no outcome can change. Rust
+  `HurtByTarget.can_use` already implements 1.21.1's
+  checks exactly (alive, seen-as-enemy,
+  not-creative, `spares_target` incl. Ghast/PEACEFUL,
+  `within_home_at` with block-pos dist² < r²). No
+  edit, no test (the existing ignored revenge-home
+  test already pins the outcome).
+- **487 Phantom spawner — ported.** The
+  1.21.1→1.21.2 diff is only the
+  `MobSpawnType.NATURAL` → `EntitySpawnReason.NATURAL`
+  rename — no behaviour change. But the Rust code
+  had a real gap vs 1.21.1: `spawn_phantoms_near`
+  used `is_air(block)`, while vanilla's
+  `NaturalSpawner.isValidEmptySpawnBlock` also
+  allows tall grass, flowers, snow layers, torches,
+  etc. (false only for full-collision, signal
+  source, non-empty fluid,
+  `#prevent_mob_spawning_inside`, or
+  `isBlockDangerous`). Fixed in
+  `crates/horizon-client/src/game/stats.rs` (new
+  1.21.1 overlay) by using the codebase's own
+  `mobs::spawn_rules::is_valid_empty_spawn
+  (Species::Phantom, &self.natural_level(), …)` —
+  the same helper natural spawning, patrols, raids,
+  and the cat spawner use (phantom vs zombie
+  `isBlockDangerous` is identical, so the exported
+  flag answers for a phantom). Verified the rest of
+  the tick against the 1.21.1 jar in full:
+  `nextTick` reset `(60 + nextInt(60)) * 20`,
+  sky-darken gate, spectator skip, `y < 63` /
+  `canSeeSky`, `isHarderThan(nextFloat * 3)`,
+  `nextInt(since) >= 72000`, spawn offsets drawn
+  up/east/south, group `1 + nextInt(difficultyId +
+  1)` (already pinned by test). Also verified the
+  spawner list is Overworld-only in
+  `MinecraftServer.createLevels`, confirming the
+  Rust dim gate. No new unit test (the decision is
+  the shared helper's; a Game-level test needs
+  prepared resources). Carried flag: `can_see_sky`
+  is a pre-existing approximation (no
+  full-collision/fluid above) vs vanilla
+  `Level.canSeeSky` (sky light 15) — e.g. leaves
+  overhead pass Rust but fail vanilla. Same in both
+  versions; left untouched.
+- **488 Monument — no-change.**
+  `OceanMonumentPiece.spawnElder` differs only by
+  the `MobSpawnType.STRUCTURE` →
+  `EntitySpawnReason.STRUCTURE` rename. Rust
+  `W::elder` already matches 1.21.1 exactly:
+  `world_pos`, bounding-box guard, `spawn_nbt` with
+  Pos +0.5, Rotation [0,0], `PersistenceRequired`,
+  `horizon:finalize` (consumed with
+  `Reason::Structure`), and all three call sites
+  match the jar (`elder(6,1,6)`, `(11,2,16)`,
+  `(11,5,13)`). No edit, no test.
+- **489 TNT renderer — ported.** 1.21.2 refactored
+  the renderer to the render-state pattern
+  (`extractRenderState` + `render(TntRenderState)`);
+  1.21.1 has the direct `render`. The Rust code
+  followed the **1.21.2** flash formula: it computed
+  the white flash from the interpolated fuse,
+  `(fuse/5.0) as i32 % 2`, while 1.21.1 uses the
+  integer fuse, `fuse / 5 % 2 == 0` (1.21.2 uses
+  `(int) fuseRemainingInTicks / 5 % 2`). They invert
+  at exact tick boundaries (partial = 0) when fuse ≡
+  4 (mod 5). Fixed in
+  `crates/horizon-client/src/game/tnt.rs` (new
+  1.21.1 overlay) with a `tnt_flashing(fuse: i32)`
+  helper (`(fuse / 5) % 2 == 0`) plus a unit test
+  `the_tnt_flash_follows_the_integer_fuse` pinning
+  the 5-on/5-off pattern over fuses 0..20 and the
+  boundary cases (4 flashes, 9 does not). Everything
+  else already matched 1.21.1: +0.5 translate,
+  `1 + g⁴·0.3` swell, the rotation pair composing to
+  a pure translation, vanilla face shading, white
+  flash on overlay layer 5. Carried flag:
+  `tnt_geometry` always renders default TNT and
+  ignores `PrimedTnt.block_state`, while vanilla
+  renders `getBlockState()`. Only visible for
+  NBT-summoned primed TNT with a non-TNT block state
+  (normal play always has the default state); fixing
+  it needs per-TNT model/sprite collection in the
+  render loop, so flagged rather than restructured
+  here.
+- **490 Model catalog — no-change.**
+  `LoadedBlockModelDefinition` and `LoadedModels`
+  exist only in 1.21.2 (the 1.21.2 restructure;
+  nothing to port back). 1.21.1's `LoadedModel` is
+  `(UnbakedModel, Supplier<ModelGroupKey>)` vs
+  1.21.2's `(BlockState, UnbakedModel)`. The 1.21.1
+  loader flow (per-pack `putAll` merge, failed layer
+  warned/skipped, unbound state draws the missing
+  model) is exactly what Rust `definition_layers` +
+  `topmost` does. Variant-selector parsing matches.
+  Carried flags: (1) `bind.rs` duplicate-variant
+  rule (real divergence, outside this item's files).
+  On overlapping variant selectors within one
+  definition, 1.21.1 substitutes the missing model
+  and aborts the entry's walk; 1.21.2 keeps the new
+  variant. Rust
+  `horizon-assets/src/blockstate/bind.rs::bind`
+  matches 1.21.2. A faithful fix needs a tri-state
+  through shared blockstate code
+  (`SelectedModels::Missing`, `topmost`,
+  `CompiledChoices`). Fires only for resource packs
+  with overlapping selectors — a scan of all 1062
+  vanilla 1.21.1 blockstate files found zero
+  overlaps and zero files with both `multipart` and
+  `variants`. (2) model groups / `requiresRender`
+  gap (performance-only). 1.21.1 groups states by
+  `ModelGroupKey` and skips chunk re-renders when
+  states share a group; Rust has no equivalent and
+  remeshes unconditionally. Identical visuals, extra
+  remeshes — a feature, not a rank-3 port.
+- **491 Clouds — no-change.** 1.21.1 `Uniform`
+  holds a parent Shader + dirty flag; 1.21.2 drops
+  both and empties `markDirty()`; upload dispatch
+  and all `set*` overloads are unchanged. All
+  differences are 1.21.2-only shader plumbing
+  (`setFromConfig`, `ShaderProgramConfig` — absent
+  from the 1.21.1 jar). Rust values verified against
+  1.21.1 `LevelRenderer.renderClouds`/`buildClouds`:
+  face shades 0.7/1.0/0.9/0.8, alpha 0.8, cloud
+  height 192.33, drift `(ticks+partial)*0.03`,
+  per-cell culling ≡ nearest-sampled binary-alpha
+  `clouds.png`. The 1.21.2-only pieces must not be
+  ported.
+- **492 Crash — no-change.** 1.21.1→1.21.2 is a
+  rename/restructure (`ProcessorHandle`→
+  `TaskScheduler`, `tell`→`schedule`, `wrapRunnable`
+  removed). The one body difference is `doRunTask`:
+  1.21.1 logs and swallows; 1.21.2 rethrows when
+  `isNonRecoverable` — 1.21.2-only, must not be
+  ported. crash.rs's claims check out against the
+  1.21.1 jar (no `relayDelayCrash`;
+  `Util.onThreadException` and
+  `DefaultUncaughtExceptionHandler` match).
+- **493 Buffet screen — ported.** `BiomeList`
+  bodies are identical between the jars (only
+  `Registry.holders()`→`listElements()`). But the
+  1.21.1 constructor passes `(width, height−77, 40,
+  16)` to `ObjectSelectionList` — y0 40, height−77,
+  **itemHeight 16** — while Rust had 20px rows and a
+  list spanning 40..height−33 (from the 26.3
+  template; 26.3 passes 15, so 20 matched neither
+  version). This is functional: row height decides
+  which biome a click selects. Changed `ROW_HEIGHT`
+  20.0→16.0 and `list_area` bottom to `h − FOOTER −
+  4.0` (list now spans 40..height−37, exactly as in
+  1.21.1) in `crates/horizon-client/src/title/buffet.rs`
+  (new 1.21.1 overlay). Row width 220, name at
+  contentX+5/contentY+2, Done-enabled rule, and
+  initial selection already matched. Added
+  `title::buffet::tests::list_geometry_matches_1_21_1`
+  — pins the 1.21.1 geometry from the super-call
+  constants (list 40..height−37, 16px rows): a click
+  16px into the list selects the second row, one
+  pixel above it the first. Carried flags: (1)
+  search box kept — 1.21.1 and 1.21.2 buffet screens
+  have no search box (header is title +
+  `BIOME_SELECT_INFO` line); Rust's is a 26.3-era
+  addition (`SEARCH_HINT`/`filterEntries` in 26.3).
+  Kept deliberately: removing it reworks the header
+  and drops the `query` control-socket surface;
+  menu chrome need not be version-faithful per the
+  owner's standing principle, and it cannot change
+  the world created (empty query = all rows, same
+  order). Removal is the coordinator/owner's call.
+  (2) `WorldCreationUiState` differences
+  (`create_world.rs`, outside this item's files).
+  The 1.21.2-only constructor tail
+  (`InitialWorldCreationOptions` — absent from the
+  1.21.1 jar) must not be ported. The
+  `updatePresetLists` change (1.21.2 calls
+  `setWorldType` for editor-less presets via
+  `PresetEditor.EDITORS`; 1.21.1 always assigns
+  directly) is real but has no Rust port surface —
+  Rust's preset list is a fixed 5-preset list with no
+  refresh path. Rust `WorldOptions` defaults match
+  1.21.1. (3) sort nuance. Vanilla sorts by ICU
+  Collator on the display name (stable, registry
+  order breaks ties); Rust sorts by
+  `(name.to_lowercase(), id)`. Identical on vanilla
+  data; differs only for duplicate display names or
+  locale-sensitive collation. Not ported (would need
+  ICU).
+- **494 Thrown-item renderer — ported.** The 1.21.1
+  jar's `render` starts with an early return the
+  Rust code was missing in two of three places:
+  `tickCount < 2 && distanceToSqr(camera) < 12.25`
+  → draw nothing. The thrown-potions path
+  (`potions.rs:1859`) already had it; the projectile
+  loop and the eye-of-ender geometry did not.
+  Verified from `EntityRenderers` that
+  snowball/egg/pearl/potion/bottle use (scale 1.0,
+  fullBright false), eye of ender (1.0, true),
+  fireball (3.0, true), small fireball (0.75, true)
+  — all already correct in Rust — and from
+  `EntityRenderDispatcher.render` that the flame is
+  drawn *after* the renderer returns, so it must
+  stay ungated; `LlamaSpitRenderer` has no such
+  check, so llama spit is excluded. Changed
+  (assembled tree, extracted to new 1.21.1 overlays
+  except `creatures.rs`, which already had one):
+  `crates/horizon-client/src/projectiles.rs` — new
+  `Projectile::drawn_as_thrown_item()` and free fn
+  `thrown_item_hidden(age, at, camera)` (`age < 2 &&
+  dist² < 12.25`, following the potions.rs reading),
+  plus 2 unit tests;
+  `crates/horizon-client/src/game/creatures.rs` —
+  `mob_geometry_inner` skips the three
+  ThrownItemRenderer draw sites (`drawn_item`,
+  fireball `item`, `item_sprite` quad) when hidden;
+  the on-fire flame block stays ungated;
+  `crates/horizon-client/src/game/end.rs` —
+  `eye_geometry` skips eyes with
+  `thrown_item_hidden(eye.life, at, camera)` (`life`
+  = tickCount). Note: the item JSON lists
+  `crates/horizon-client/src/game/projectiles.rs`,
+  which does not exist; the file is
+  `crates/horizon-client/src/projectiles.rs`.
+- **495 Entity skin — no-change.**
+  `ModelPart$Polygon` differs only in that 1.21.2
+  turns it into a Record (remap/flip moved to the
+  caller). All six faces of the Rust cube bake
+  (`mobs/model_layers.rs`) verified against the
+  1.21.1 `Cube` bytecode — corners, UV rects, remap
+  order, mirror reverse + `normal.x` negation, grow,
+  tex scale — all exact.
+- **496 Jigsaw block — no-change.**
+  `JigsawBlock`/`Pools`: `canAttach`'s predicate is
+  byte-for-byte identical in 1.21.1 and 1.21.2 (only
+  the parameter type changed to the `JigsawBlockInfo`
+  record); `Pools` only gains a
+  `createKey(ResourceLocation)` overload. Rust's
+  `can_attach` (`horizon-world/.../jigsaw.rs:386`)
+  and the `rollable` default match 1.21.1. Carried
+  flag: vanilla 1.21.1
+  `FeaturePoolElement.getShuffledJigsawBlocks`
+  returns a synthetic jigsaw named
+  `minecraft:bottom`; Rust's synthetic `Feature`
+  jigsaw has `name: None`, and `can_attach`'s
+  `is_none_or` name check then passes for *any*
+  parent target, where vanilla requires the parent's
+  target to be `minecraft:bottom`. Narrow corner
+  (only when a feature pool element is a jigsaw
+  child), in `horizon-world`, outside this item's
+  file — needs a coordinator decision, recorded,
+  not fixed here.
+- **497 Advancements screen — no-change.**
+  `AdvancementWidget`/`AdvancementsScreen`/
+  `AdvancementTab`/`AdvancementTabType` differ only
+  by the 1.21.2 `GuiGraphics.blit/blitSprite` API
+  refactor (`RenderType::guiTextured` function
+  parameter); drawn geometry is identical, and the
+  Rust screen already matches 1.21.1 on every
+  checked constant (window 252×140, frame 26 at +3,
+  icon +8/+5, 16×16 tiles, scissor 234×113,
+  centering 117/56, tab sizes/positions/icon
+  offsets/sprite names).
+
+CI: crate-tests run 47522261924 on docs head
+`b274df72` (code head `5e4e04fd`) vs fresh main
+baseline 47522305355 on `42f76d3d` — failing sets
+identical 14 = 14 (10 datafix + datapack +
+graphics_ui + 2 packs, all pre-existing, none in
+files this group touches), 0 new, 0 fixed;
+per-suite passed counts identical (world 478,
+render 2057, protocol 426, items 124, core 82).
+Defect suite: success on both runs. The new tests
+in the client lib (`team_square_fades_with_the_menu`,
+`team_without_a_colour_draws_no_square`,
+`incompatible_enchant_names_the_plain_item_not_the_custom_name`,
+`the_tnt_flash_follows_the_integer_fuse`,
+`list_geometry_matches_1_21_1`,
+`a_thrown_item_is_hidden_for_its_first_two_ticks_near_the_camera`,
+`thrown_item_renderer_draws_the_thrown_kinds`) could
+not execute in CI either: horizon-client-lib fails
+to compile on both runs with the same 5 pre-existing
+mobs errors (`ClimbDangerPowderSnow` + 4 `PathType`
+variants) — they type-check in the forced local
+check and must run once the mobs chain break is
+fixed. Local verification on a fresh assembled
+1.21.1 tree: `cargo check -p horizon-world --lib
+--tests` exit 0; `cargo check -p
+horizon-client-render --lib --tests` exit 0; `cargo
+check -p horizon-client-lib --lib --tests` exit 101
+with exactly the 5 pre-existing errors, 0 in this
+group's files; `rustfmt --check` passes on all 8
+touched files.
