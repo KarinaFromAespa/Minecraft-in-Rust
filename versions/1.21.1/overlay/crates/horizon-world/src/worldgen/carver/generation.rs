@@ -1,7 +1,7 @@
 //! Biome-selected neighboring carvers and their per-entry legacy seeds.
 use super::{CanyonCarver, CarverError, CaveCarver};
 use crate::worldgen::{
-    DecodeError, Object, anchor::WorldGenerationContext, density::identifier, required,
+    DecodeError, Object, anchor::WorldGenerationContext, density::identifier, optional, required,
 };
 use horizon_core::{
     carving::{CarverOutput, CarvingMask, CarvingMaskError},
@@ -10,6 +10,42 @@ use horizon_core::{
 };
 use std::{collections::BTreeMap, sync::Arc};
 
+/// 1.21.1-era definitions wrap their fields in a `config` object
+/// (`{"type": ..., "config": {...}}`); 26.x flattened the config into
+/// the definition. Lift the config's fields to the top level, keeping
+/// the outer `type` (and any outer field the config does not override).
+/// Definitions without a `config` object pass through unchanged.
+fn unwrap_legacy_config(json: &str) -> Result<String, DecodeError> {
+    let mut value: serde_json::Value = serde_json::from_str(json)?;
+    let Some(config) = value.get("config").cloned() else {
+        return Ok(json.to_owned());
+    };
+    let Some(config) = config.as_object() else {
+        return Ok(json.to_owned());
+    };
+    let Some(object) = value.as_object_mut() else {
+        return Ok(json.to_owned());
+    };
+    for (key, field) in config {
+        if key != "type" {
+            object.insert(key.clone(), field.clone());
+        }
+    }
+    object.remove("config");
+    Ok(serde_json::to_string(&value)?)
+}
+
+/// One carver entry or a list of them, as raw JSON values.
+fn entries_of(
+    raw: &serde_json::value::RawValue,
+) -> Result<Vec<Box<serde_json::value::RawValue>>, DecodeError> {
+    if raw.get().starts_with('[') {
+        Ok(serde_json::from_str(raw.get())?)
+    } else {
+        Ok(vec![serde_json::from_str(raw.get())?])
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum WorldCarver {
     Cave(CaveCarver),
@@ -17,14 +53,20 @@ pub enum WorldCarver {
 }
 impl WorldCarver {
     pub fn from_json(json: &str) -> Result<Self, DecodeError> {
-        let object: Object = serde_json::from_str(json)?;
+        let json = unwrap_legacy_config(json)?;
+        let object: Object = serde_json::from_str(&json)?;
         match identifier(&serde_json::from_str::<String>(
             required(&object, "type")?.get(),
         )?)?
         .as_str()
         {
-            "minecraft:cave" => Ok(Self::Cave(CaveCarver::from_json(json)?)),
-            "minecraft:canyon" => Ok(Self::Canyon(CanyonCarver::from_json(json)?)),
+            // 1.21.1's nether cave is its own carver type; 26.x folded
+            // it into the cave carver (`NetherWorldCarver` extends
+            // `CaveWorldCarver` with the same tunnel generation).
+            "minecraft:cave" | "minecraft:nether_cave" => {
+                Ok(Self::Cave(CaveCarver::from_json(&json)?))
+            }
+            "minecraft:canyon" => Ok(Self::Canyon(CanyonCarver::from_json(&json)?)),
             _ => Err(DecodeError::Field("world carver type")),
         }
     }
@@ -72,30 +114,23 @@ impl CarverCatalog {
             definitions: result,
         })
     }
+    /// A biome's carvers: 1.21.1's `BiomeGenerationSettings` keeps them
+    /// by `GenerationStep$Carving` (`{"air": [...], "liquid": [...]}`);
+    /// 1.21.2 flattened them to a list. A step's value is a list or a
+    /// bare name (`"air": "minecraft:nether_cave"`). Only the air step
+    /// is carved here: no vanilla 1.21.1 biome defines liquid carvers,
+    /// and 26.3 carves air only.
     pub fn decode_set(&self, json: &str) -> Result<Vec<Arc<WorldCarver>>, DecodeError> {
         use serde_json::value::RawValue;
         let raw: Box<RawValue> = serde_json::from_str(json)?;
-        let entries: Vec<Box<RawValue>> = if raw.get().starts_with('[') {
-            serde_json::from_str(raw.get())?
-        } else if raw.get().starts_with('{') {
-            // 1.21.1's biomes select carvers by step: {"air": [...], "liquid": [...]}.
-            // 1.21.1's ChunkGenerator.generateCarvers passes only AIR at the CARVERS
-            // status, and no vanilla 1.21.1 biome defines a liquid carver, so only
-            // the "air" entry is decoded; {} (or a missing "air") selects none.
-            let object: serde_json::Value = serde_json::from_str(raw.get())?;
-            match object.get("air") {
+        let entries: Vec<Box<RawValue>> = if raw.get().starts_with('{') {
+            let object: Object = serde_json::from_str(raw.get())?;
+            match optional(&object, "air") {
+                Some(value) => entries_of(value)?,
                 None => Vec::new(),
-                Some(air) => {
-                    let text = serde_json::to_string(air)?;
-                    if text.starts_with('[') {
-                        serde_json::from_str(&text)?
-                    } else {
-                        vec![serde_json::from_str::<Box<RawValue>>(&text)?]
-                    }
-                }
             }
         } else {
-            vec![raw]
+            entries_of(&raw)?
         };
         if entries.len() > 1024 {
             return Err(DecodeError::Field("biome carver count"));
@@ -186,68 +221,145 @@ pub fn large_feature_random(seed: i64, origin: ChunkPos) -> LegacyRandom {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
-    const CAVE_JSON: &str = r#"{
-        "type": "minecraft:cave",
-        "probability": 0.02,
-        "y": {
-            "type": "minecraft:uniform",
-            "min_inclusive": {"absolute": -56},
-            "max_inclusive": {"absolute": 10}
-        },
-        "count": 1,
-        "thickness": 1.0,
-        "floor_level": 0.0,
-        "room_vertical_radius_multiplier": 1.0,
-        "horizontal_radius_multiplier": 1.0,
-        "vertical_radius_multiplier": 1.0
-    }"#;
+    /// The 1.21.1 configured carvers in their jar form (`type` + `config`),
+    /// with the jars' values (compacted: debug settings, lava level and the
+    /// replaceable tag are not read by the carvers).
+    fn definitions() -> BTreeMap<String, String> {
+        BTreeMap::from([
+            (
+                "minecraft:cave".to_owned(),
+                r#"{"type": "minecraft:cave", "config": {
+                    "probability": 0.15,
+                    "y": {"type": "minecraft:uniform",
+                        "min_inclusive": {"above_bottom": 8},
+                        "max_inclusive": {"absolute": 180}},
+                    "floor_level": {"type": "minecraft:uniform",
+                        "min_inclusive": -1.0, "max_exclusive": -0.4},
+                    "horizontal_radius_multiplier": {"type": "minecraft:uniform",
+                        "min_inclusive": 0.7, "max_exclusive": 1.4},
+                    "vertical_radius_multiplier": {"type": "minecraft:uniform",
+                        "min_inclusive": 0.8, "max_exclusive": 1.3},
+                    "yScale": {"type": "minecraft:uniform",
+                        "min_inclusive": 0.1, "max_exclusive": 0.9}
+                }}"#
+                .to_owned(),
+            ),
+            (
+                "minecraft:nether_cave".to_owned(),
+                r#"{"type": "minecraft:nether_cave", "config": {
+                    "probability": 0.2,
+                    "y": {"type": "minecraft:uniform",
+                        "min_inclusive": {"absolute": 0},
+                        "max_inclusive": {"below_top": 1}},
+                    "floor_level": -0.7,
+                    "horizontal_radius_multiplier": 1.0,
+                    "vertical_radius_multiplier": 1.0,
+                    "yScale": 0.5
+                }}"#
+                .to_owned(),
+            ),
+            (
+                "minecraft:canyon".to_owned(),
+                r#"{"type": "minecraft:canyon", "config": {
+                    "probability": 0.01,
+                    "y": {"type": "minecraft:uniform",
+                        "min_inclusive": {"absolute": 10},
+                        "max_inclusive": {"absolute": 67}},
+                    "vertical_rotation": {"type": "minecraft:uniform",
+                        "min_inclusive": -0.125, "max_exclusive": 0.125},
+                    "shape": {
+                        "distance_factor": {"type": "minecraft:uniform",
+                            "min_inclusive": 0.75, "max_exclusive": 1.0},
+                        "horizontal_radius_factor": {"type": "minecraft:uniform",
+                            "min_inclusive": 0.75, "max_exclusive": 1.0},
+                        "thickness": {"type": "minecraft:trapezoid",
+                            "min": 0.0, "max": 6.0, "plateau": 2.0},
+                        "vertical_radius_center_factor": 0.0,
+                        "vertical_radius_default_factor": 1.0,
+                        "width_smoothness": 3
+                    },
+                    "yScale": 3.0
+                }}"#
+                .to_owned(),
+            ),
+        ])
+    }
 
-    fn catalog() -> CarverCatalog {
-        let mut definitions = BTreeMap::new();
-        definitions.insert("minecraft:cave".to_owned(), CAVE_JSON.to_owned());
-        CarverCatalog::from_json(&definitions).expect("test carver catalog")
+    fn as_cave(carver: &WorldCarver) -> &CaveCarver {
+        match carver {
+            WorldCarver::Cave(cave) => cave,
+            WorldCarver::Canyon(_) => panic!("expected a cave carver"),
+        }
     }
 
     #[test]
-    fn decode_set_accepts_the_1_21_1_step_object_form() {
-        let catalog = catalog();
-        // 1.21.1's biomes carry {"air": [...]}, never a flat list.
-        let air = catalog
-            .decode_set(r#"{"air": ["minecraft:cave"]}"#)
-            .expect("air carvers decode");
-        assert_eq!(air.len(), 1);
-        assert!(matches!(air[0].as_ref(), WorldCarver::Cave(_)));
-        // An empty object selects no carvers (six vanilla 1.21.1 biomes).
+    fn hard_coded_cave_defaults_match_1_21_1() {
+        let catalog = CarverCatalog::from_json(&definitions()).unwrap();
+        let cave_set = catalog.decode_set(r#"["minecraft:cave"]"#).unwrap();
+        let cave = as_cave(&cave_set[0]);
+        // `CaveWorldCarver.getCaveBound` 15, `getThickness` without the
+        // nether doubling, the 1-in-10 thickness multiplier on, `getYScale` 1.
+        assert_eq!(cave.count.bounds(), [0, 14]);
+        assert_eq!(cave.thickness.bounds(), [0.0, 3.0]);
+        assert!(cave.weird_thickness_bias);
+        assert_eq!(cave.start_vertical_radius_multiplier.bounds(), [1.0, 1.0]);
+        assert_eq!(cave.room_vertical_radius_multiplier.bounds(), [0.1, 0.9]);
+        let nether_set = catalog.decode_set(r#"["minecraft:nether_cave"]"#).unwrap();
+        let nether = as_cave(&nether_set[0]);
+        // `NetherWorldCarver.getCaveBound` 10, `getThickness` doubled, no
+        // 1-in-10 multiplier, `getYScale` 5.
+        assert_eq!(nether.count.bounds(), [0, 9]);
+        assert_eq!(nether.thickness.bounds(), [0.0, 6.0]);
+        assert!(!nether.weird_thickness_bias);
+        assert_eq!(nether.start_vertical_radius_multiplier.bounds(), [5.0, 5.0]);
+        assert_eq!(nether.room_vertical_radius_multiplier.bounds(), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn canyon_keeps_y_scale_on_the_config() {
+        let catalog = CarverCatalog::from_json(&definitions()).unwrap();
+        let canyon_set = catalog.decode_set(r#"["minecraft:canyon"]"#).unwrap();
+        let canyon = match &*canyon_set[0] {
+            WorldCarver::Canyon(canyon) => canyon,
+            WorldCarver::Cave(_) => panic!("expected a canyon carver"),
+        };
+        assert_eq!(canyon.shape.y_scale.bounds(), [3.0, 3.0]);
+    }
+
+    #[test]
+    fn decode_set_reads_1_21_1_step_carvers() {
+        let catalog = CarverCatalog::from_json(&definitions()).unwrap();
+        // 1.21.1's plains: the air step as a list.
+        let set = catalog
+            .decode_set(r#"{"air": ["minecraft:cave", "minecraft:canyon"]}"#)
+            .unwrap();
+        assert_eq!(set.len(), 2);
+        // 1.21.1's nether biomes: the air step as a bare name.
+        let set = catalog
+            .decode_set(r#"{"air": "minecraft:nether_cave"}"#)
+            .unwrap();
+        assert_eq!(set.len(), 1);
+        assert_eq!(as_cave(&set[0]).thickness.bounds(), [0.0, 6.0]);
+        // 1.21.1's End biomes: no carvers at all.
+        assert!(catalog.decode_set(r#"{}"#).unwrap().is_empty());
+        // A liquid step is not carved: no vanilla 1.21.1 biome defines one.
         assert!(
             catalog
-                .decode_set("{}")
-                .expect("empty carver set decodes")
+                .decode_set(r#"{"air": [], "liquid": ["minecraft:cave"]}"#)
+                .unwrap()
                 .is_empty()
         );
-        // The "liquid" entry is never applied at the CARVERS status in 1.21.1:
-        // it is ignored, not looked up (no canyon is registered here, so
-        // decoding it would fail with an unknown carver).
-        let air_only = catalog
-            .decode_set(r#"{"air": ["minecraft:cave"], "liquid": ["minecraft:canyon"]}"#)
-            .expect("liquid carvers are ignored");
-        assert_eq!(air_only.len(), 1);
-        assert!(matches!(air_only[0].as_ref(), WorldCarver::Cave(_)));
-    }
-
-    #[test]
-    fn decode_set_still_accepts_the_flat_list_and_single_name_forms() {
-        let catalog = catalog();
-        let list = catalog
-            .decode_set(r#"["minecraft:cave"]"#)
-            .expect("flat carver list decodes");
-        assert_eq!(list.len(), 1);
-        assert!(matches!(list[0].as_ref(), WorldCarver::Cave(_)));
-        let single = catalog
-            .decode_set(r#""minecraft:cave""#)
-            .expect("single carver name decodes");
-        assert_eq!(single.len(), 1);
-        assert!(matches!(single[0].as_ref(), WorldCarver::Cave(_)));
+        // The flat 1.21.2 list still decodes, as does a bare name.
+        assert_eq!(
+            catalog.decode_set(r#"["minecraft:cave"]"#).unwrap().len(),
+            1
+        );
+        assert_eq!(catalog.decode_set(r#""minecraft:cave""#).unwrap().len(), 1);
+        assert!(
+            catalog
+                .decode_set(r#"{"air": ["minecraft:missing"]}"#)
+                .is_err()
+        );
     }
 }
