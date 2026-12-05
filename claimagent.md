@@ -151,7 +151,7 @@ Pick work there, register the claim here.
 
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
-| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 4 11:01 | active |
+| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 5 12:24 | active, resuming for merge — batch 19 merged (b300be41 now on main), rebasing onto current main, re-syncing ledger + PORT-NOTES, re-running CI |
 | batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 19:01 | done, branch 6d06e84b pushed, CI-green by identical-failure rule (38 = 38 vs 552dade6 baseline, run 47338357782); awaiting parent merge |
 | r3g1-coord | subagent of Butler (6e7b8b7b) | 1.21.1 rank-3 group 1, items 418–437 (skip Realms 418, 427) | behaviour/1.21.1-r3g1 | ~/workspace/mcir-work/port-1.21.1-r3g1 | Dec 4 15:27 | Dec 4 20:12 | DONE, 18/18 collected (12 no-change + 6 ported), CI recorded: branch run 47350305464 failure, failing set a strict subset of wave-4 baseline (35 vs 36, 0 new); tip add60ba9; awaiting parent verification + merge (do not merge) |
 | r3g2-coord | subagent of Butler | 1.21.1 rank-3 group 2, items 438–457 | behaviour/1.21.1-r3g2 | ~/workspace/mcir-work/port-1.21.1-r3g2 | Dec 5 11:28 | Dec 5 11:28 | active |
