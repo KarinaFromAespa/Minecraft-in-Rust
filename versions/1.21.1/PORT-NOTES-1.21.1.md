@@ -3769,3 +3769,231 @@ ClimbDangerPowderSnow import; E0599 DamageFire, DangerFire,
 DangerPowderSnow PathType variants — pre-existing on main, not from
 this batch). The earlier run 47269940147 on c63005e3 (pre-wave-4
 base) is superseded and does not stand on the new main.
+
+## Rank 2, batch 21: items 111–115 (5 of 407)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Three ported,
+two no-change; rank 2 is 95/407 on this branch.
+This branch is based on `552dade6`, deliberately
+pre-wave-2: current main cannot compile 1.21.1
+(the second wave-2 breakage — see the batch-17
+section). The ledger and PORT-NOTES were re-synced
+from main at the START of this batch (commit
+`82821ff9`: entries 11–100 + sections through 18,
+byte-identical), so the branch ledger was never
+stale — except that batches 19/20 landed after the
+re-sync, so the branch ledger lacks 101–110 and the
+parent reconciles them at merge (same pattern as
+batch 19). Verdicts and evidence live in
+`versions/1.21.1/rank2-progress.json`. The
+coordinator spot-verified the load-bearing jar
+claim of every item with fresh `javap`
+(`ItemFrame` single `hurt` in 1.21.1 vs split
+`hurtClient`/`hurtServer` in 1.21.2;
+`CompileTask.compareTo` is
+`Doubles.compare(distAtCreation)`;
+`CrafterBlock.useWithoutItem` returns `CONSUME`
+server-side in 1.21.1 vs `SUCCESS` both sides in
+1.21.2; `CandleCakeBlock.useItemOn`
+FLINT_AND_STEEL branch; `BinaryAnimator`
+class-not-found in both 1.21.1 jars, present in
+1.21.2).
+
+- **111 Item frames — ported.** `interact`:
+  1.21.1 server empty-hand on an empty frame falls
+  through to `CONSUME`, fixed frame `PASS`, client
+  `(hasItem||hasHeld)?SUCCESS:PASS`, put-item/rotate
+  `CONSUME`; 1.21.2 empty-hand `PASS`, put-item/rotate
+  `SUCCESS`. Rust `interact_frame` returns false
+  (click not taken) for empty-hand, so the off hand
+  gets its turn — matches 1.21.1's client-side `PASS`
+  prediction. `hurtServer`: 1.21.1 has a single
+  `hurt(DamageSource,float)` for both sides; 1.21.2
+  splits `hurtClient`+`hurtServer`. `dropItem` bodies
+  identical; `removeFramedMap`: 1.21.1 calls
+  `MapItemSavedData.setDirty(true)` after
+  `removedFromFrame`, 1.21.2 dropped the call — Rust
+  already implements it. GAP FIXED (same in both
+  versions, pre-existing): Rust `attack_frame`
+  refused ALL fixed-frame hits — a creative player
+  now breaks a fixed frame with no drops (kill event,
+  no sound, no `BLOCK_CHANGE`), new pinning test.
+  Files: new `game/frames.rs` (1,046 lines vs
+  commons, +209/−5). 6 tests, all `#[ignore]`d
+  fixture-gated, CI-owed. Carried flags:
+  `skipAttackInteraction` `mayInteract` check not
+  in the Rust attack path (pre-existing);
+  put-item/rotate `CONSUME`→`SUCCESS` deliberately
+  not a distinct value (bool covers both).
+- **112 Chunk streaming — no-change.**
+  `ChunkTaskPriorityQueue.release(long,boolean)`
+  same signature both versions; `ChunkHolder`
+  `broadcastChanges` void both; `sectionLightChanged`
+  void in 1.21.1 vs boolean in 1.21.2 — correctly not
+  mirrored. `ChunkTaskDispatcher`/`TasksForChunk`/
+  `IOWorker$ThrowingSupplier` class-not-found in the
+  1.21.1 jar, present in 1.21.2; the 1.21.1 release
+  path is `ChunkTaskPriorityQueueSorter`.
+  `CompileTask.compareTo` is
+  `Doubles.compare(distAtCreation)` (nearest first);
+  `isHighPriority = !firstCompile || cancels>2`;
+  dispatcher routes high to `toBatchHighPriority`,
+  `pollTask` enforces a 2:1 quota — the module's
+  submit priority (distance*4+bias, 0 remesh/2 first
+  mesh) mirrors this. Deliverable: corrected release
+  comment (was wrongly attributed to
+  `ChunkTaskDispatcher`) + 1 pinning test
+  `compile_tasks_run_nearest_first_with_rebuilds_ahead`
+  (CI-owed; two local test runs resource-killed).
+  Files: new `streaming.rs` (4,666 lines, +54/−2).
+  Carried flags: first-compile promotion after >2
+  cancels missing (pre-existing, needs per-section
+  cancel counting — design decision); the unload call
+  chain verified at class level only.
+- **113 Crafter — ported.** `neighborChanged`
+  body-identical (5th param `BlockPos`→`Orientation`,
+  unread); `dispenseFrom`/`dispenseItem` identical
+  (delay 4, 6 ticks, 17.0 box, 0.7 offset, events
+  1049/1050/2010); `refreshRecipeResult` identical
+  (`Level`→`ServerLevel` only); `addSlots`
+  layout-identical (1.21.2 helper refactor);
+  `CrafterScreen` identical geometry/sprites (1.21.2
+  `blitSprite` API shape only); `CrafterBlockEntity`
+  identical except the `StackedContents` rename.
+  One real difference: `useWithoutItem` returns
+  `CONSUME` server-side in 1.21.1 vs `SUCCESS` both
+  sides in 1.21.2. Files: new `game/machines/
+  crafter.rs` (+8, one new test). All 4 module tests
+  executed locally and pass (`cargo test -p
+  horizon-client --lib machines::crafter`). Carried
+  flag: `useWithoutItem` `CONSUME` is mirrored as
+  plain `Success` in `horizon-world` `level/
+  interact.rs:440-468` (`Class::Crafter` line 452) —
+  outside this item's module; the sided-success
+  pattern to copy is the `Class::Command` arm at
+  486-502; follow-up item owed.
+- **114 Moving piston + candle cake — no-change.**
+  All 5 named methods logic-identical, type
+  vocabulary only. `MovingPistonBlock`
+  `destroy`/`getDrops`/`useWithoutItem`: `FACING`
+  `DirectionProperty`→`EnumProperty`,
+  `LootContextParam`→`ContextKey`,
+  `InteractionResult` sealed-interface vocabulary;
+  `useWithoutItem` `!isClientSide` guard + null
+  block-entity → `removeBlock` + `CONSUME`.
+  `CandleCakeBlock` `useItemOn`/`useWithoutItem`:
+  flint-and-steel/fire-charge →
+  `SKIP_DEFAULT_BLOCK_INTERACTION` vs `PASS`
+  vocabulary, extinguish + `sidedSuccess` vs
+  `SUCCESS`; eat passes the DEFAULT cake state (why
+  `BITES` works). Files: `level/tests.rs` (+68, pure
+  append). 3 pinning tests, all executed locally and
+  pass. Carried flags: 10 pre-existing `datafix::*`
+  failures in the `horizon-world` lib suite
+  (baseline set).
+- **115 Axolotl — ported.** Animation system only.
+  `BinaryAnimator`/`BinaryAnimator$EasingFunction`/
+  `Axolotl$AnimationState` class-not-found in BOTH
+  1.21.1 named jars, present in 1.21.2 — they
+  arrived in 1.21.2. 1.21.1 `AxolotlModel.setupAnim`
+  lerps each of 10 parts' rotations 5% per render
+  frame toward exclusive pose targets; the commons
+  1.21.2 `BinaryAnimator` emulation (sine-eased 0–10
+  counters) was replaced with the 1.21.1 model-lerp
+  analogue (f32 [0,1] channels, `LERP_PER_TICK` =
+  1-0.95^3 per game tick, plain lerp, no easing);
+  pose targets identical between versions. Other
+  named methods logic-identical: `hurtServer`
+  (1.21.1 `hurt`, `isClientSide`-gated play-dead
+  roll), `getBreedOffspring` (1/1200 blue, parent
+  coin flip), `handleAirSupply`, `onStopAttacking`;
+  `AxolotlAttackablesSensor.isClose` =
+  `distanceToSqr <= 64.0`. Files: new
+  `mobs/axolotl.rs` (254 lines, 20 removed/67 added
+  vs commons). 4 tests, CI-owed (compile +
+  execution; expectations numerically pre-validated
+  with an f32 simulation). Carried flags: baby
+  `AnimationState` 7-keyframe carry-over in
+  `body_anim.rs` (follow-up item, no 1.21.1
+  counterpart); `tick()` water input is
+  `fluids.in_water`, vanilla `isInWaterOrBubble`;
+  in-air pose hold lives at `body_anim.rs`/render
+  level; `LERP_PER_TICK` assumes 60 fps; `body.yRot`
+  handling in `body_anim.rs`.
+
+Restart drain: all 5 original workers were killed at
+spawn by a restart drain (~13:04 NPT) — but they had
+run long enough to leave real work. Recovery by
+diffing the assembled source against pristine, never
+mtime: items 111–114 edits existed and were fully
+extracted (overlay == assembled), item 115 had zero
+edits. All 5 replacements respawned into the same
+worktrees after confirming the predecessors dead
+via `subagent.list`. Item 113's replacement first
+ran the wrong test target (`--bin horizon-client`,
+0 tests — the bin is a thin `main.rs`) and corrected
+to `--lib`, where 4/4 pass; the bin/lib distinction
+is recorded here for future workers.
+
+## CI — verified on the exact head
+
+Run **47338357782** on head `b5c1b62a` (fix commit):
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47188878296 on `552dade6`:
+38 = 38, zero new, zero fixed** (extracted from
+`--log-failed` and diffed by the coordinator).
+Per-suite: world 452 passed (baseline 449, +3: the
+3 new item-114 piston/candle tests), lib 2555
+passed (baseline 2554, +1: the new axolotl
+air-holds test), client 1281 (baseline 1280, +1:
+the new crafter advancement-box test), render 2060
+(baseline 2059, +1: the new streaming priority
+test), protocol/items/core identical. Genuinely
+executed `ok` on CI: all 4 axolotl tests, all 4
+crafter tests, all 3 new piston/candle tests, the
+streaming priority test. Vacuous `ok`/ignored on
+the runner (no prepared 1.21.1 resources — 13
+"ignored, requires prepared vanilla resources"
+markers, same as baseline): all 6 frame tests —
+their assertions need a prepared-resources run to
+truly execute. First run **47333776092** on the
+ledger head `a76ca876` found 39 failures — the one
+extra was the item-115 test itself, whose decay
+expectation assumed 10 rise ticks while the test
+runs 11 (10 in the loop + 1 in the partial-tick
+check); fixed as `b5c1b62a` (`after(10)` to
+`after(11)`), re-dispatched, green by the
+identical-failure rule.
+
+Rebase re-verification (continuation b21cont, Dec 5): rebased onto
+main `691559e2` as `2262bbc7` (8 commits; the stale re-sync commit
+`82821ff9` dropped as empty — its content is superseded by main;
+ledger 101–110 + sections 19–20 taken from main, section 21
+appended; `level/tests.rs` merged cleanly, batch 19's bamboo test
+and item 114's tests both present). Run **47499000153** on the exact
+head `2262bbc7`: completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets proven identical to
+the fresh main-baseline run 47499060244 on `e7d676ad`: 14 = 14, zero
+new, zero fixed** (extracted from `--log-failed` and diffed by the
+continuation coordinator). Per-suite: world 474 passed (baseline 471,
++3: the 3 new item-114 piston/candle tests, all `ok` on CI), render
+2052 passed (baseline 2051, +1: the new streaming priority test,
+`ok` on CI); protocol 426+3+0, items 124, client-core 82 identical.
+The horizon-client-lib suite does not compile in either run (same 5
+pre-existing errors: E0432 `ClimbDangerPowderSnow` import;
+E0599 `DamageFire`, `DangerFire`, `DangerPowderSnow` PathType
+variants — in `hostile.rs`/`data.rs`/`sniffer.rs`/`strider.rs`,
+files this batch never touches; pre-existing on main since the
+wave-4 PathType renames), and the horizon-client suite is blocked on
+the same dependency failure, so the axolotl air-holds test and the
+crafter advancement-box test — both executed `ok` on the old base
+(run 47338357782) — do not execute on current main, and the 6 frame
+tests do not execute either. Local forced `cargo check` on the
+rebased tree confirms the same 5 errors only, 0 warnings, and
+`rustfmt --check` clean on all 5 touched leaf files. The earlier run
+47338357782 on `b5c1b62a` is superseded and does not stand on the
+new main.
