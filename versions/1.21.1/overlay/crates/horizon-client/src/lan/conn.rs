@@ -1224,6 +1224,10 @@ fn login_and_configure(
             .map_err(e)?;
         c.set_compression(threshold);
     }
+    // ServerLoginPacketListenerImpl.finishLoginAndWaitForClient sends the
+    // profile with strict error handling on (iconst_1): a vanilla client
+    // then disconnects (disconnect.packetError) when it fails to handle a
+    // packet, instead of only logging it.
     c.send(
         &login::Clientbound::GameProfile(login::GameProfilePacket {
             profile: login::GameProfile {
@@ -1231,7 +1235,7 @@ fn login_and_configure(
                 name: name.to_owned(),
                 properties: properties.clone(),
             },
-            strict_error_handling: false,
+            strict_error_handling: true,
         })
         .encode(),
     )
@@ -2091,8 +2095,8 @@ mod tests {
         }
     }
 
-    /// Logs in through `c` and answers the `GameProfile` profile.
-    fn login_profile(mut c: Connection, name: &str) -> login::GameProfile {
+    /// Logs in through `c` and answers the `GameProfile` packet.
+    fn login_game_profile_packet(mut c: Connection, name: &str) -> login::GameProfilePacket {
         c.send(
             &handshake::Serverbound::Intention(handshake::Intention {
                 protocol: horizon_protocol::PROTOCOL_VERSION,
@@ -2115,10 +2119,33 @@ mod tests {
             let (id, payload) = c.recv().unwrap();
             match login::Clientbound::decode(id, &payload).unwrap() {
                 login::Clientbound::Compression(p) => c.set_compression(p.threshold),
-                login::Clientbound::GameProfile(p) => return p.profile,
+                login::Clientbound::GameProfile(p) => return p,
                 other => panic!("unexpected login packet {other:?}"),
             }
         }
+    }
+
+    /// Logs in through `c` and answers the `GameProfile` profile.
+    fn login_profile(c: Connection, name: &str) -> login::GameProfile {
+        login_game_profile_packet(c, name).profile
+    }
+
+    /// `ServerLoginPacketListenerImpl.finishLoginAndWaitForClient` sends the
+    /// profile with strict error handling on: a client that fails to handle
+    /// a packet disconnects instead of only logging it.
+    #[test]
+    fn login_sends_the_profile_with_strict_error_handling() {
+        let config = crate::lan::NetConfig {
+            announce: false,
+            listen: false,
+            ..crate::lan::NetConfig::loopback(0, "Strict".into(), 8)
+        };
+        let lan =
+            crate::lan::Lan::start_with(Arc::new(crate::lan::data::SyncData::empty()), config)
+                .unwrap();
+        let packet =
+            login_game_profile_packet(Connection::local(lan.connect_local().unwrap()), "Alex");
+        assert!(packet.strict_error_handling);
     }
 
     /// A login by transfer: `Ok` once the profile is told, the reason's JSON when it is turned away.
