@@ -227,6 +227,106 @@
    "evidence": "No-change (SectionRenderDispatcher 10 methods, RenderSection$RebuildTask 4, CompiledSection 2, EntitySectionStorage 1, javap -p/-c on both named jars): getStats is byte-identical in both versions (same \"pC: %03d, pU: %02d, aB: %02d\" format, toBatchCount + toUpload.size()); the 1.21.2 queue refactor (PriorityBlockingQueue + highPriorityQuota + pollTask -> CompileTaskDynamicQueue, ProcessorMailbox -> ConsecutiveExecutor, cancelAll draining both queues) is Java-internal with no Rust counterpart \u2014 the Rust chunk streaming is Horizon's own wgpu scheduler; RebuildTask compile itself is identical (1.21.2 only drops the distance ctor param, makes region volatile, adds an early isCancelled check + profiler zone, and computes a TranslucencyPointOfView stored on the section); CompiledSection hasNoRenderableLayers (1.21.1) vs hasRenderableLayers (1.21.2) is a pure inverted-name rename of the same isEmpty predicate with no Rust consumer; EntitySectionStorage count() and forEachAccessibleNonEmptySection are behaviorally identical (the two 1.21.2 constants are unreferenced in the class; the only bytecode diff is a dead store in 1.21.1) and Rust debug_entity_sections mirrors count(). Rust debug_chunk_render_line mirrors getStats with its own counters. No files changed. Carried flag: the Rust translucency sorter (gfx/translucency.rs SortState::update) mirrors the 1.21.2 TranslucencyPointOfView gating, which does not exist in 1.21.1 \u2014 1.21.1 re-sorts all visible sections when the camera crosses a section boundary and axis-aligned sections on >1-block moves (LevelRenderer.renderSectionLayer + isAxisAlignedWith), while the Rust code skips re-sorts for diagonal sections with unchanged POV. The sorted output for a given camera is identical when a re-sort happens, so this is re-sort frequency (performance), not a game behaviour; reverting it would be a renderer-wide change, left untouched.",
    "module": "crates/horizon-client/src/game/debug_lines.rs",
    "verdict": "no-change"
+  },
+  "458": {
+    "evidence": "No-change (ItemInHandRenderer, 6 methods, javap -p/-c on both named jars): the only part this module implements (renderArmWithItem's use-animation switch via use_pose) is byte-identical in both versions (same switch map NONE/EAT/DRINK/BLOCK/BOW/SPEAR/BRUSH, same case bodies incl. bow/trident charge formulas). The other 5 changed methods touch rendering code outside this module (map rendering, player arm, renderHandsWithItems). No files changed. Carried flags: (1) map-hand branch uses the 1.21.2 form -- Rust routes on the map_id component; 1.21.1 routes on is(FILLED_MAP), so a filled map with no map_id renders as a normal item in Rust but takes the map path in vanilla (and vice versa); (2) open question whether sleeve visibility / skin-customisation toggle is honoured in first_person_arm (unverified).",
+    "module": "crates/horizon-client/src/game/item_use.rs",
+    "verdict": "no-change"
+  },
+  "459": {
+    "evidence": "Ported (CarvedPumpkinBlock, 5 methods, javap -p/-c on both named jars): 1.21.1 has NO copper golem (no copper in the class); the 1.21.1 tree inherited copper-golem code from the 1.21.7 overlay. Removed copper_golem_base + try_spawn_copper_golem; can_spawn_golem/completes_golem now snow/iron only; check_golem_spawn returns Ok(()) on no match. Snow/iron logic, spawn offsets, player_created, trigger reach 5.0, clear/update pattern blocks already matched and untouched. File: 1.21.1-overlay golems.rs (copied from the 1.21.7 overlay via the pristine tree); the result differs from the 1.21.8 overlay only in the version number in the comment. Carried flags: (1) the 1.21.7 overlay's golems.rs still contains the copper-golem code -- needs a 1.21.7-jar check before fixing; (2) other copper-golem support in the 1.21.1 tree (game/copper_golems.rs, golem_gift_tests.rs, minecraft:copper_golem mob type) may be dead 1.21.9 template code.",
+    "module": "crates/horizon-client/src/game/golems.rs",
+    "verdict": "ported"
+  },
+  "460": {
+    "evidence": "Ported (RuinedPortalStructure, 5 methods, javap -p/-c on both named jars): vanilla placeNetherrackOrMagma sets netherrack/magma UNCONDITIONALLY (magma iff !cold && nextFloat() < 0.07); only spreadNetherrack checks replaceability. Rust checked replaceable() inside netherrack_or_magma, so drip columns skipped air and skipped the magma draw, desyncing later RNG draws. Made netherrack_or_magma unconditional; the replaceability check stays at the spread call site. 1.21.2's cold-check change (seaLevel+17 threshold) correctly NOT ported (1.21.2-only; 1.21.1 hardcodes 80). New test drip_column_fills_air (fails on old code). File: 1.21.1-overlay ruined_portal.rs (copied from commons). Carried flags: none (note: vanilla throws on empty setups; Rust returns None -- deliberate).",
+    "module": "crates/horizon-world/src/worldgen/structure/ruined_portal.rs",
+    "verdict": "ported"
+  },
+  "461": {
+    "evidence": "No-change (ServerSelectionList$OnlineServerEntry 3 methods + ServerSelectionList 1 method, javap -p/-c on both named jars): all diffs non-behavioural -- mouseClicked differs only by a synthetic accessor (getRowTop private in 1.21.1, public in 1.21.2); drawIcon/render differ only by the blit blend-Function refactor (same sprites, coordinates, conditions). Rust already models the 1.21.1 behaviour. No files changed. Carried flag: double-click 250 ms window missing -- vanilla joins on re-click only within 250 ms of lastClickTime; Rust has no such check, so any second click joins immediately. Pre-existing in both versions.",
+    "module": "crates/horizon-client/src/multiplayer.rs",
+    "verdict": "no-change"
+  },
+  "462": {
+    "evidence": "No-change (MapColor, 3 methods, javap -p/-c on both named jars): 62 constants identical in both versions; Rust packed_rgba already matches the 1.21.1 math (modifier table [180,220,255,135], per-channel integer math, NONE -> transparent). The 1.21.2 calculateRGBColor -> calculateARGBColor rename is a 1.21.2 change, not a 1.21.1 gap -- do not back-port. MAP_COLORS table verified against the 1.21.1 static init on all 62 entries. No files changed. Carried flags: none.",
+    "module": "crates/horizon-client-render/src/minimap.rs",
+    "verdict": "no-change"
+  },
+  "463": {
+    "evidence": "Ported (AbstractDebugChart + Tps/Fps/PingDebugChart, javap -p/-c/-constants on both named jars): Rust used lowercase \"30 fps\"/\"60 fps\"/\"{tps:.1} tps\"; 1.21.1 bytecode uses \"30 FPS\"/\"60 FPS\"/\"%.1f TPS\". Fixed the 3 literals + 6 comment-only lines aligning method names to the 1.21.1 forms. 1.21.2's getFullHeight() deliberately NOT ported (1.21.2-only). New test chart_labels_use_vanilla_capitals. File: 1.21.1-overlay debug_chart.rs (copied from the 1.21.9 overlay). Carried flags: none.",
+    "module": "crates/horizon-client/src/debug_chart.rs",
+    "verdict": "ported"
+  },
+  "464": {
+    "evidence": "Ported (ScoreContents, 13 methods, javap -p/-c on both named jars): vanilla 1.21.1 parseSelector is lenient -- EntitySelectorParser.parse never checks trailing data, so \"@a foo\" parses as the @a selector. Rust required !reader.can_read() after parsing, so such names were always treated as literals. Dropped the can_read() condition in resolve_score_component; parse failure still falls back to literal, >1 match still errors argument.entity.toomany. File: 1.21.1-overlay text_commands.rs (copied from the 1.21.3 overlay). Carried flags: none.",
+    "module": "crates/horizon-client/src/game/commands/text_commands.rs",
+    "verdict": "ported"
+  },
+  "465": {
+    "evidence": "No-change (ClientLevel$ClientLevelData, 3 methods, javap -c -p on both named jars): getHorizonHeight is isFlat ? getMinBuildHeight() : 63.0 in 1.21.1; 1.21.2 only renames getMinBuildHeight -> getMinY. Rust dark_disc() already does flat -> level_min_y, non-flat -> horizon_height default 63.0. Constructor/getGameRules diff (1.21.1 has a gameRules field, 1.21.2 removed it) is not consumed by render_tick.rs. No files changed. Carried flags: (1) 1.21.1 ClientLevelData.gameRules/getGameRules() has no Rust counterpart (remote.rs has no GameRules) -- belongs to the remote/client-level-data owner; (2) getClearColorScale() not implemented anywhere in the tree (identical in both versions -- pre-existing gap); (3) dark_disc() comment cites SkyRenderer.shouldRenderDarkDisc, a name absent from the 1.21.1 mappings -- comment-only.",
+    "module": "crates/horizon-client/src/game/render_tick.rs",
+    "verdict": "no-change"
+  },
+  "466": {
+    "evidence": "Ported (ServerCommonPacketListenerImpl 2 methods + ServerLoginPacketListenerImpl 1 method, javap -p/-c on both named jars): 1.21.1 finishLoginAndWaitForClient sends ClientboundGameProfilePacket with strictErrorHandling = true (iconst_1); Rust sent false. Fixed to true + comment. keepConnectionAlive identical across versions (no change); 1.21.2-only onPacketError correctly not ported. New test login_sends_the_profile_with_strict_error_handling. File: 1.21.1-overlay lan/conn.rs (already existed). Carried flags: (1) horizon-protocol login.rs doc comment wrongly says the flag is false in 1.21.1 (codec unaffected); (2) net.rs fake server sends false (harmless); (3) handleKeepAlive accepts any id without disconnecting on mismatch (identical in both versions -- needs a coordinator/commons decision); also no keep-alives during the configuration phase (pre-existing, both versions).",
+    "module": "crates/horizon-client/src/lan/conn.rs",
+    "verdict": "ported"
+  },
+  "467": {
+    "evidence": "Ported (PrepareRamNearestTarget + RamTarget, javap -p/-c on both named jars): classes behaviourally identical across versions (only API refactors differ). Two genuine 1.21.1 deviations fixed in goat.rs: (1) dropHorn had a baby check -- neither jar has one (every goat has both horns; only adults lose one at spawn); (2) ramming head rot used 52.5 degrees for babies -- vanilla uses 30.0 for all. New tests baby_goat_drops_a_horn + ramming_head_rot_is_thirty_degrees_for_baby_and_adult. File: 1.21.1-overlay goat.rs (copied from the 1.21.3 overlay). Carried flags: (1) ram knockback ignores shield blocking (needs a blocking field on PlayerView + game plumbing); (2) nearest_target lacks world-border check and canBeSeenByAnyone modelling (framework plumbing).",
+    "module": "crates/horizon-client/src/mobs/goat.rs",
+    "verdict": "ported"
+  },
+  "468": {
+    "evidence": "No-change (TrimMaterial, 13 methods, javap -p/-c on both named jars): 1.21.1 record (5 components, DIRECT_CODEC/STREAM_CODEC field order verified); 1.21.2 moves the package armortrim -> equipment.trim and changes the override-map key Holder<ArmorMaterial> -> ResourceLocation. Neither affects raw.rs's reference path (holder_or to the trim_material registry), which already matches; existing hash tests pin it. No files changed. Carried flag: direct-holder trim materials are 5 fields in vanilla but Horizon's pin form is 2 fields (trim.rs + skip.rs + raw.rs) -- faithful port needs all three files changed and a stream-Component -> codec-NBT converter that does not exist; vanilla servers send references, so a pre-existing limitation, not a 1.21.1 regression. Coordinator decision owed.",
+    "module": "crates/horizon-protocol/src/item/hash/raw.rs",
+    "verdict": "no-change"
+  },
+  "469": {
+    "evidence": "Ported (FallingBlock, 3 methods, javap -p/-c on both named jars): tick/isFree/onPlace/updateShape already matched (1.21.2 diffs are renames/API refactors). Defect was in spawn_falling_stalactite in the same file: is_stalactite required the minecraft:speleothems tag, which exists in NEITHER jar (verified 0/0), so no falling stalactite ever spawned. Now checks is_block(pointed_dripstone) && vertical_direction == Down, matching vanilla isStalactite. File: 1.21.1-overlay falling.rs (copied from commons). Carried flags: the same nonexistent tag is read in speleothem.rs (growth/drip), place.rs:1409 (thickness_for), shapes.rs:1194 (thickness) -- same one-line block-based fix needed in each; coordinator call (own items or follow-up).",
+    "module": "crates/horizon-world/src/level/falling.rs",
+    "verdict": "ported"
+  },
+  "470": {
+    "evidence": "No-change (ChorusPlantBlock + ScaffoldingBlockItem, javap -p/-c on both named jars): updateShape differs only in signature (same body); ScaffoldingBlockItem.updatePlacementContext is behaviourally identical (1.21.1 max-exclusive vs 1.21.2 max-inclusive give the same y>=320/arg 319 outcome). Rust place.rs already matches both. No files changed. Carried flags: (1) shapes.rs DOWN connect uses the supports_chorus_plant tag, which exists in NEITHER jar -- vanilla hardcodes END_STONE, so DOWN never connects to end stone on neighbour updates (fix: hardcode n.end_stone as place.rs:1330 does); (2) survive.rs canSurvive has the same absent-tag gap; (3) build.tooHigh message never emitted on the integrated-server path (only lan_actions.rs has it).",
+    "module": "crates/horizon-world/src/level/place.rs",
+    "verdict": "no-change"
+  },
+  "471": {
+    "evidence": "No-change (LightningBoltRenderer, 12 methods, javap -c -p on both named jars): geometry byte-identical across versions (seed loop, 4 layers x 14 segments x 4 quads = 224, widths 0.1+layer*0.2, colour 0.45/0.45/0.5/0.3); 1.21.2 deltas are only the render-state refactor. Rust geometry() in commons already matches; existing pinned-digest test covers it. No files changed. Carried flags: none (observation: 1.21.2 adds affectedByCulling() -> false; 1.21.1 has no such method -- nothing to port).",
+    "module": "crates/horizon-client-render/src/gfx/lightning.rs",
+    "verdict": "no-change"
+  },
+  "472": {
+    "evidence": "No-change (CubeMap + PanoramaRenderer, javap -c -p on both named jars): render bodies behaviourally identical in both versions (only RenderSystem plumbing + a dead bob field differ). Rust projection/face order/rotation rate already match; existing tests pin them. No files changed. Carried flags: (1) panorama overlay never drawn (PANORAMA_OVERLAY absent from the whole client tree); (2) cube fade not applied (no fade plumbed through the gfx frame); (3) 4-pass jitter supersampling not reproduced (deliberate GPU difference). All pre-existing, identical vs both versions.",
+    "module": "crates/horizon-client-render/src/gfx/panorama.rs",
+    "verdict": "no-change"
+  },
+  "473": {
+    "evidence": "No-change (WitherSkullBlock, 2 methods, javap -c -p on both named jars): patterns, predicates, find/matches/translate_and_rotate, spawn position/yaw/invulnerability/trigger all already match 1.21.1 bytecode; 1.21.2 deltas are only getMinBuildHeight -> getMinY and a new EntitySpawnReason parameter. No files changed. Carried flags: (1) check_wither_spawn lacks vanilla's early return when placed.y < min build height (likely unreachable); (2) Rust translate_and_rotate doesn't throw on parallel forwards/up like vanilla (only reachable via the public fn with an invalid pair); (3) SNOW_GOLEM/IRON_GOLEM patterns in the same file not re-checked (different class, out of scope).",
+    "module": "crates/horizon-client/src/block_pattern.rs",
+    "verdict": "no-change"
+  },
+  "474": {
+    "evidence": "Ported (SetPlayerIdleTimeoutCommand, 2 methods, javap -p -c on both named jars): 1.21.1 setIdleTimeout always sends commands.setidletimeout.success (no disabled branch; the disabled key/message is 1.21.2-only, verified absent from the 1.21.1 lang file). Rust branched on minutes > 0. Removed the branch; test rewritten to the_idle_timeout_reply_always_names_the_minutes. File: 1.21.1-overlay profiles.rs (copied from commons). Carried flags: none.",
+    "module": "crates/horizon-client/src/game/commands/profiles.rs",
+    "verdict": "ported"
+  },
+  "475": {
+    "evidence": "Ported (ShearsItem, 2 methods, javap -c -p on both named jars): vanilla fires ITEM_USED_ON_BLOCK twice for a shears crop (in-method before setBlockAndUpdate + ServerPlayerGameMode after); Rust fired it only once, after the change, so a location predicate matching the pre-crop state could never grant. Added the in-method trigger before the crop; post-change trigger kept. File: 1.21.1-overlay growth.rs (copied from commons). Carried flags: none as defects (notes: mineBlock wear half already reproduced in block_breaking.rs; 1.21.2 HolderSet construction + unconditional SUCCESS return are 1.21.2-only).",
+    "module": "crates/horizon-client/src/game/growth.rs",
+    "verdict": "ported"
+  },
+  "476": {
+    "evidence": "Ported (PumpkinBlock, 2 methods, javap -c on both named jars): 1.21.1 carves a fixed ItemStack(pumpkin_seeds, 4); the 1.21.1 tree rolled the 1.21.9 loot table minecraft:carve/pumpkin, which does not exist in 1.21.1 data, so carving dropped no seeds at all. Replaced sequence_loot with vec![ItemStack::new(\"minecraft:pumpkin_seeds\", 4)] (same fix the 1.21.4/1.21.7 layers carry). File: 1.21.1-overlay pumpkin.rs (copied from the 1.21.3 overlay). Carried flags: none (note: 1.21.5/1.21.6 layers pass \"\" to native_use_drops where 1.21.4/1.21.7 keep the label -- followed 1.21.4).",
+    "module": "crates/horizon-client/src/game/pumpkin.rs",
+    "verdict": "ported"
+  },
+  "477": {
+    "evidence": "Ported (WanderingTraderSpawner, 2 methods, javap -p -c on both named jars): class identical across versions except MobSpawnType.EVENT -> EntitySpawnReason.EVENT rename. Real gap: Rust nearest_bell scanned a 97^3 cube with no sphere cap; vanilla PoiManager.find only sees bells with distSqr <= range^2. Added bell_in_range filter + helper + unit test bell_range_is_a_sphere_not_a_cube. File: 1.21.1-overlay wandering_trader.rs (copied from the 1.21.6 overlay). Carried flags: (1) doMobSpawning clock freeze -- Rust freezes tick_delay/spawn_delay when the rule is off; vanilla counts down and resets, checking the rule only after; (2) hasEnoughSpace vs partial collision -- Rust uses full_collision; vanilla requires an empty collision shape per block (needs a new fact via the Java exporter); (3) bell pick order is nearest, vanilla is first-in-scan-order (approximation kept, documented).",
+    "module": "crates/horizon-client/src/game/wandering_trader.rs",
+    "verdict": "ported"
   }
 
  }
