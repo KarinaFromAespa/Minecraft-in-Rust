@@ -5627,6 +5627,109 @@ do not execute on CI. The earlier runs 47514339659 vs baseline
 47514343588 and 47515593932 vs baseline 47515595965 were also proven
 identical (14 = 14) before the rebases.
 
+## Rank 2, batch 25: items 131–135 (5 of 407)
+
+- **131 Functions — ported (1 fix).** All three classes re-verified
+  against the 1.21.1 jar: the 1.21.2 differences are the getTag
+  Collection-to-List change, reload losing its two (dead) profiler
+  parameters, the TagLoader Function-to-ElementLookup change, the
+  profiler source moving from server.getProfiler() to Profiler.get(),
+  and ImmutableList.copyOf becoming List.copyOf — none of which changes
+  behaviour, and the Rust code already implements the 1.21.1 form. The
+  one real deviation was in /function result aggregation: a tag of
+  failing functions was reported as a command failure, but vanilla's
+  queueFunctionsNoReturn accumulator drops each failure's flag and
+  reports success with the summed value, so execute_function_call now
+  reports (false, 0) only for a lone failing function and (true, sum)
+  whenever any of several functions reported. A new test pins it
+  (failing tag succeeds with 0; lone failing function still fails).
+- **132 Wall signs and cake — no-change.** WallHangingSignBlock.
+  useItemOn and CakeBlock.useItemOn/eat verified against the 1.21.1
+  jar. The wall-sign chain branch (hanging-sign item aimed at a side
+  face) matches 1.21.1's shouldTryToChainAnotherHangingSign on the
+  item and face tests, with the SignBlock super call correctly layered
+  in the game (applicators before the Sim call, editor/click commands
+  through the OpenMenu effect); the cake paths match exactly — candle
+  on an uneaten cake becomes a candle cake (sound, setBlockAndUpdate,
+  BLOCK_CHANGE, consume + ITEM_USED by the caller), eating is
+  canEat-gated with bites+1 (flags 3) or removal at 6 bites plus
+  BLOCK_DESTROY, food +2 and saturation +0.4 (the jar's
+  saturationByModifier x2 factor). The 1.21.2 differences are only the
+  InteractionResult return-type refactor, the removed
+  getDescriptionId, the FACING property-type change and the
+  updateShape signature refactor, none of it mirrored. Known gap, not
+  in this file: a waxed wall hanging sign whose faced side has a click
+  event still chains a new sign instead of running the command (the
+  game gates click commands for ceiling signs only); queued as defect
+  item 43 for a use_hand.rs fix.
+- **133 PistonBaseBlock — ported (1 fix).** Re-verified against the
+  1.21.1 jar with javap -c -p: checkIfExtend (signal check, event
+  0/1/2 incl. the 0.5-progress / lastTicked / isHandlingTick drop
+  case), isPushable (build-height bounds, obsidian family via hardness
+  -1.0, DESTROY/BLOCK/PUSH_ONLY reactions, block-entity tail),
+  moveBlocks plus the whole PistonStructureResolver (12-block limit,
+  slime backward scan, collision reorder, destroy/push update loops,
+  flags 18/20/67/68/82) and triggerEvent (server re-check,
+  extend/contract sounds 0.5 / rand*0.25+0.6 and rand*0.15+0.6, sticky
+  pull condition) all already matched 1.21.1. Fix: the contract branch
+  decoded the moved block's facing with `(param_b & 7).min(5)`, giving
+  EAST for 6/7; vanilla's `Direction.from3DDataValue` wraps them to
+  DOWN/UP, so it is now `((param_b & 7) % 6)`. The 1.21.2-only
+  Orientation plumbing needs no port: the Rust oriented neighbour
+  calls return None (unoriented 1.21.1 form) while redstone experiments
+  are off. Defect item 27 (moving-piston tick Orientation form) was
+  not touched; it is queued separately.
+- **134 Lightning — ported.** Pig.thunderHit and LightningBolt
+  (1.21.1): the pig conversion was missing four things vanilla
+  copies — the converted zombified piglin now keeps the pig's NoAI,
+  custom name and head pitch, and always carries a golden sword in its
+  main hand (1.21.1 sets it unconditionally; 1.21.2's convertTo only
+  gives it when the hand is empty). The lightning damage itself now
+  uses the lightning_bolt damage type instead of Generic, so armour
+  reduces it as in vanilla, and a struck lightning rod now updates its
+  neighbours unconditionally — the old code gated that on
+  redstone_experiments, a feature flag 1.21.1 does not have. The
+  CHANNELED_LIGHTNING victims list now holds every living entity the
+  bolt hit this tick (players, boats, minecarts, experience orbs,
+  dropped items), not just mobs, matching tick's getEntities list.
+  Verified and left alone: tick (identical between versions, including
+  the per-tick re-hit of entities still in the box), spawnFire's body,
+  clearCopper's walks, and the witch conversion, which already matched
+  1.21.1. Not vanilla: bolt_fire still gates on the Horizon gamerule
+  fire_spread_radius_around_player (default 128), and doFireTick is
+  not modelled in the Rust game at all — both queued as follow-ups
+  (defect items 51 and 52; 53 is the villager releaseAllPois gap, 54
+  the LightningStrikeTrigger viewers gap).
+- **135 Camel — ported.** The 1.21.1-vs-1.21.2 diff for the camel is
+  dominated by the render-state refactor on the model side and three
+  signature-only reshapes on the entity side, but the Rust code had
+  followed the 26.3 base's form for baby camels. In 1.21.1 there is no
+  BABY_STANDING_DIMENSIONS: a baby camel's box is the type's box
+  scaled by getAgeScale (0.45), 0.765 wide and 1.06875 tall standing,
+  and the sitting box is SITTING_DIMENSIONS scaled the same way, 0.765
+  wide, 0.42525 tall, eyes at 0.38025. The rider's seat is not scaled
+  by age either — getPassengerRidingPosition passes 1.0 as the scale,
+  so a baby's rider sits half a block ahead just like an adult's, and
+  only the box makes the seat lower — while a lead uses getAgeScale
+  (0.45), so the seat's rest height is height minus 0.375 times the
+  scale. The fix stays in camel.rs: the baby dims, the 0.375 * scale
+  anchor offset, the 1.0 passenger scale and the 0.45 leash scale, plus
+  the saddle, bridle and reins visibility that toggleInvisibleParts
+  gives a camel (saddle and bridle on a saddled camel, reins only
+  while something rides it), the dash ending in lava or while riding
+  as well as on the ground or in water, and a refusing camel keeping
+  its horizontal motion in the air, as travel() does. Deliberately not
+  mirrored: 1.21.2's EntityModel<CamelRenderState> form, the
+  MobSpawnType to EntitySpawnReason rename and the ServerLevel
+  parameters on customServerAiStep and actuallyHurt, and 1.21.2's baby
+  3.0 factor in updateWalkAnimation. Still owed outside this file
+  (defect items 44–49): the species baby box, which still feeds the
+  live mob a 26.3-form height; the dash's block-speed factor and jump
+  power, which need a world plumbed to the call; a hurt camel standing
+  up; the tickRidden in-transition check; the saddle layer in
+  render.rs, which 1.21.1 does not have; and a check that the
+  camel_baby model carries the 0.45 scale and 1.834375 lift from
+  renderToBuffer.
 ## Rank 3, group 4: items 478-497 (20 of 163)
 
 Method: per-class `javap` (`-p`, `-c` where a
@@ -5641,11 +5744,12 @@ load-bearing jar claims with fresh `javap`, and
 committed. Six ported, fourteen no-change; this
 group closes 20 items. Branch based on main
 `c63bd37d`; batch 24 merged (`f88fb4b5`) and batch
-25 was claimed while this group ran — the move
-touches no `commons/` files and none of this
+25 merged (`8de25cb8`) while this group ran — the
+moves touch no `commons/` files and none of this
 group's files, and the rank-3 ledger was unchanged
 (58 entries, 419-477); PORT-NOTES was re-synced
-from main (batch 24's section taken wholesale).
+from main (batches 24 and 25's sections taken
+wholesale).
 Verdicts and evidence live in
 `versions/1.21.1/rank3-progress.json`. Coordinator
 spot-verified: 494's early return (`tickCount < 2`
@@ -5655,10 +5759,10 @@ then `distanceToSqr < 12.25d`) in the 1.21.1
 1.21.1 `TntRenderer` vs 1.21.2's float
 `fuseRemainingInTicks`; 483's `getHoverName`
 (CUSTOM_NAME, else ITEM_NAME, else `getName`) in
-the 1.21.1 `ItemStack`. Batch 25 (items 131-135)
-is in flight under GodMode1's agent; once this
-group (+20) merges, 1.21.1 is 208/633 and rank 3
-is 78/163.
+the 1.21.1 `ItemStack`. Batch 25 merged (`8de25cb8`) while this group ran
+(the pin on main still reads 188/633 pending its
+docs sync); once this group (+20) merges, 1.21.1
+is 213/633 and rank 3 is 78/163.
 
 - **478 Spectator menu — ported.** The jar diff is
   only the `renderIcon(GuiGraphics, float, int)`
