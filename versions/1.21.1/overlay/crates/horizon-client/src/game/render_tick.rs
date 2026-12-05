@@ -162,6 +162,7 @@ impl Game<'_> {
                 .boss_overlay
                 .darken_amount(self.clock.fraction() as f32),
             boss_world_fog: self.boss_overlay.should_create_world_fog(),
+            foggy: self.dim == Dim::Nether,
             spectator: self.spectator(),
             fire_resistance: self.potions.effects.get("fire_resistance").is_some()
                 || self.settings.extras.pvp.tweaks.clear_lava,

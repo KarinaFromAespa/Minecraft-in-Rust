@@ -1,4 +1,4 @@
-//! `/recipe`, `/damage`, `/rotate`, `/swing`, `/playsound`, `/stopsound`,
+//! `/recipe`, `/damage`, `/swing`, `/playsound`, `/stopsound`,
 //! `/particle`, `/attribute`, `/ride` and `/spreadplayers`.
 use super::{Arg, Context, Game, R, Target, err, wrap_degrees};
 use horizon_client::{
@@ -48,7 +48,10 @@ fn java_double_text(v: f64) -> Text {
 impl Game<'_> {
     // ---- /recipe -----------------------------------------------------------
 
-    /// Non-special recipes, as resolved by `ResourceKeyArgument.getRecipe` and `/recipe *`.
+    /// Non-special recipes: what `/recipe *` effectively gives, after
+    /// `ServerRecipeBook.addRecipes` skips special ones. A single recipe is
+    /// resolved by `ResourceLocationArgument.getRecipe` in 1.21.1 (the
+    /// `ResourceKeyArgument.getRecipe` form is 1.21.2).
     pub(super) fn learnable_recipes(&self) -> Vec<String> {
         let index = &self.stations().recipe_index;
         index
@@ -62,7 +65,12 @@ impl Game<'_> {
         let give = id == "recipe.give";
         let recipes: Vec<String> = match ctx.get("recipe") {
             Some(Arg::Resource(r)) => {
-                if !self.learnable_recipes().contains(r) {
+                // `ResourceLocationArgument.getRecipe` resolves any recipe
+                // the manager knows, special ones included: only an unknown
+                // id is `recipe.notFound`. A special id reaches the book,
+                // which skips it, so the give/take fails with
+                // `commands.recipe.{verb}.failed` instead.
+                if !self.stations().recipe_index.contains(r) {
                     return Err(err("recipe.notFound", &[r]));
                 }
                 vec![r.clone()]
@@ -506,62 +514,8 @@ impl Game<'_> {
         hurt
     }
 
-    // ---- /rotate and /swing -----------------------------------------------------------
+    // ---- /swing ----------------------------------------------------------------
 
-    pub(super) fn cmd_rotate(&mut self, ctx: &Context) -> R<i32> {
-        let targets = super::without_knots(self.entities(ctx, "target", false)?)?;
-        let Some(t) = targets.first().copied() else {
-            return Ok(0);
-        };
-        let Some(pos) = self.target_position(t) else {
-            return Ok(0);
-        };
-        let current = self.target_rotation(t);
-        let mut look_at_target = None;
-        let rot = if let Some(Arg::Coords(c)) = ctx.get("rotation") {
-            // Relative parts are offsets from the entity's own rotation.
-            c.rotation(current)
-        } else {
-            let mut faced_entity = None;
-            let to = if ctx.has("entity") {
-                let faced = self.entities(ctx, "facingEntity", false)?;
-                let Some(f) = faced.first().copied() else {
-                    return Ok(0);
-                };
-                let mut p = self.target_position(f).unwrap_or(pos);
-                let eyes = matches!(ctx.get("facingAnchor"), Some(Arg::Anchor(true)));
-                if eyes {
-                    p[1] += self.target_eye_height(f);
-                }
-                faced_entity = Some((f, eyes));
-                p
-            } else {
-                self.position_arg(ctx, "facingLocation").unwrap_or(pos)
-            };
-            // LookAt.perform: Entity.lookAt from the source's anchor (the
-            // feet, unless `anchored eyes`).
-            let anchored_eyes = self.command_source.is_some_and(|s| s.eyes);
-            let eye = if anchored_eyes {
-                self.target_eye_height(t)
-            } else {
-                0.0
-            };
-            let from = [pos[0], pos[1] + eye, pos[2]];
-            look_at_target = Some((anchored_eyes, to, faced_entity));
-            look_at(from, to)
-        };
-        // RotateCommand: Entity.forceSetRotation, not a teleport.
-        self.set_rotation(t, rot);
-        if let Some((eyes, to, entity)) = look_at_target {
-            self.send_player_look_at(t, eyes, to, entity);
-        }
-        if t == Target::Player {
-            self.pitch = rot[1].clamp(-90.0, 90.0);
-        }
-        let name = self.target_name(t);
-        self.feedback(Text::translate("commands.rotate.success", &[name]));
-        Ok(1)
-    }
     pub(super) fn cmd_swing(&mut self, ctx: &Context) -> R<i32> {
         let targets = if ctx.get("targets").is_some() {
             self.entities(ctx, "targets", false)?
@@ -923,7 +877,7 @@ impl Game<'_> {
                 C::LevelParticles(play::LevelParticles {
                     particle,
                     override_limiter: force,
-                                pos,
+                    pos,
                     dist: delta.map(|d| d as f32),
                     max_speed: [speed; 3],
                     count: count.max(0),
@@ -2124,27 +2078,27 @@ impl Game<'_> {
         }
         max_y + 1
     }
-    /// `SpreadPlayersCommand.Position.isSafe`.
+    /// `SpreadPlayersCommand.Position.isSafe` (1.21.1): the ground block is
+    /// not liquid and not fire (`BlockTags.FIRE`). 1.21.1 has no
+    /// `entities_can_teleport_to` tag (it is a later version's form), so a
+    /// tag check makes every position unsafe and `/spreadplayers` can never
+    /// succeed.
     fn spread_safe(&self, p: [f64; 2], max_y: i32) -> bool {
         let y = self.spread_spawn_y(p, max_y) - 1;
         let (x, z) = (p[0].floor() as i32, p[1].floor() as i32);
         let name = self.res.facts().get(self.world.block(x, y, z)).name.clone();
         let liquid = matches!(&*name, "minecraft:water" | "minecraft:lava");
-        let teleportable = self
+        let fire = self
             .res
             .items()
             .block_tags
-            .get("entities_can_teleport_to")
-            .or_else(|| {
-                self.res
-                    .items()
-                    .block_tags
-                    .get("minecraft:entities_can_teleport_to")
-            })
+            .get("fire")
+            .or_else(|| self.res.items().block_tags.get("minecraft:fire"))
             .is_some_and(|set| {
                 set.contains(&*name) || set.contains(name.trim_start_matches("minecraft:"))
-            });
-        y < max_y && !liquid && teleportable
+            })
+            || matches!(&*name, "minecraft:fire" | "minecraft:soul_fire");
+        y < max_y && !liquid && !fire
     }
 }
 

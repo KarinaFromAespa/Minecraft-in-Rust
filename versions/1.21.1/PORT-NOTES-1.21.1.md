@@ -3997,3 +3997,320 @@ rebased tree confirms the same 5 errors only, 0 warnings, and
 `rustfmt --check` clean on all 5 touched leaf files. The earlier run
 47338357782 on `b5c1b62a` is superseded and does not stand on the
 new main.
+
+## Rank 3, group 1: items 418–437 (18 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. The
+coordinator spot-verified the load-bearing jar claim
+of every item with fresh `javap` and re-assembled
+1.21.1 from the branch to verify each ported item's
+extraction (assembled files byte-identical to the
+workers' trees). Six ported, twelve no-change;
+rank 3 is 18/163, total 123/633. Items 418 and 427
+are Realms — deferred by the owner, never worked.
+This branch is based on `d756430f` (the E6 wave-4
+merge); the ledger and PORT-NOTES were re-synced
+from main after batch 19 merged (commit `a707673a`:
+rank-2 entries 101–105 + section 19). Verdicts and
+evidence live in `versions/1.21.1/rank3-progress.json`.
+
+Two branch-hygiene notes. First, the 1.21.1 tree
+did not compile on current main: the 1.21.1-overlay
+`bonemeal.rs` (batch 17, item 93) still called
+`bone_meal_features`, removed by wave 2 and fixed
+only in the 1.21.2/1.21.3/1.21.4 copies by wave-4
+`c914549c`. Fixed here as a one-line rename to
+`flower_features` (commit `121e467a`); every
+worker's cargo check had been blocked on it.
+Second, the item-419 worker was killed by a
+restart drain mid-port; it was respawned into the
+same worktree and recovered its 366-line partial
+diff by diffing against pristine. Third, the
+forced cargo check caught two more pre-existing
+breakages the branch had to fix to compile at
+all: the item-420 port itself did not compile
+(`numbers()` built `Result<f32, &str>` where
+`Result<f32, String>` was needed; two unused
+`vs_block`/`fs_block` bindings — fixed in
+commit `ed71fe2b`), and the 1.21.1-overlay
+`aquatic.rs` (batch 18, item 97) registered
+two `FollowPlayerRidden` goals for the dolphin
+— a 26.x goal that does not exist in 1.21.1
+(`FollowPlayerRiddenEntityGoal` is class-not-
+found in the jar; 1.21.1 has one priority-8
+`FollowBoatGoal`). Replaced with the single
+`FollowBoat::new()` the 1.21.6-overlay
+`dolphin.rs` already provides (commit
+`5997b441`). Fourth, the game lib
+(`horizon-client`) still carries 39
+pre-existing compile errors in files this
+branch does not touch (missing
+`ServerOptions`/`DebugCharts`/`Chat` members
+and the like) — verified identical on main
+(14 of the 15 error files byte-identical;
+`remote.rs` differs only in batch 19's
+walk-animation block, the error site
+identical). The branch fixes the two errors
+that blocked `horizon-world` and
+`horizon-client-lib`; the game-lib errors are
+a separate test-health job for the line, not
+this group. CI record (crate-tests, Dec 4):
+branch run 47350305464 on head 6a954f13
+concluded failure; main baseline run
+47350312355 on main head 43547d04 also
+concluded failure — but main's 1.21.1 cannot
+compile `horizon-world` at all (the bonemeal
+E0599 this branch fixes), so zero tests
+execute there and all 7 crates fail. The
+comparison is therefore against the last run
+where 1.21.1's tests actually executed, the
+wave-4 baseline 47299953508: protocol PASS
+both, items PASS both, client-core PASS both;
+world 10 failed, IDENTICAL both; render 3
+failed, IDENTICAL both; client FAIL both
+(lib compile — the branch's error set is the
+baseline's minus `set_age_locked_data`, which
+exists in the current tree again); client-lib
+22 failed vs 23 (one fixed:
+`save::tests::old_chunks_are_found_in_the_
+saved_records_and_old_poi_upgrade`), ZERO
+new failures. The failing set is a strict
+subset (35 vs 36), so the branch is CI-green
+by the subset criterion. New tests executed
+and passing: 420 post_chain (13), 424
+illusioner (5), 425 fog (incl. the 3 new
+swamp/rain/void-darkness tests). Not executed
+(the game lib's pre-existing compile failure,
+same on main): 419's 2 dispenser tests, 431's
+1 mace test; 434's change is a removal of 3
+`/rotate` cases, compile-verified
+transitively (horizon-command compiles as a
+dependency of horizon-client-lib).
+
+Rebase re-verification (continuation r3g1cont, Dec 5): rebased onto
+main `29951747` as `5d1e0515` (18 commits; the two compile-fix commits
+`121e467a`/`5997b441` dropped as already on main via `267ee475`; the
+stale re-sync commit `a707673a` dropped as empty — its content is
+superseded by main; ledger 101–115 + sections 19–21 taken from main,
+group-1 section appended after batch 21). Run **47503670215** on the exact
+head `5d1e0515`: completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets proven identical to
+the fresh main-baseline run 47503674763 on `fc4649d8`: 14 = 14, zero
+new, zero fixed** (extracted from `--log-failed` and diffed by the
+continuation coordinator). Per-suite: world 474 passed (baseline 474),
+render 2056 passed (baseline 2052, +4: 3 fog + 1 post_chain tests new
+on this branch, all `ok` on CI); protocol 426, items 124, core 82
+identical. The horizon-client-lib suite does not compile in either run
+(same 5 pre-existing errors: E0432 `ClimbDangerPowderSnow` import;
+E0599 `DamageFire`, `DangerFire`, `DangerPowderSnow` PathType
+variants — in `hostile.rs`/`data.rs`/`sniffer.rs`/`strider.rs`,
+files this group never touches), and the horizon-client suite is
+blocked on the same dependency failure, so 419's 2 dispenser tests
+and 431's mace test still do not execute. Local forced `cargo check`
+on the rebased tree: render/command/world lib + lib-test 0 errors 0
+warnings; client-lib the same 5 errors only; the game lib blocked by
+the same dependency failure; `rustfmt --check` clean on all 10 touched
+leaf files. (`/tmp` was 100% full — a 512M `write-test-1g` scratch
+file — and blocked the hidapi build script; deleted, `TMPDIR`
+redirected to the workspace for the re-run.) The earlier run
+47350305464 on `6a954f13` is superseded and does not stand on the
+new main.
+
+Ported (6):
+
+- 419 dispenser — no `equippable` component in
+1.21.1 (`DataComponents.EQUIPPABLE`,
+`EquipmentDispenseItemBehavior`,
+`MinecartDispenseItemBehavior` all absent from the
+1.21.1 jars). New `dispenser_equip_slot` fallback
+(armour by suffix, elytra chest, shield offhand,
+saddle saddle, heads head, wolf armour body);
+heads via `dispense_head` (`$11`,
+`ArmorItem.dispenseArmor`); wool carpets onto
+llamas via `$4`; saddle got its own `$3`
+behaviour (`Saddleable` only, FAIL keeps the
+saddle, pig/strider sound at 0.5, horses/camels
+none); spawn-egg null-spawn consumes the egg +
+`ENTITY_PLACE`; shears leash step removed
+(`shear_off_leashes` deleted). Two pinning tests.
+- 420 post_chain — the tree's file was 26.x-form,
+matching neither version (`post_effect/*.json`,
+0 such entries in the 1.21.1 jar). Ported to the
+1.21.1 `shaders/post/*.json` schema
+(`PostChain.load`/`parseTargetNode`/`parsePassNode`/
+`parseUniformNode`, `Program` over
+`shaders/program/*.json`, `merged_uniforms`,
+`:depth` aux, stand-ins re-keyed); tests embed
+verbatim jar JSONs. 2,493 → 3,006 lines.
+- 424 illusioner — 1.21.1 has no goal at
+priority 3: `AvoidEntityGoal<>(Creaking.class,
+8.0F, 1.0, 1.2)` is a 1.21.2 addition. Removed
+from `register()`; pinning test added.
+- 425 fog — the file implemented the 26.3
+attribute form. Ported to 1.21.1: new
+`FogInputs.foggy` (Nether always foggy —
+`NetherEffects.isFoggyAt` is `iconst_1`;
+Overworld/End never), rain no longer moves fog;
+water end ×0.85 for
+`#minecraft:has_closer_water_fog` (swamp,
+mangrove swamp) + clamp to render distance;
+void darkness now replaces instead of max.
+3 tests updated + 3 added.
+- 431 mace — 1.21.2 adds the mace damage
+source; 1.21.1 has none (`Item.getDamageSource`,
+`DamageSources.mace`, `DamageTypes.MACE_SMASH`,
+`death.attack.mace_smash` keys all absent).
+`attack_source()` now always `Damage::player`;
+smash bonus damage type is
+`minecraft:player_attack`.
+- 434 world_cmds — `/rotate` removed
+(`RotateCommand` class-not-found in 1.21.1,
+present in 1.21.2: `cmd_rotate`, dispatch arm,
+tree node, 3 parse cases + 2 test cases);
+`/spreadplayers` `isSafe` rewritten to
+`!liquid && !is(BlockTags.FIRE)` (the Rust code
+required the `entities_can_teleport_to` tag,
+absent from both jars, so it was always false);
+`/recipe` single-id check is now existence in
+the full recipe index, so a known special id
+fails with `commands.recipe.{verb}.failed`
+instead of `recipe.notFound`.
+
+No-change (12):
+
+- 421 chunk_io — toast visibility rule
+identical, only relocated (`render()` returns
+Visibility in 1.21.1 vs `update()` + void
+`render()` in 1.21.2); keys/times/server flow
+identical.
+- 422 shadows — the 75 "methods changed" are
+the 1.21.2 render-state refactor; every shadow
+radius identical (Strider/Villager baby ×0.5,
+Turtle baby ×0.83, Giant 0.5×6.0=3.0).
+- 423 beehives — `BeehiveBlock` methods
+identical modulo renames. But see the two
+1.21.2 leaks below.
+- 426 brush — `BrushableBlockEntity` gains
+`ServerLevel`/`ItemStack` params in 1.21.2
+(same bodies); the archaeology loot tables are
+byte-identical between versions.
+- 428 paintings — `PaintingRenderer` 1.21.2-only
+render-state refactor (per-cell loop identical);
+`PaintingVariant` gains title/author in 1.21.2
+(1.21.1 record is width/height/assetId only).
+- 429 resident — `SectionOcclusionGraph`
+`isInViewDistance` delegates to
+`ChunkTrackingView.isWithinDistance`
+(instruction-identical); `onSectionCompiled` vs
+`schedulePropagationFrom` byte-identical rename.
+- 430 decorated_pot — 13 methods all 1.21.2
+API refactors (`HORIZONTAL_FACING` retype,
+`updateShape` signature, `useItemOn`
+return-type rename, `LootContextParam`→
+`ContextKey`, `isClientSide`→`instanceof
+ServerLevel`).
+- 432 using_item — `Instrument` record int
+ticks vs float seconds + description;
+bootstrap 140 ticks / 256.0f / sounds 0–7
+verified; pinning tests exist.
+- 433 mineshaft — 5 methods all
+renames/equivalents (`createChest`,
+`postProcess` rail-floor check, `fillColumnDown`,
+`fillPillarDownOrChainUp`, `placeSupport`).
+- 435 respawn_anchor — reclassified no-change
+by the coordinator from the worker's "ported":
+only 3 methods differ (constant renames,
+identical behaviour). The worker's proposed
+2-line doc fix was NOT applied:
+`respawn_anchor.rs` is a commons file with no
+overlay in any version; a full-file 1.21.1
+overlay copy for 2 doc lines would drift from
+commons.
+- 436 falling_block — AnvilBlock `FACING`
+retype, `useWithoutItem` Success-type change,
+`BrushableBlock` renames, codec typo fix; Rust
+anvil wear/damage/impact match.
+- 437 sign_edit — sign field private→protected,
+`renderSignBackground` param drop, `flush()`
+additions, caret-fill value identical.
+
+Carried flags (found, out of scope, not fixed):
+
+- 423: TWO REAL 1.21.2 leaks in the 1.21.1
+tree. (1) `BeehiveBlock.onExplosionHit` is
+1.21.2-only but the tree implements it at
+`game/explosion.rs:1142-1144` (a hive destroyed
+by explosion wrongly angers bees). (2)
+`BeehiveBlock.appendHoverText` is 1.21.2-only
+but the tree implements it at
+`item_tooltip.rs:521/595` (bees/honey lines;
+the lang keys are absent from 1.21.1
+`en_us.json`). Both belong to other items
+(explosion, tooltip).
+- 424: `register_evoker` in `mobs/illager.rs`
+still registers `avoid_creaking(0.6, 1.0)` at
+priority 3 — verified 1.21.2-only (0 Creaking
+refs in 1.21.1 Evoker, 1 in 1.21.2).
+Pillager/vindicator are already correct.
+`Species::Creaking` still exists in the 1.21.1
+tree although the Creaking is a 1.21.2 mob
+(template-level question). The illusioner's
+held item shows even when idle (no
+per-species render gating).
+- 419: spawn-egg exception path — vanilla `$1`
+catches `Exception` from `EntityType.spawn` and
+returns `ItemStack.EMPTY` (whole stack gone);
+Rust only handles the null-return case.
+- 420: `entity_outline`/`transparency` chains
+cannot load in 1.21.1 (no WGSL stand-ins);
+chain `Time` not fed per-frame (harmless);
+`gfx/entity_outline.rs:304` still cites the
+1.21.2 `post_effect` path.
+- 425: `gfx.rs` fallback still feeds attribute
+values (0, 1024) when `frame.fog` is `None`;
+`FogData` has no sky-fog start; rain-fog state
+still tracked but unread.
+- 426: `save.rs` decodes a Brushable `item`
+only when `LootTable` is absent; vanilla
+1.21.1 `loadAdditional` reads it
+unconditionally (crafted-NBT only; shared save
+code).
+- 428: `painting_geometry` is a single-quad
+simplification of vanilla's per-cell renderer;
+painting tooltip misses title/author lines in
+1.21.1; dead `of_stack` /
+`minecraft:painting/variant` branch can never
+fire in 1.21.1.
+- 429: `occlusion.rs` `Graph::seed_outside`
+deliberately seeds the whole box vs vanilla's
+in-view-distance-only seeding.
+- 431: `mace_smash_self` omits the
+`isIgnoringFallDamageFromCurrentImpulse` guard
+both versions have; `/damage` still accepts
+the `mace_smash` name in `world_cmds.rs`
+although the type does not exist in 1.21.1.
+- 434: `/swing` is not vanilla in EITHER
+version (`SwingCommand` absent from both jars)
+yet the tree has `cmd_swing` + swing node with
+later-version animation args;
+`entities_can_teleport_to` refs remain in
+`consume.rs` and `mobs/enderman.rs`.
+- 435: already-set spawn point — vanilla
+`useWithoutItem` returns CONSUME (no swing)
+when the anchor is already the player's
+respawn point, but shared level code
+(`horizon-world` `level/interact.rs`) returns
+Success unconditionally.
+- 437: `use_sign_empty_hand` lacks the
+`otherPlayerIsEditingSign` + `hasEditableText`
+preconditions (byte-identical in both versions
+— pre-existing template gap).
+- 421: Rust stores no chunk-IO crash report
+(`storeChunkIoError`); Rust log line format
+differs from slf4j (documented deviation);
+Rust toast stack is shaped like 1.21.2's
+`ToastManager`/`update` split
+(behaviourally equivalent).

@@ -1283,7 +1283,6 @@ impl Game<'_> {
             }
             "recipe.give" | "recipe.take" => self.cmd_recipe(id, ctx),
             "damage" => self.cmd_damage(ctx),
-            "rotate" => self.cmd_rotate(ctx),
             "swing" => self.cmd_swing(ctx),
             "playsound" => self.cmd_playsound(ctx),
             "stopsound" => self.cmd_stopsound(ctx),
@@ -4703,7 +4702,6 @@ mod teleport_pitch_tests {
         game.build_registries();
         game.set_allow_commands(true);
         for (command, expected) in [
-            ("rotate @e[type=minecraft:zombie,limit=1] 0 360", 90.0),
             ("tp @e[type=minecraft:zombie,limit=1] 0 0 0 0 360", 0.0),
             ("tp @e[type=minecraft:zombie,limit=1] 0 0 0 0 270", -90.0),
         ] {
@@ -4748,12 +4746,6 @@ mod teleport_pitch_tests {
         );
 
         let overflow = "9".repeat(400);
-        for (pitch, expected) in [(overflow.clone(), 90.0), (format!("-{overflow}"), -90.0)] {
-            assert!(game.run_command(&format!(
-                "rotate @e[type=minecraft:zombie,limit=1] 0 {pitch}"
-            )));
-            assert_eq!(game.mobs[0].head_pitch, expected);
-        }
         for (yaw, pitch, expected) in [
             ("40", overflow.as_str(), [40.0, 20.0]),
             (overflow.as_str(), "30", [10.0, 30.0]),
