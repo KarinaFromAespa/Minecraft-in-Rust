@@ -678,5 +678,31 @@
    "module": "crates/horizon-client/src/game/level_particles.rs",
    "verdict": "ported"
   }
+,
+  "146": {
+   "evidence": "No-change (jar-verified): LevelChunk 1.21.1 vs 1.21.2 (javap -c -p on the named jars, constant-pool indices and lambda numbers normalized) differs only by the 1.21.2 chunk-save rework — a new LevelChunk.markUnsaved override notifying an UnsavedListener, postProcessGeneration taking a ServerLevel parameter, getTicksForSerialization returning PackedTicks, a mismatched-block-entity warn log and an onSectionEmptinessChanged call in setBlockState — none of which exists in 1.21.1; the block-entity behaviour (updateBlockEntityTicker, setBlockEntity, removeBlockEntity, addAndRegisterBlockEntity, registerAllBlockEntitiesAfterLevelLoad, clearAllBlockEntities, getBlockEntity, promotePendingBlockEntity and the setBlockState block-entity sequence) is byte-identical in both jars, and crates/horizon-client-render/src/block_entities.rs already implements that 1.21.1 behaviour (state_changed as the updateBlockEntityTicker decision, pending-slot promotion, load_chunk registration in chunk-map order), so no change was made.",
+   "module": "crates/horizon-client-render/src/block_entities.rs",
+   "verdict": "no-change"
+  },
+  "147": {
+   "evidence": "No-change (jar-verified): the 1.21.1 client jar's ten changed methods across AccessibilityOptionsScreen (options, init, isMinecartOptionEnabled), KeyBindsScreen (mouseClicked, keyPressed), GameNarrator (updateNarratorStatus), OptionInstanceSliderButton (applyUnsavedValue), SkinCustomizationScreen (lambda$addOptions$0), KeyBindsList (synthetic access$800) and KeyBindsList$KeyEntry (lambda$new$2) are all matched by the Rust options UI — key rebinds and resets save options.txt immediately as 1.21.1's Options.setKey does (not 1.21.2's save-less KeyMapping.setKey), skin-part toggles set the model-parts bitmask in PlayerModelPart order and reach the server through the per-tick ClientInformation resend, the narrator status change speaks \"Narrator : <status>\" with the exact jar toast branches, and slider values are saved on release and on close; the remaining differences are menu chrome (the two inert 1.21.2-only Accessibility toggles, three options placed on the Controls page instead) and two queued defects (delayed sliders apply live instead of 600 ms after the drag, and the missing lastKeySelection/F11-F2 interception in the key routing).",
+   "module": "crates/horizon-client-render/src/options_ui.rs",
+   "verdict": "no-change"
+  },
+  "148": {
+   "evidence": "Ported (jar-verified): BlockAttachedEntity in the 1.21.1 jar (server-game-named.jar) vs 1.21.2 shows tick is a post-increment checkInterval compare to 100 with survives -> discard + dropItem(null), hurt has no mayBuild test anywhere in its chain (Player.attack asks only skipAttackInteraction, which asks only ServerLevel.mayInteract = spawn protection + world border), and there is no ignoreExplosion override (Entity.ignoreExplosion returns false) while 1.21.2 adds the override and hurtServer's mobGriefing gate; cushions.rs now gates a player's cushion attack on mayInteract (spawn protection + world border) instead of may_build, so an adventure-mode player breaks a cushion as in 1.21.1, with two new ignored tests (adventure breaks, spawn-protected stands); tick, ignoreExplosion (blast breaks cushions unconditionally, blast_spares_decorations false) and all un-named methods already matched 1.21.1, and the 1.21.2-only behaviours were not ported.",
+   "module": "crates/horizon-client/src/game/cushions.rs",
+   "verdict": "ported"
+  },
+  "149": {
+   "evidence": "No-change (jar-verified): 1.21.1 rank-2 batch 28 item 149, health.rs — FoodData.tick and SweetBerryBushBlock.entityInside/useItemOn checked against the 1.21.1 named jars with javap -c -p and a normalized 1.21.1-vs-1.2.2 diff: the FoodData tick core (exhaustion, saturation/fast and slow regen, starvation hurt 1.0 with the health>10 / Hard / health>1+Normal gate) and the sweet-berry prick (fox/bee exemption, 0.8/0.75/0.8 slow, server-only, age>0, moved with max(|dx|,|dz|) >= 0.003, sweet_berry_bush 1.0) already match 1.21.1 in the Rust code, and the 1.21.1-only FoodData surface (lastFoodLevel, getLastFoodLevel, getExhaustionLevel, setExhaustion) has no vanilla caller in either 1.21.1 jar, so health.rs needs no edit; two out-of-scope 1.21.1 gaps in the berry-harvest path (drops, swing) are queued separately with jar evidence.",
+   "module": "crates/horizon-client/src/health.rs",
+   "verdict": "no-change"
+  },
+  "150": {
+   "evidence": "Ported (jar-verified): IceBlock.melt emitted a block_destroy game event vanilla 1.21.1 never emits — 1.21.1 melt bytecode is ultraWarm ? removeBlock(pos, false) : setBlockAndUpdate(water) + neighborChanged(pos, water, pos) with no gameEvent call, and 1.21.2 melt differs only in the neighborChanged null-Orientation argument; removed the spurious game_event_state from ice_melt in hooks.rs (rustfmt clean, patch applies cleanly). All other judged methods match 1.21.1: PistonHeadBlock playerWillDestroy (creative + fitting base -> destroyBlock(base, false)), onRemove (fitting base destroyed with drops, same-block guard at call sites), neighborChanged (canSurvive -> forward to base), updateShape (opposite==facing && !canSurvive -> air, shapes.rs), canSurvive (fitting base or moving piston same facing), isFittingBase (sticky->sticky_piston, extended, same facing); FrostedIceBlock onPlace (schedule 60-120), neighborChanged (changed-is-frosted && fewerThan(2) -> melt), tick and slightlyMelt (tick.rs, formula and 20-40 reschedule verified); IceBlock randomTick (block light > 11 - lightBlock -> melt) and playerDestroy (silk-touch tag holds only silk_touch; ultraWarm early return outcome-equivalent); SpongeBlock onPlace / neighborChanged / tryAbsorbWater (wet sponge flags 2, absorb sound 1.0/1.0) and removeWaterBreadthFirstSearch (BFS depth 6, cap 65, visited dedupe, pickup/Liquid/kelp predicate, count > 1). The remaining 1.21.1-vs-1.21.2 differences are signature-only refactors (Orientation, getLightBlock()). One out-of-scope defect recorded below (ice_destroyed_by_player blocks_motion tag read, left unfixed per the 26.1.1/26.1.2 ice-melt-gap owner decision).",
+   "module": "crates/horizon-world/src/level/hooks.rs",
+   "verdict": "ported"
+  }
  }
 }

@@ -355,14 +355,31 @@ impl Game<'_> {
         if !self.before_block(d) || self.mob_hit().is_some_and(|m| m.1 < d) {
             return false;
         }
-        // `Cushion.hurtServer` refuses a player who may not build, so
-        // skipAttackInteraction is false and Player.attack goes on to onAttack.
-        if !self.may_build() {
+        // `BlockAttachedEntity.skipAttackInteraction` asks only
+        // `ServerLevel.mayInteract` — spawn protection and the world border —
+        // and `Player.attack` asks no `mayBuild`: an adventure-mode player
+        // breaks a cushion, as they do a painting. Neither 1.21.1's `hurt`
+        // nor 1.21.2's `hurtServer` refuses a player who may not build.
+        if !self.may_interact(self.cushions[i].pos) {
             self.attack_ticks = 0;
             return true;
         }
         self.break_cushion(i, true);
         true
+    }
+
+    /// `ServerLevel.mayInteract` at `pos`: not spawn-protected for the
+    /// acting player, and inside the world border.
+    fn may_interact(&self, pos: [i32; 3]) -> bool {
+        if self
+            .lan_acting_spawn_protection
+            .is_some_and(|radius| self.spawn_protects(radius, self.dim.id(), pos))
+        {
+            return false;
+        }
+        self.border
+            .geometry()
+            .is_within_bounds(f64::from(pos[0]), f64::from(pos[2]), 0.0)
     }
 
     /// `Cushion.dropItem`: the break sound and particles, then the coloured
@@ -738,5 +755,68 @@ mod tests {
             ..c
         };
         assert!(c.item_stack_with_data().data().is_none());
+    }
+
+    /// A cushion under the crosshair, aimed at from its own bounds, with
+    /// the player standing where the frame tests stand.
+    fn aimed_cushion_game() -> super::super::Game<'static> {
+        use super::super::native_machines::tests::server_game;
+        use horizon_client::motion::PlayerMotion;
+        let mut game = server_game();
+        game.cushions = vec![Cushion {
+            id: 1,
+            position: Vec3::new(0.5, 64.0, 0.5),
+            pos: [0, 64, 0],
+            yaw: 0.0,
+            color: 0,
+            check_interval: 0,
+            custom_name: None,
+        }];
+        game.screen = super::super::Screen::Playing;
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 3.0)).unwrap());
+        let (lo, hi) = game.cushions[0].bounds();
+        let centre: [f64; 3] = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+        let eye = game.eye_position().expect("the player has eyes");
+        let to = [centre[0] - eye[0], centre[1] - eye[1], centre[2] - eye[2]];
+        let horizontal = (to[0] * to[0] + to[2] * to[2]).sqrt();
+        game.yaw = (-to[0]).atan2(to[2]).to_degrees() as f32;
+        game.pitch = (-to[1]).atan2(horizontal).to_degrees() as f32;
+        game.riding = None;
+        game.tick_hit = None;
+        game
+    }
+
+    /// 1.21.1 `Player.attack` asks no `mayBuild`, and
+    /// `BlockAttachedEntity.skipAttackInteraction` asks only
+    /// `ServerLevel.mayInteract`: an adventure-mode player breaks a cushion,
+    /// as they do a painting.
+    #[test]
+    #[ignore = "needs prepared resources (HORIZON_TEST_RESOURCES)"]
+    fn an_adventure_player_breaks_a_cushion() {
+        let mut game = aimed_cushion_game();
+        game.set_mode_id(2);
+        assert!(game.attack_cushion());
+        assert!(
+            game.cushions.is_empty(),
+            "an adventure player breaks a cushion"
+        );
+        assert_eq!(game.dropped.len(), 1, "the cushion drops itself");
+        assert_eq!(&*game.dropped[0].stack.item, "minecraft:white_cushion");
+    }
+
+    /// `ServerLevel.mayInteract` refuses a spawn-protected cushion: the
+    /// attack is swallowed, the cushion stands, the attack is spent.
+    #[test]
+    #[ignore = "needs prepared resources (HORIZON_TEST_RESOURCES)"]
+    fn a_spawn_protected_cushion_stands() {
+        let mut game = aimed_cushion_game();
+        game.level.world_spawn = Some([0, 64, 0]);
+        game.lan_acting_spawn_protection = Some(16);
+        game.set_mode_id(0);
+        game.attack_ticks = 7;
+        assert!(game.attack_cushion());
+        assert_eq!(game.cushions.len(), 1, "the spawn-protected cushion stands");
+        assert_eq!(game.attack_ticks, 0, "the refused hit spends the attack");
+        assert!(game.dropped.is_empty(), "nothing drops");
     }
 }
