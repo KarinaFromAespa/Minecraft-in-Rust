@@ -46,13 +46,22 @@ pub(super) struct Bolt {
     /// the host, `Some(Some(conn))` for a guest.
     pub cause: Option<Option<u32>>,
 }
-/// `Pig.thunderHit`: `SpawnSetup` for mobs converted by lightning, preserving baby state.
+/// `Pig.thunderHit` (1.21.1): `SpawnSetup` for mobs converted by lightning.
+/// The converted zombified piglin is created with `EntityType.create` (no
+/// finalize), keeps the pig's position, yaw and pitch (`moveTo`), `NoAI`,
+/// baby state and custom name, and is persistent. 1.21.2's `convertTo` keeps
+/// the same three and only hands it the golden sword when its hand is empty.
 fn thunder_mob_spawn_setup(m: &horizon_client::mobs::Mob) -> SpawnSetup {
     SpawnSetup {
         baby: m.is_baby(),
         yaw: m.yaw,
         persistent: true,
         skip_finalize: true,
+        no_ai: m.no_ai,
+        custom_name: m.custom_name.clone(),
+        custom_name_text: m.custom_name_text.clone(),
+        name_visible: m.name_visible,
+        pitch: m.head_pitch,
         ..Default::default()
     }
 }
@@ -459,14 +468,17 @@ impl Game<'_> {
                     // is the same block as before, so its placement does not schedule
                     // it, and without this it stayed powered for good.
                     b.schedule_tick(level, ticks, BlockPos::new(p[0], p[1], p[2]), 8);
-                    if level.redstone_experiments {
-                        b.lightning_rod_update_neighbors(
-                            level,
-                            ticks,
-                            BlockPos::new(p[0], p[1], p[2]),
-                            state,
-                        );
-                    }
+                    // `LightningRodBlock.onLightningStrike` (1.21.1):
+                    // `updateNeighbours` runs unconditionally, not only under
+                    // `redstone_experiments` (a flag 1.21.1 does not have).
+                    // The helper carries no orientation when the flag is off,
+                    // so this is the plain `updateNeighborsAt` of 1.21.1.
+                    b.lightning_rod_update_neighbors(
+                        level,
+                        ticks,
+                        BlockPos::new(p[0], p[1], p[2]),
+                        state,
+                    );
                 });
             }
             // Level event 3002 with the rod's axis: sparks along it.
@@ -560,10 +572,12 @@ impl Game<'_> {
     }
     /// `thunderHit` for entities whose box meets the strike box, 3 blocks
     /// around and up to 9 above (`getEntities(this, AABB)` tests boxes, not
-    /// positions). Returns the mobs in that box before the hit, as
-    /// `CHANNELED_LIGHTNING` counts them. Boats, minecarts and experience
-    /// orbs are hit too (`VehicleEntity.hurtServer` adds 5 x 10 > 40 and
-    /// destroys them; an orb has 5 health).
+    /// positions). Returns the living entities in that box before the hit, as
+    /// `CHANNELED_LIGHTNING` counts them: `tick`'s `getEntities` list holds
+    /// every living entity, mobs, players, vehicles, orbs and items alike.
+    /// Boats, minecarts and experience orbs are hit too
+    /// (`VehicleEntity.hurtServer` adds 5 x 10 > 40 and destroys them; an orb
+    /// has 5 health).
     fn thunder_hit(&mut self, b: &mut Bolt) -> Vec<EntityView> {
         let at = b.at;
         let strike = Aabb::new(
@@ -579,7 +593,7 @@ impl Game<'_> {
             ))
         };
         let damage = Damage {
-            kind: DamageKind::Generic,
+            kind: DamageKind::LightningBolt,
             attacker: None,
             from: Some(b.at),
             attacker_species: None,
@@ -679,7 +693,18 @@ impl Game<'_> {
             m.damage(5.0, damage);
         }
         if !events.is_empty() {
+            let spawned_from = self.next_entity;
             let _ = self.handle_mob_events(events);
+            // `Pig.thunderHit` (1.21.1): the converted zombified piglin
+            // always carries a golden sword in its main hand. The conversion
+            // spawns without finalize, so no finalize step equips it.
+            for m in self
+                .mobs
+                .iter_mut()
+                .filter(|m| m.id > spawned_from && m.species() == Species::ZombifiedPiglin)
+            {
+                m.extra.set_main_hand(Some("minecraft:golden_sword".into()));
+            }
         }
         for entity in powered {
             self.native_creeper_power(entity, [at[0], at[1], at[2]]);
@@ -716,34 +741,52 @@ impl Game<'_> {
             left -= 1;
             match h {
                 EntityHandle::Boat(i) => {
+                    struck.push(self.boat_entity(&self.boats[i]));
                     self.hurt_boat(i, 5.0, false);
                 }
-                EntityHandle::Cart(i) => self.hurt_cart(i, 5.0, false, false),
-                EntityHandle::Orb(i) if self.orbs[i].hurt(5.0) => {
-                    self.orbs.remove(i);
+                EntityHandle::Cart(i) => {
+                    struck.push(self.entity_view_of(Target::Cart(self.carts[i].id)));
+                    self.hurt_cart(i, 5.0, false, false);
+                }
+                EntityHandle::Orb(i) => {
+                    struck.push(self.entity_view_of(Target::Orb(self.orbs[i].id)));
+                    if self.orbs[i].hurt(5.0) {
+                        self.orbs.remove(i);
+                    }
                 }
                 _ => {}
             }
         }
         self.native_leaves_flush();
-        // Every player in the box, the server's players too (0.6 x 1.8).
-        let strike_players = move |g: &mut Self| {
-            if let Some(p) = g.player.as_ref().map(|p| p.position)
-                && meets([p.x, p.y, p.z], 0.3, 1.8)
-            {
-                if let Some(p) = g.player.as_mut() {
-                    p.fire_ticks += 1;
-                    if p.fire_ticks == 0
-                        && let Err(error) = p.ignite_for_ticks(160)
-                    {
-                        g.error = Some(error);
-                    }
-                }
-                g.hurt_player_by("minecraft:lightning_bolt", 5.0);
+        // Every player in the box, the server's players too (0.6 x 1.8). A
+        // player it hits joins the `CHANNELED_LIGHTNING` victims, as
+        // `tick`'s `getEntities` list holds every living entity in the box.
+        let strike_players = move |g: &mut Self| -> Option<EntityView> {
+            let p = g.player.as_ref().map(|p| p.position)?;
+            if !meets([p.x, p.y, p.z], 0.3, 1.8) {
+                return None;
             }
+            if let Some(p) = g.player.as_mut() {
+                p.fire_ticks += 1;
+                if p.fire_ticks == 0
+                    && let Err(error) = p.ignite_for_ticks(160)
+                {
+                    g.error = Some(error);
+                }
+            }
+            g.hurt_player_by("minecraft:lightning_bolt", 5.0);
+            // `Entity::isAlive`: a dead player is not in the list.
+            let alive = g.player.as_ref().is_some_and(|p| !p.health.dead_or_dying());
+            alive.then(|| g.player_entity_for("minecraft:channeled_lightning"))
         };
-        strike_players(self);
-        self.each_guest_hit(strike_players);
+        if let Some(v) = strike_players(self) {
+            struck.push(v);
+        }
+        self.each_guest_hit(|g| {
+            if let Some(v) = strike_players(g) {
+                struck.push(v);
+            }
+        });
         // Dropped items burn up (ItemEntity health 5), save fire-resistant ones.
         let mut left = self.thunder_count(strike, ThunderHit::Item);
         for h in self.entity_handles_rev() {
@@ -757,6 +800,7 @@ impl Game<'_> {
             left -= 1;
             let e = &self.dropped[i];
             b.hit_items.push(e.id);
+            struck.push(self.item_entity_view(e));
             if !(e.stack.item.contains("netherite") || (e.age < 20 && b.spared.contains(&e.id))) {
                 self.dropped.remove(i);
             }
@@ -854,7 +898,8 @@ mod tests {
     }
 
     /// `Pig.thunderHit`: striking a pig with lightning converts it to a zombified
-    /// piglin while preserving age (#7510).
+    /// piglin while preserving age (#7510). It also keeps the pig's `NoAI`,
+    /// custom name and head pitch.
     #[test]
     fn a_baby_pig_hit_by_lightning_becomes_a_baby_zombified_piglin() {
         let make_pig = |baby: bool| {
@@ -925,6 +970,26 @@ mod tests {
         assert!(baby_setup.baby);
         assert_eq!(baby_setup.yaw, 45.0);
         assert!(baby_setup.persistent);
+
+        // `Pig.thunderHit` (1.21.1) also copies `NoAI`, the custom name and
+        // the head pitch onto the converted piglin.
+        let mut named_pig = make_pig(false);
+        named_pig.no_ai = true;
+        named_pig.custom_name = Some("Hamlet".into());
+        named_pig.custom_name_text = Some(horizon_client::text::Text::literal("Hamlet"));
+        named_pig.name_visible = true;
+        named_pig.head_pitch = -8.0;
+        let named_setup = thunder_mob_spawn_setup(&named_pig);
+        assert!(named_setup.no_ai);
+        assert_eq!(named_setup.custom_name.as_deref(), Some("Hamlet"));
+        assert!(named_setup.name_visible);
+        assert_eq!(named_setup.pitch, -8.0);
+        let mut piglin = Mob::new(3, adult_pig.kind.clone(), Vec3::ZERO, 0.0);
+        named_setup.apply(&mut piglin);
+        assert!(piglin.no_ai);
+        assert_eq!(piglin.custom_name.as_deref(), Some("Hamlet"));
+        assert!(piglin.name_visible);
+        assert_eq!(piglin.head_pitch, -8.0);
 
         // When setup.baby is true, apply_setup sets m.extra.age = -24000,
         // resulting in a baby mob (is_baby() == true).
