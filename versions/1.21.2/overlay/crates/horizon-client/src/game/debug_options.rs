@@ -549,7 +549,10 @@ mod tests {
     #[test]
     fn rows_put_a_category_before_each_section() {
         let all = rows("");
-        assert_eq!(all.len(), 48);
+        // 45 entries (1.21.1/1.21.2 have no `sound_cache` entry: no
+        // DebugEntrySoundCache class and no "Sound cache" string in either
+        // client jar, verified by javap/unzip Dec 5) + 2 category headings.
+        assert_eq!(all.len(), 47);
         assert!(matches!(all[0], Row::Category(Category::Text)));
         let renderer = all
             .iter()

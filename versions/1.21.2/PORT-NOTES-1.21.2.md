@@ -376,3 +376,54 @@ executable test target failed at compile once the library compiled. The
 window itself). Fixed by deleting the single line — the same removal
 commit 60ef36bb made in `multiline_edit.rs`/`ui.rs`/`screen_draw.rs`.
 The 1.21.7 copy is deferred to the wave-4 collection.
+
+Witch throw velocity (2026-12-04, cross-version defect flagged by
+1.21.1 batch 20): `Witch.performRangedAttack` in the 1.21.2 overlay
+threw at 0.45 at two blocks or less and 0.75 beyond, but vanilla
+1.21.2 throws at 0.75 at any range — javap on the 1.21.2 named
+server jar loads only 0.75f (offset 269) before the shoot call
+(8.0f at 272), no 0.45 anywhere in the method. The overlay now
+throws 0.75 at any range, mirroring the 1.21.1 fix (batch 20,
+item 109), with pinning test
+`a_witch_throws_at_close_range_with_full_velocity` (close-range
+throw speed band above 0.6, which a 0.45 throw cannot reach).
+The 1.21.1 renderer scale 0.9375 was deliberately NOT mirrored:
+1.21.2 dropped the renderer scale, using the `minecraft:scale`
+attribute (default 1.0) instead.
+
+horizon-client-lib would not compile in CI (run 47310620988, 4 errors),
+so no test in the crate ran — including the witch pinning test above.
+All four were chain-composition mismatches in the assembled tree:
+piglin.rs defined baby_dims_tests and hunt_tests twice each
+(byte-identical copies from the E6 wave-3 port of the 1.21.6 overlay;
+the second copies are deleted there, which also fixes the 1.21.3/
+1.21.4/1.21.5/1.21.6 trees that use the same file); ai.rs and
+game/remote.rs call rabbit::base_tick, but the assembled rabbit.rs
+(1.21.6 overlay) defines only post_tick — post_tick is the wrong call,
+it advances the jump counters and is already called at the end of the
+tick, so base_tick is ported back from the 1.21.1/26.3 form into a new
+1.21.2 overlay rabbit.rs, with the IDLE_TIMEOUT clock it drives
+(1.21.2's body_anim::rabbit reads the hop/tilt states); and the
+rabbit test called body_anim::rabbit with 3 args where the 1.21.2
+body_anim takes 5, now called with the hop/tilt states and a HOP curve.
+
+horizon-client (the game crate) would not compile in CI (run 47318602634,
+48 errors), so no game test ran — masked until the client-lib fix let cargo
+reach the game crate. All 48 were chain-composition mismatches in the
+assembled tree, fixed in the 1.21.2 overlay: the integrated server's
+ServerOptions was the 2-field 1.21.6 form while the call sites use the
+9-field form (difficulty, hardcore, port, guest commands), now the commons
+form; the options UI gained the difficulty fields and Difficulty/
+LockDifficulty events (the difficulty button itself is not ported — the
+startup menu no-ops those events, there is no world there); the debug
+charts gained the lightmap toggle; the game dropped its calls to the
+26.x-only IME preedit methods (1.21.x has no preedit overlay); chat
+visibility is read from Game instead of a missing Chat field; the test
+instance boxes take their padding back; the tadpole age lock, the
+player-toggle-entity-age-lock hook (native-hooks.json), the ChatScreen
+abilities argument, the fall-damage impact position, the public ItemStep
+did_move, the raid tick's level random, the 4-arg fullscreen apply, the
+parked levels' random sequences, and the save's wandering trader state
+are all restored from the neighbouring versions' forms. The 1.21.2-only
+`ime_area` field on Game was dead (its only reader went with the preedit
+removal) and is deleted.

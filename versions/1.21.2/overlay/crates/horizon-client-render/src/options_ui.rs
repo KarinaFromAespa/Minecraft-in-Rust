@@ -1511,6 +1511,13 @@ pub enum Event {
     Volume(usize, f32),
     /// The language changed (reload translations).
     Language(String),
+    /// The Main page's difficulty button cycled to this difficulty
+    /// (`OptionsScreen.createDifficultyButton`'s `onValueChange`): send it to
+    /// the integrated server (`ServerboundChangeDifficultyPacket`).
+    Difficulty(u8),
+    /// The difficulty-lock confirm answered yes (`lockCallback`): send the
+    /// lock to the integrated server (`ServerboundLockDifficultyPacket`).
+    LockDifficulty,
     /// The pack selection changed (reload resources).
     Packs(Vec<String>),
     /// Create World's Data Packs screen closed with a new selection.
@@ -1664,6 +1671,18 @@ pub struct OptionsUi {
     pub in_world: bool,
     /// AccessibilityOptionsScreen: the loaded world's experimental feature.
     pub minecart_improvements: bool,
+    /// `OptionsScreen.createOnlineButton`: the world's difficulty (0 peaceful
+    /// .. 3 hard), for the Main page's difficulty button. The game sets it
+    /// when the options open; the button cycles it locally and the server's
+    /// `ChangeDifficulty` broadcast confirms it.
+    pub difficulty: u8,
+    /// `LevelData.isDifficultyLocked`: both difficulty controls inactive.
+    pub difficulty_locked: bool,
+    /// `LevelData.isHardcore`: the difficulty button alone (inactive), no lock.
+    pub hardcore: bool,
+    /// `Minecraft.hasSingleplayerServer`: the difficulty control shows only in
+    /// a singleplayer world; otherwise the Online button.
+    pub singleplayer: bool,
     /// Scroll the selected language into the middle on the next layout.
     center_language: bool,
     /// The output of the renderer the options are drawn for, as of the last draw. It lives
@@ -1753,6 +1772,10 @@ impl Default for OptionsUi {
             pack_reselected: false,
             in_world: false,
             minecart_improvements: false,
+            difficulty: 0,
+            difficulty_locked: false,
+            hardcore: false,
+            singleplayer: false,
             center_language: false,
             output: crate::gfx::EffectiveOutput::NONE,
             graphics: Default::default(),

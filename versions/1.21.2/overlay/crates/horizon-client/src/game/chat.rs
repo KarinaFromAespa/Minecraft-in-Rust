@@ -1205,6 +1205,11 @@ impl Game<'_> {
     pub(super) fn chat_abilities(&self) -> ChatAbilities {
         ChatAbilities::new(ChatVisibility::from_option(self.settings.chat_visibility))
     }
+    /// The Chat option's visibility, as the social screen's chat-allowed
+    /// check reads it (Hidden means not allowed).
+    pub(super) fn chat_visibility(&self) -> ChatVisibility {
+        ChatVisibility::from_option(self.settings.chat_visibility)
+    }
     /// A chat message from the game (ChatComponent.addServerSystemMessage).
     pub(super) fn system_message(&mut self, text: Text) {
         if let Some(capture) = self.chat_capture.as_mut() {

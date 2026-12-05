@@ -8848,9 +8848,10 @@ mod tests {
         )
         .unwrap();
         let mut player = PlayerMotion::new(game.motion, Vec3::new(0.0, 64.0, 0.0)).unwrap();
-        player
-            .impulse
-            .set_ignore_fall_damage(true, Some(player.position));
+        // `set_ignore_fall_damage` takes only the flag: callers set
+        // `impact_position` themselves (`Player.onExplosionHit`).
+        player.impulse.set_ignore_fall_damage(true);
+        player.impulse.impact_position = Some(player.position);
         player.fall_distance = 4.0;
         game.player = Some(player);
         let destination = Vec3::new(0.0, 80.0, 0.0);
