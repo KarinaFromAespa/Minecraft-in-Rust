@@ -7195,3 +7195,5 @@ carries `inactivityFpsLimit` (default "afk"), an
 option vanilla 1.21.1 lacks -- that belongs to the
 `Options` class, a different item (defect queue
 item 30 covers the inactivityFpsLimit finding).
+
+CI: branch run 47554680612 on docs head 7b8aeb4b vs fresh main baseline 47554745105 on 03c91790 (post-batch-29 main) -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets differ by exactly one test -- the new `blackstone_replace_map_matches_vanilla_1_21_1` test, which executes and passes in CI (world 479 vs 478) -- zero lost; all other per-suite passed counts identical (render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. The updated flowers test also executes and passes in CI (`every_flower_maps_to_its_blocks_stew_effect ... ok`). No other new/updated test in this group executes in CI (none live in the client-lib target).
