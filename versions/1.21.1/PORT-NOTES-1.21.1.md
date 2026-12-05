@@ -6213,3 +6213,81 @@ check -p horizon-client-lib --lib --tests` exit 101
 with exactly the 5 pre-existing errors, 0 in this
 group's files; `rustfmt --check` passes on all 8
 touched files.
+
+## Rank 2, batch 26: items 136–140 (5 of 407)
+
+- **136 Fishing — ported (2 fixes).** Item 136 (fishing.rs, rerun vs 1.21.2): ported, two fixes. The 1.21.2
+differences were re-verified against the 1.21.1 jar and none of them is
+1.21.1 behaviour: the hook constructor dropping noCulling, the new
+rod-stack constructor argument, shouldBounceOnWorldBorder, retrieve's
+loot-context type renames, tick gaining applyEffectsFromBlocks (a method
+that does not exist in 1.21.1), and FishingRodItem.use changing its return
+type and hook construction — the Rust code already implements the 1.21.1
+form of all of these. The two real deviations were in the hook's own tick
+and retrieve: a resting hook was wrongly exempt from the -0.03 gravity
+pull vanilla applies whenever the hook is not in water, and reeling in a
+hook more than 32 blocks out still paid out the catch, where vanilla's
+retrieve returns 0 at that point. Both are fixed in commons fishing.rs
+(the file is shared with the 1.21.2 tree, and both fixes are correct for
+1.21.2 as well). Everything else already matches 1.21.1: the cast, the
+lure and luck enchantment math, the catch timers and bite, the retrieve
+loot, XP and damage, the Breeze deflect, and the block-hit rebound. CI is
+the gate. One follow-up is queued for the coordinator: the
+FISHING_ROD_HOOKED advancement trigger currently fires only for hooked
+mobs, while vanilla fires it for any hooked entity.
+
+- **137 Shapes — no-change.** Item 137 (shapes.rs, rerun vs 1.21.2): no-change. All three classes were
+re-verified against the 1.21.1 jar: the 1.21.2 differences are the updateShape
+signature refactor, StairBlock FACING becoming EnumProperty<Direction>,
+WallBlock getPossibleValues returning List, and propagatesSkylightDown losing
+its position parameters — none of which changes behaviour, and the Rust code
+already implements the 1.21.1 form. Stair shape selection, wall side/height
+and post-raise logic (including the wall-cover bitmask against the five
+vanilla test boxes and the fence-gate connection rule), and coral die-tick
+scheduling (60 + nextInt(40) when no water is found) all already match
+1.21.1 exactly, so no edit was needed. CI is the gate.
+
+- **138 Util — ported (1 fix).** Item 138 (extra.rs, Util): /debug function and /jfr filenames now use the local date and
+time, as vanilla 1.21.1 does. The old filename_date_time() converted the epoch seconds with
+a hand-rolled civil-date routine, which yields UTC, so in a non-UTC zone the stamp lagged
+vanilla by the zone offset (and could show the wrong date near local midnight). It now uses
+chrono::Local::now() formatted "%Y-%m-%d_%H.%M.%S", the same form the screenshot naming
+already uses for this vanilla method; the UTC civil() helper is removed. Verified against
+javap of 1.21.1's Util.getFilenameFormattedDateTime (ZonedDateTime.now(), pattern
+"yyyy-MM-dd_HH.mm.ss"); the method is byte-identical in 1.21.2. Util.nonCriticalIoPool was
+verified no-change: it returns the same DOWNLOAD_POOL in both versions, and 1.21.2's
+TracingExecutor wrapping is 1.21.2-only instrumentation that is not mirrored.
+
+- **139 Crossbow — ported (1 fix).** 1.21.1's crossbow is the pre-refactor form: CrossbowItem.use returns an InteractionResultHolder and releaseUsing returns void, ProjectileWeaponItem.shoot creates each projectile, aims it with shootProjectile and adds it with addFreshEntity, and AbstractSkeleton.performRangedAttack shoots the arrow directly and adds it with addFreshEntity. 1.21.2 rewrote all of that around Projectile.spawnProjectile / spawnProjectileUsingShoot and changed use to return InteractionResult, releaseUsing to return boolean, getUseAnimation to return ItemUseAnimation, and MobSpawnType to EntitySpawnReason. None of the 1.21.2 forms were mirrored.
+
+The one real 1.21.1 divergence found was in the volley loop: 1.21.1's shoot hurts the weapon after every projectile and returns as soon as the stack is empty, so a crossbow that breaks mid-volley stops shooting; the Rust shoot_crossbow kept firing the remaining charged projectiles after damage_held had removed the broken bow. The fix breaks out of the loop when the held stack is gone after damage_held (a no-op in creative), with an ignored test pinning a one-durability multishot crossbow to a single arrow. Everything else in the file already matched 1.21.1: the use/shoot/load flow, the 0.2/0.5 charge sounds at volume 0.5, the end-sound pitch 1.0/(nextFloat*0.5+1.0)+0.2, the 10-degree multishot fan (multishot.json's projectile_spread base is 10.0), the shot pitches, the rocket eye offset of 0.15, the 3/1 durability split, and the crossbow-hit sound via fired_from_weapon. Two gaps outside this file are queued for the coordinator: skeleton bow shots lose the ammo's tipped effect in no-mod games (mobs/undead.rs + game/creatures.rs), and the single-effect Arrow model cannot hold both a species effect and a tipped/spectral effect (projectiles.rs).
+
+- **140 Nether mobs — ported (1 fix).** The 1.21.1-vs-1.21.2 diff for the nether mobs is dominated by the
+render-state refactor on the model side and ServerLevel parameters on
+the entity side, and the Rust code already had the 1.21.1 forms right:
+the ghast tentacles (0.2 * sin(age * 0.3 + i) + 0.4), the blaze's three
+rings of rods (-2, +2, +11, radii 9, 7, 5), the attack goal's volley
+(one small fireball per step, spread triangle(xd, 2.297 * sqd), level
+event 1018), and the hurt-by-target alert, which really does call the
+other blazes — vanilla's setAlertOthers with an empty array sets
+alertSameType with an empty ignore list, it does not disable alerting.
+The one thing the Rust code had wrong was the height offset in
+Blaze.customServerAiStep: vanilla keeps allowedHeightOffset as a float,
+so the triangle(0.5, 6.891) result is rounded to float on the store and
+widened back for the target-eye comparison, and the Rust code kept the
+full double. That is fixed in nether.rs, in commons, so it reaches
+every version tree. Deliberately not mirrored: 1.21.2's
+EntityModel<GhastRenderState / LivingEntityRenderState> form, the
+4.5f ghast layer scaling, the ServerLevel parameters on
+customServerAiStep and doHurtTarget, and the new float triangle
+overload. Still owed outside this file: whether the rise's
+hasImpulse = true needs a Rust equivalent for LAN guest velocity sync.
+
+CI record: crate-tests run 47526327941 on the branch head 847ea598 is
+failure-identical to the main baseline run 47526330356 on main 0d35e73e —
+both fail exactly one job (`crate tests 1.21.1 (linux)`), named failing-test
+sets identical, 14 = 14, zero differences either way; per-crate passed counts
+identical (protocol 429, items 124, world 478, client-core 82, render 2057);
+horizon-client and horizon-client-lib fail to compile in both runs with the
+same pre-existing errors (defect items 42/50), so the game tests never ran
+in either run.
