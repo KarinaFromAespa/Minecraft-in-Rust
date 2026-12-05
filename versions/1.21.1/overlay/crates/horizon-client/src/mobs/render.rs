@@ -1334,6 +1334,13 @@ fn species_scale(m: &Mob, alpha: f32) -> glam::Mat4 {
         }
         Species::Slime | Species::MagmaCube => super::cube::scale(m, alpha),
         Species::SulfurCube => super::sulfur_cube::scale(m, alpha),
+        Species::Witch => {
+            // `WitchRenderer.scale` in 1.21.1: 0.9375. 1.21.2 dropped the
+            // renderer scale — the `minecraft:scale` attribute (default
+            // 1.0) is the scale there, applied by `base_transform_at` as
+            // `extra.model_scale`, not here.
+            glam::Mat4::from_scale(glam::Vec3::splat(0.9375))
+        }
         Species::Phantom => {
             // PhantomRenderer.scale: 15% bigger per size, and the model moved
             // down to the box (it is modelled 1.3125 blocks above the feet).
@@ -4123,6 +4130,23 @@ mod random_texture_tests {
             assert!(
                 (length - 1.875).abs() < 1.0e-5,
                 "{axis:?} scales by {length}, not 2 * 0.9375"
+            );
+        }
+    }
+
+    /// `WitchRenderer.scale` in 1.21.1: a witch renders at 0.9375.
+    #[test]
+    fn a_witch_renders_at_0_9375() {
+        use horizon_core::geometry::Vec3;
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.id = "minecraft:witch".into();
+        let m = Mob::new(1, std::sync::Arc::new(kind), Vec3::ZERO, 0.0);
+        let scale = species_scale(&m, 0.5);
+        for axis in [glam::Vec3::X, glam::Vec3::Y, glam::Vec3::Z] {
+            let length = scale.transform_vector3(axis).length();
+            assert!(
+                (length - 0.9375).abs() < 1.0e-5,
+                "{axis:?} scales by {length}, not 0.9375"
             );
         }
     }

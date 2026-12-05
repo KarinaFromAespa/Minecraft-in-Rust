@@ -3630,3 +3630,142 @@ is absent. 8 "ignored, requires prepared vanilla
 resources" markers in the head lib log. Defect suite:
 success on both runs, 11 checks identical (5 fail,
 4 not-covered, 2 pass).
+
+## Rank 2, batch 20: items 106–110 (5 of 407)
+- **106 Leads — ported.** `LeadItem.leashableInArea`
+  is ±7 around the fence in both jars; the port tied
+  via `player_leashed` (±16/32) plus `can_attach_lead`
+  SNAP=12, so a mob 8–12 blocks from a fence was tied
+  in Rust but not vanilla — `use_knot` now selects
+  with `player_leashed_in_area` /
+  `player_led_boats_in_area` and ties via
+  `tie_player_boats_in_area`. `LeadItem.useOn` in
+  1.21.1 returns `sidedSuccess` on a fence even when
+  nothing is tied (1.21.2 returns the bind's PASS);
+  `use_knot` returned false — now returns true for a
+  lead-held fence click. `LeashFenceKnotEntity.interact`
+  in 1.21.1 discards the knot when nothing is tied
+  (the knot's leads drop; creative at once, survival
+  on the next `tickLeash`; `BLOCK_ATTACH` only for a
+  creative drop); the port took the knot's mobs back
+  onto the player's lead (26.3-form, also in the
+  1.21.8 overlay) — now discards, unleashes, drops
+  the leads silently (`Leashable.dropLeash` plays no
+  sound). 4 pinning tests in `knot_identity_tests.rs`
+  (lead click used with no mobs; pig at 8.5 blocks
+  not tied; pig at 5.5 tied; knot click discards,
+  unleashes, drops a lead), fixture-gated (CI must
+  run). Carried flags: the tie sound is lead tied vs
+  vanilla `LEASH_KNOT_PLACE` (pre-existing question
+  in both versions); the take-back is also in the
+  1.21.8 overlay and the 0.45 witch throw in the
+  1.21.2 overlay (cross-version, not this item);
+  `drop_leash` gates the lead drop on
+  alive-or-`entity_drops` while vanilla `dropLeash`
+  drops unconditionally on the server (dead mob tied
+  to a knot).
+- **107 Armadillo — ported.**
+  `Armadillo.customServerAiStep` in 1.21.1 drops 1
+  scute directly (`spawnAtLocation`), sound pitch
+  `(nextFloat-nextFloat)*0.2+1.0`, game event
+  `ENTITY_PLACE`, no loot table, no `doMobLoot` gate;
+  the timer decrements only while alive and not a
+  baby. The port gated on `mob_drops` and rolled
+  `gameplay/armadillo_shed` (a 1.21.2-only table,
+  absent in 1.21.1) so no scute ever dropped — now
+  sheds directly, timer gated on alive && !baby.
+  `Armadillo.brushOffScute` in both versions spawns
+  1 scute directly (no `brush/armadillo` table in
+  either jar; the table is 1.21.9); the port rolled
+  the table in `interact_armadillo` and
+  `dispense_brush` — now drops directly (1.21.8
+  overlay pattern). Feeding: 1.21.1
+  `Armadillo.setInLove`/`ageUp` (forced) play
+  `ARMADILLO_EAT` at 1.0/1.0; the port was silent —
+  `feed_animal` now plays `entity.armadillo.eat` for
+  armadillo (adult and baby), silent mobs excepted.
+  Hurt reduction, spawn rules, state codec no-change
+  (jar-verified). Tests: feeding test extended
+  (adult/baby/silent armadillo, resource-free);
+  shed/brush are Game-level (fixture-gated, CI must
+  run). Carried flags: none outside this item.
+- **108 Spawn selection — no-change.**
+  Jar-verified: the port already implements the
+  1.21.2 split (`can_spawn_global`/`can_spawn_local`,
+  `filtered_categories`, `spawn_for_chunk` on
+  pre-filtered categories) and it is behaviourally
+  identical to 1.21.1 — `LocalMobCapCalculator.canSpawn`
+  is true iff any near player is under the cap (false
+  with no players near); the global cap is `counts <
+  max*spawnableChunks/289`; both checks are pure reads
+  so per-category vs global-first evaluation gives
+  identical spawn sets and RNG draws.
+  `getMobForSpawn`, `spawnMobsForChunkGeneration`
+  (weighted pick, count sample, 4 attempts),
+  `isValidPositionForMob`, `top_non_colliding` all
+  match 1.21.1; the 1.21.1–1.21.2 diffs are
+  `MobSpawnType`→`EntitySpawnReason` and
+  `getMinBuildHeight`→`getMinY` renames only.
+  `PathfinderMob.checkSpawnRules` signature-only;
+  `NearestHealableRaiderTargetGoal` predicate matches;
+  `StringRepresentable$EnumCodec.byName(String,
+  Supplier)` is 1.21.2-only and the port already
+  defaults unknown names to IDLE. Carried flags: the
+  port omits vanilla's `spawnFriendlies` gate
+  (`spawn-animals` server property) — unobservable
+  on an integrated server (defaults true), not
+  plumbed.
+- **109 Witch — ported.**
+  `Witch.performRangedAttack` shoots 0.75F with
+  inaccuracy 8.0 at any range in both jars; the port
+  threw 0.45 at two blocks or less — now 0.75 always.
+  Potion selection, direction (`dy + dist*0.2`),
+  throw sound pitch `0.8+nextFloat*0.4` already
+  matched. `WitchRenderer.scale` is 0.9375 in 1.21.1
+  (verified in decompiled source); 1.21.2 dropped
+  the renderer scale (the `minecraft:scale`
+  attribute, default 1.0, is the scale there) — the
+  port rendered witches at 1.0 (1.21.2 form);
+  `species_scale` now has a Witch arm at 0.9375.
+  `WitchModel.setupAnim` numbers, texture, potion
+  layer, HealRaiders goal no-change (jar-verified).
+  2 pinning tests: close-range throw speed band
+  (0.75, resource-gated) and render scale 0.9375
+  (resource-free). Carried flags: the 0.45 throw is
+  also in the 1.21.2 overlay (cross-version, not
+  this item).
+- **110 Flatgen — no-change.** Jar-verified:
+  `FlatLevelSource.getSpawnHeight` = `minY +
+  min(height, layers.size())` matches `spawn_height`
+  exactly. `getBaseHeight`: 1.21.1 starts at
+  `min(size, getMaxBuildHeight())-1`, 1.21.2 at
+  `min(size-1, getMaxY())` — identical because
+  `getMinY()` is 0 and `getGenDepth()` 384 in both
+  jars (`maxBuildHeight = maxY+1 = 384`); the port's
+  top-down layer scan matches.
+  `ChunkGenerator.getWritableArea`: 1.21.1 min
+  `getMinBuildHeight()+1` / max
+  `getMaxBuildHeight()-1`, 1.21.2 min `getMinY()+1` /
+  max `getMaxY()` — identical for the same reason.
+  `createBiomes` change is thread-naming only;
+  `applyCarvers` (Carving param dropped) and
+  `WorldDimensionData.create`
+  (RegistryAccess→HolderLookup.Provider, NORMAL
+  preset with fallback) are API-only. The port has
+  no `getWritableArea`/`getBaseHeight` functions —
+  the flat pipeline lives in
+  `from_settings`/`pipeline_settings` and already
+  matches.
+
+CI: crate-tests run 47490258350 on 608485e0 (rebased onto main
+33c1abc9) is completed failure — resolve success, defect suite
+1.21.1 success, `crate tests 1.21.1 (linux)` failure. Failing-test
+sets are proven identical to the fresh main-baseline run 47490261082
+on 33c1abc9, diffed from the saved crate-tests-1.21.1 artifacts:
+14 = 14 (10 horizon-world datafix, 4 horizon-client-render), same
+per-crate passed counts (world 471, render 2051), and the same
+horizon-client-lib compile errors in both runs (E0432
+ClimbDangerPowderSnow import; E0599 DamageFire, DangerFire,
+DangerPowderSnow PathType variants — pre-existing on main, not from
+this batch). The earlier run 47269940147 on c63005e3 (pre-wave-4
+base) is superseded and does not stand on the new main.

@@ -2204,14 +2204,17 @@ fn server_ai_step(
 pub(crate) fn next_scute_time(m: &mut Mob) -> i32 {
     m.random.next_int_bound(20 * 60 * 5).unwrap_or(0) + 20 * 60 * 5
 }
-/// `Armadillo.customServerAiStep`: the scute timer keeps counting down and is
-/// only reset once `shouldDropLoot` (not a baby, `mob_drops` on) lets it shed.
-fn armadillo_server_ai_step(m: &mut Mob, mob_drops: bool, events: &mut Vec<MobEvent>) {
-    if !m.alive() {
+/// `Armadillo.customServerAiStep`: the scute timer counts down only while
+/// the armadillo is alive and not a baby, and on expiry it sheds one scute
+/// outright (`spawnAtLocation(ARMADILLO_SCUTE)`) — 1.21.1 has no
+/// `gameplay/armadillo_shed` loot table and no `shouldDropLoot` gate here
+/// (the table and the gate came in 1.21.2's `dropFromGiftLootTable`).
+fn armadillo_server_ai_step(m: &mut Mob, events: &mut Vec<MobEvent>) {
+    if !m.alive() || m.is_baby() {
         return;
     }
     m.extra.egg_time -= 1;
-    if m.extra.egg_time <= 0 && !m.is_baby() && mob_drops {
+    if m.extra.egg_time <= 0 {
         let pitch = (m.random.next_float() - m.random.next_float()) * 0.2 + 1.0;
         events.push(MobEvent::ShedScute {
             mob: m.id,
@@ -2231,7 +2234,7 @@ fn custom_server_ai_step(m: &mut Mob, cx: &mut Cx) {
         // Armadillo.customServerAiStep: the brain and its activity, then the scute.
         Species::Armadillo => {
             super::armadillo::server_ai_step(m, cx);
-            armadillo_server_ai_step(m, cx.w.mob_drops, cx.events);
+            armadillo_server_ai_step(m, cx.events);
         }
         Species::Sheep => {}
         Species::Zombie
@@ -2596,6 +2599,12 @@ pub fn feed_animal(
         age_up(m, secs, true);
     }
     let mut sound = eating_sound(m, level);
+    if m.species() == Species::Armadillo && !m.silent {
+        // `Armadillo.setInLove` and `Armadillo.ageUp` (forced) both
+        // `makeSound(ARMADILLO_EAT)` at volume 1.0 and pitch 1.0, so an
+        // armadillo is never silent when fed — adult or baby.
+        sound = Some(("entity.armadillo.eat", 1.0, 1.0));
+    }
     if m.species() == Species::Strider && !m.silent {
         let pitch = 1.0 + (m.random.next_float() - m.random.next_float()) * 0.2;
         sound = Some(("entity.strider.eat", 1.0, pitch));
@@ -4657,6 +4666,13 @@ mod feed_tests {
             ("minecraft:frog", None),
             ("minecraft:fox", Some(("entity.fox.eat", 1.0, 1.0))),
             ("minecraft:cat", Some(("entity.cat.eat", 1.0, 1.0))),
+            // `Armadillo.setInLove` and `Armadillo.ageUp` (forced) both
+            // `makeSound(ARMADILLO_EAT)`: an armadillo sounds its food,
+            // adult and baby alike.
+            (
+                "minecraft:armadillo",
+                Some(("entity.armadillo.eat", 1.0, 1.0)),
+            ),
         ] {
             let kind = Arc::new(data.types.get(id).unwrap().clone());
             let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
@@ -4667,6 +4683,25 @@ mod feed_tests {
                 "{id}"
             );
         }
+        // A baby armadillo ages up, forced, and still sounds its food.
+        let kind = Arc::new(data.types.get("minecraft:armadillo").unwrap().clone());
+        let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
+        m.extra.age = -20 * 60 * 5;
+        assert_eq!(
+            feed_animal(&mut m, &mut level, None),
+            Some(Some(("entity.armadillo.eat", 1.0, 1.0))),
+            "baby armadillo"
+        );
+        // A silent armadillo makes no sound.
+        let kind = Arc::new(data.types.get("minecraft:armadillo").unwrap().clone());
+        let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
+        m.extra.age = 0;
+        m.silent = true;
+        assert_eq!(
+            feed_animal(&mut m, &mut level, None),
+            Some(None),
+            "silent armadillo"
+        );
         // Sniffer.mobInteract: SNIFFER_EAT at volume 1, pitch 0.8-1.2.
         let kind = Arc::new(data.types.get("minecraft:sniffer").unwrap().clone());
         let mut m = Mob::new(1, kind, Vec3::new(0.0, 4.0, 0.0), 0.0);
