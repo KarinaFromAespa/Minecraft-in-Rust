@@ -5147,3 +5147,25 @@ on the rebased tree: world/prepare/render lib + lib-test 0 errors 0
 warnings; client-lib the same 5 errors only. The earlier run
 47500659823 on `7032e5a3` is superseded and does not stand on the new
 main.
+
+Second re-verification (continuation r3g2cont, Dec 5): batch 22 merged
+to main (`a0ebd1e4`) while the first re-verification was in flight, so
+the branch was rebased again onto post-batch-22 main `20b82ef9` as
+`320ee9c8` (5 commits; the PORT-NOTES section was re-appended after
+batch 22's section; the ledger is unchanged — batch 22 touched only
+rank2-progress.json). Run **47508334031** on the exact head `320ee9c8`:
+completed, conclusion failure (expected — this line has pre-existing
+failures). **Failing-test sets proven identical to the fresh
+main-baseline run 47508365146 on `20b82ef9`: 14 = 14, zero new, zero
+fixed** (extracted from `--log-failed` and diffed by the continuation
+coordinator), and identical to the round-1 sets. Per-suite: world 477
+passed (baseline 474, +3: the 3 new carver unit tests, all `ok` on CI);
+render 2057 passed (baseline 2056, +1: the new tooltip gradient test,
+`ok` on CI); protocol 426, items 124, core 82 identical. The
+horizon-client-lib suite does not compile in either run (same 5
+pre-existing errors), so the 4 new turtle tests, the fangs test and the
+cauldron test still do not execute. Local forced `cargo check` on the
+re-rebased tree: world/prepare/render lib + lib-test 0 errors 0
+warnings; client-lib the same 5 errors only. The round-1 runs
+47506523810 / 47506552798 are superseded (their baseline predates the
+batch-22 merge) and do not stand on the new main.
