@@ -6183,3 +6183,33 @@ is 213/633 and rank 3 is 78/163.
   icon +8/+5, 16×16 tiles, scissor 234×113,
   centering 117/56, tab sizes/positions/icon
   offsets/sprite names).
+
+CI: crate-tests run 47522261924 on docs head
+`b274df72` (code head `5e4e04fd`) vs fresh main
+baseline 47522305355 on `42f76d3d` — failing sets
+identical 14 = 14 (10 datafix + datapack +
+graphics_ui + 2 packs, all pre-existing, none in
+files this group touches), 0 new, 0 fixed;
+per-suite passed counts identical (world 478,
+render 2057, protocol 426, items 124, core 82).
+Defect suite: success on both runs. The new tests
+in the client lib (`team_square_fades_with_the_menu`,
+`team_without_a_colour_draws_no_square`,
+`incompatible_enchant_names_the_plain_item_not_the_custom_name`,
+`the_tnt_flash_follows_the_integer_fuse`,
+`list_geometry_matches_1_21_1`,
+`a_thrown_item_is_hidden_for_its_first_two_ticks_near_the_camera`,
+`thrown_item_renderer_draws_the_thrown_kinds`) could
+not execute in CI either: horizon-client-lib fails
+to compile on both runs with the same 5 pre-existing
+mobs errors (`ClimbDangerPowderSnow` + 4 `PathType`
+variants) — they type-check in the forced local
+check and must run once the mobs chain break is
+fixed. Local verification on a fresh assembled
+1.21.1 tree: `cargo check -p horizon-world --lib
+--tests` exit 0; `cargo check -p
+horizon-client-render --lib --tests` exit 0; `cargo
+check -p horizon-client-lib --lib --tests` exit 101
+with exactly the 5 pre-existing errors, 0 in this
+group's files; `rustfmt --check` passes on all 8
+touched files.
