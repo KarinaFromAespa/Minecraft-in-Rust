@@ -1011,8 +1011,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The property sets and the stonecutter read a NeoForge shape's items
-    /// too, not an empty slot: UpdateRecipes carries them.
+    /// One stack of a 1.21.1 `UpdateRecipes` packet: its count and item.
+    /// The packet's stacks carry no components, so any added or removed
+    /// component is a failure.
+    fn read_stack(r: &mut Reader) -> (i32, i32) {
+        let count = r.varint().unwrap();
+        let item = r.varint().unwrap();
+        assert_eq!(r.varint().unwrap(), 0, "no added components");
+        assert_eq!(r.varint().unwrap(), 0, "no removed components");
+        (item, count)
+    }
+
+    /// `Ingredient.CONTENTS_STREAM_CODEC`: the stacks' items.
+    fn read_ingredient(r: &mut Reader) -> Vec<i32> {
+        let n = r.varint().unwrap();
+        (0..n).map(|_| read_stack(r).0).collect()
+    }
+
+    /// The smelting and the stonecutting holders read a NeoForge shape's
+    /// items too, not an empty slot: UpdateRecipes carries them.
     #[test]
     fn update_recipes_sends_a_neoforge_shapes_items() {
         let root = resources(
@@ -1037,29 +1054,41 @@ mod tests {
         let raw = item("minecraft:raw_copper");
         let redstone = item("minecraft:redstone");
         let mut r = Reader::new(&sync.recipes);
-        // The property sets, then the stonecutter's recipes.
+        // The holders: the smelting recipe's ingredient and the
+        // stonecutting recipe's, each holding the compound's items.
         let mut furnace_input = None;
+        let mut stone_input = None;
         for _ in 0..r.varint().unwrap() {
-            let key = r.string(64).unwrap();
-            let ids: Vec<i32> = (0..r.varint().unwrap())
-                .filter_map(|_| r.varint().ok())
-                .collect();
-            if key == "minecraft:furnace_input" {
-                furnace_input = Some(ids);
+            let id = r.string(32767).unwrap();
+            match r.varint().unwrap() {
+                15 => {
+                    let _group = r.string(32767).unwrap();
+                    let _category = r.varint().unwrap();
+                    furnace_input = Some(read_ingredient(&mut r));
+                    let _result = read_stack(&mut r);
+                    let _experience = r.f32().unwrap();
+                    let _time = r.varint().unwrap();
+                }
+                19 => {
+                    let _group = r.string(32767).unwrap();
+                    stone_input = Some(read_ingredient(&mut r));
+                    let _result = read_stack(&mut r);
+                }
+                other => panic!("unexpected serializer {other} for {id}"),
             }
         }
-        let ids = furnace_input.expect("furnace_input set present");
+        assert_eq!(r.remaining(), 0, "the packet ends with its holders");
+        let ids = furnace_input.expect("the smelting recipe is sent");
         assert!(
             ids.contains(&raw) && ids.contains(&redstone),
-            "the compound's items in furnace_input: {ids:?}"
+            "the compound's items in the smelting ingredient: {ids:?}"
         );
-        // The stonecutter's entry: the compound's items, then the result.
-        let stone = r.varint().unwrap();
-        assert_eq!(stone, 1, "one stonecutting recipe");
-        let len = r.varint().unwrap();
-        assert!(len >= 2, "an item list, not empty ({len}) nor a tag");
-        assert_eq!(len - 1, 1, "the compound's one item");
-        assert_eq!(r.varint().unwrap(), raw);
+        let ids = stone_input.expect("the stonecutting recipe is sent");
+        assert_eq!(
+            ids,
+            [raw],
+            "the compound's one item in the stonecutting ingredient: {ids:?}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1084,22 +1113,21 @@ mod tests {
             SyncData::load(&root, &horizon_world::loot::PackOverlay { files: &packs }).unwrap();
         let item = |n: &str| sync.id("minecraft:item", n).unwrap();
         let mut r = Reader::new(&sync.recipes);
-        for _ in 0..r.varint().unwrap() {
-            r.string(64).unwrap();
-            for _ in 0..r.varint().unwrap() {
-                r.varint().unwrap();
-            }
-        }
+        // The holders in registration order: the stonecutting ones, each
+        // its input's items.
         let mut inputs = Vec::new();
         for _ in 0..r.varint().unwrap() {
-            // An item list (its length plus one), then the result's slot
-            // display: its type, item, count and two empty component lists.
-            let len = r.varint().unwrap();
-            inputs.push((1..len).map(|_| r.varint().unwrap()).collect::<Vec<_>>());
-            for _ in 0..5 {
-                r.varint().unwrap();
+            let id = r.string(32767).unwrap();
+            match r.varint().unwrap() {
+                19 => {
+                    let _group = r.string(32767).unwrap();
+                    inputs.push(read_ingredient(&mut r));
+                    let _result = read_stack(&mut r);
+                }
+                other => panic!("unexpected serializer {other} for {id}"),
             }
         }
+        assert_eq!(r.remaining(), 0, "the packet ends with its holders");
         assert_eq!(
             inputs,
             [
@@ -1107,6 +1135,144 @@ mod tests {
                 vec![item("minecraft:raw_copper")]
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `update_recipes` writes 1.21.1's holders: one recipe of each kind
+    /// the packet carries, read back field for field.
+    #[test]
+    fn update_recipes_writes_1_21_1_holders() {
+        let root = resources(
+            "holders",
+            &[
+                (
+                    "shaped",
+                    r#"{"type":"minecraft:crafting_shaped","pattern":["XX","X "],
+                    "key":{"X":"minecraft:raw_copper"},
+                    "result":{"id":"minecraft:copper_ingot","count":2},
+                    "group":"g","category":"equipment","show_notification":false}"#,
+                ),
+                (
+                    "shapeless",
+                    r#"{"type":"minecraft:crafting_shapeless",
+                    "ingredients":["minecraft:raw_copper","minecraft:redstone"],
+                    "result":{"id":"minecraft:copper_ingot"},"category":"misc"}"#,
+                ),
+                (
+                    "smelting",
+                    r#"{"type":"minecraft:smelting","ingredient":"minecraft:raw_copper",
+                    "result":{"id":"minecraft:copper_ingot"},
+                    "experience":0.7,"cookingtime":200,"category":"food"}"#,
+                ),
+                (
+                    "blasting",
+                    r#"{"type":"minecraft:blasting","ingredient":"minecraft:redstone",
+                    "result":{"id":"minecraft:copper_ingot"}}"#,
+                ),
+                (
+                    "stonecutting",
+                    r#"{"type":"minecraft:stonecutting","ingredient":"minecraft:raw_copper",
+                    "result":{"id":"minecraft:copper_ingot","count":2}}"#,
+                ),
+                (
+                    "transform",
+                    r#"{"type":"minecraft:smithing_transform","template":"minecraft:raw_copper",
+                    "base":"minecraft:redstone","addition":"minecraft:copper_ingot",
+                    "result":{"id":"minecraft:raw_copper"}}"#,
+                ),
+                (
+                    "trim",
+                    r#"{"type":"minecraft:smithing_trim","template":"minecraft:raw_copper",
+                    "base":"minecraft:redstone","addition":"minecraft:copper_ingot"}"#,
+                ),
+                (
+                    "repair",
+                    r#"{"type":"minecraft:crafting_special_repairitem","category":"misc"}"#,
+                ),
+                (
+                    "pot",
+                    r#"{"type":"minecraft:crafting_decorated_pot","category":"misc"}"#,
+                ),
+            ],
+        );
+        let sync = SyncData::load(&root, &horizon_world::loot::PackOverlay::NONE).unwrap();
+        let item = |n: &str| sync.id("minecraft:item", n).unwrap();
+        let raw = item("minecraft:raw_copper");
+        let ingot = item("minecraft:copper_ingot");
+        let red = item("minecraft:redstone");
+        let mut r = Reader::new(&sync.recipes);
+        assert_eq!(r.varint().unwrap(), 9, "one holder per recipe");
+        // Registration order is path, then namespace: blasting, pot,
+        // repair, shaped, shapeless, smelting, stonecutting, transform,
+        // trim.
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:blasting");
+        assert_eq!(r.varint().unwrap(), 16, "blasting's serializer");
+        assert_eq!(r.string(32767).unwrap(), "", "no group");
+        assert_eq!(r.varint().unwrap(), 2, "misc cooking category");
+        assert_eq!(read_ingredient(&mut r), [red]);
+        assert_eq!(read_stack(&mut r), (ingot, 1));
+        assert_eq!(r.f32().unwrap(), 0.0, "no experience");
+        assert_eq!(r.varint().unwrap(), 100, "blasting's default time");
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:pot");
+        assert_eq!(r.varint().unwrap(), 22, "the decorated pot's serializer");
+        assert_eq!(r.varint().unwrap(), 3, "misc crafting category");
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:repair");
+        assert_eq!(r.varint().unwrap(), 14, "repair's serializer");
+        assert_eq!(r.varint().unwrap(), 3, "misc crafting category");
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:shaped");
+        assert_eq!(r.varint().unwrap(), 0, "shaped's serializer");
+        assert_eq!(r.string(32767).unwrap(), "g");
+        assert_eq!(r.varint().unwrap(), 2, "equipment");
+        assert_eq!(r.varint().unwrap(), 2, "width");
+        assert_eq!(r.varint().unwrap(), 2, "height");
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert!(read_ingredient(&mut r).is_empty(), "the space is empty");
+        assert_eq!(read_stack(&mut r), (ingot, 2));
+        assert!(!r.bool().unwrap(), "no notification");
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:shapeless");
+        assert_eq!(r.varint().unwrap(), 1, "shapeless's serializer");
+        assert_eq!(r.string(32767).unwrap(), "", "no group");
+        assert_eq!(r.varint().unwrap(), 3, "misc crafting category");
+        assert_eq!(r.varint().unwrap(), 2, "two ingredients");
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert_eq!(read_ingredient(&mut r), [red]);
+        assert_eq!(read_stack(&mut r), (ingot, 1));
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:smelting");
+        assert_eq!(r.varint().unwrap(), 15, "smelting's serializer");
+        assert_eq!(r.string(32767).unwrap(), "", "no group");
+        assert_eq!(r.varint().unwrap(), 0, "food");
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert_eq!(read_stack(&mut r), (ingot, 1));
+        assert_eq!(r.f32().unwrap(), 0.7, "experience");
+        assert_eq!(r.varint().unwrap(), 200, "cooking time");
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:stonecutting");
+        assert_eq!(r.varint().unwrap(), 19, "stonecutting's serializer");
+        assert_eq!(r.string(32767).unwrap(), "", "no group");
+        assert_eq!(read_ingredient(&mut r), [raw]);
+        assert_eq!(read_stack(&mut r), (ingot, 2));
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:transform");
+        assert_eq!(r.varint().unwrap(), 20, "smithing transform's serializer");
+        assert_eq!(read_ingredient(&mut r), [raw], "template");
+        assert_eq!(read_ingredient(&mut r), [red], "base");
+        assert_eq!(read_ingredient(&mut r), [ingot], "addition");
+        assert_eq!(read_stack(&mut r), (raw, 1));
+        let id = r.string(32767).unwrap();
+        assert_eq!(id, "minecraft:trim");
+        assert_eq!(r.varint().unwrap(), 21, "smithing trim's serializer");
+        assert_eq!(read_ingredient(&mut r), [raw], "template");
+        assert_eq!(read_ingredient(&mut r), [red], "base");
+        assert_eq!(read_ingredient(&mut r), [ingot], "addition");
+        assert_eq!(r.remaining(), 0, "the packet ends with its holders");
         let _ = std::fs::remove_dir_all(&root);
     }
 
