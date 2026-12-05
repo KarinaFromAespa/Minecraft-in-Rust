@@ -327,6 +327,106 @@
     "evidence": "Ported (WanderingTraderSpawner, 2 methods, javap -p -c on both named jars): class identical across versions except MobSpawnType.EVENT -> EntitySpawnReason.EVENT rename. Real gap: Rust nearest_bell scanned a 97^3 cube with no sphere cap; vanilla PoiManager.find only sees bells with distSqr <= range^2. Added bell_in_range filter + helper + unit test bell_range_is_a_sphere_not_a_cube. File: 1.21.1-overlay wandering_trader.rs (copied from the 1.21.6 overlay). Carried flags: (1) doMobSpawning clock freeze -- Rust freezes tick_delay/spawn_delay when the rule is off; vanilla counts down and resets, checking the rule only after; (2) hasEnoughSpace vs partial collision -- Rust uses full_collision; vanilla requires an empty collision shape per block (needs a new fact via the Java exporter); (3) bell pick order is nearest, vanilla is first-in-scan-order (approximation kept, documented).",
     "module": "crates/horizon-client/src/game/wandering_trader.rs",
     "verdict": "ported"
+  },
+  "478": {
+   "evidence": "Ported (6 SpectatorMenu classes, 12 methods, javap -p/-c on both named jars): jar diff is only the renderIcon(GuiGraphics, float, int) -> (GuiGraphics, float, float) signature refactor. Real gap found against the 1.21.1 jar: TeamSelectionItem.renderIcon fills the team-colour square with Mth.color(...) | ((int)(fade*255) << 24) -- the square fades with the menu -- while Rust used hardcoded alpha 255. Changed the Team fill alpha 255 -> as8(alpha) + 2 unit tests (fade 1.0 -> 0xFFFF8040, 0.5 -> 0x7FFF8040, disabled+0.5 -> 0x7F3F2010; colourless team draws no square). File: 1.21.1-overlay spectator_menu.rs.",
+   "module": "crates/horizon-client/src/spectator_menu.rs",
+   "verdict": "ported"
+  },
+  "479": {
+   "evidence": "No-change (MonsterRoomFeature, BeehiveDecorator, javap -p/-c on both named jars): MonsterRoomFeature.place differs by one line only, getMinBuildHeight() (1.21.1) vs getMinY() (1.21.2) -- pure rename; Rust world.min_y() matches, rest of place matches 1.21.1 line-by-line. BeehiveDecorator.place has a REAL difference: 1.21.1 shuffles nest candidates with unseeded Collections.shuffle(list) (nondeterministic, consumes no worldgen draws); 1.21.2 uses seeded Util.shuffle(list, random), which is what Rust implements. DELIBERATE no-change (coordinator decision): faithful 1.21.1 would make worldgen nondeterministic and break regen determinism; Mojang fixed exactly this in 1.21.2. The shuffle lives in worldgen/tree/decorator.rs, outside this item's file.",
+   "module": "crates/horizon-world/src/level/feature_world.rs",
+   "verdict": "no-change"
+  },
+  "480": {
+   "evidence": "No-change (WoodlandMansionPiece, WoodlandMansionStructure, javap -p/-c on both named jars): both diffs are renames with identical behaviour (getMinBuildHeight -> getMinY in afterPlace; ChestBlock.FACING DirectionProperty -> EnumProperty and MobSpawnType.STRUCTURE -> EntitySpawnReason.STRUCTURE in the piece handler). Rust after_place verified line-by-line against the 1.21.1 bytecode (min build height, union box, isEmptyBlock = air/cave_air/void_air, y > min_y, cobble flag 2); post_process markers match (Chest facings, Mage -> evoker, Warrior -> vindicator, Allays -> 1+nextInt(3)). Carried flag: for a hypothetical Chest* marker other than the five real ones, vanilla leaves facing at default North unrotated while Rust rotates North -- no such marker exists in the templates.",
+   "module": "crates/horizon-world/src/worldgen/structure/mansion.rs",
+   "verdict": "no-change"
+  },
+  "481": {
+   "evidence": "No-change (ClientChunkCache, ClientChunkCache$Storage, javap -p/-c on both named jars): 1.21.2 added empty-section tracking (loadedEmptySections, onSectionEmptinessChanged, drop/addEmptySections); 1.21.1 has none of it, and the bots (no renderer, no sections) correctly have none. The bots' held-chunk accounting (insert on chunk packet, remove on forget only if held, wait to move until the standing chunk is held) mirrors 1.21.1's replace/drop at chunk granularity. Carried flag: bots do not handle SetChunkCacheCenter/Radius, so they cannot implement 1.21.1's inRange ignore; the server enforces view distance, so out-of-range packets do not arrive in practice.",
+   "module": "crates/horizon-bots/src/main.rs",
+   "verdict": "no-change"
+  },
+  "482": {
+   "evidence": "No-change (SectionCompiler.compile, javap -p/-c on both named jars): the normalized diff shows exactly one call difference, 1.21.1 BlockState.isSolidRender(BlockGetter, BlockPos) vs 1.21.2 isSolidRender(). Both read the same cached value -- 1.21.1 returns cache.solidRender, computed in the Cache ctor as state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) = canOcclude() && isShapeFullBlock(getOcclusionShape(...)); 1.21.2 returns the precomputed solidRender field by the same formula. Pure refactor. Rust already carries that per-state boolean as Info.solid (mesher.rs, documented 'isSolidRender', exposed as MeshFacts.solid_render); pack_atlas.rs only mentions compile in a comment. No edit.",
+   "module": "crates/horizon-client-render/src/gfx/pack_atlas.rs",
+   "verdict": "no-change"
+  },
+  "483": {
+   "evidence": "Ported (EnchantCommand.enchant, javap -p/-c on both named jars): the only normalized bytecode difference is the ERROR_INCOMPATIBLE argument -- 1.21.1 uses stack.getItem().getName(stack) = Component.translatable(getDescriptionId(stack)), the plain item name ignoring custom names; 1.21.2 uses stack.getHoverName() (custom name when present -- verified getHoverName in the 1.21.1 jar: CUSTOM_NAME, else ITEM_NAME, else getName). Rust used hover-name semantics (custom_name().unwrap_or(names.item(...))) -- the 1.21.2 behaviour. Changed the incompatible error to pass the plain names.item(&stack.item) + ignored fixture-gated test incompatible_enchant_names_the_plain_item_not_the_custom_name (custom-named stick 'Excalibur' + /enchant sharpness fails naming 'Stick', not 'Excalibur'). File: 1.21.1-overlay effects.rs. Carried flag: cmd_enchant never enchants a mob's held item (mobs hold bare item ids) and reports incompatible whenever a mob holds anything; vanilla 1.21.1 enchants a compatible mob-held item -- pre-existing port limitation.",
+   "module": "crates/horizon-client/src/game/commands/effects.rs",
+   "verdict": "ported"
+  },
+  "484": {
+   "evidence": "No-change (ItemCommands.applyModifier, javap -p/-c on both named jars): normalized bodies differ only in types, LootContextParam -> ContextKey, LootContextParamSet -> ContextKeySet (the 1.21.2 context-key generalization). Logic identical in both: LootParams.Builder(level).withParameter(ORIGIN, source.getPosition()).withOptionalParameter(THIS_ENTITY, source.getEntity()).create(COMMAND), LootContext with empty random, visited entry, function.apply, then limitSize(getMaxStackSize()). Rust already does the same (apply_item_modifier gets origin = source.pos, this = source.entity view; callers clamp to max stack size). No edit.",
+   "module": "crates/horizon-client/src/game/commands/items.rs",
+   "verdict": "no-change"
+  },
+  "485": {
+   "evidence": "No-change (DefendVillageTargetGoal.canUse, javap -p/-c on both named jars): normalized bodies differ only in how the level is reached -- 1.21.1 golem.level() + Level.getNearbyEntities/getNearbyPlayers vs 1.21.2 getServerLevel(golem) + ServerLevel overloads -- same queries, same results. The rest is identical: box = golem bounds inflated (10, 8, 10); reputation <= -100 sets potentialTarget; null -> false; spectator/creative player target -> false. The Rust tests already pin exactly this (-100 targets, -95 does not, guest in survival), and the Rust goal in mobs/golem.rs matches (inflate 10/8/10, reputation <= -100, creative/spectator -> false). No edit.",
+   "module": "crates/horizon-client/src/game/golem_defense_tests.rs",
+   "verdict": "no-change"
+  },
+  "486": {
+   "evidence": "No-change (TargetGoal.canAttack, javap -p/-c on both named jars): the 1.21.1 -> 1.21.2 diff is a signature refactor only -- TargetingConditions.test gains a ServerLevel parameter and the selector type changes from Predicate<LivingEntity> to Selector(LivingEntity, ServerLevel). For this item's path (HurtByTargetGoal.canUse -> canAttack(lastHurtByMob, HURT_BY_TARGETING)), there is no selector, the attacker is non-null (so the difficulty check, the only level-dependent branch, is never taken), and mustReach=false -- so no outcome can change. Rust HurtByTarget.can_use already implements 1.21.1's checks exactly (alive, seen-as-enemy, not-creative, spares_target incl. Ghast/PEACEFUL, within_home_at with block-pos dist2 < r2). No edit; the existing ignored revenge-home test already pins the outcome.",
+   "module": "crates/horizon-client/src/game/revenge_home_tests.rs",
+   "verdict": "no-change"
+  },
+  "487": {
+   "evidence": "Ported (PhantomSpawner.tick, javap -p/-c on both named jars): the jar diff is only the MobSpawnType.NATURAL -> EntitySpawnReason.NATURAL rename -- no behaviour change. But the Rust code had a real gap vs 1.21.1: spawn_phantoms_near used is_air(block), while vanilla's NaturalSpawner.isValidEmptySpawnBlock also allows tall grass, flowers, snow layers, torches, etc. (false only for full-collision, signal source, non-empty fluid, #prevent_mob_spawning_inside, or isBlockDangerous). Fixed by using the codebase's own mobs::spawn_rules::is_valid_empty_spawn(Species::Phantom, &self.natural_level(), ...) -- the same helper natural spawning, patrols, raids, and the cat spawner use. Verified the rest of the tick against the 1.21.1 jar in full: nextTick reset (60 + nextInt(60)) * 20, sky-darken gate, spectator skip, y < 63 / canSeeSky, isHarderThan(nextFloat * 3), nextInt(since) >= 72000, spawn offsets drawn up/east/south, group 1 + nextInt(difficultyId + 1) (already pinned by test); spawner list is Overworld-only in MinecraftServer.createLevels, confirming the Rust dim gate. No new unit test (the decision is the shared helper's; a Game-level test needs prepared resources). File: 1.21.1-overlay stats.rs. Carried flag: can_see_sky is a pre-existing approximation (no full-collision/fluid above) vs vanilla Level.canSeeSky (sky light 15) -- e.g. leaves overhead pass Rust but fail vanilla; same in both versions, left untouched.",
+   "module": "crates/horizon-client/src/game/stats.rs",
+   "verdict": "ported"
+  },
+  "488": {
+   "evidence": "No-change (OceanMonumentPieces$OceanMonumentPiece.spawnElder, javap -p/-c on both named jars): the diff is only the MobSpawnType.STRUCTURE -> EntitySpawnReason.STRUCTURE rename. Rust W::elder already matches 1.21.1 exactly: world_pos, bounding-box guard, spawn_nbt with Pos +0.5, Rotation [0,0], PersistenceRequired, horizon:finalize (consumed with Reason::Structure), and all three call sites match the jar (elder(6,1,6), (11,2,16), (11,5,13)). No edit, no test.",
+   "module": "crates/horizon-world/src/worldgen/structure/monument.rs",
+   "verdict": "no-change"
+  },
+  "489": {
+   "evidence": "Ported (TntRenderer, 10 methods, javap -p/-c on both named jars): 1.21.2 refactored the renderer to the render-state pattern (extractRenderState + render(TntRenderState)); 1.21.1 has the direct render. The Rust code followed the 1.21.2 flash formula: it computed the white flash from the interpolated fuse, (fuse/5.0) as i32 % 2, while 1.21.1 uses the integer fuse, fuse / 5 % 2 == 0 (jar-verified: getFuse() then iconst_5/idiv/irem/ifne; 1.21.2 divides the float fuseRemainingInTicks). They invert at exact tick boundaries (partial = 0) when fuse = 4 (mod 5). Fixed with a tnt_flashing(fuse: i32) helper ((fuse / 5) % 2 == 0) plus a unit test the_tnt_flash_follows_the_integer_fuse pinning the 5-on/5-off pattern over fuses 0..20 and the boundary cases (4 flashes, 9 does not). Everything else already matched 1.21.1: +0.5 translate, 1 + g^4*0.3 swell, the rotation pair composing to a pure translation, vanilla face shading, white flash on overlay layer 5. File: 1.21.1-overlay tnt.rs. Carried flag: tnt_geometry always renders default TNT and ignores PrimedTnt.block_state, while vanilla renders getBlockState() -- only visible for NBT-summoned primed TNT with a non-TNT block state (normal play always has the default state); fixing it needs per-TNT model/sprite collection in the render loop, so flagged rather than restructured here.",
+   "module": "crates/horizon-client/src/game/tnt.rs",
+   "verdict": "ported"
+  },
+  "490": {
+   "evidence": "No-change (BlockStateModelLoader classes, javap -p/-c on both named jars): LoadedBlockModelDefinition and LoadedModels exist only in 1.21.2 (the 1.21.2 restructure; nothing to port back). 1.21.1's LoadedModel is (UnbakedModel, Supplier<ModelGroupKey>) vs 1.21.2's (BlockState, UnbakedModel). The 1.21.1 loader flow (per-pack putAll merge, failed layer warned/skipped, unbound state draws the missing model) is exactly what Rust definition_layers + topmost does. Variant-selector parsing matches. Carried flags: (1) bind.rs duplicate-variant rule -- on overlapping variant selectors within one definition, 1.21.1 substitutes the missing model and aborts the entry's walk; 1.21.2 keeps the new variant; Rust horizon-assets/src/blockstate/bind.rs::bind matches 1.21.2. A faithful fix needs a tri-state through shared blockstate code (SelectedModels::Missing, topmost, CompiledChoices). Fires only for resource packs with overlapping selectors -- a scan of all 1062 vanilla 1.21.1 blockstate files found zero overlaps and zero files with both multipart and variants. (2) model groups / requiresRender gap (performance-only) -- 1.21.1 groups states by ModelGroupKey and skips chunk re-renders when states share a group; Rust has no equivalent and remeshes unconditionally. Identical visuals, extra remeshes -- a feature, not a rank-3 port.",
+   "module": "crates/horizon-client-render/src/models/catalog.rs",
+   "verdict": "no-change"
+  },
+  "491": {
+   "evidence": "No-change (Uniform, javap -p/-c on both named jars): 1.21.1 Uniform holds a parent Shader + dirty flag; 1.21.2 drops both and empties markDirty(); upload dispatch and all set* overloads are unchanged. All differences are 1.21.2-only shader plumbing (setFromConfig, ShaderProgramConfig -- absent from the 1.21.1 jar). Rust values verified against 1.21.1 LevelRenderer.renderClouds/buildClouds: face shades 0.7/1.0/0.9/0.8, alpha 0.8, cloud height 192.33, drift (ticks+partial)*0.03, per-cell culling equivalent to nearest-sampled binary-alpha clouds.png. The 1.21.2-only pieces must not be ported.",
+   "module": "crates/horizon-client-render/src/clouds.rs",
+   "verdict": "no-change"
+  },
+  "492": {
+   "evidence": "No-change (BlockableEventLoop, javap -p/-c on both named jars): 1.21.1 -> 1.21.2 is a rename/restructure (ProcessorHandle -> TaskScheduler, tell -> schedule, wrapRunnable removed). The one body difference is doRunTask: 1.21.1 logs and swallows; 1.21.2 rethrows when isNonRecoverable -- 1.21.2-only, must not be ported. crash.rs's claims check out against the 1.21.1 jar (no relayDelayCrash; Util.onThreadException and DefaultUncaughtExceptionHandler match).",
+   "module": "crates/horizon-client-render/src/crash.rs",
+   "verdict": "no-change"
+  },
+  "493": {
+   "evidence": "Ported (WorldCreationUiState, CreateBuffetWorldScreen$BiomeList, javap -p/-c on both named jars): BiomeList bodies are identical between the jars (only Registry.holders() -> listElements()). But the 1.21.1 constructor passes (width, height-77, 40, 16) to ObjectSelectionList -- y0 40, height-77, itemHeight 16 -- while Rust had 20px rows and a list spanning 40..height-33 (from the 26.3 template; 26.3 passes 15, so 20 matched neither version). This is functional: row height decides which biome a click selects. Changed ROW_HEIGHT 20.0 -> 16.0 and list_area bottom to h - FOOTER - 4.0 (list now spans 40..height-37, exactly as in 1.21.1) + unit test list_geometry_matches_1_21_1. Row width 220, name at contentX+5/contentY+2, Done-enabled rule, and initial selection already matched. File: 1.21.1-overlay buffet.rs (new, source commons). Carried flags: (1) search box kept deliberately -- 1.21.1 and 1.21.2 buffet screens have no search box (header is title + BIOME_SELECT_INFO line); Rust's is a 26.3-era addition (SEARCH_HINT/filterEntries in 26.3). Kept: removing it reworks the header and drops the query control-socket surface; menu chrome need not be version-faithful per the owner's standing principle, and it cannot change the world created (empty query = all rows, same order). Removal is the coordinator/owner's call. (2) WorldCreationUiState differences (create_world.rs, outside this item's file) -- the 1.21.2-only constructor tail (InitialWorldCreationOptions -- absent from the 1.21.1 jar) must not be ported; the updatePresetLists change (1.21.2 calls setWorldType for editor-less presets via PresetEditor.EDITORS; 1.21.1 always assigns directly) is real but has no Rust port surface -- Rust's preset list is a fixed 5-preset list with no refresh path. Rust WorldOptions defaults match 1.21.1. (3) sort nuance -- vanilla sorts by ICU Collator on the display name (stable, registry order breaks ties); Rust sorts by (name.to_lowercase(), id). Identical on vanilla data; differs only for duplicate display names or locale-sensitive collation. Not ported (would need ICU).",
+   "module": "crates/horizon-client/src/title/buffet.rs",
+   "verdict": "ported"
+  },
+  "494": {
+   "evidence": "Ported (ThrownItemRenderer, 8 methods, javap -p/-c on both named jars): the 1.21.1 jar's render starts with an early return the Rust code was missing in two of three places: tickCount < 2 && distanceToSqr(camera) < 12.25 -> draw nothing (jar-verified: tickCount if_icmpge, distanceToSqr, ldc2_w 12.25d). The thrown-potions path (potions.rs:1859) already had it; the projectile loop and the eye-of-ender geometry did not. Verified from EntityRenderers that snowball/egg/pearl/potion/bottle use (scale 1.0, fullBright false), eye of ender (1.0, true), fireball (3.0, true), small fireball (0.75, true) -- all already correct in Rust -- and from EntityRenderDispatcher.render that the flame is drawn after the renderer returns, so it must stay ungated; LlamaSpitRenderer has no such check, so llama spit is excluded. Changed: projectiles.rs gained thrown_item_hidden(age, at, camera) (age < 2 && dist2 < 12.25) + Projectile::drawn_as_thrown_item() + 2 unit tests; creatures.rs mob_geometry_inner skips the three ThrownItemRenderer draw sites when hidden (flame stays ungated); end.rs eye_geometry skips eyes with thrown_item_hidden(eye.life, at, camera). Files: 1.21.1-overlay projectiles.rs, creatures.rs, end.rs. Note: the item JSON lists crates/horizon-client/src/game/projectiles.rs, which does not exist; the file is crates/horizon-client/src/projectiles.rs.",
+   "module": "widely named: client/renderer/entity",
+   "verdict": "ported"
+  },
+  "495": {
+   "evidence": "No-change (ModelPart$Polygon, javap -p/-c on both named jars): 1.21.2 only turns it into a Record (remap/flip moved to the caller). All six faces of the Rust cube bake (mobs/model_layers.rs) verified against the 1.21.1 Cube bytecode -- corners, UV rects, remap order, mirror reverse + normal.x negation, grow, tex scale -- all exact.",
+   "module": "crates/horizon-client-render/src/gfx/entity_skin.rs",
+   "verdict": "no-change"
+  },
+  "496": {
+   "evidence": "No-change (JigsawBlock, Pools, javap -p/-c on both named jars): canAttach's predicate is byte-for-byte identical in 1.21.1 and 1.21.2 (only the parameter type changed to the JigsawBlockInfo record); Pools only gains a createKey(ResourceLocation) overload. Rust's can_attach (horizon-world jigsaw.rs:386) and the rollable default match 1.21.1. Carried flag: vanilla 1.21.1 FeaturePoolElement.getShuffledJigsawBlocks returns a synthetic jigsaw named minecraft:bottom; Rust's synthetic Feature jigsaw has name None, and can_attach's is_none_or name check then passes for ANY parent target, where vanilla requires the parent's target to be minecraft:bottom. Narrow corner (only when a feature pool element is a jigsaw child), in horizon-world, outside this item's file -- needs a coordinator decision, recorded, not fixed here.",
+   "module": "crates/horizon-client-render/src/jigsaw_block.rs",
+   "verdict": "no-change"
+  },
+  "497": {
+   "evidence": "No-change (AdvancementWidget, AdvancementsScreen, AdvancementTab, AdvancementTabType, javap -p/-c on both named jars): all four classes differ only by the 1.21.2 GuiGraphics.blit/blitSprite API refactor (RenderType::guiTextured function parameter); drawn geometry is identical, and the Rust screen already matches 1.21.1 on every checked constant (window 252x140, frame 26 at +3, icon +8/+5, 16x16 tiles, scissor 234x113, centering 117/56, tab sizes/positions/icon offsets/sprite names).",
+   "module": "crates/horizon-client/src/game/advancements_screen.rs",
+   "verdict": "no-change"
   }
 
  }
