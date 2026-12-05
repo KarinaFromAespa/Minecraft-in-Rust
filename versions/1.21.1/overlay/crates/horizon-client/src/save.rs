@@ -3973,6 +3973,13 @@ pub struct Level {
     pub world_spawn: Option<[i32; 3]>,
     /// The world spawn's yaw and pitch (`setworldspawn`'s rotation).
     pub world_spawn_angle: [f32; 2],
+    /// `PrimaryLevelData`'s wandering trader state
+    /// (`WanderingTraderSpawnDelay`, `WanderingTraderSpawnChance`,
+    /// `WanderingTraderId`), handed over by the game before a save and
+    /// written into `Data` when present. `None` keeps the loaded values
+    /// (a remote game, or one that never ticked the spawner); a `None` id
+    /// keeps the loaded id.
+    pub wandering_trader: Option<(i32, i32, Option<[i32; 4]>)>,
     pub difficulty: String,
     pub hardcore: bool,
     /// `difficulty_settings.locked` (LevelData.isDifficultyLocked).
@@ -4861,6 +4868,15 @@ impl Level {
         }
         if write_player {
             self.write_player(dir)?;
+        }
+        // The wandering trader's clock and the current trader's id,
+        // handed over by the game before the save.
+        if let Some((delay, chance, id)) = &self.wandering_trader {
+            put(&mut data, "WanderingTraderSpawnDelay", Tag::Int(*delay));
+            put(&mut data, "WanderingTraderSpawnChance", Tag::Int(*chance));
+            if let Some(id) = id {
+                put(&mut data, "WanderingTraderId", Tag::IntArray(id.to_vec()));
+            }
         }
         write_dat(&dir.join("level.dat"), Tag::compound([("Data", data)]))?;
         Ok(())
