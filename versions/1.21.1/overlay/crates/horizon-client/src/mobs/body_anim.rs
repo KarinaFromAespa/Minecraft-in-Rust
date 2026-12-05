@@ -223,7 +223,10 @@ pub struct Turtle {
     pub laying_egg: bool,
     pub has_egg: bool,
 }
-/// `TurtleModel` / `AdultTurtleModel.setupAnim`.
+/// `TurtleModel.setupAnim` (1.21.1): on land every leg's `xRot` is 0 —
+/// the 1.21.2 form leaves `QuadrupedModel`'s 1.4 swing on them — the swim
+/// pose zeroes the front legs' `xRot`, and an egg drops the whole model
+/// 0.08 blocks (`root.y` −1.28) instead of the 1.21.2 `root.y` −1.
 pub fn turtle(p: &mut Poses, s: &State, t: &Turtle) {
     quadruped(p, s);
     let (pos, speed) = (s.pos, s.speed);
@@ -237,6 +240,16 @@ pub fn turtle(p: &mut Poses, s: &State, t: &Turtle) {
         p.yrot("left_front_leg", front * 8.0 * speed * amp);
         p.yrot("right_hind_leg", -hind * 3.0 * speed);
         p.yrot("left_hind_leg", hind * 3.0 * speed);
+        // 1.21.1, unlike 1.21.2, holds every leg still on land: the land
+        // branch zeroes the hind legs' `xRot` and the front legs' `zRot`,
+        // and the front legs' `xRot` is 0 from the swim pose above it —
+        // which never runs here, so zero it too.
+        p.xrot("right_hind_leg", 0.0);
+        p.xrot("left_hind_leg", 0.0);
+        p.xrot("right_front_leg", 0.0);
+        p.xrot("left_front_leg", 0.0);
+        p.zrot("right_front_leg", 0.0);
+        p.zrot("left_front_leg", 0.0);
     } else {
         let scale = 0.5 * speed;
         let swing = (pos * 0.6662 * 0.6).mcos() * scale;
@@ -244,12 +257,18 @@ pub fn turtle(p: &mut Poses, s: &State, t: &Turtle) {
         p.xrot("left_hind_leg", -swing);
         p.zrot("right_front_leg", -swing);
         p.zrot("left_front_leg", swing);
+        // 1.21.1 zeroes the front legs' `xRot` in the swim pose; 1.21.2
+        // leaves `QuadrupedModel`'s 1.4 swing on them.
+        p.xrot("right_front_leg", 0.0);
+        p.xrot("left_front_leg", 0.0);
     }
-    if !s.baby {
-        p.visible("egg_belly", t.has_egg);
-        if t.has_egg {
-            adds(p, "root", 1, -1.0);
-        }
+    // 1.21.1: `eggBelly.visible = !young && hasEgg`, assigned always.
+    p.visible("egg_belly", !s.baby && t.has_egg);
+    if !s.baby && t.has_egg {
+        // 1.21.1 `renderToBuffer` translates the whole model down 0.08
+        // blocks (1.28 model units) when the egg belly shows, not the
+        // 1.21.2 `root.y -= 1` in `setupAnim`.
+        adds(p, "root", 1, -1.28);
     }
 }
 
@@ -1227,6 +1246,18 @@ mod tests {
         ])
     }
 
+    fn turtle_model() -> Part {
+        root(vec![
+            part("head", [0.0; 9]),
+            part("body", [0.0; 9]),
+            part("right_hind_leg", [0.0; 9]),
+            part("left_hind_leg", [0.0; 9]),
+            part("right_front_leg", [0.0; 9]),
+            part("left_front_leg", [0.0; 9]),
+            part("egg_belly", [0.0; 9]),
+        ])
+    }
+
     /// `ParrotModel.setupAnim` (1.21.1): the party dances to the integer
     /// `tickCount` — at age 10.7 the head follows `cos(10)` / `sin(10)`,
     /// not `cos(10.7)` / `sin(10.7)`.
@@ -1559,5 +1590,135 @@ mod tests {
             assert!(close(p.get("left_middle_bristle")[5], 1.134_464));
             assert!(close(p.get("left_bottom_bristle")[5], 1.221_730_5));
         }
+    }
+
+    /// `TurtleModel.setupAnim` (1.21.1): on land every leg's `xRot` is 0
+    /// — the 1.21.2 form leaves `QuadrupedModel`'s 1.4 swing — while the
+    /// `yRot`s keep the land cosines.
+    #[test]
+    fn a_turtle_on_land_holds_every_leg_still() {
+        let mut s = state(0.0, false);
+        s.pos = 1.0;
+        s.speed = 1.0;
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &s,
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: false,
+            },
+        );
+        let swing = (5.0f32).mcos();
+        assert!(close(p.get("right_front_leg")[4], -swing * 8.0));
+        assert!(close(p.get("left_front_leg")[4], swing * 8.0));
+        assert!(close(p.get("right_hind_leg")[4], -swing * 3.0));
+        assert!(close(p.get("left_hind_leg")[4], swing * 3.0));
+        for leg in [
+            "right_hind_leg",
+            "left_hind_leg",
+            "right_front_leg",
+            "left_front_leg",
+        ] {
+            assert_eq!(p.get(leg)[3], 0.0);
+        }
+        assert_eq!(p.get("right_front_leg")[5], 0.0);
+        assert_eq!(p.get("left_front_leg")[5], 0.0);
+    }
+
+    /// `TurtleModel.setupAnim` (1.21.1): a laying turtle on land swings
+    /// its front legs four times as fast and twice as hard.
+    #[test]
+    fn a_laying_turtle_swings_its_front_legs_harder() {
+        let mut s = state(0.0, false);
+        s.pos = 1.0;
+        s.speed = 1.0;
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &s,
+            &Turtle {
+                on_land: true,
+                laying_egg: true,
+                has_egg: false,
+            },
+        );
+        let front = (20.0f32).mcos();
+        assert!(close(p.get("right_front_leg")[4], -front * 16.0));
+        assert!(close(p.get("left_front_leg")[4], front * 16.0));
+        assert_eq!(p.get("right_hind_leg")[3], 0.0);
+        assert_eq!(p.get("left_hind_leg")[3], 0.0);
+    }
+
+    /// `TurtleModel.setupAnim` (1.21.1): swimming zeroes the front legs'
+    /// `xRot` — the 1.21.2 form leaves `QuadrupedModel`'s 1.4 swing —
+    /// while the hind legs and front `zRot`s keep the slow swim.
+    #[test]
+    fn a_swimming_turtle_zeroes_its_front_legs_x_rot() {
+        let mut s = state(0.0, false);
+        s.pos = 1.0;
+        s.speed = 1.0;
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &s,
+            &Turtle {
+                on_land: false,
+                laying_egg: false,
+                has_egg: false,
+            },
+        );
+        let swing = (0.6662f32 * 0.6).mcos() * 0.5;
+        assert!(close(p.get("right_hind_leg")[3], swing));
+        assert!(close(p.get("left_hind_leg")[3], -swing));
+        assert!(close(p.get("right_front_leg")[5], -swing));
+        assert!(close(p.get("left_front_leg")[5], swing));
+        assert_eq!(p.get("right_front_leg")[3], 0.0);
+        assert_eq!(p.get("left_front_leg")[3], 0.0);
+    }
+
+    /// `TurtleModel.setupAnim` + `renderToBuffer` (1.21.1): an adult
+    /// carrying an egg shows the belly and drops the whole model 0.08
+    /// blocks (`root.y` −1.28), not the 1.21.2 `root.y` −1; a baby never
+    /// shows the belly and never drops.
+    #[test]
+    fn an_egg_carrying_turtle_drops_by_0_08_blocks() {
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &state(0.0, false),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: true,
+            },
+        );
+        assert!(!p.is_hidden_named("egg_belly"));
+        assert!(close(p.get("root")[1], -1.28));
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &state(0.0, false),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: false,
+            },
+        );
+        assert!(p.is_hidden_named("egg_belly"));
+        assert!(close(p.get("root")[1], 0.0));
+        let mut p = Poses::new(&turtle_model());
+        turtle(
+            &mut p,
+            &state(0.0, true),
+            &Turtle {
+                on_land: true,
+                laying_egg: false,
+                has_egg: true,
+            },
+        );
+        assert!(p.is_hidden_named("egg_belly"));
+        assert!(close(p.get("root")[1], 0.0));
     }
 }
