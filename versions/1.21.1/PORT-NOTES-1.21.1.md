@@ -4314,3 +4314,267 @@ differs from slf4j (documented deviation);
 Rust toast stack is shaped like 1.21.2's
 `ToastManager`/`update` split
 (behaviourally equivalent).
+
+## Rank 2, batch 22: items 116–120 (5 of 407)
+- **116 Model layers — ported.** 1.21.1's
+  `PartPose` is a plain class of six public
+  floats (x, y, z, xRot, yRot, zRot) with
+  `offset`, `rotation`, `offsetAndRotation`
+  and `ZERO`; 1.21.2 turned it into a
+  nine-component record adding xScale,
+  yScale and zScale plus `translated`,
+  `withScale` and `scaled`, and added
+  `Model$Simple`, `Model.resetPose` /
+  `allParts` / `root` and
+  `PartDefinition.clearChild` /
+  `getChildren` / `transformed`. The Rust
+  module had inherited the 1.21.2 form of
+  `PartPose` from the 26.3 base, including
+  `translated` and `with_scale` and scale
+  fields that 1.21.1 never had. The port
+  removes the scale fields from `PartPose`
+  and deletes `translated` and `with_scale`
+  (neither is used anywhere else in the
+  tree), and rewrites the three `ModelPart`
+  pose methods to 1.21.1's exact bytecode
+  semantics: `loadPose` copies position
+  and rotation and resets scale to 1.0,
+  `storePose` builds the pose from
+  position and rotation only, and
+  `copyFrom` copies all nine fields
+  straight across instead of going through
+  store/load. A new unit test pins that
+  round-trip. `PartDefinition`'s
+  `add_or_replace_child`, `MeshDefinition`'s
+  constructor and the recursive pose reset
+  already matched 1.21.1 and were left
+  alone except for a doc comment that
+  wrongly cited 1.21.2's `Model.resetPose`.
+  Carried flags: none outside this item.
+  Correction to the item brief:
+  `Model$Simple` was added in 1.21.2, not
+  removed — javap shows it absent from the
+  1.21.1 jar and present in 1.21.2 (the
+  report.json `"removed": true` flag is
+  backwards the same way).
+- **117 Item draw — ported.**
+  1.21.1's `EntityRenderer.shouldRender`
+  culls with `Entity.getBoundingBoxForCulling()`,
+  which in 1.21.1 is just
+  `Entity.getBoundingBox()`: the entity's
+  0.25 box at this tick's position, grown
+  by 0.5 before the frustum test. There is
+  no partial tick anywhere in that path —
+  1.21.1's `Entity` has no
+  `getInterpolatedBoundingBox` method at
+  all, and 1.21.2's replacement
+  `getBoundingBoxForCulling(T)` likewise
+  returns the current-position box. The
+  distance check
+  (`Entity.shouldRenderAtSqrDistance`) is
+  also measured from the current position,
+  with the 0.25 box giving 16 blocks times
+  the view scale. The light path is
+  separate and does use the partial tick:
+  `getPackedLightCoords` lights the item
+  from its eye position (0.2125 up) at the
+  frame's partial tick, at 15 block light
+  while it burns. The Rust code already
+  matched 1.21.1 on the light path, the
+  distance check and the zero render
+  offset, but its culling box interpolated
+  between the previous and current
+  positions by the partial tick — a form
+  that matches neither 1.21.1 nor 1.21.2.
+  `dropped_item_cull_box` now builds the
+  box at the item's current position only,
+  and its test pins the tick-position box.
+  The item is still drawn at the
+  interpolated position; only culling
+  changed, so a fast-falling item can now
+  pop out of view a frame early when its
+  new tick position leaves the frustum,
+  exactly as in vanilla 1.21.1. Carried
+  flags: a dropped item with
+  `CustomNameVisible` shows a name tag in
+  1.21.1 (`ItemEntityRenderer.render`
+  calls `super.render`), but the Rust
+  `ItemEntity` carries no custom-name
+  visibility and `names.rs` never tags
+  dropped items (queued); `entity_culling.rs`
+  interpolates the mob culling box the
+  same way (queued); `names.rs`
+  `name_tag_geometry` uses the
+  emission-boosted light for its normal
+  pass, which matches 1.21.2's
+  `renderNameTag`, not 1.21.1's (queued).
+- **118 Mob blocks — ported.**
+  The 1.21.2 diff for these nine layers is
+  dominated by the render-state refactor
+  (`LivingEntityRenderState` replacing the
+  entity, `ItemRenderer` replacing
+  `ItemInHandRenderer`), but
+  `CustomHeadLayer` carries real 1.21.1
+  behaviour the Rust code had wrong. In
+  1.21.1 the layer scales the head item
+  for babies, lifts a villager's skull
+  0.0625 after the 1.1875 scale, shifts a
+  villager's other head items 0.1875 after
+  the 0.625 scale in `translateToHead`,
+  and scales piglin head items 1.0019531
+  (`HumanoidMobRenderer`'s 6-arg
+  constructor; `PiglinRenderer` serves
+  brutes too). In 1.21.2 the villager
+  shifts were folded into
+  `CustomHeadLayer.Transforms` with
+  opposite signs (`skullYOffset`
+  -0.07421875, `yOffset` -0.1171875) and
+  the baby branch was dropped, and the
+  Rust code had followed 1.21.2's form.
+  The fix stays in `mob_blocks.rs`: new
+  helpers `head_layer_pre` (piglin scale
+  plus the baby transform, conjugated
+  through the base transform since it sits
+  between base and head part),
+  `skull_head_pose` (+0.07421875 before
+  the scale for villagers and zombie
+  villagers), and `translate_to_head_pose`
+  (the 0.1875 villager lift), plus a test
+  pinning all four transforms against
+  hand-computed values. The
+  zombie-villager inclusion follows the
+  1.21.1 flag (`Villager || ZombieVillager`)
+  for the skull and `translateToHead`
+  shifts, while the baby branch excludes
+  only `Villager`, as the bytecode does.
+  The other eight layers already matched
+  1.21.1. Carried flags: the baby-fox
+  held-item offset in `render.rs`
+  (`fox_item_transform` applies the 0.75
+  scale after the head translate and drops
+  the (0, 0.5, 0.209375) shift) is a real
+  1.21.1 gap but lives outside this item's
+  file and is identical in both versions,
+  so it is queued as a defect rather than
+  fixed here.
+- **119 Guardian — no-change.**
+  Jar-verified: `GuardianModel.setupAnim`
+  in 1.21.2 is the render-state refactor
+  (the model now extends
+  `EntityModel<GuardianRenderState>` and
+  reads precomputed state fields instead
+  of the `Guardian` entity, and a
+  `createElderGuardianLayer` with an
+  `ELDER_GUARDIAN_SCALE` `MeshTransformer`
+  was added). The animation math itself —
+  head rotation, spike withdrawal
+  (1 - spikes) * 0.55 with offset
+  1 + cos(age*1.5 + i)*0.01 - withdrawal,
+  the eye tracking the attack target or
+  camera, tail swing
+  sin(tail)*PI*0.05/0.1/0.15 — is unchanged
+  from 1.21.1, verified method by method
+  against both jars' bytecode, and the Rust
+  `anim()` / `look_at()` already implement
+  the 1.21.1 form with matching spike
+  constants. On the server side, 1.21.2
+  only re-plumbed the guardian's methods
+  for the server/client split: `hurt`
+  became `hurtServer(ServerLevel, ...)`,
+  the attack goal fetches the `ServerLevel`
+  for `hurtServer` / `doHurtTarget`, the
+  spawn-rules parameter changed from
+  `MobSpawnType` to `EntitySpawnReason`,
+  and the selector and elder AI step gained
+  a `ServerLevel` parameter. Every one of
+  these bodies is identical to 1.21.1 after
+  normalization, and the Rust code already
+  matches 1.21.1: the thorns (2.0 to a
+  living direct attacker while still), the
+  80/60-tick beam with indirect magic 1
+  (+2 Hard, +2 elder), the player/squid/
+  axolotl targeting beyond 3 blocks, and
+  the elder's minute curse with a 16-block
+  home. Carried flags: two pre-existing
+  gaps, same in both versions, queued as
+  defects — `register()` lacks vanilla's
+  `MoveTowardsRestrictionGoal` @5 and the
+  second `LookAtPlayer(Guardian, 12.0,
+  0.01)` @8, and `hurt`'s
+  `randomStrollGoal.trigger()` has no Rust
+  equivalent (`Stroll.force` exists but
+  nothing ever sets it); the thorns kind
+  allowlist would also thorn a thrown
+  spear/trident's owner while vanilla's
+  direct-entity check would not (edge
+  case, queued).
+- **120 Furnace — ported.** Between
+  1.21.1 and 1.21.2,
+  `AbstractFurnaceBlockEntity` lost its
+  hardcoded fuel table (`getFuel`,
+  `invalidateCache`, `isNeverAFurnaceFuel`,
+  both `add` overloads, `isFuel`) to the
+  new `FuelValues` class, gained
+  `UNKNOWN_LIT_DURATION`, and re-keyed
+  `recipesUsed` by `ResourceKey<Recipe>`;
+  `loadAdditional` stopped recomputing
+  `litDuration` from the fuel in slot 1
+  and now stores 0, with `serverTick`
+  lazily recomputing it when it is 0. The
+  1.21.1 bytecode is the spec here: there
+  is no `consumeFuel` method, no
+  `dropItemStack` call, and no
+  `speedMultiplier` field in either 1.21.1
+  or 1.21.2, and `serverTick` never touches
+  the cooking timer or total while lighting
+  new fuel. The assembled 1.21.1
+  `furnace.rs` was identical to the 1.21.6
+  overlay, which had already fixed `canBurn`
+  (room for one), `burn` (grow by one) and
+  the no-recipe timer reset — all three
+  verified against the 1.21.1 jar. Two
+  26.x behaviours remained and are removed
+  by this patch: the fuel remainder was
+  dropped as an item entity when fuel stayed
+  in the stack (vanilla loses it), and
+  lighting new fuel rescaled the cooking
+  timer/total through a float `ceil`
+  (vanilla leaves them alone; the `ceil`
+  also added a phantom tick on values like
+  15/200). Tests pin both 1.21.1 behaviours
+  now. Carried flags: `loadAdditional`'s
+  `litDuration` recompute (1.21.1 sets it
+  to the burn duration of the fuel
+  currently in slot 1; the Rust load path
+  takes `lit_total` from its own saved key
+  or the datafix's `lit_time_remaining`
+  copy) and the fuel table itself (the
+  prepared 1.21.2 `items.json` has no
+  `cooking_fuel` entries at all and
+  `horizon-prepare` exports none, so
+  vanilla burn times have no data source in
+  the 1.21.x tree) — both queued as
+  defects. The furnace parity harness also
+  cannot currently run against 1.21.1: its
+  Java oracle reflects on 26.x field names
+  (`cookingTimer`, `litTimeRemaining`,
+  `speedMultiplier`) that do not exist in
+  the 1.21.1 class, and its case builder
+  reads `.local/horizon-client/26.3`
+  resources (queued).
+
+## CI — verified on the exact head
+
+Run **47505748781** on head `edea67ce` (rebased onto post-batch-21 main):
+completed, conclusion failure (expected — this line has pre-existing
+failures). **Failing-test sets identical to fresh main baseline
+47505754516 on `a88bca76`: 14 = 14, zero new, zero fixed** (failing-test
+lists extracted from the saved crate-tests artifacts and diffed;
+comparison in `~/workspace/mcir-work/ci-runs/b22-fresh-compare.txt`).
+Per-crate passed counts identical: world 474, render 2056, protocol 429,
+items 124, client-core 82. horizon-client-lib and horizon-client fail to
+compile identically in both runs (E0432 ClimbDangerPowderSnow import;
+E0599 DamageFire/DangerFire/DangerPowderSnow PathType variants),
+pre-existing on main. Defect-suite artifacts identical. Old-head runs
+47500177039 vs baseline 47500179288 were also proven identical (14 = 14)
+before the rebase.

@@ -527,6 +527,31 @@
    "evidence": "Ported (jar-verified): animation system only. BinaryAnimator/BinaryAnimator$EasingFunction/Axolotl$AnimationState class-not-found in BOTH 1.21.1 named jars, present in 1.21.2 \\u2014 they arrived in 1.21.2. 1.21.1 AxolotlModel.setupAnim lerps each of 10 parts rotations 5% per render frame toward exclusive pose targets; replaced the commons 1.21.2 BinaryAnimator emulation (sine-eased 0-10 counters) with the 1.21.1 model-lerp analogue (f32 [0,1] channels, LERP_PER_TICK = 1-0.95^3 per game tick, plain lerp, no easing); pose targets identical between versions. Other named methods logic-identical: hurtServer (1.21.1 hurt, isClientSide-gated play-dead roll), getBreedOffspring (1/1200 blue, parent coin flip), handleAirSupply, onStopAttacking; AxolotlAttackablesSensor isClose = distanceToSqr <= 64.0. 4 tests in axolotl_parity_tests, CI-owed (compile + execution; expectations numerically pre-validated with an f32 simulation). Carried flags: baby AnimationState 7-keyframe carry-over in body_anim.rs (follow-up item, no 1.21.1 counterpart); tick() water input is fluids.in_water, vanilla isInWaterOrBubble; in-air pose hold lives at body_anim.rs/render level; LERP_PER_TICK assumes 60 fps; body.yRot handling in body_anim.rs.",
    "module": "crates/horizon-client/src/mobs/axolotl.rs",
    "verdict": "ported"
+  },
+  "116": {
+   "evidence": "Ported (jar-verified): 1.21.1 PartPose is a six-field class with no scale and no translated/withScale/scaled — the Rust port carried the 1.21.2 nine-field record form, so the scale fields and translated/with_scale were removed; 1.21.1 ModelPart.loadPose resets scale to 1.0 and storePose drops it while copyFrom copies scale field-to-field, so load_pose/store_pose/copy_from were rewritten to match (javap -c -p on both client-named jars); PartDefinition.addOrReplaceChild, MeshDefinition and the Model reset behaviour already matched 1.21.1 and were left alone. One new unit test pins the load/store/copy pose round-trip.",
+   "module": "crates/horizon-client/src/mobs/model_layers.rs",
+   "verdict": "ported"
+  },
+  "117": {
+   "evidence": "Ported (jar-verified): EntityRenderer.shouldRender culls a dropped item with Entity.getBoundingBoxForCulling() = getBoundingBox(), the 0.25 box at this tick's position grown by 0.5 — the Rust code interpolated it by partial tick, citing getInterpolatedBoundingBox, which does not exist in 1.21.1's Entity; dropped_item_cull_box now takes only the current position and the test pins the tick-position box. getPackedLightCoords (eye 0.2125 light probe, 15 block light while burning), the distance check (0.25 box, 16x view scale, current position) and getRenderOffset (ZERO) already matched 1.21.1; the 1.21.2 render-state machinery (extractRenderState, createRenderState, getBoundingBoxForCulling(T), affectedByCulling, LeashState, getNameTag) was deliberately not mirrored.",
+   "module": "crates/horizon-client/src/game/item_draw.rs",
+   "verdict": "ported"
+  },
+  "118": {
+   "evidence": "Ported (jar-verified): CustomHeadLayer in 1.21.1 scales a baby's head item (translate(0, 0.03125, 0), scale 0.7, translate(0, 1, 0), every baby but a villager's), lifts a villager's/zombie villager's skull 0.0625 after the 1.1875 scale and its other head items 0.1875 after the 0.625 scale, and scales piglin head items 1.0019531 — the Rust code had 1.21.2's skullYOffset (-0.07421875, before the scale, Villager only), no villager translateToHead shift and no baby branch; all four fixed in mob_blocks.rs with a new matrix test (custom_head_layer_poses_match_vanilla_1_21_1). The other eight layers (PlayerItemInHand, Dolphin, Fox, Panda, CarriedBlock, IronGolemFlower, MushroomCow, SnowGolemHead) already matched 1.21.1, their 1.21.2 diffs being the render-state refactor only; a baby-fox held-item offset error in render.rs was found and queued, not fixed here.",
+   "module": "crates/horizon-client/src/game/mob_blocks.rs",
+   "verdict": "ported"
+  },
+  "119": {
+   "evidence": "No-change (jar-verified): GuardianModel.setupAnim math (head, spikes, eye, tail) and SPIKE_X/Y/Z constants match 1.21.1 exactly; 1.21.2's render-state refactor and elder layer not mirrored. Guardian.hurt thorns (!moving, not AVOIDS_GUARDIAN_THORNS/THORNS, living direct entity, 2.0) already matches 1.21.1; hurtServer is the same body minus the client guard. Attack goal tick, attack selector (beyond 3 blocks), elder curse (1200 ticks, home 16) and spawn rules are identical in both jars; no Rust change needed.",
+   "module": "crates/horizon-client/src/mobs/guardian.rs",
+   "verdict": "no-change"
+  },
+  "120": {
+   "evidence": "Ported (jar-verified): 1.21.1 serverTick drops no fuel remainder (26.x consumeFuel drop removed; the remainder is lost when fuel remains in the stack and takes the slot only when the stack is used up) and leaves the cooking timer/total untouched when new fuel lights (26.x speed rescale removed; its float ceil also bumped the timer by +1 on values like 15/200); canBurn, burn, setItem, getTotalCookTime and the recipe-award methods already matched 1.21.1, and the 1.21.2 rework (FuelValues, Reference2Int recipesUsed keys, UNKNOWN_LIT_DURATION, lazy litDuration recompute, ServerLevel guard in setItem) was deliberately not mirrored. Known gaps outside this module: loadAdditional's litDuration recompute from the fuel in slot 1 (Rust loads lit_total from its own key / datafix instead) and the missing fuel table in prepared 1.21.x item data (no cooking_fuel entries), both queued.",
+   "module": "crates/horizon-client/src/furnace.rs",
+   "verdict": "ported"
   }
 
  }
