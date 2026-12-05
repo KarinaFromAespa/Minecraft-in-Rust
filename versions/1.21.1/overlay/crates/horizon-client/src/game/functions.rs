@@ -733,6 +733,8 @@ impl Game<'_> {
         let mut sum: i32 = 0;
         let mut any = false;
         let mut failed = false;
+        // `functions` moves into the loop below; its length is read after.
+        let single = functions.len() == 1;
         for f in functions {
             match self.run_function(&f, args.as_ref(), source)? {
                 Outcome::NoReturn => {}
@@ -759,7 +761,6 @@ impl Game<'_> {
         // outcome, so a lone `return fail` fails the command; several report
         // through the accumulator, which keeps every reported value and drops
         // each failure's flag, so a failing tag still succeeds with the sum.
-        let single = functions.len() == 1;
         self.exec.callback = Some(if failed && sum == 0 && single {
             Some((false, 0))
         } else if any {
