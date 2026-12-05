@@ -6477,3 +6477,71 @@ the same pre-existing errors (defect items 42/50), so the game tests never ran
 in either run. Note: protocol shows 426 passed in both runs here vs 429 in
 batch 26's record -- head and base agree, so no group-caused change; the
 drift is in the baseline between runs, flagged for the parent.
+## Rank 2, batch 27: items 141–145 (5 of 407)
+
+- **141 Projectiles — ported (tick order).** ThrowableProjectile.tick is 1.21.1's order now, not 1.21.2's. The old code ran gravity, then
+inertia, then the move, with a first-tick bubble-column scan and block effects after the move — that
+is the 1.21.2 shape (private applyInertia and handleFirstTickBubbleColumn, which do not exist in the
+1.21.1 jar). In 1.21.1 the tick calls Projectile.tick first, tests the hit along the motion as it
+stands, runs checkInsideBlocks before the move (so a pearl spawned in a bubble column is pushed
+before it moves, on every tick while its box is in the column), moves on the un-dragged motion, and
+only then applies the 0.8F/0.99F drag and the 0.03 gravity — so a snowball flies its full speed on
+its first tick and starts falling on the next one. Water bubbles leave from the next position, a
+quarter of the motion behind it. The thrown experience bottle now takes this tick too
+(ThrownExperienceBottle is a ThrowableProjectile). The first-two-ticks hide near the camera stays
+where 1.21.1 puts it, in ThrownItemRenderer, and shouldRenderAtSqrDistance stays the size-based
+64-block range. Known follow-ups, queued as defects: the creatures.rs draw loop applies no
+shouldRenderAtSqrDistance range to thrown projectiles (defect 64), and the fire count on the
+ignition tick is 159 in Rust vs 160 in vanilla because the shared fire_tick ignites then counts down
+in one call (defect 65).
+
+- **142 Light — no-change.** Item 142 (light.rs, LightEngine / ChunkSkyLightSources / LevelLightEngine / BlockLightEngine): no
+change. The 1.21.1 named jars were javapped and the Rust light engine already matches 1.21.1:
+1.21.1's light engine reads per-state cached values (Cache.lightBlock for dampening, cached face
+occlusion shapes for shapeOccludes / isEdgeOccluded), and light.rs builds exactly those tables from
+the vanilla-exported facts. The 1.21.1 -> 1.21.2 diff in these four classes is signature cleanup
+only — dropped BlockPos parameters, lightOnInSection renamed to lightOnInColumn,
+LevelLightEngine.EMPTY added — with no change in light values, so nothing in light.rs needed
+porting. One out-of-scope flag was raised for the coordinator: horizon-world tick.rs
+top_face_lets_light implements getLightBlockInto using the collision shape's full-face bits and an
+either-face-full test, where vanilla uses the occlusion shape's slices and a union-covers test; it
+agrees for the common blocks but needs a collision-vs-occlusion face comparison over all states to
+rule out a divergence (defect 63).
+
+- **143 Phantom — ported (4 fixes).** Phantom (crates/horizon-client/src/mobs/phantom.rs): javap -c -p of the 1.21.1 and 1.21.2 named jars
+shows no behavioural change in any of the five classes — the 1.21.2 differences are the
+EntityModel<PhantomRenderState> refactor, the ServerLevel parameter threading and the MobSpawnType
+to EntitySpawnReason rename. Against the 1.21.1 jar the port is now exact: setupAnim's flap, wing
+and tail angles; canAttack under TargetingConditions.DEFAULT; the target goal's
+getBoundingBox().inflate(16, 64, 16) box plus the forCombat().range(64) 64-block sphere; the
+strategy goal's 5-tick first sweep, 80..110-tick re-sweeps and anchor above the target; the sweep
+goal's inflate(0.2) bite with level event 1039; and the cat search as a bounding-box intersection
+with a hiss per cat. Fixed in this pass: the target check used 16 + full width with no range cap,
+the cat search used a 16-block point cube, and the swoop and bite sounds played on silent phantoms
+(vanilla gates both on isSilent()). The flap sound's volume/pitch stay at fixed 1.0 / 0.95 (inside
+vanilla's 0.95..1.0 ranges) because vanilla draws them from the client-side mob random, which the
+server thread must not spend.
+
+- **144 Spawn rules — ported (6 fixes).** Spawn rules follow 1.21.1, not 1.21.2, in six places the previous port had taken from the newer
+version: a trial spawner still needs a valid block below (Mob.checkMobSpawnRules compares against
+SPAWNER only); breeze and zoglin have no spawn rule at all in 1.21.1, so checkSpawnRules answers
+true for them; the warden needs no darkness (it is registered with Mob.checkMobSpawnRules); bats
+spawn below the sea level with no spawnable-on tag check; a spawner-spawned endermite or silverfish
+still needs no player within five blocks; and a slime spawner still fires in peaceful.
+Monster.checkMonsterSpawnRules, isDarkEnoughToSpawn, canSeeSkyFromBelowWater and the
+drowned/guardian rules were already 1.21.1-correct. Six new tests pin the corrected behaviour. Out-
+of-scope gaps queued as defects 66-74: ZombieHorse arm, Bat Halloween handling, Slime RNG stream and
+WorldGenLevel check, the isAllowedInPeaceful doc citation, the peaceful RNG stream,
+isPreventingPlayerRest's signature, the MobData::placement fallback default, and the dead Creaking
+arm.
+
+- **145 Level particles — ported (dripstone drip).** 1.21.1 event 1504 (PointedDripstoneBlock.spawnDripParticle): the client handler in
+level_particles.rs now matches the 1.21.1 jar. The fluid above the stalactite's root picks the drip
+(water, lava, mud-as-water outside the Nether, dimension default when there is no fluid), the
+particle sits at the tip (pos + 0.5 + block offset, y + 0.25), and the root search climbs at most
+ten blocks. Two 1.21.1 bugs fixed: the stalactite check used only the 26.x class name
+SpeleothemBlock, so no 1504 drip ever spawned (1.21.1's class is PointedDripstoneBlock), and the
+root search stopped at the build-height limit instead of vanilla's block-first order. 1.21.2 shows
+no behaviour change for these methods (only the getOffset/isSolidRender signature refactors). Known
+follow-up, queued as defect 62: mesher.rs gives dripstone a 0.25 horizontal offset in 1.21.x instead
+of vanilla's 0.125 (same class-name leak), which also widens the drip particle's x/z jitter.
