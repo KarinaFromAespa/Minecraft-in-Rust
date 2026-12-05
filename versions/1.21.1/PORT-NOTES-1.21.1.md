@@ -7036,3 +7036,164 @@ horizon-client-lib test targets, which do not compile in either run (the
 both runs), so they are unexecuted in CI and must run once the chain
 break is fixed. No compile error in block_ticks.rs or sculk.rs in either
 run.
+
+## Rank 3, group 8: items 558-577 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Five workers
+(four items each), each in its own worktree, never
+committing; the coordinator collected, verified the
+collection by diffing each worker's assembled tree
+against a pristine assembly (three workers clean,
+two with exactly one file changed each), spot-verified
+the load-bearing jar claims with fresh `javap`
+(559 eyeblossom absent from both jars; 568
+IRON_BARS -> CHAIN in both jars), and committed.
+Two ported, eighteen no-change; no Realms item in
+this range. Branch based on main `974308bf`
+(post-group-7); main moved only by the batch-29
+merge plus coord commits while this group ran,
+touching no `commons/` files and none of this
+group's files, and the rank-3 ledger was unchanged
+(136 entries, 419-557). Verdicts and evidence live
+in `versions/1.21.1/rank3-progress.json`.
+
+- **558 ToastManager$ToastInstance -- no-change.**
+1.21.2's `ToastManager` is a rename of 1.21.1's
+`ToastComponent`; the `update()` + `render()`
+split is a refactor of identical slide math
+(portion = clamp((now-start)/600,0,1)^2, inverted
+while HIDE; start rebased on change; finished when
+HIDE and now-start > 600). Rust `Slide::update`
+already implements the 1.21.1 semantics. (Doc
+comments name the 1.21.2 class/fields; cosmetic.)
+- **559 FlowerBlock -- ported.** `getShape`'s only
+delta is `getOffset(BlockGetter, BlockPos)` ->
+`getOffset(BlockPos)`, signature-only. But
+`FLOWER_STEW_EFFECTS` listed the 1.21.4 eyeblossoms
+(open/closed, blindness 220 / nausea 140);
+"eyeblossom" occurs 0 times in both jars. Removed
+the two entries (table 16 -> 14); test updated.
+- **560 WoodType -- no-change.** 1.21.2 adds
+`PALE_OAK` (full pale-oak block set +
+`BlockSetType.PALE_OAK` in 1.21.2, none in 1.21.1).
+Rust models no wood-type registry (`wood_type` is
+a free-form mod-content name), so nothing to prune.
+- **561 DamageResistant -- no-change.** Class
+absent from 1.21.1 (no `DAMAGE_RESISTANT` in
+`DataComponents` either); 1.21.2-only component.
+Rust hash code already has no arm for it.
+- **562 ExperimentalRedstoneUtils -- no-change.**
+Class absent from both 1.21.1 jars; 1.21.2-new.
+Rust models it behind `redstone_experiments()`,
+which can never be true in 1.21.1 (the flag does
+not exist there); removing the commons module
+would break 1.21.2+ for zero 1.21.1 behaviour change.
+- **563 ExperimentalRedstoneWireEvaluator --
+no-change.** Class absent from both 1.21.1 jars;
+1.21.2-new evaluator. Only caller branches to it
+when the flag is on (never in 1.21.1); default path
+matches 1.21.1 vanilla, which has no
+`RedstoneWireEvaluator` abstraction.
+- **564 TriState -- no-change.** Enum absent from
+both 1.21.1 jars; 1.21.2-new (TRUE/FALSE/DEFAULT +
+`toBoolean`). Rust defines no `TriState` type;
+behaviour encoded as `Option<bool>`, exactly the
+TRUE/FALSE/DEFAULT semantics. Only mention is one
+doc comment.
+- **565 BuddingAmethystBlock -- no-change.**
+Identical method sets; `randomTick` byte-identical
+except `AmethystClusterBlock.FACING`'s declared
+type (`DirectionProperty` ->
+`EnumProperty<Direction>`), a behaviour-neutral
+refactor in a different class. Rust has no
+`DirectionProperty` concept; `budding_amethyst_tick`
+and geode code already match.
+- **566 PaleMossDecorator -- no-change.** Class
+absent from both 1.21.1 jars; 1.21.2 pale-garden
+addition. Rust handling unreachable on 1.21.1 data
+(no pale_moss/pale_oak/creaking_heart in 1.21.1
+worldgen data); the PaleMoss variant is
+template-carried dead code -- removal would span
+files outside this item (template cleanup, not a
+behaviour port).
+- **567 EndCityPiece -- no-change.** Identical
+method sets; only `handleDataMarker` differs --
+`EntityType.SHULKER.create(level)` ->
+`create(level, EntitySpawnReason.STRUCTURE)`,
+pure API refactor, identical behaviour. Rust
+already matches (shulker/chest/elytra branches).
+- **568 BlackstoneReplaceProcessor -- ported.**
+Vanilla bytecode identical between versions (all
+23 map entries agree, IRON_BARS -> CHAIN in both
+jars). Rust's map used the 26.x name "iron_chain"
+(absent in 1.21.1; resolves to air) -- fixed to
+"chain", plus a test pinning all 23 entries.
+Reachability caveat: no vanilla 1.21.1 template
+contains iron bars, so the entry cannot fire on
+vanilla data today.
+- **569 ShipwreckPiece -- no-change.** Only
+`postProcess` differs -- `getMaxBuildHeight()` ->
+`getMaxY() + 1`, provably the same value (minY +
+height); Rust already uses `max_y() + 1` = 320.
+Did not touch the known latent `saved_templates`
+test defect (item 640).
+- **570 ScatteredFeaturePiece -- no-change.**
+Identical method sets; only
+`updateHeightPositionToLowestGroundHeight` differs
+-- `getMaxBuildHeight()` -> `getMaxY() + 1`,
+provably equal (320 both forms). Rust
+`lowest_ground` already computes `max_y() + 1`.
+- **571 PoolAliasLookup -- no-change.** Identical
+method sets; only `lambda$create$2` differs -- the
+requireNonNull exception message renders
+`ResourceKey.toString()` vs `key.location()`.
+Exception text only; lookup behaviour identical
+and Rust `resolve_aliases` matches it.
+- **572 TreeDecorator$Context -- no-change.**
+1.21.2 adds `checkBlock(BlockPos, Predicate)`
+delegating to `isStateAtPosition`; 1.21.1 lacks it
+and Rust models nothing of it (no `check_block`;
+predicate checks covered by `Decorate::has`).
+Correct 1.21.1 behaviour is its absence.
+- **573 VaultBlockEntity$Client -- no-change.**
+Identical method sets; the single-line bytecode
+diff is only `VaultBlock.FACING`'s declared type
+(`DirectionProperty` -> `EnumProperty`) in
+`emitConnectionParticlesForNearbyPlayers`,
+byte-identical behaviour. Module mapping is a
+name-similarity false positive -- `java_launch.rs`
+builds the Java launch command and mentions no
+vault/block entity.
+- **574 Screenshot -- no-change.** Identical
+method sets; only `_grab` differs -- `Util.ioPool()`
+returns `TracingExecutor` (1.21.2-only wrapper) vs
+`ExecutorService`; screenshot logic byte-identical.
+No Rust code models the executor; `screenshots.rs`
+only lists/deletes saved pictures.
+- **575 CriteriaTriggers -- no-change.** 1.21.2
+renames `killed_by_crossbow` -> `killed_by_arrow`
+and adds a `firedFromWeapon` predicate + `ItemStack`
+param; 1.21.1 fires only for crossbow-shot arrows.
+Rust already models the 1.21.1 crossbow-only trigger
+exactly (tests pinning the 1.21.1 criterion id).
+Porting the rename would make 1.21.1 wrong.
+- **576 TabNavigationBar -- no-change.** Only
+`render()` differs -- explicit blend + old `blit`
+vs new `blit(Function, ...)` with identical output
+(same texture, coordinates, result). No Rust code
+models that render path; the modelled methods
+(`keyPressed`, `getNextTabIndex`) are unchanged.
+- **577 VideoSettingsScreen -- no-change.** Only
+`options()` differs -- 1.21.2 adds the
+`inactivityFpsLimit` row (`bobView` moves last);
+pure menu chrome under the owner's standing rule.
+Carried flag: the tree's settings model already
+carries `inactivityFpsLimit` (default "afk"), an
+option vanilla 1.21.1 lacks -- that belongs to the
+`Options` class, a different item (defect queue
+item 30 covers the inactivityFpsLimit finding).
+
+CI: branch run 47554680612 on docs head 7b8aeb4b vs fresh main baseline 47554745105 on 03c91790 (post-batch-29 main) -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets differ by exactly one test -- the new `blackstone_replace_map_matches_vanilla_1_21_1` test, which executes and passes in CI (world 479 vs 478) -- zero lost; all other per-suite passed counts identical (render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. The updated flowers test also executes and passes in CI (`every_flower_maps_to_its_blocks_stew_effect ... ok`). No other new/updated test in this group executes in CI (none live in the client-lib target).
