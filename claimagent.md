@@ -151,7 +151,6 @@ Pick work there, register the claim here.
 
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
-| batch20-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 20, items 106–110 | behaviour/1.21.1-r2b20 | ~/workspace/mcir-work/port-1.21.1-r2b20 | Dec 4 09:48 | Dec 5 12:24 | active, resuming for merge — batch 19 merged (b300be41 now on main), rebasing onto current main, re-syncing ledger + PORT-NOTES, re-running CI |
 | batch21-coord | subagent of Butler (81d7d3b5) | 1.21.1 rank-2 batch 21, items 111–115 | behaviour/1.21.1-r2b21 | ~/workspace/mcir-work/port-1.21.1-r2b21 | Dec 4 11:23 | Dec 4 19:01 | done, branch 6d06e84b pushed, CI-green by identical-failure rule (38 = 38 vs 552dade6 baseline, run 47338357782); awaiting parent merge |
 | r3g1-coord | subagent of Butler (6e7b8b7b) | 1.21.1 rank-3 group 1, items 418–437 (skip Realms 418, 427) | behaviour/1.21.1-r3g1 | ~/workspace/mcir-work/port-1.21.1-r3g1 | Dec 4 15:27 | Dec 4 20:12 | DONE, 18/18 collected (12 no-change + 6 ported), CI recorded: branch run 47350305464 failure, failing set a strict subset of wave-4 baseline (35 vs 36, 0 new); tip add60ba9; awaiting parent verification + merge (do not merge) |
 | r3g2-coord | subagent of Butler | 1.21.1 rank-3 group 2, items 438–457 | behaviour/1.21.1-r3g2 | ~/workspace/mcir-work/port-1.21.1-r3g2 | Dec 5 11:28 | Dec 5 11:28 | active |
@@ -166,6 +165,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 - E6 uncertain units (11) — merged Dec 5 (079ca9d4). All resolved, none undecidable; CI green for all six versions (1.21.5/1.21.6/1.21.7/1.21.8/1.21.9/1.21.10). E6 propagation COMPLETE. README total unchanged 4,967/5,969.
 - E6 wave 6 (1.21.8) — merged Dec 5 (5fd11686). 205 units; CI round 2 run 47431100961 (28 pre-existing failures, 5 fixed, 0 new). README total unchanged 4,967/5,969.
 - E6 wave 5 (1.21.5) — merged Dec 4 (79391807). 205 units; CI round 3 run 47365346589 (25 pre-existing failures, 3 fixed, 0 new). README total unchanged 4,967/5,969.
+- Batch 20 (items 106–110) — merged Dec 5 (64ce84d6), docs 2f5f977f. 1.21.1 now 110/633.
 - Batch 18 (items 96–100) — merged Dec 4 (661befbf), docs 1d6fda7d. 1.21.1 now 100/633.
 - Batch 19 (items 101–105) — merged Dec 4 (b300be41), docs 337b1c6a. 1.21.1 now 105/633.
 - Batch 17 (items 91–95) — merged Dec 4 (f6e2f291), docs 02911a9e. 1.21.1 now 95/633.
