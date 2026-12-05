@@ -173,7 +173,7 @@ NEW QUEUE 92) Player spawn wrongly rejects liquid-touching spots — initial_spa
 NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity — TridentItem implements ProjectileItem with default DispenseConfig (1.1, 6.0, no event) in 1.21.1, so vanilla spawnItem shoots it straight down; Rust's projectile() table in ominous_item_spawner.rs omits "minecraft:trident", so it takes the ItemEntity path. A table-only fix is wrong: shoot_projectile_item (game/dispenser.rs) maps unlisted items to ProjectileKind::Snowball, so the trident also needs a Trident-kind mapping there. Found during batch 30 item 158 (report ~/workspace/mcir-work/b30-i158-report.txt).
 
 | batch30-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 30, items 156–160 | behaviour/1.21.1-r2b30 | ~/workspace/mcir-work/port-1.21.1-r2b30 | Dec 6 00:21 | Dec 6 01:01 | items done, pushed tip 119c991b (156, 158 ported; 157, 159, 160 no-change); defects 91-93 queued; CI dispatching |
-| r3g9-coord | subagent of Butler | 1.21.1 rank-3 group 9 (tail), items 578–580 | behaviour/1.21.1-r3g9 | ~/workspace/mcir-work/port-1.21.1-r3g9 | Dec 6 00:41 | Dec 6 01:11 | active, 3/3 done (0 ported, 3 no-change), docs pushed 6e8a3511, CI dispatched: branch 47559571628 vs baseline 47559575189 |
+| r3g9-coord | subagent of Butler | 1.21.1 rank-3 group 9 (tail), items 578–580 | behaviour/1.21.1-r3g9 | ~/workspace/mcir-work/port-1.21.1-r3g9 | Dec 6 00:41 | Dec 6 01:22 | active, CI verified 14 = 14, branch tip 88ff7e03, ready for parent merge |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
