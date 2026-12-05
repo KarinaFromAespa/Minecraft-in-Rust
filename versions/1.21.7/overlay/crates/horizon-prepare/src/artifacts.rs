@@ -1315,6 +1315,7 @@ pub(crate) fn reuse_verified(
         let mut files = vec![
             source.join("manifest.json"),
             source.join("prepared.json"),
+            source.join("remapped.json"),
             source.join("jars/client.jar"),
             source.join("jars/server.jar"),
             found.jars["server"].clone(),
