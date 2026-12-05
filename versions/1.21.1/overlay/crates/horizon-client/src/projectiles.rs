@@ -413,8 +413,11 @@ impl crate::entity_rules::EntityRules for Projectile {
         }
     }
 }
-/// `AbstractHurtingProjectile.applyInertia` / `ThrowableProjectile.applyInertia`:
-/// four bubble particles at `position - movement * 0.25`, moving with `movement`.
+/// The four bubble particles a projectile leaves in water: at
+/// `position - movement * 0.25`, moving with `movement`. A hurting
+/// projectile reads them off its own position and motion; a 1.21.1
+/// throwable off where the tick is taking it (`ThrowableProjectile.tick`
+/// bubbles at the next position, a quarter of the motion behind it).
 pub fn water_bubble_at(position: [f64; 3], movement: [f64; 3]) -> ([f64; 3], [f64; 3]) {
     (
         [
@@ -578,10 +581,10 @@ impl Projectile {
     }
     /// A `ThrowableProjectile`: snowballs, eggs, ender pearls, potions, a
     /// content mod's thrown item and a llama's spit. They are the projectiles
-    /// that apply the effects of the blocks they fly through
-    /// (`ThrowableProjectile.tick` calls `applyEffectsFromBlocks`), which an
-    /// `AbstractHurtingProjectile` — a fireball, a wind charge, a skull — does
-    /// not.
+    /// that take the effects of the blocks in their box on the tick
+    /// (`ThrowableProjectile.tick`'s `checkInsideBlocks` before the move);
+    /// a fireball, a wind charge or a skull takes them after the move
+    /// instead (`AbstractHurtingProjectile.tick`'s `applyEffectsFromBlocks`).
     pub fn is_thrown(&self) -> bool {
         matches!(
             self.kind,
@@ -758,10 +761,12 @@ impl Projectile {
         if !self.touching_water {
             return None;
         }
-        // ThrowableProjectile.tick applies gravity, then applyInertia reads
-        // that movement. AbstractHurtingProjectile.applyInertia reads the
-        // movement it already has: fireballs, wither skulls and wind charges
-        // have no gravity step before the bubbles.
+        // 1.21.1 `ThrowableProjectile.tick` bubbles at the next position, a
+        // quarter of the motion behind it, moving with the motion as it
+        // stands — before the drag and gravity land. A hurting projectile
+        // bubbles off the motion it already has (it has no gravity step
+        // before its bubbles). 1.21.2 extracted this into `applyInertia`
+        // and read the motion after gravity instead.
         let hurting = matches!(
             self.kind,
             ProjectileKind::SmallFireball
@@ -780,18 +785,19 @@ impl Projectile {
                 | ProjectileKind::ExperienceBottle
                 | ProjectileKind::Thrown(_)
         );
-        let movement = if hurting {
-            [self.velocity.x, self.velocity.y, self.velocity.z]
-        } else if throwable {
+        if !hurting && !throwable {
+            return None;
+        }
+        let movement = [self.velocity.x, self.velocity.y, self.velocity.z];
+        let at = if throwable {
             [
-                self.velocity.x,
-                self.velocity.y - self.get_gravity(),
-                self.velocity.z,
+                self.position.x + movement[0],
+                self.position.y + movement[1],
+                self.position.z + movement[2],
             ]
         } else {
-            return None;
+            [self.position.x, self.position.y, self.position.z]
         };
-        let at = [self.position.x, self.position.y, self.position.z];
         Some(water_bubble_at(at, movement))
     }
     /// Projectile.shoot: normalized direction plus triangular noise, times speed.
@@ -1197,9 +1203,11 @@ impl Projectile {
     pub fn tick_remote(&mut self, w: &impl ProjectileWorld) -> (bool, Hit) {
         self.tick_with(w, true, true)
     }
-    /// The projectiles whose tick applies the effects of the blocks they moved
-    /// through (`applyEffectsFromBlocks`), bubble columns among them:
+    /// The projectiles whose tick applies the effects of the blocks they
+    /// moved through (`applyEffectsFromBlocks`), bubble columns among them:
     /// `ThrowableProjectile`, `AbstractHurtingProjectile` and `ShulkerBullet`.
+    /// A throwable takes them before the move instead, from
+    /// `Entity.checkInsideBlocks` — this only gates the after-the-move sweep.
     /// Arrows push themselves (`arrows::tick`); llama spit applies none.
     pub fn applies_block_effects(&self) -> bool {
         self.is_throwable_projectile()
@@ -1214,15 +1222,24 @@ impl Projectile {
             )
     }
     /// A `ThrowableProjectile`: the thrown kinds but llama spit, a plain
-    /// `Projectile` with its own tick.
+    /// `Projectile` with its own tick — and a thrown experience bottle,
+    /// which `ThrownExperienceBottle` makes a `ThrowableProjectile` too.
     fn is_throwable_projectile(&self) -> bool {
-        self.is_thrown() && self.kind != ProjectileKind::LlamaSpit
+        matches!(
+            self.kind,
+            ProjectileKind::Snowball
+                | ProjectileKind::Egg
+                | ProjectileKind::EnderPearl
+                | ProjectileKind::Potion(..)
+                | ProjectileKind::ExperienceBottle
+                | ProjectileKind::Thrown(_)
+        )
     }
-    /// `ThrowableProjectile.handleFirstTickBubbleColumn`: a thrown item that
-    /// spawns inside a bubble column is pushed by every column block in its box
-    /// on its first tick (`findBlocksIn`, the block positions of both corners),
-    /// before it has moved through anything.
-    fn first_tick_bubble_column(&mut self, w: &impl ProjectileWorld) {
+    /// `Entity.checkInsideBlocks`' bubble columns for a throwable: every
+    /// column block in its box pushes it, before it moves. 1.21.1 has no
+    /// `handleFirstTickBubbleColumn` — the first tick's push comes from this
+    /// same scan, after the hit test.
+    fn check_inside_bubble_columns(&mut self, w: &impl ProjectileWorld) {
         let b = self.bounds();
         let (lo, hi) = (b.min_position(), b.max_position());
         for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
@@ -1328,24 +1345,29 @@ impl Projectile {
         client_side: bool,
     ) -> (bool, Hit) {
         // LlamaSpit and ShulkerBullet call Projectile.tick before moving;
-        // ThrowableProjectile and AbstractHurtingProjectile call it afterwards.
+        // AbstractHurtingProjectile calls it afterwards. A 1.21.1
+        // ThrowableProjectile calls it first too, handled below.
         let base_first = matches!(
             self.kind,
             ProjectileKind::LlamaSpit | ProjectileKind::ShulkerBullet { .. }
         );
+        // A 1.21.1 throwable has no `handleFirstTickBubbleColumn` and no
+        // after-the-move `applyEffectsFromBlocks`: its block effects run
+        // before the move, inside `tick_inner`, and its base tick first.
+        let throwable = self.is_throwable_projectile();
         if base_first {
             self.tick_shoot_event();
         }
         self.bubble_surfaces.clear();
-        // `ThrowableProjectile.tick` begins with `handleFirstTickBubbleColumn`,
-        // before its gravity and inertia, so the push takes the tick's drag
-        // with it. A server simulates it too, not only a client.
-        if self.age == 0 && self.is_throwable_projectile() {
-            self.first_tick_bubble_column(w);
+        if throwable {
+            // `Projectile.tick` first: the shoot event at the position the
+            // tick starts in, then the base tick's fire and water.
+            self.tick_shoot_event();
+            self.fire_tick(w, client_side);
         }
         let from = self.position;
         let result = self.tick_inner(w, impact);
-        if self.applies_block_effects() {
+        if self.applies_block_effects() && !throwable {
             self.bubble_columns_along(w, from);
         }
         w.block_contacts(
@@ -1355,17 +1377,20 @@ impl Projectile {
             self.position,
             self.bounds(),
         );
-        self.fire_tick(w, client_side);
-        self.stuck_tick(w, from);
-        if !base_first {
+        if !throwable {
+            self.fire_tick(w, client_side);
+            self.stuck_tick(w, from);
+        }
+        if !base_first && !throwable {
             self.tick_shoot_event();
         }
         result
     }
-    /// `applyEffectsFromBlocks` after the tick's move, for its cobwebs and
-    /// powder snow (`makeStuckInBlock`): the last such block its box (deflated
-    /// by 1e-5, `checkInsideBlocks`) met between `from` and where it is now
-    /// sets `stuck_speed`, which the next block's push (`Entity.move`) spends.
+    /// The cobwebs and powder snow (`makeStuckInBlock`): the last such block
+    /// its box (deflated by 1e-5, `checkInsideBlocks`) met between `from` and
+    /// where it is now sets `stuck_speed`, which the next block's push
+    /// (`Entity.move`) spends. A throwable calls this before the move, so
+    /// `from` is where it stands and only its own box is read.
     fn stuck_tick(&mut self, w: &impl ProjectileWorld, from: Vec3) {
         let end = self.bounds();
         let start = end.move_by(from.subtract(self.position));
@@ -1416,10 +1441,13 @@ impl Projectile {
         if matches!(self.kind, ProjectileKind::ShulkerBullet { .. }) {
             return self.tick_bullet(w, impact);
         }
-        // ThrowableProjectile and AbstractHurtingProjectile.applyInertia read
-        // `isInWater` before their move and `Projectile.tick`'s base tick;
-        // LlamaSpit.tick runs that base tick first, at the spit's box here.
-        let water = if self.kind == ProjectileKind::LlamaSpit {
+        // `isInWater` at the box as it stands: a 1.21.1 throwable reads it
+        // after `Projectile.tick`'s base tick, which runs first — as
+        // LlamaSpit does — so a pearl spawned in water drags as water on
+        // its first tick. A hurting projectile reads it before its base
+        // tick, which runs last, and keeps the motion it arrived with.
+        let throwable = self.is_throwable_projectile();
+        let water = if self.kind == ProjectileKind::LlamaSpit || throwable {
             w.in_water(self.bounds())
         } else {
             self.touching_water
@@ -1441,21 +1469,15 @@ impl Projectile {
                     return (false, Hit::None);
                 }
             }
-            _ => {
-                // ThrowableProjectile: gravity, then inertia. Its drag is a
-                // float in vanilla (0.8F in water, `getAirDrag` 0.99F), so
-                // widens to the double that scales the motion.
-                self.velocity.y -= self.get_gravity();
-                let inertia = f64::from(if water { 0.8_f32 } else { 0.99_f32 });
-                self.velocity = Vec3::new(
-                    self.velocity.x * inertia,
-                    self.velocity.y * inertia,
-                    self.velocity.z * inertia,
-                );
-            }
+            // A 1.21.1 throwable moves on the motion as it stands: the drag
+            // and gravity land after the move, for the next tick — so a
+            // snowball flies its full speed on its first tick and only
+            // starts falling on the next one. Gravity before inertia is
+            // 1.21.2's `applyInertia` split, with no 1.21.1 counterpart.
+            _ => {}
         }
         let from = self.position;
-        let to = Vec3::new(
+        let mut to = Vec3::new(
             from.x + self.velocity.x,
             from.y + self.velocity.y,
             from.z + self.velocity.z,
@@ -1486,6 +1508,20 @@ impl Projectile {
                 .map(|(_, b)| *b);
             self.left_owner = owner_box
                 .is_none_or(|b| !b.inflate(Vec3::new(1.0, 1.0, 1.0)).contains(self.position));
+        }
+        if throwable {
+            // `ThrowableProjectile.tick`: `checkInsideBlocks` after the hit
+            // test, before the move — the bubble columns in the box push the
+            // motion the move then uses, and the cobwebs and powder snow set
+            // the stuck speed. The hit test above already ran on the motion
+            // as it stood.
+            self.check_inside_bubble_columns(w);
+            self.stuck_tick(w, from);
+            to = Vec3::new(
+                from.x + self.velocity.x,
+                from.y + self.velocity.y,
+                from.z + self.velocity.z,
+            );
         }
         // DragonFireball.onHit does nothing for its own owner (`ownedBy`): the
         // selected hit is not replaced by what lies behind it, nothing happens,
@@ -1553,6 +1589,19 @@ impl Projectile {
         self.position = to;
         if !self.is_fireball() {
             self.update_rotation();
+        }
+        if throwable {
+            // `ThrowableProjectile.tick`: the drag lands after the move, then
+            // the gravity — both on the motion for the next tick. The drag
+            // is a float in vanilla (0.8F in water, `getAirDrag` 0.99F), so
+            // widens to the double that scales the motion.
+            let drag = f64::from(if water { 0.8_f32 } else { 0.99_f32 });
+            self.velocity = Vec3::new(
+                self.velocity.x * drag,
+                self.velocity.y * drag,
+                self.velocity.z * drag,
+            );
+            self.velocity.y -= self.get_gravity();
         }
         // Entity.baseTick's updateFluidInteraction, after the move.
         self.touching_water = w.in_water(self.bounds());
@@ -1724,11 +1773,13 @@ mod tests {
         }
     }
     #[test]
-    fn a_pearl_in_a_bubble_column_is_pushed_after_it_moves() {
-        // ThrowableProjectile.tick: gravity 0.03, the water drag 0.8F, the
-        // move, then applyEffectsFromBlocks' BubbleColumnBlock.entityInside:
-        // Projectile.onInsideBubbleColumn adds 0.06 (-0.03 dragging down) and
-        // onAboveBubbleColumn 0.1 at the surface, with no clamp.
+    fn a_pearl_in_a_bubble_column_is_pushed_before_it_moves() {
+        // `ThrowableProjectile.tick`: `checkInsideBlocks` after the hit test,
+        // before the move — the column in the pearl's box pushes the motion
+        // the move then uses, and the water drag 0.8F and gravity land after
+        // the move. `Projectile.onInsideBubbleColumn` adds 0.06 (-0.03
+        // dragging down) and `onAboveBubbleColumn` 0.1 at the surface, with
+        // no clamp.
         let drag = f64::from(0.8_f32);
         for (column, push) in [
             (
@@ -1762,10 +1813,10 @@ mod tests {
         ] {
             let mut p = resting_pearl();
             p.tick_remote(&column);
-            assert_eq!(p.position.y, 100.2 + -0.03 * drag, "the move comes first");
+            assert_eq!(p.position.y, 100.2 + push, "the push moves it");
             assert_eq!(
                 p.velocity.y,
-                -0.03 * drag + push,
+                push * drag - 0.03,
                 "drag {} surface {}",
                 column.drag,
                 column.surface
@@ -1773,27 +1824,26 @@ mod tests {
         }
     }
     #[test]
-    fn a_new_pearl_takes_its_first_bubble_column_push_before_gravity() {
-        // ThrowableProjectile.handleFirstTickBubbleColumn on the first tick,
-        // before gravity, then the air drag 0.99F (not yet touching water),
-        // then the push after the move.
+    fn a_new_pearl_in_a_bubble_column_is_pushed_before_it_moves() {
+        // 1.21.1 has no `handleFirstTickBubbleColumn`: the first tick's push
+        // comes from `checkInsideBlocks` after the hit test, before the move
+        // — and the box is in water, so the drag is the water drag 0.8F.
         let mut p = Projectile::new(ProjectileKind::EnderPearl, Vec3::new(0.5, 100.2, 0.5), None);
         p.tick_remote(&Column {
             drag: false,
             surface: false,
         });
-        let air = f64::from(0.99_f32);
-        assert_eq!(p.velocity.y, (0.06 - 0.03) * air + 0.06);
+        assert_eq!(p.position.y, 100.2 + 0.06, "the push moves it");
+        assert_eq!(p.velocity.y, 0.06 * f64::from(0.8_f32) - 0.03);
     }
-    /// `ThrowableProjectile.handleFirstTickBubbleColumn` on a server: the tick
-    /// a snowball is shot in pushes it by the column it spawned in, before its
-    /// gravity and the air drag, and only on that first tick. The client path
-    /// (`tick_remote`) had it and the host's did not, so a throwable in a bubble
-    /// column rose for a guest and sank for the host. Every tick then ends with
-    /// `applyEffectsFromBlocks`, whose columns push it again after the move.
+    /// A throwable that spawns in a bubble column is pushed on its first tick
+    /// by `checkInsideBlocks` after the hit test, before the move — 1.21.1
+    /// has no `handleFirstTickBubbleColumn` — and on every tick after, while
+    /// its box is still in the column. The drag is the water drag, because
+    /// the box is in the column's water.
     #[test]
-    fn a_throwable_spawned_in_a_bubble_column_is_pushed_on_its_first_tick() {
-        let air = f64::from(0.99_f32);
+    fn a_throwable_spawned_in_a_bubble_column_is_pushed_before_it_moves() {
+        let water = f64::from(0.8_f32);
         for (column, push) in [
             (
                 Column {
@@ -1821,28 +1871,27 @@ mod tests {
             p.tick(&column);
             assert_eq!(
                 p.velocity.y,
-                (push - 0.03) * air + push,
+                push * water - 0.03,
                 "drag {} surface {}",
                 column.drag,
                 column.surface
             );
+            assert_eq!(p.position.y, 100.5 + push);
             p.velocity = Vec3::ZERO;
             p.tick(&column);
-            // The box is in the column's water after the first move, so the
-            // drag is `getWaterDrag`'s 0.8F; the first tick's own scan is not
-            // run again, only the push of the blocks the move went through.
+            // The box is still in the column, so the same scan pushes it
+            // again before the move.
             assert_eq!(
                 p.velocity.y,
-                -0.03 * f64::from(0.8_f32) + push,
+                push * water - 0.03,
                 "drag {} surface {}",
                 column.drag,
                 column.surface
             );
         }
-        // A kind that is no `ThrowableProjectile` has no first-tick scan: a
-        // hurting projectile is pushed only by the blocks its move went through
-        // (`AbstractHurtingProjectile.tick`'s `applyEffectsFromBlocks`): its
-        // 1-block box spans two column blocks.
+        // A kind that is no `ThrowableProjectile` is pushed only by the blocks
+        // its move went through (`AbstractHurtingProjectile.tick`'s
+        // `applyEffectsFromBlocks`): its 1-block box spans two column blocks.
         let mut p = Projectile::new(
             ProjectileKind::LargeFireball { power: 1 },
             Vec3::new(0.5, 100.5, 0.5),
@@ -1858,7 +1907,7 @@ mod tests {
     fn a_pearl_outside_any_bubble_column_only_falls() {
         let mut p = resting_pearl();
         p.tick_remote(&Empty(vec![]));
-        assert_eq!(p.velocity.y, -0.03 * f64::from(0.8_f32));
+        assert_eq!(p.velocity.y, -0.03);
     }
     #[test]
     fn piston_move_releases_a_stuck_arrow_with_start_falling_velocity() {
@@ -1900,11 +1949,8 @@ mod tests {
             let mut p = Projectile::new(kind.clone(), start, None);
             p.velocity = Vec3::new(1.0, 0.0, 0.0);
             p.tick(&w);
-            let expected = if kind == ProjectileKind::LlamaSpit {
-                start
-            } else {
-                p.position
-            };
+            // `Projectile.tick` first, at the position the tick starts in.
+            let expected = start;
             assert!(p.has_been_shot);
             assert_eq!(p.take_shoot_event(), Some(expected));
             assert_eq!(p.take_shoot_event(), None);
@@ -1923,10 +1969,12 @@ mod tests {
         p.velocity = Vec3::new(1.0, 0.0, 0.0);
         let w = Empty(vec![]);
         p.tick(&w);
-        // ThrowableProjectile: gravity before inertia, then move.
+        // `ThrowableProjectile.tick`: the move first, on the motion as it
+        // stands — then the drag, then the gravity, for the next tick.
         // `getAirDrag` is 0.99F, widened to double: 0.9900000095367432.
-        assert_eq!(p.velocity.y.to_bits(), 0xbf9e_69ad_47ae_147b);
-        assert_eq!(p.position.x.to_bits(), 0x3fef_ae14_8000_0000);
+        assert_eq!(p.velocity.x.to_bits(), 0x3fef_ae14_8000_0000);
+        assert_eq!(p.velocity.y.to_bits(), 0xbf9e_b851_eb85_1eb8);
+        assert_eq!(p.position.x.to_bits(), 0x3ff0_0000_0000_0000);
     }
     /// One fire block in the cell (0, 99, 0), open air around it: a throwable
     /// inside that cell is set alight, and one that has left it burns down.
@@ -1948,9 +1996,9 @@ mod tests {
             p == [0, 99, 0]
         }
     }
-    /// `ThrowableProjectile.tick` calls `applyEffectsFromBlocks`, so a snowball
-    /// thrown through a fire block burns for `BaseFireBlock.fireIgnite`'s 160
-    /// ticks and is drawn with the flame (`Entity.displayFireAnimation`). The
+    /// `ThrowableProjectile.tick`'s `checkInsideBlocks` sets a snowball
+    /// thrown through a fire block alight for `BaseFireBlock`'s 160 ticks,
+    /// and it is drawn with the flame (`Entity.displayFireAnimation`). The
     /// port had no fire at all on a thrown projectile: `fire_ticks` stayed 0
     /// however long it sat in the flames (#7456).
     #[test]
@@ -2039,8 +2087,10 @@ mod tests {
         assert_eq!(p.water_bubbles(), None);
         p.touching_water = true;
         let (at, speed) = p.water_bubbles().expect("a snowball in water");
-        let expected_at = [0.25, 60.0 - 0.47 * 0.25, 1.0];
-        let expected_speed = [1.0, 0.47, -2.0];
+        // `ThrowableProjectile.tick` bubbles at the next position, a quarter
+        // of the motion behind it, moving with the motion as it stands.
+        let expected_at = [1.25, 60.375, -1.0];
+        let expected_speed = [1.0, 0.5, -2.0];
         for i in 0..3 {
             assert!((at[i] - expected_at[i]).abs() < 1e-12, "{at:?}");
             assert!((speed[i] - expected_speed[i]).abs() < 1e-12, "{speed:?}");
@@ -2052,7 +2102,7 @@ mod tests {
         );
         bottle.touching_water = true;
         let (_, speed) = bottle.water_bubbles().expect("a bottle in water");
-        assert!((speed[1] + 0.07).abs() < 1e-12, "{speed:?}");
+        assert!((speed[1]).abs() < 1e-12, "{speed:?}");
         for kind in [
             ProjectileKind::Arrow {
                 base_damage: 2.0,
@@ -2207,10 +2257,10 @@ mod tests {
         );
         (p.left_owner, p.velocity) = (true, Vec3::new(3.0, 0.0, 0.0));
         let (keep, hit) = p.tick(&Bordered(vec![]));
-        // It would end at x = 3.5 + 3 * 0.99F = 6.47, past maxX 5.5: the hit
-        // is on the border, 1.0E-5F inside it, facing east (+x), at the
-        // height it reached (100 - 0.03 * 0.99F).
-        let at = Vec3::new(5.5 - INSET, 100.0 - 0.03 * f64::from(0.99_f32), 0.5);
+        // It would end at x = 3.5 + 3 = 6.5, past maxX 5.5: the hit is on
+        // the border, 1.0E-5F inside it, facing east (+x), at the height it
+        // started (100): the drag and gravity land after the move.
+        let at = Vec3::new(5.5 - INSET, 100.0, 0.5);
         assert!(!keep, "ThrownEnderpearl.onHit discards the pearl");
         let Hit::Block {
             pos,
@@ -2322,8 +2372,8 @@ mod tests {
         let mut through = thrown(ProjectileKind::EnderPearl);
         let (keep, none) = through.tick_through(&world);
         assert!(keep && none == Hit::None);
-        // Gravity and drag of the tick, then the whole of its motion.
-        assert!((through.position.x - 1.5 * f64::from(0.99_f32)).abs() < 1e-9);
+        // The whole of its motion: the drag and gravity land after the move.
+        assert!((through.position.x - 1.5).abs() < 1e-9);
     }
     #[test]
     fn a_snowball_with_no_gravity_stays_where_it_was_summoned() {
