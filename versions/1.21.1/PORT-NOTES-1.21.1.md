@@ -7252,3 +7252,5 @@ the 1.21.2 form). Carried flag: Rust's clip box tops
 at `max_y() - 1` = 319 inclusive vs Java's 320
 inclusive in both versions; unobservable (y=320 is
 outside build height).
+
+CI: branch run 47559571628 on docs head 6e8a3511 vs fresh main baseline 47559575189 on 7af33e65 -- both failure, failing sets 14 = 14 identical, zero new, zero fixed (10 datafix + datapack + graphics_ui + 2 packs, all pre-existing); passing-test name sets identical (3172 = 3172), per-suite passed counts identical (world 479, render 2060, protocol 426, items 124, core 82). Defect suite success on both runs. No new/updated test in this group executes in CI (none live outside the client-lib target, which does not compile on either run).
