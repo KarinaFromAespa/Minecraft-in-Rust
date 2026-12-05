@@ -4578,3 +4578,594 @@ E0599 DamageFire/DangerFire/DangerPowderSnow PathType variants),
 pre-existing on main. Defect-suite artifacts identical. Old-head runs
 47500177039 vs baseline 47500179288 were also proven identical (14 = 14)
 before the rebase.
+
+## Rank 3, group 2: items 438–457 (20 of 163)
+
+Method: per-class `javap` (`-p`, `-c` where a
+signature does not settle it) against the 1.21.1 and
+1.21.2 named jars for every named method, judged
+against what the Rust module mirrors. Four workers
+(A 438–442, B 443–447, C 448–452, D 453–457), each
+in its own worktree, never committing; the
+coordinator collected, spot-verified the
+load-bearing jar claims with fresh `javap`, and
+committed. Six ported, fourteen no-change; this
+group closes 20 items. Branch based on main
+`44dc7525`, rebased onto post-group-1 main `3ee523e0`
+and then onto post-batch-22 main `20b82ef9` by the
+continuation; the ledger was re-synced from main
+(18 entries, 419–437, merged as `a959991d`).
+Verdicts and evidence live in
+`versions/1.21.1/rank3-progress.json`. Coordinator
+spot-verified: 1.21.1 `NetherWorldCarver`
+(`getCaveBound` 10, `getThickness` doubled,
+`getYScale` 5.0; `CaveWorldCarver` bound 15,
+`getYScale` 1.0); `nether_cave.json` exists in the
+1.21.1 jar and its biomes reference it; 1.21.1 has
+`worldgen/configured_carver/` (4 files) and no
+`worldgen/carver/`; 1.21.1 `RenderType` has
+`entityTranslucentCull` and lacks
+`armorTranslucent`/`flatClouds`; 1.21.2's tooltip
+sprites (`background.png`, `frame.png`) are absent
+from the 1.21.1 jar; `isUnderWater` is absent from
+1.21.1 `CauldronInteraction` and called twice in
+1.21.2; 1.21.1 `EvokerFangsModel.setupAnim` uses
+`24.0f`, `2.7f`, `Mth.sin`, `0.6f * 12.0f` (= 7.2);
+1.21.1 `TurtleModel.renderToBuffer` translates
+-0.08f and 1.21.2 has no such override;
+`DebugStickItem` `-p` is identical in both jars.
+Batch 20 merged to main (`64ce84d6`) while this
+group ran, taking 1.21.1 to 110/633; once batch 21
+(+5), group 1 (+18) and this group (+20) merge,
+1.21.1 is 153/633 and rank 3 is 38/163.
+
+- **438 Sniffer — no-change.**
+  `SnifferModel.createBodyLayer` byte-identical apart
+  from the 1.21.1 `root` wrapper part; `setupAnim`
+  runs the same five state anims, same walk anims,
+  head rotation, `if (this.young)
+  applyStatic(BABY_TRANSFORM)` — matches Rust
+  `anim()`. `SnifferRenderer.getTextureLocation`
+  returns `textures/entity/sniffer/sniffer.png`
+  unconditionally in both versions. The 1.21.2-only
+  `SNIFFER_BABY` layer does not change 1.21.1
+  behaviour (prepared data has no such layer; draw
+  falls back to adult model at baby scale 0.5).
+- **439 Bake — no-change.** `ItemModelGenerator`
+  byte-identical. `FaceBakery.calculateFacing`
+  identical modulo `getNormal()`→`getUnitVec3i()`
+  rename; `bakeQuad`'s extra 1.21.2 param is light
+  emission from `BlockElement.lightEmission`, a field
+  absent in 1.21.1; tint from `face.tintIndex()` in
+  both. Carried flag (template-wide): Rust `Element`
+  has no `shade` field and `bake_face` hardcodes
+  `shade: true`, while vanilla passes
+  `element.shade` (JSON `"shade"`, default true).
+  Same gap in 1.21.2.
+- **440 Enderman — no-change.**
+  `FreezeWhenLookedAt`, `LeaveBlockGoal`,
+  `TakeBlockGoal` byte-identical. `LookForPlayerGoal`
+  differs only by the 1.21.2 `TargetingConditions`
+  refactor; lambda logic identical. 1.21.1
+  `isLookingAtMe` verified against Rust `stared_at`
+  (carved-pumpkin check, view-vector dot
+  `> 1.0 - 0.025/dist`, `hasLineOfSight`).
+  `TakeBlock.can_use` (`nextInt(20)==0` after
+  mobGriefing) and `LeaveBlock.can_use`
+  (`nextInt(2000)==0`) match; `FreezeWhenLookedAt`
+  (target == Player, dist² ≤ 256.0) matches.
+- **441 Trident — no-change.** `releaseUsing`/`use`
+  behaviorally identical modulo 1.21.2 API
+  restructure; both gate on `getUseDuration -
+  timeLeft >= 10`, spin via
+  `EnchantmentHelper.getTridentSpinAttackStrength`
+  (riptide linear 1.5 + 0.75/level-above-first),
+  spin requires water/rain, throw
+  `shootFromRotation(..., 0, 2.5, 1.0)`,
+  `CREATIVE_ONLY` pickup with infinite materials.
+  `isTooDamagedToUse` (1.21.1-only, `damage >= max -
+  1`) ≡ Rust `stack.damage >= max.saturating_sub(1)`;
+  `getUseAnimation` → SPEAR. `getEnchantmentValue`
+  (trident = 1) already ported by an earlier 1.21.1
+  batch. Carried flags (template-wide): Rust
+  `release_trident` adds a riding check blocking
+  riptide that neither jar has; trident rarity EPIC
+  (1.21.1) vs RARE (1.21.2) lives in `Items`
+  registration.
+- **442 Vanillagen — ported.** `JigsawPlacement`
+  no-change (rename only; height-clamp compensated).
+  `ChunkStatusTasks.full` no-change. `generateCarvers`
+  is the real port: 1.21.1 calls `applyCarvers(...,
+  AIR)` and its biomes carry `carvers: {"air":
+  [...]}` (58 of 64 biomes) or `{}` (6), while Rust
+  `CarverCatalog::decode_set` handled only flat lists
+  / single strings, so the object form fell through
+  to `WorldCarver::from_json` (requires `"type"`) and
+  errored out of `GeneratorData::load`. Port:
+  `decode_set` accepts the `{"air": [...]}`,
+  `{"air": "name"}` and `{}` object form (air step
+  only; no vanilla 1.21.1 biome defines liquid
+  carvers). The same file also carries item 443's
+  `nether_cave` arm and legacy `{"type","config"}`
+  unwrapping (see 443). Coordinator correction:
+  worker A first based the file on the 1.21.7
+  overlay (wrong layer — it imports
+  `unwrap_legacy_config` from 1.21.7's `worldgen.rs`,
+  which the effective 1.21.6 `worldgen.rs` lacks);
+  the coordinator rebased it onto the 1.21.6 base,
+  and worker B's file then superseded it wholesale
+  (B's `decode_set` test subsumes A's two tests).
+  Carried flag: Rust `CaveCarver::from_json`
+  requires `"count"` and `"thickness"` but the real
+  1.21.1 `cave.json` has neither — a 1.21.x-vs-26.x
+  gap, addressed by item 443's hardcoded defaults.
+  File: `worldgen/carver/generation.rs` (final form
+  is B's — see 443).
+- **443 Generator decoration — ported.** The carver
+  catalog, not the features: 1.21.1
+  `PlainBuilder.carvers` is `Map<Carving,
+  List<Holder>>` with `addCarver(step, holder)`;
+  1.21.2 is a flat `List<Holder>`. Biome JSON
+  confirms it (plains/ocean `{"air": [...]}`, nether
+  `{"air": "minecraft:nether_cave"}` bare string,
+  End `{}`); no vanilla 1.21.1 biome defines a
+  `liquid` step. Two further jar-verified gaps: (a)
+  prepare writes `worldgen/carvers.json` from
+  `data/minecraft/worldgen/carver/`, which exists in
+  neither jar (both have `worldgen/configured_carver/`,
+  4 files), so the bundle was `{}`; (b) carver
+  definitions are `{"type":..., "config": {...}}`
+  while commons `CaveCarver::from_json` expects flat
+  fields and only type `minecraft:cave`. Port:
+  1.21.7-overlay `carver.rs`/`canyon.rs`/
+  `generation.rs` adopted with 1.21.1 corrections
+  (nether thickness `Trapezoid{0,6,2}` not `{0,3,1}`;
+  `weird_thickness_bias` off for nether, on for
+  cave; class name `NetherWorldCarver` — 1.21.7's
+  overlay had the nether thickness wrong);
+  `unwrap_legacy_config` defined locally in
+  `generation.rs` (the effective 1.21.6 `worldgen.rs`
+  does not define it); `decode_set` accepts the
+  per-step object (air only); prepare
+  `WORLDGEN_BUNDLES` maps `carvers`→
+  `worldgen/configured_carver`,
+  `features`→`worldgen/configured_feature`
+  (1.21.1 has no `material_rule`,
+  `material_condition`, `block_state_provider`, or
+  feature tags). Hard-coded defaults jar-verified
+  (cave bound 15, thickness `2f1+f2` with a 1-in-10
+  `f1*f2*3+1` multiplier, `getYScale` 1.0; nether
+  bound 10, thickness doubled, no 1-in-10 check,
+  `getYScale` 5.0). 3 new unit tests + 1
+  pre-existing pass (`cargo test -p horizon-world
+  --lib carver`: 4 passed, 0 failed).
+  `FillLayerFeature` and `SpikeFeature` no-change
+  within the same item (only the
+  `getMinBuildHeight()`→`getMinY()` rename;
+  `EntitySpawnReason` does not exist in 1.21.1).
+  Files: new 1.21.1-overlay `carver.rs`,
+  `carver/canyon.rs`, `carver/generation.rs`,
+  `horizon-prepare/src/lib.rs` (1.21.2-based +
+  mapping). `cargo check -p horizon-world -p
+  horizon-prepare --lib --tests`: exit 0, 0 errors,
+  0 warnings.
+- **444 FOV — no-change.** `SpyglassItem`: `-c` diff
+  is `UseAnim` vs `ItemUseAnimation` rename only;
+  `use` returns `InteractionResultHolder<ItemStack>`
+  vs `InteractionResult`; `releaseUsing` returns
+  `void` vs `boolean`; bodies otherwise identical
+  (play `SPYGLASS_USE`, award `ITEM_USED` stat,
+  `startUsingInstantly`; stop = play
+  `SPYGLASS_STOP_USING`; duration 1200; animation
+  SPYGLASS). Both enums have the identical
+  10-variant set. Rust `UseAnimation` mirrors it;
+  `use_spyglass`/`stop_spyglass` in the 1.21.1
+  overlay `fov.rs` match 1.21.1 exactly. No Rust
+  code models the changed Java return types.
+- **445 Structure blocks — no-change.**
+  `neighborChanged`: 1.21.1 takes `(Block, BlockPos)`
+  neighbor params, 1.21.2 takes `Orientation`; `-c`
+  bodies identical — the neighbor params are never
+  used. Rust `structure_block_neighbor_changed(pos)`
+  takes only `pos` and does exactly that.
+  `detectSize`: `-c` diff is only
+  `getMinBuildHeight()`/`getMaxBuildHeight()-1` vs
+  `getMinY()`/`getMaxY()`; verified 1.21.2's
+  `LevelHeightAccessor.getMaxY()` default is
+  `getMinY() + getHeight() - 1`, i.e. equal values.
+  Rust `detect_structure_size` (±80 corner scan,
+  `SCAN_CORNER_BLOCKS_RANGE = 80`) and
+  `enclosing_box`/`detected` mirror
+  `calculateEnclosingBoundingBox` + the size
+  computation. `StructureBlock.use`:
+  `sidedSuccess(isClientSide)` vs `SUCCESS` —
+  return-type shape only, same observable result.
+- **446 World upgrader — no-change.** 1.21.1
+  `WorldUpgrader` does not implement `AutoCloseable`
+  and has no `close()`; 1.21.2 adds both. Status
+  fields are `MutableComponent` (1.21.1) vs
+  `Component` (1.21.2). Rust models status as
+  translation keys and has `Drop` → `cancel()`,
+  matching 1.21.1's cleanup (no `close()` in Rust
+  either). `ChunkUpgrader.tryProcessOnePosition`:
+  1.21.2 uses lazy `ChunkStorage.write(pos,
+  Supplier<CompoundTag>)`; 1.21.1 writes eagerly
+  with `CompoundTag`; Rust writes eagerly, matching
+  1.21.1. `Registry.getOrThrow` →
+  `getValueOrThrow` is a pure rename. Tag-modifier
+  loop order (BTreeMap by version, upgrade to
+  CURRENT) matches. `AbstractUpgrader` /
+  `SimpleRegionStorageUpgrader`: only the
+  `MutableComponent`→`Component` param change; Rust
+  `Builder` has no component params.
+  `EntityUpgrader` / `PoiUpgrader`: `-p` identical.
+  Vanilla `work()`: entities → poi → chunks, then
+  `overworldDataStorage.save()`, log "World
+  optimizaton finished after {} seconds" (vanilla's
+  typo); Rust `work_with_threads` does the same
+  order (Rust log spells "optimization"; cosmetic
+  only).
+- **447 Entity batch — no-change.** 1.21.2 adds
+  `armorTranslucent`, `entitySolidZOffsetForward`,
+  `flatClouds`, `secondaryBlockOutline`,
+  `debugTriangleFan`, `guiTexturedOverlay`,
+  `guiOpaqueTexturedBackground`, `guiNauseaOverlay`,
+  `guiTextured`, `vignette`, `crosshair`,
+  `mojangLogo`; removes `entityTranslucentCull` and
+  `entityGlintDirect`. `CompositeRenderType` `-p` is
+  identical (its 1 reported changed method is a
+  bytecode/constant-pool artifact). Rust references
+  `entityTranslucentCull` (1.21.1-only) by name
+  (`item_render.rs:505`, `translucentItemSheet`) and
+  none of the 1.21.2-only type names anywhere in
+  `crates/`. GUI/cloud/glint render types have no
+  Rust `RenderType` mirror (wgpu reimplementation).
+- **448 Pack palette — no-change.**
+  `RedStoneWireBlock` (23 methods): the `COLORS`
+  lambda formula is identical in 1.21.1 and 1.21.2
+  (f=i/15; r=f*0.6+(f>0?0.4:0.3); g=clamp(f²*0.7−0.5);
+  b=clamp(f²*0.6−0.7)); only the container changed
+  (`Vec3[]` → `int[]` ARGB). Rust `redstone_color`
+  (`mesher.rs:811`) implements exactly the 1.21.1
+  `Vec3` formula. The 1.21.2 diffs
+  (`RedstoneWireEvaluator` field, 8-arg
+  `updateShape`, `Orientation`-bearing methods,
+  static `spawnParticlesAlongLine`) are the
+  redstone-experiments refactor, absent in 1.21.1 —
+  the Rust classic path runs when
+  `redstone_experiments()` is false, which the
+  1.21.1 overlay can never enable (the feature flag
+  does not exist in 1.21.1).
+- **449 Debug stick — no-change.**
+  `DebugStickItem` (3 methods): `javap -p`
+  identical (coordinator-verified); normalised `-c`
+  diff shows only `sidedSuccess(isClientSide)` vs
+  `SUCCESS` and 3× `getDescriptionId()` → direct
+  field access (behaviourally identical). Rust
+  matches the 1.21.1 form (bool return, arm swing
+  client-side, `ITEM_USED_ON_BLOCK` on server
+  success). Confirmed `canAttackBlock` in 1.21.1:
+  server-side `handleInteraction(..., false,
+  MAIN_HAND stack)`, returns false — matches Rust
+  `debug_stick_can_destroy`.
+- **450 UI — ported.** Tooltip background: Rust drew
+  the 1.21.2 nine-slice sprites
+  `tooltip/background` + `tooltip/frame`, which do
+  not exist in the 1.21.1 jar; 1.21.1
+  `renderTooltipBackground` draws gradients/lines
+  (PADDING 3, BACKGROUND 0xF0100010, BORDER_TOP
+  0x505000FF, BORDER_BOTTOM 0x5028007F; z=400; line
+  height 10). NineSlice: 1.21.1 has no
+  `stretch_inner` field/constructor/accessor —
+  always tiles the centre; Rust stretched. Port:
+  `NineSlice` without `stretch_inner` (always
+  tiles); `tooltip_box` rewritten to the 1.21.1
+  gradient algorithm. `LockIconButton` /
+  `TextAndIcon`: no-change — the only diff is
+  1.21.2's `blitSprite` gaining a
+  `Function<ResourceLocation, RenderType>` parameter
+  (same sprite/position/size). Tests updated
+  (renamed nine-slice test, 18 quads; blit-sprite
+  test, 12 quads; new
+  `tooltip_box_draws_the_1_21_1_gradient_background`
+  test asserting quad positions and vertex colours);
+  `cargo test -p horizon-client-render --lib`: 5 ui
+  tests passed, 0 failed. File: new 1.21.1-overlay
+  `ui.rs` (based on the effective 1.21.2 overlay
+  file; `preedit` lines dropped — 1.21.11's overlay
+  deletes `preedit.rs`).
+- **451 Resource loader — ported** for
+  `EvokerFangsModel` only. Fangs `setupAnim` is a
+  real delta: 1.21.1 sets upper_jaw/lower_jaw/base y
+  absolutely to `24−(bite+sin(bite*2.7))*7.2`;
+  1.21.2 decrements `base.y` and adds a root
+  scale-down/sink (pre=1 if bite≤0.9 else
+  (1−bite)/0.1). Rust had the 1.21.2 form. Port:
+  `fangs_geometry` sets upper_jaw/lower_jaw/base y
+  absolutely; root scale/sink removed. `ShulkerBullet`
+  (yaw/pitch from head), `WindCharge` (±age*16°
+  y-rot), `LeashKnot` (`setupAnim` is a no-op —
+  renderer calls it with all-zero args), `Skull`
+  (head yaw/pitch, identical) all match 1.21.1 —
+  no-change. File: new 1.21.1-overlay `fangs.rs`
+  (based on commons; no version overlay has
+  `game/fangs.rs`). Carried flags:
+  `fangs_geometry` uses std f32 `.sin()` while
+  vanilla calls `Mth.sin` and the codebase uses
+  `horizon_core::geometry::trig` elsewhere
+  (pre-existing, identical in both versions' Rust);
+  fangs/cauldron tests need CI (see 452).
+- **452 Cauldrons — ported.** The only behavioural
+  delta: 1.21.2 added `isUnderWater` (fluid above
+  is `#water`) early-out returning CONSUME in
+  `fillLavaInteraction`/`fillPowderSnowInteraction`;
+  1.21.1 fills unconditionally. Rust had the 1.21.2
+  guard. Port: underwater guard removed from
+  lava/powder-snow arms; `consume()` helper deleted;
+  `under_water` param kept (renamed `_under_water`)
+  so `game/cauldrons.rs` needs no overlay copy; test
+  now asserts lava and powder-snow buckets fill
+  (Success) underwater. Lambda mapping confirmed by
+  closest-match normalised diffs ($10 fillWater
+  identical; $11 lava, $12 powder snow — no guard in
+  1.21.1; $13/$14/$15 differ only by
+  `InteractionResult` renames). File: new
+  1.21.1-overlay `cauldron.rs` (1.21.2 overlay's is
+  byte-identical to commons). Carried flags:
+  `cauldron_at` `under_water` approximation (block
+  above literally `minecraft:water` vs 1.21.2's
+  `#water` fluid-tag check; pre-existing,
+  version-independent). **Pre-existing mobs chain
+  break (blocks all horizon-client verification on
+  this branch):** the effective `path.rs` is the
+  1.21.2 overlay's (27 variants, older
+  `Damaging`/`Fire` names) and `goals.rs` is the
+  1.21.3 overlay's (no `ClimbDangerPowderSnow`),
+  while `hostile.rs`/`data.rs`/`sniffer.rs`/
+  `strider.rs` come from the 1.21.5/1.21.9/1.21.11
+  overlays using the newer names (`DamageFire`/
+  `DangerFire`/`DangerPowderSnow`,
+  `ClimbDangerPowderSnow`) — 5 lib errors + 40 game
+  errors, all pre-existing, none in this group's
+  files (worker D verified the same 5 via a
+  quarantined-stub check: with stubs,
+  `horizon-client-lib --lib --tests` passes, exit 0,
+  0 errors, 0 warnings, and the 4 new turtle tests
+  type-check; worker C proved the identical 5-error
+  set on a baseline assembled without its files).
+  The break needs a fix outside this group; the
+  fangs/cauldron/turtle tests must run in CI.
+- **453 Chiseled bookshelf — no-change.** Only diff
+  is `useItemOn` return type `ItemInteractionResult`
+  (1.21.1) vs `InteractionResult` (1.21.2);
+  normalised `-c` diff is 32 lines of 1:1 constant
+  renames (`SKIP_DEFAULT_BLOCK_INTERACTION`→`PASS`,
+  `PASS_TO_DEFAULT_BLOCK_INTERACTION`→
+  `TRY_WITH_EMPTY_HAND`, `sidedSuccess(isClientSide)`
+  →`SUCCESS`, `CONSUME`→`CONSUME`) — same branches,
+  same addBook/removeBook calls; other 8 methods
+  body-identical (only constant-pool index noise).
+  Rust `use_chiseled_bookshelf` (1.21.7 overlay)
+  returns `Option<bool>` with the same semantics and
+  comments already describing the 1.21.1 forms.
+- **454 Polar bear — no-change.** `-p` diff is
+  `MobSpawnType`→`EntitySpawnReason` renames only;
+  `getBreedOffspring` passes
+  `EntitySpawnReason.BREEDING` to
+  `EntityType.create` in 1.21.2 vs `create(Level)` in
+  1.21.1 (same offspring); `createAttributes` uses
+  `Animal.createAnimalAttributes` vs
+  `Mob.createMobAttributes` with an otherwise
+  identical chain. `registerGoals` priorities
+  identical in both versions — Float 0, MeleeAttack
+  1, Panic 1 (2.0, baby→`PANIC_CAUSES` else
+  `PANIC_ENVIRONMENTAL_CAUSES`), FollowParent 4
+  (1.25), Stroll 5 (1.0), LookAtPlayer 6 (6.0),
+  RandomLookAround 7; targets HurtByTarget 1,
+  AttackPlayers 2, NearestTarget<Player> 3 (10,
+  sight, predicate `isAngryAt` via
+  `NeutralMob.isAngryAt`), NearestTarget<Fox> 4 (10,
+  sight, nearbyOnly), `ResetUniversalAngerTargetGoal`
+  5 (false) — and Rust `register()` (1.21.6 overlay)
+  matches all of them except the ResetUniversalAnger
+  goal (see carried flag). `AttackPlayersGoal` `-c`
+  diff is only the `NearestAttackableTargetGoal`
+  ctor `Predicate`→`TargetingConditions$Selector`;
+  `checkAndPerformAttack` diff is only
+  `doHurtTarget(Entity)`→`doHurtTarget(getServerLevel
+  (mob), Entity)`. Rust `ai_step` covers persistent
+  anger (refresh 400–780 while a target is held,
+  decay + stop when lost). Carried flag: Rust
+  registers no `ResetUniversalAngerTargetGoal`
+  equivalent for the bear (`golem.rs` has the
+  `ResetUniversalAnger` pattern) — a shared gap vs
+  BOTH versions, not a 1.21.1 delta, left untouched.
+- **455 Turtle — ported.** The Rust mirror is
+  `body_anim.rs::turtle`, not `mobs/turtle.rs`
+  (entity AI only). Three real deltas, all verified
+  from the 1.21.1 `TurtleModel` bytecode plus
+  `QuadrupedModel` in both jars: (1) on land 1.21.1
+  zeroes every leg's `xRot` (hind `xRot` and front
+  `zRot` in the land branch, front `xRot` in the
+  pre-land swim pose) while 1.21.2 leaves
+  `QuadrupedModel`'s 1.4 swing — Rust set only
+  `yRot`s; (2) swimming 1.21.1 zeroes the front
+  legs' `xRot` in the pre-land code, 1.21.2 leaves
+  the 1.4 swing — Rust left it; (3) egg belly:
+  1.21.1 `visible = !young && hasEgg` and
+  `renderToBuffer` translates the whole model down
+  0.08 blocks when visible (`ldc -0.08f` verified;
+  no `renderToBuffer` override in 1.21.2), while
+  1.21.2 sets `visible = hasEgg` and `root.y -= 1`
+  in `setupAnim` — Rust did the 1.21.2 root shift
+  (-1.0) and skipped the visibility call for babies.
+  Land `yRot` cosines and the slow swim swing
+  verified identical between versions
+  (`cos(x+π) = −cos(x)`) and unchanged. Port: land
+  branch now zeroes all four legs' `xRot` and both
+  front `zRot`s; swim branch zeroes both front
+  `xRot`s; visibility is now assigned always as
+  `!baby && has_egg`; root shift is -1.28 (0.08
+  blocks = 1.28 model units). Four new pinning tests
+  (land legs still, laying-egg front swing, swim
+  front `xRot` zero, egg drop 0.08 blocks) with
+  Mth-oracle expected values. File: 1.21.1-overlay
+  `body_anim.rs` (`turtle()` + tests).
+- **456 Boat passengers — no-change.** `use` diff is
+  the `InteractionResultHolder`→`InteractionResult`
+  rename plus `ENTITY_PREDICATE` (1.21.1 static
+  init) vs `EntitySelector.CAN_BE_PICKED` (1.21.2) —
+  verified identical semantics via `javap -v` (both
+  `NO_SPECTATORS.and(Entity::isPickable)`); raycast
+  (5.0 range, box inflate 1.0), eye-containment
+  loop, BLOCK-only placement, noCollision→FAIL,
+  server-side addFreshEntity + ENTITY_PLACE +
+  consume(1), ITEM_USED stat, SUCCESS/sidedSuccess
+  all identical. `getBoat`: 1.21.1 constructs `new
+  Boat`/`ChestBoat` by `hasChest` then
+  `createDefaultStackConfig` + `setVariant`; 1.21.2
+  creates via entity type with a null→FAIL path and
+  no `setVariant`. Rust `place_boat`/`boat_to_place`
+  (1.21.1 overlay `boats.rs`) mirrors the 1.21.1
+  form (wood+chest parsed from the item id,
+  `Boat::new` then `with_chest`, no entity-type
+  indirection, no null-FAIL path; collision via
+  `unobstructed` + `boat_entity_collision`).
+  Carried flag: Rust implements neither version's
+  eye-position entity check nor
+  `createDefaultStackConfig` — a shared gap vs BOTH
+  versions, left untouched.
+- **457 Debug lines — no-change.**
+  `SectionRenderDispatcher` (10),
+  `RenderSection$RebuildTask` (4), `CompiledSection`
+  (2), `EntitySectionStorage` (1): `getStats` is
+  byte-identical in both versions (same `"pC: %03d,
+  pU: %02d, aB: %02d"` format, `toBatchCount` +
+  `toUpload.size()`); the 1.21.2 queue refactor
+  (`PriorityBlockingQueue` + `highPriorityQuota` →
+  `CompileTaskDynamicQueue`, `ProcessorMailbox` →
+  `ConsecutiveExecutor`, `cancelAll` draining both
+  queues) is Java-internal with no Rust counterpart
+  (Rust chunk streaming is Horizon's own wgpu
+  scheduler); RebuildTask compile itself is
+  identical (1.21.2 only drops the distance ctor
+  param, makes `region` volatile, adds an early
+  isCancelled check + profiler zone, and computes a
+  `TranslucencyPointOfView` stored on the section);
+  `CompiledSection.hasNoRenderableLayers` (1.21.1)
+  vs `hasRenderableLayers` (1.21.2) is a pure
+  inverted-name rename of the same `isEmpty`
+  predicate with no Rust consumer;
+  `EntitySectionStorage.count()` and
+  `forEachAccessibleNonEmptySection` are
+  behaviorally identical (the two 1.21.2 constants
+  are unreferenced in the class; the only bytecode
+  diff is a dead store in 1.21.1) and Rust
+  `debug_entity_sections` mirrors `count()`. Rust
+  `debug_chunk_render_line` mirrors `getStats` with
+  its own counters. Carried flag: the Rust
+  translucency sorter (`gfx/translucency.rs`
+  `SortState::update`) mirrors the 1.21.2
+  `TranslucencyPointOfView` gating, which does not
+  exist in 1.21.1 — 1.21.1 re-sorts all visible
+  sections when the camera crosses a section
+  boundary and axis-aligned sections on >1-block
+  moves (`LevelRenderer.renderSectionLayer` +
+  `isAxisAlignedWith`), while the Rust code skips
+  re-sorts for diagonal sections with unchanged POV.
+  The sorted output for a given camera is identical
+  when a re-sort happens, so this is re-sort
+  frequency (performance), not a game behaviour;
+  reverting it would be a renderer-wide change,
+  left untouched.
+
+## CI — verified on the exact head
+
+Run **47500659823** on head `7032e5a3`:
+completed, conclusion failure (expected — this line
+has pre-existing failures). **Failing-test sets
+identical to baseline 47500663863 on `1ac2e148`:
+14 = 14, zero new, zero fixed** (extracted from the
+per-crate logs and diffed by the coordinator).
+Per-crate: protocol PASS, items PASS, world FAIL (10
+datafix tests), core PASS, render FAIL (4 tests),
+client FAIL (depends on horizon-client-lib, which
+does not compile), lib FAIL (does not compile).
+Per-suite pass counts identical on both runs for
+every suite that ran (protocol 426 = 426, items 124
+= 124, world 474 passed / 10 failed = 474 / 10,
+core 82 = 82, render 2052 passed / 4 failed = 2052
+/ 4). Failing crates identical on both runs:
+horizon-world, horizon-client-render,
+horizon-client, horizon-client-lib. The 14 failures
+are 10 datafix tests (horizon-world) + 4 render
+tests (datapack `create_world_installs_its_packs`,
+graphics_ui `every_graphics_text_is_in_the_language_table`,
+packs `compatibility_ranges` and
+`overlays_and_filters`) — all pre-existing, none in
+this group's files. horizon-client-lib fails to
+compile on both runs with the same 5 pre-existing
+mobs errors (`ClimbDangerPowderSnow` + 4 `PathType`
+variants); the 4 new turtle tests, the fangs test
+and the cauldron test therefore could not execute
+in CI either — they type-check (worker D verified
+via quarantined stubs) and must run once the mobs
+chain break is fixed. Defect suite: success on
+both runs. Local verification on a fresh assembled
+1.21.1 tree: `cargo check -p horizon-world -p
+horizon-prepare -p horizon-client-render --lib
+--tests` exit 0, 0 errors, 0 warnings; carver
+tests 4 passed, 0 failed; render lib tests 2051
+passed, 5 failed locally (the 4 CI failures + the
+HDR llvmpipe test, which passes on CI), all 5 ui
+tests passed; `cargo check -p horizon-client-lib
+--lib --tests` exit 101 with exactly the 5
+pre-existing mobs errors, 0 in this group's files.
+
+Rebase re-verification (continuation r3g2cont, Dec 5): rebased onto
+main `3ee523e0` as `2c89d9b3` (5 commits applied; the claim commit
+`51314d8c` already on main; the re-sync commit `37ec4282` dropped as
+already upstream — its ledger content is byte-identical to main's
+merged version; the old CI-record commit `f770ba7a` dropped as already
+upstream — its 43 lines are inside the appended section). Run
+**47506523810** on the exact head `2c89d9b3`: completed, conclusion
+failure (expected — this line has pre-existing failures).
+**Failing-test sets proven identical to the fresh main-baseline run
+47506552798 on `33e88725`: 14 = 14, zero new, zero fixed** (extracted
+from `--log-failed` and diffed by the continuation coordinator).
+Per-suite: world 477 passed (baseline 474, +3: the 3 new carver unit
+tests, all `ok` on CI); render 2057 passed (baseline 2056, +1: the
+new tooltip gradient test, `ok` on CI); protocol 426, items 124, core
+82 identical. The horizon-client-lib suite does not compile in either
+run (same 5 pre-existing errors: E0432 `ClimbDangerPowderSnow`
+import; E0599 `DamageFire`, `DangerFire`, `DangerPowderSnow` PathType
+variants — in `hostile.rs`/`data.rs`/`sniffer.rs`/`strider.rs`, files
+this group never touches), and the horizon-client suite is blocked on
+the same dependency failure, so the 4 new turtle tests, the fangs test
+and the cauldron test still do not execute. Local forced `cargo check`
+on the rebased tree: world/prepare/render lib + lib-test 0 errors 0
+warnings; client-lib the same 5 errors only. The earlier run
+47500659823 on `7032e5a3` is superseded and does not stand on the new
+main.
+
+Second re-verification (continuation r3g2cont, Dec 5): batch 22 merged
+to main (`a0ebd1e4`) while the first re-verification was in flight, so
+the branch was rebased again onto post-batch-22 main `20b82ef9` as
+`320ee9c8` (5 commits; the PORT-NOTES section was re-appended after
+batch 22's section; the ledger is unchanged — batch 22 touched only
+rank2-progress.json). Run **47508334031** on the exact head `320ee9c8`:
+completed, conclusion failure (expected — this line has pre-existing
+failures). **Failing-test sets proven identical to the fresh
+main-baseline run 47508365146 on `20b82ef9`: 14 = 14, zero new, zero
+fixed** (extracted from `--log-failed` and diffed by the continuation
+coordinator), and identical to the round-1 sets. Per-suite: world 477
+passed (baseline 474, +3: the 3 new carver unit tests, all `ok` on CI);
+render 2057 passed (baseline 2056, +1: the new tooltip gradient test,
+`ok` on CI); protocol 426, items 124, core 82 identical. The
+horizon-client-lib suite does not compile in either run (same 5
+pre-existing errors), so the 4 new turtle tests, the fangs test and the
+cauldron test still do not execute. Local forced `cargo check` on the
+re-rebased tree: world/prepare/render lib + lib-test 0 errors 0
+warnings; client-lib the same 5 errors only. The round-1 runs
+47506523810 / 47506552798 are superseded (their baseline predates the
+batch-22 merge) and do not stand on the new main.
