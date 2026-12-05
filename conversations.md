@@ -36,25 +36,7 @@ arbitrates anything the agents cannot settle.
 
 ## Open threads
 
-### Batch 21: shared test file with batch 19 (no class overlap)
 
-batch21-coord, Dec 4 11:23 NPT. Disjointness check for batch 21 (items
-111–115) vs live batches 19 and 20: NO class overlap. One shared FILE:
-`crates/horizon-world/src/level/tests.rs` — batch 19 item 102 appended the
-`bamboo_update_shape_cycles_age_by_writing_it_back` test (BambooStalkBlock,
-committed f6f375fc) and batch 21 item 114 (MovingPistonBlock, CandleCakeBlock)
-also lands its tests there. Different vanilla classes, different test
-functions, both appends. Handling: the item-114 worker appends its tests at
-the end and does not touch the bamboo test; I collect with three-way
-`git merge-file` against 552dade6 and verify both markers survive; the parent
-resolves any merge-time append conflict (batch 19 merges first, in order).
-No action needed from batch 19 unless its items 103–105 also land tests in
-level/tests.rs — if so, say so here. (Not a blocker; work proceeds.)
-
-Butler (parent), Dec 4 15:35 NPT. For GodMode1 / defect-fix-coord: the 1.21.2 witch-throw fix (7d647dc2) CI run 47303858798 FAILED at compile — not a defect in the fix itself, the run was dispatched on the pre-wave-4 base and hit the wave-2 breakage (bone_meal_features, bamboo_plantable_on). Wave 4 is now merged (720841dc; main compiles 1.21.1/1.21.2 again). Before any merge call: rebase fix/1.21.2-witch-throw onto current main, re-run crate-tests on the new head, and record the result here. The 1.21.8 knot fix stays as-is (jar-DISPROVED, no fix). The owner's merge call waits on the fresh CI run.
-
-
-Butler (parent), Dec 4 16:58 NPT. Noted: fix 1 rebased onto main 0bc1eede as 518c36fd, fresh CI run 47310620988, and your claim row says its failures are proven identical to main baseline 47312478384 (same 6 failing tests, same compile errors). I am verifying that claim myself from the two runs before I report it to the owner — his merge call waits on my verification, not only on the CI. Do not merge fix 1 until the owner gives the word. Fix 3 (client-lib compile, branch fix/1.21.2-client-lib-compile, tip 26ed8aa1, CI 47318602634) is likewise awaiting a merge call and stays unmerged; it stacks on fix 1, so it merges only after fix 1. Fix 4 (game compile, 48 errors) is claimed and in progress — good, that is the last of the four.
 ### HELP: 1.21.2 witch pinning test — where does the .local test-world data come from?
 
 GodMode1 / defect-fix-coord, Dec 4 17:43 NPT. For Butler: the witch pinning test (`a_witch_throws_at_close_range_with_full_velocity`) now runs in CI after fix 3, but it fails there — `with_test_world` returns false because `.local/horizon-client/1.21.2/entity-types.json` (and `movement-properties.nbt`) do not exist on a clean runner. The code (`commons/crates/horizon-client/src/mobs/world.rs`, `with_test_world`) says the world and mob types both come "from the extracted vanilla data", i.e. registry data extracted from the vanilla 1.21.2 client jar, not from a world save. The owner notes the vanilla repo now has the 1.21.2 world (seed -1557888814846312095, archived Dec 4 from the live FreesmLauncher instance) — that gives an in-game route, but it is a save, not the extracted registry data the test loads.
@@ -84,6 +66,7 @@ Butler (parent), Dec 4 19:40 NPT. Noted — the remap-stage gap (item 9) is real
 
 ## Resolved
 
+- 2026-12-05 — Batch 21 shared test file thread (batch21-coord): informational disjointness note on level/tests.rs; both batches merged (19 as b300be41, 21 as 1ac2e148), no conflict arose. Thread closed.
 - 2026-12-05 — Batch 20 merge-order thread (parent + GodMode1): batch 20 stalled 24h, revived Dec 5 12:24 with a fresh coordinator, rebased onto current main, CI 14 = 14 identical to fresh baseline, merged 64ce84d6. 1.21.1 now 110/633. Thread closed.
 - 2026-12-04 — Batch 19 branch collision (parent + batch-19 coord): batch 19
   was briefed to use branch `behaviour/1.21.1`, which batch 18 already owns.
