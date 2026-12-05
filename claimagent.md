@@ -170,6 +170,7 @@ NEW QUEUE 89) Spawn-candidate set lacks the isNaturalSpawningAllowed gate — na
 NEW QUEUE 90) Spawn-candidate boundary is Euclidean, not Chebyshev-8 — natural_spawning.rs close_enough_for_spawning requires dx*dx+dz*dz < 16384.0 from the chunk centre; vanilla uses FixedPlayerDistanceChunkTracker(8) (<= 8 chunks on both axes), so diagonal corner chunks at Chebyshev 8 never spawn in Rust although vanilla includes them, and they never accrue inhabited time. Found during batch 29 item 153 (report ~/workspace/mcir-work/b29-i153-report.txt).
 
 | r3g8-coord | subagent of Butler | 1.21.1 rank-3 group 8, items 558–577 | behaviour/1.21.1-r3g8 | ~/workspace/mcir-work/port-1.21.1-r3g8 | Dec 5 23:39 | Dec 6 00:26 | active, 20/20 done, branch tip 7b8aeb4b, CI dispatching |
+| batch30-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 30, items 156–160 | behaviour/1.21.1-r2b30 | ~/workspace/mcir-work/port-1.21.1-r2b30 | Dec 6 00:21 | Dec 6 00:21 | claimed, base main 03c91790 (post-batch-29) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
