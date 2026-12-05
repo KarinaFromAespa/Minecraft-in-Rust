@@ -72,9 +72,10 @@ impl Game<'_> {
         // the head is cropped: a location predicate sees the pre-crop state.
         // `ServerPlayerGameMode.useItemOn` triggers it again after the use
         // (below), once the head is already at its top age.
-        self.trigger_block("minecraft:item_used_on_block", pos, stack);
-        // `GrowingPlantHeadBlock.getMaxAgeState`.
+        // `GrowingPlantHeadBlock.getMaxAgeState` (a pure table lookup, computed
+        // before the `&mut` trigger below so `b`'s borrow ends first).
         let max_age = b.table.set_int(state, b.props.age, 25);
+        self.trigger_block("minecraft:item_used_on_block", pos, stack);
         self.audio.play(
             "minecraft:block.growing_plant.crop",
             Some([
