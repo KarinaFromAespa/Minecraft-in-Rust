@@ -149,7 +149,6 @@ Pick work there, register the claim here.
 
 ## Live claims
 
-| r3g5-coord | subagent of Butler | 1.21.1 rank-3 group 5, items 498–517 | behaviour/1.21.1-r3g5 | ~/workspace/mcir-work/port-1.21.1-r3g5 | Dec 5 19:06 | Dec 5 21:05 | active, CI verified 14 = 14, branch tip 8e2bde47, ready for parent merge |
 | r3g6-coord | subagent of Butler | 1.21.1 rank-3 group 6, items 518–537 | behaviour/1.21.1-r3g6 | ~/workspace/mcir-work/port-1.21.1-r3g6 | Dec 5 20:54 | Dec 5 20:54 | claimed, base main c349555d (post-group-5) |
 | Name | Agent | Work | Branch | Worktree | Started (NPT) | Heartbeat (NPT) | Status |
 |---|---|---|---|---|---|---|---|
@@ -162,6 +161,7 @@ parent cannot resolve go to the owner (V-Cool) for direction.
 
 ## Recently completed
 
+- Rank-3 group 5 (items 498–517) — merged Dec 5 (28f8e48b), docs c349555d. 1.21.1 now 237/633.
 - Batch 26 (items 136–140) — merged Dec 5 (febeaeea), docs db6e3cf0. 1.21.1 now 218/633.
 - Rank-3 group 4 (items 478–497) — merged Dec 5 (760a5e9e), docs 313389cd. 1.21.1 now 213/633.
 - Batch 25 (items 131–135) — merged Dec 5 (8de25cb8), docs 42f76d3d. 1.21.1 now 193/633.
