@@ -2535,11 +2535,16 @@ fn fox_item_transform(m: &Mob, alpha: f32, camera: glam::DVec3, data: &MobData) 
     let head = *poses.get("head");
     let fox = super::fox::pose(m, alpha);
     let baby = m.is_baby();
-    let mut t = base_transform(m, alpha, camera)
-        * Mat4::from_translation(Vec3::new(head[0], head[1], head[2]) / 16.0);
+    // 1.21.x babies (pre-render-state, 1.21-1.21.2 only: 1.21.3 dropped
+    // the shift with the render-state rewrite) scale first, then shift to
+    // the mouth, then translate to the head: S(0.75) * T(0, 0.5, 0.209375)
+    // * T(head/16), from FoxHeldItemLayer.render's bytecode.
+    let mut t = base_transform(m, alpha, camera);
     if baby {
-        t *= Mat4::from_scale(Vec3::splat(0.75));
+        t *= Mat4::from_scale(Vec3::splat(0.75))
+            * Mat4::from_translation(Vec3::new(0.0, 0.5, 0.209375));
     }
+    t *= Mat4::from_translation(Vec3::new(head[0], head[1], head[2]) / 16.0);
     t *= Mat4::from_rotation_z(fox.head_roll_angle)
         * Mat4::from_rotation_y(s.y_rot.to_radians())
         * Mat4::from_rotation_x(s.x_rot.to_radians());
@@ -2732,6 +2737,47 @@ mod tests {
             &*adult[1].texture,
             "entity/equipment/humanoid_leggings/iron"
         );
+    }
+
+    /// A baby fox's held item sits where 1.21.1's `FoxHeldItemLayer` puts it:
+    /// babies scale(0.75), then translate(0, 0.5, 0.209375), then translate
+    /// (head/16) — the adult path is unchanged, so the baby matrix must be
+    /// the adult matrix with that baby prefix applied ahead of the head
+    /// translation. The old order (head first, then the scale, no shift) sat
+    /// ~0.12 blocks low and ~0.20 back.
+    #[test]
+    fn baby_fox_held_item_matches_vanilla_1_21_1() {
+        use glam::{DVec3, Mat4, Vec3};
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.species = Species::Fox;
+        let mut mob = Mob::new(
+            1,
+            std::sync::Arc::new(kind),
+            horizon_core::geometry::Vec3::ZERO,
+            0.0,
+        );
+        let data = data();
+        let camera = DVec3::ZERO;
+        mob.extra.age = -24000;
+        let baby = fox_item_transform(&mob, 0.0, camera, &data);
+        let base_baby = base_transform(&mob, 0.0, camera);
+        mob.extra.age = 0;
+        let adult = fox_item_transform(&mob, 0.0, camera, &data);
+        let base_adult = base_transform(&mob, 0.0, camera);
+        let expected = base_baby
+            * Mat4::from_scale(Vec3::splat(0.75))
+            * Mat4::from_translation(Vec3::new(0.0, 0.5, 0.209375))
+            * base_adult.inverse()
+            * adult;
+        for point in [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::Z, Vec3::ONE] {
+            assert!(
+                baby.transform_point3(point)
+                    .abs_diff_eq(expected.transform_point3(point), 1e-5),
+                "{:?} != {:?}",
+                baby.transform_point3(point),
+                expected.transform_point3(point)
+            );
+        }
     }
 
     #[test]
