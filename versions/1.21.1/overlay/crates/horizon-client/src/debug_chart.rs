@@ -60,6 +60,8 @@ pub struct DebugCharts {
     pub fps: bool,
     /// `renderNetworkCharts` (F3+3).
     pub network: bool,
+    /// `renderLightmapTexture` (F3+4).
+    pub lightmap: bool,
     /// `frameTimeLogger`: nanoseconds between frames.
     pub frame_times: SampleLogger,
     /// `tickTimeLogger`: the integrated server's ticks.
@@ -84,6 +86,7 @@ impl DebugCharts {
         if self.fps {
             *overlay = true;
             self.network = false;
+            self.lightmap = false;
         }
     }
     /// `toggleNetworkCharts`.
@@ -92,6 +95,16 @@ impl DebugCharts {
         if self.network {
             *overlay = true;
             self.fps = false;
+            self.lightmap = false;
+        }
+    }
+    /// `toggleLightmapTexture`.
+    pub fn toggle_lightmap(&mut self, overlay: &mut bool) {
+        self.lightmap = !*overlay || !self.lightmap;
+        if self.lightmap {
+            *overlay = true;
+            self.fps = false;
+            self.network = false;
         }
     }
     /// `reset`: leaving a world.
@@ -144,7 +157,7 @@ impl DebugCharts {
     pub fn corners(&self, remote: bool) -> [bool; 2] {
         [
             self.fps || (self.network && remote),
-            (self.fps && !self.tick_times.is_empty()) || self.network,
+            (self.fps && !self.tick_times.is_empty()) || self.network || self.lightmap,
         ]
     }
     /// The charts along the bottom of the screen (`drawChart`):
@@ -191,6 +204,22 @@ impl DebugCharts {
         }
         out
     }
+}
+
+/// The lightmap view (`showLightmapTexture`): the 16 by 16 texture at 64
+/// by 64 in the bottom right corner on a black border, sky light up and
+/// block light right (the blit flips the texture's rows). `pixels` are RGBA
+/// rows of sky level by block level.
+pub fn lightmap(pixels: &[u8; 16 * 16 * 4], width: i32, height: i32) -> Vec<GuiDraw> {
+    let (x, y) = (width - 64 - 2, height - 64 - 2);
+    let mut out = vec![fill(x - 1, y - 1, x + 64 + 1, y + 64 + 1, 0xFF00_0000)];
+    for (i, p) in pixels.as_chunks::<4>().0.iter().enumerate() {
+        let (sky, block) = ((i / 16) as i32, (i % 16) as i32);
+        let color = argb(255, u32::from(p[0]), u32::from(p[1]), u32::from(p[2]));
+        let (cx, cy) = (x + block * 4, y + (15 - sky) * 4);
+        out.push(fill(cx, cy, cx + 4, cy + 4, color));
+    }
+    out
 }
 
 /// The four charts and what each needs to scale its bars.
