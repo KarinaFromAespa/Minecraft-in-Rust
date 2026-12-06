@@ -1457,6 +1457,31 @@
    "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 client-named jars): EntityPredicate and ItemPredicate records are identical between versions, as are MovementPredicate and EntityPredicate$LocationWrapper. Only the Builder classes differ: 1.21.1 has extra fallDistance and location fields and of(...) overloads without HolderGetter (1.21.2 requires it). But build() bytecode in 1.21.1 never reads fallDistance or location - dead/write-only fields with no setters - so the delta is Java construction API only; the built predicate and its codec/JSON form are identical. Rust advancements.rs (1.21.1 overlay) evaluates the codec/JSON form and already models the 1.21.1 record form. No Builder/HolderGetter exists in Rust. Out-of-scope gap queued as defect 167 (entity() has no arms for minecraft:movement_affected_by, minecraft:targeted_entity, minecraft:periodic_tick, minecraft:slots).",
    "module": "widely named: advancements/critereon",
    "verdict": "no-change"
-  }
+  },
+  "301": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): the combined ClientboundRecipePacket (INIT/ADD/REMOVE) was decoded but dropped in remote.rs. Ported as Game::remote_recipe_book (recipe_book.rs): settings applied first, then INIT adds the recipes and highlights the highlights, ADD adds them with a toast for the ones that notify, REMOVE takes them out; unknown ids skipped, as RecipeManager.byKey returning empty skips them in vanilla; client_version bumped so the view rebuilds. Protocol round-trip test combined_recipe_packet_round_trip added (recipes.rs). Other deltas already 1.21.1-correct: strictErrorHandling (protocol layer reads it; client handlers are infallible), getRecipeNames (AllRecipes already implemented), suggestRegistryElements registry vs lookup (identical), tabListOrder (adapter synthesizes 0 for all 1.21.1 entries, so the sort key is inert), crash details (Rust has none of the three strings).",
+   "module": "widely named: client/multiplayer",
+   "verdict": "ported"
+ },
+  "302": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars, normalised bytecode diff): 1.21.1 has 111 particle types, 1.21.2 has 113 - the only additions are BLOCK_CRUMBLE and TRAIL (no trail.json in 1.21.1 assets; no block_crumble in the 1.21.1 server registry). ParticleEngine changes are 1.21.2-only or Mojang-internal (registerProviders adds TRAIL + BLOCK_CRUMBLE; reload drops two ProfilerFiller params; render drops RenderSystem.setShader per type). ItemPickupParticle: 1.21.1 passes getYRot() to the dispatcher, 1.21.2 drops the yaw arg, but ItemEntityRenderer never reads that param (spin is age-based via getSpin); Rust already matches (items spin by age, taken arrows lerp yaw, taken tridents use t.yaw/t.pitch). TerrainParticle$CrumblingProvider is absent in 1.21.1 and present in 1.21.2 (the report.json removed flag is relative to 1.21.2); Rust's crumble branch matches the 1.21.2 provider body. Trail/BlockCrumble providers are unreachable in 1.21.1 (no registry entry, no sprite JSON; only in-client spawners are creaking paths gated on Creaking/creaking_heart, which do not exist in 1.21.1).",
+   "module": "widely named: client/particle",
+   "verdict": "no-change"
+ },
+  "303": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-named jars): 1.21.1 Fireball inherits Entity.playEntityOnFireExtinguishedSound (entity.generic.extinguish_fire, vol 0.7) via Entity.move when a burning fireball moves in water; AbstractHurtingProjectile.tick ignites it first (shouldBurn true), so the sound is every tick in water; 1.21.2 empties the override. Ported: projectiles.rs fireball_extinguish_sound(kind, in_water) + pinning test only_item_fireballs_play_the_extinguish_sound_in_water; creatures.rs tick_projectiles plays it via the existing Game::extinguish_sound after the loop. Other deltas already matched: ThrowableItemProjectile ctors (1.21.2 adds an ItemStack parameter; Rust takes none, the item defaults from kind), Fireball/DragonFireball.hurt always false in 1.21.1 (Rust never hurts), shouldRenderAtSqrDistance is 1.21.2-only (the 1.21.1 hide lives in ThrownItemRenderer.render, which Rust mirrors). Projectile$ProjectileFactory is absent in 1.21.1 and added in 1.21.2 (report.json removed flag inverted); Rust has no such factory. Out-of-scope gap queued as defect 168 (general extinguish-sound gap for burning projectiles in water/rain/bubble/powder snow).",
+   "module": "widely named: world/entity/projectile",
+   "verdict": "ported"
+ },
+  "304": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars, per-method normalised diff): all 9 changed methods are 1.21.2-side refactors. Six constructors just extract the player-inventory loops into the new 1.21.2 helper addStandardInventorySlots (ChestMenu also gains private addChestGrid) with identical slot index/x/y - verified against Rust slot layouts (chest grid, beacon 36/137/195, hopper 44/20 + 51/109, horse saddle/armor/chest, loom 8/84/142, merchant 108/84/142). The two call-target changes check out too: horse body-armor mayPlace (1.21.1 isBodyArmorItem = EQUESTRIAN armor / wool carpets; Rust body_armor_fits matches) and stonecutter onTake (1.21.1 setupResultSlot() reads the selected index internally; Rust re-setups with data[0] after removing one input).",
+   "module": "widely named: world/inventory",
+   "verdict": "no-change"
+ },
+  "305": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars + biome JSON): 1.21.1 keeps carvers per carving step (Map<Carving, HolderSet>, getCarvers(Carving), addCarver(Carving, key)); 1.21.2 collapses them to a single set. Biome JSON confirms it - 1.21.1 plains.json has \"carvers\": {\"air\": [...]}, 1.21.2 has a flat list; all 64 1.21.1 biome JSONs use the dict form, none defines a liquid step. biome.rs only touches generation settings via features, whose JSON form is identical in both versions. The carver change is already handled in horizon-world: CarverCatalog::decode_set reads the 1.21.1 step map (list or bare name), ignores liquid, and still accepts the flat list (on main, 436c9962); pinning test decode_set_reads_1_21_1_step_carvers passes locally.",
+   "module": "crates/horizon-client-render/src/biome.rs",
+   "verdict": "no-change"
+ }
  }
 }

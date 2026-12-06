@@ -5216,10 +5216,9 @@ impl Game<'_> {
             }
             C::OpenScreen(p) => self.remote_open_screen(p),
             C::HorseScreenOpen(p) => self.remote_open_mount(p),
-            // The pin's combined `recipe` packet: the recipe-book sync is a
-            // behaviour-port gap at this pin, so it is read (the decode
-            // above validates it) and dropped.
-            C::Recipe(_) => {}
+            // `ClientPacketListener.handleAddOrRemoveRecipes`: the combined
+            // `recipe` packet 1.21.2 split into RecipeBookAdd/Remove/Settings.
+            C::Recipe(p) => self.remote_recipe_book(p),
             C::PlaceGhostRecipe(p) => self.remote_ghost_recipe(p),
             C::MerchantOffers(p) => self.remote_merchant_offers(p),
             C::ContainerClose(_) => {

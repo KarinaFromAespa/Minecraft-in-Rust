@@ -437,6 +437,18 @@ pub fn water_bubble_at(position: [f64; 3], movement: [f64; 3]) -> ([f64; 3], [f6
 pub fn thrown_item_hidden(age: u32, at: glam::DVec3, camera: glam::DVec3) -> bool {
     age < 2 && at.distance_squared(camera) < 12.25
 }
+
+/// 1.21.1 `Entity.move`'s extinguish sound for a fireball: a burning fireball
+/// that moves in water plays `playEntityOnFireExtinguishedSound`
+/// (`entity.generic.extinguish_fire`, volume 0.7, pitch 1.6 + (rand - rand) * 0.4).
+/// An item fireball is always burning at its move (`AbstractHurtingProjectile.tick`
+/// ignites it for a second first, since `Fireball` inherits `shouldBurn` true), so
+/// the sound is every tick it moves in water; a dragon fireball and a wither skull
+/// never burn (`shouldBurn` false). 1.21.2 empties
+/// `Fireball.playEntityOnFireExtinguishedSound`, silencing it.
+pub fn fireball_extinguish_sound(kind: &ProjectileKind, in_water: bool) -> bool {
+    kind.is_item_fireball() && in_water
+}
 impl Projectile {
     /// `Entity.getBoundingBox`: its type's square box standing on its position,
     /// a wind charge's 0.15 lower (`AbstractWindCharge.makeBoundingBox`).
@@ -1745,6 +1757,35 @@ mod tests {
             glam::DVec3::new(0.0, 64.0, 3.6),
             camera
         ));
+    }
+
+    #[test]
+    fn only_item_fireballs_play_the_extinguish_sound_in_water() {
+        // 1.21.1 `Fireball.playEntityOnFireExtinguishedSound` (reached from
+        // `Entity.move`): a burning fireball in water plays the sound; 1.21.2
+        // empties the override, silencing it. A dragon fireball and a wither
+        // skull never burn (`shouldBurn` false), so neither plays it.
+        assert!(fireball_extinguish_sound(
+            &ProjectileKind::SmallFireball,
+            true
+        ));
+        assert!(fireball_extinguish_sound(
+            &ProjectileKind::LargeFireball { power: 1 },
+            true
+        ));
+        assert!(!fireball_extinguish_sound(
+            &ProjectileKind::SmallFireball,
+            false
+        ));
+        assert!(!fireball_extinguish_sound(
+            &ProjectileKind::DragonFireball,
+            true
+        ));
+        assert!(!fireball_extinguish_sound(
+            &ProjectileKind::WitherSkull { dangerous: true },
+            true
+        ));
+        assert!(!fireball_extinguish_sound(&ProjectileKind::Snowball, true));
     }
 
     #[test]

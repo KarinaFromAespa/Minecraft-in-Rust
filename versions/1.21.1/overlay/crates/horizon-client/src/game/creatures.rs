@@ -4529,6 +4529,7 @@ impl Game<'_> {
         let mut shoot_events = Vec::new();
         let mut trails = Vec::new();
         let mut bubble_tops = Vec::new();
+        let mut extinguish_sounds: Vec<[f64; 3]> = Vec::new();
         let mut snow_contacts = Vec::new();
         let mut keep_flags = vec![true; projectiles.len()];
         let mut winds = std::mem::take(&mut self.creatures.pickable_projectile_targets);
@@ -4696,6 +4697,18 @@ impl Game<'_> {
                         })
                     }
                 };
+                // 1.21.1 `Entity.move`: a burning fireball that moves in water plays
+                // the extinguish sound (`Fireball.playEntityOnFireExtinguishedSound`);
+                // 1.21.2 empties that override, silencing it. An item fireball is
+                // always burning at its move (`AbstractHurtingProjectile.tick` ignites
+                // it first, since `shouldBurn` is true). Collected here and played
+                // after the loop: the projectile world borrows `self` above.
+                if horizon_client::projectiles::fireball_extinguish_sound(
+                    &p.kind,
+                    pw.in_water(p.bounds()),
+                ) {
+                    extinguish_sounds.push([p.position.x, p.position.y, p.position.z]);
+                }
                 if (p.is_thrown() && !matches!(p.kind, ProjectileKind::LlamaSpit))
                     || p.is_arrow() && p.arrow.as_ref().is_none_or(|a| !a.no_physics)
                 {
@@ -4830,6 +4843,9 @@ impl Game<'_> {
         self.dragon_breath_trails();
         for pos in bubble_tops {
             self.bubble_column_particles(pos);
+        }
+        for at in extinguish_sounds {
+            self.extinguish_sound(at);
         }
         for id in deflections {
             if let Some(index) = self.mobs.iter().position(|m| m.id == id) {
