@@ -904,6 +904,31 @@
    "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 client-named.jar): InventoryScreen.containerTick is the creative switch (new CreativeModeInventoryScreen) or recipeBookComponent.tick(); 1.21.2 adds only a super.containerTick() call resolving to an empty return, plus the same recipe-book tick - no behavioural delta. The creative switch is already ported in game_mode.rs (inventory_after_mode/mode_changed_under_inventory) and pinned by a_survival_inventory_becomes_the_creative_one.",
    "module": "crates/horizon-client/src/game/game_mode.rs",
    "verdict": "no-change"
+  },
+  "191": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 client-named.jar): CraftingMenu geometry matches exactly (result slot 124,35; grid 30+col*18, 17+row*18; inventory 8,84; hotbar 8,142); slotChangedCraftingGrid returns immediately client-side and Rust fills craft_result from the server's ClientboundContainerSetSlotPacket (remote.rs:617), with the server-side recompute in the menu engine (menu.rs:1785); ContainerScreen renderBg already ported in storage.rs (top blit rows*18+17, player half v=126 height 96, inventory label at imageHeight-94); chest slot math matches including the 3-row +1px shift.",
+   "module": "crates/horizon-client/src/game/inventory_slots.rs",
+   "verdict": "no-change"
+  },
+  "192": {
+   "evidence": "Ported (jar-verified, javap -c -p on 1.21.1 named jars): the ResultSlot slot-200 take now follows vanilla CraftingMenu.quickMoveStack/doClick — a shift-click moves what fits, onTake consumes one ingredient set, the leftover is dropped, and the loop repeats while the result refills with the same item; a PICKUP takes min(result, hand room); a right-click with an empty hand takes (count+1)/2; the loop stops if a later craft's result item differs; the take is recorded with the moved count. ItemCombinerMenu$1-3 and GrindstoneMenu are no-change (anvil predicates constant-true, mayPickup/onTake match, grindstone XP ceil(sum/2)+nextInt matches); ItemCombinerMenu$4 does not exist in either 1.21.1 jar. No test added (game test target does not compile — items 42/50). One out-of-scope gap queued as defect 117: Stats.ITEM_CRAFTED is never awarded for engine-path crafting takes.",
+   "module": "crates/horizon-client/src/game/menu_clicks.rs",
+   "verdict": "ported"
+  },
+  "193": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 vs 1.21.2 jars): the 1.21.2-only MinecartHopper additions (consumedItemThisFrame, tryConsumeItems, makeStepAlongTrack suck attempt, getPickResult override) are absent in 1.21.1 and absent in Rust; Rust sucks once per tick after movement, matching 1.21.1 tick (geometry jar-verified: container y+1.5, SUCK_AABB, item-entity box inflated 0.25, display offset 1, size 5, enabled=!powered); DropperBlock.dispenseFrom is byte-identical except FACING's declared generic type; DispenserScreen/HopperScreen geometry identical (hopper 133 high, inventory label at height-94). Two doc comments corrected to cite the 1.21.1 form; no code changed. Defect 104 untouched.",
+   "module": "crates/horizon-client/src/game/machines.rs",
+   "verdict": "no-change"
+  },
+  "194": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 client-named.jar): ItemModel, ModelDiscovery and UnbakedModel$Resolver (and inner classes) are absent from the 1.21.1 jar — nothing to remove; ModelManager.getModel is getOrDefault(missingModel), already ported (block states via the 1.21.1 overlay in models/catalog.rs with missing-cube fallback and test, items via bake_item_model falling back to MISSING_MODEL); UnbakedModel/ModelBaker map to ModelLibrary::resolve + bake; Material maps to the texture-slot Material + Sprites atlas with missing-texture fallback. One out-of-scope gap queued as defect 118: ModelManager.requiresRender has no Rust equivalent — World::set marks sections dirty on any state change while vanilla skips the remesh when old/new states share a model group and fluid state (perf-only, identical image).",
+   "module": "widely named: client/resources/model",
+   "verdict": "no-change"
+  },
+  "195": {
+   "evidence": "Ported (jar-verified, javap -c -p on 1.21.1 client-named.jar): saving indicator drawn at w-width-2, h-35 with the faded alpha gated above 8 (was w-width-5, h-14, gate >0); portal overlay suppressed while the player has CONFUSION and the confusion overlay renders with strength portal.max(nausea)*(1-scale); SubtitleOverlay best_candidate (latest in range) replaced by closest() (vanilla getClosest, nearest by distanceTo, first among ties); the 500 ms looping full-brightness hold removed; extract() judges audibility on unpurged plays and purges only audible subtitles; Vec3.normalize threshold 1.0e-5 to 1.0e-4. The batch-33 HUD deltas (saving-indicator position, air bubbles, confusion overlay) are covered here except the air-bubbles one, which lives in hud_layout.rs. Subtitle tests updated in-file (nearest-wins + first-among-ties); unexecuted in CI (game/lib targets do not compile — items 42/50). Out-of-scope gaps queued as defects 119-121: air bubbles use the 1.21.2 form in hud_layout.rs; spinning intensity never rises from confusion (screen_effects.rs); getEffectBlendFactor exists in neither jar (26.3-base term).",
+   "module": "crates/horizon-client-render/src/hud_overlays.rs",
+   "verdict": "ported"
   }
  }
 }
