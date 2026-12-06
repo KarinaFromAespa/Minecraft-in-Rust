@@ -2139,18 +2139,9 @@ impl<L: FinalizeLevel + ?Sized, R: RandomSource> Ctx<'_, L, R> {
                 g
             }
             S::Cod | S::Salmon | S::TropicalFish => {
-                if s == S::Salmon {
-                    // A weighted list (small 30, medium 50, large 15) on the
-                    // salmon's own random.
-                    let r = m.random.next_int_bound(95).unwrap_or(0);
-                    m.extra.variant = if r < 30 {
-                        0
-                    } else if r < 80 {
-                        1
-                    } else {
-                        2
-                    };
-                }
+                // 1.21.1 Salmon has no finalizeSpawn variant pick
+                // (`Salmon$Variant`, small 30 / medium 50 / large 15, is
+                // 1.21.2's); a 1.21.1 salmon is always the type's size.
                 let given = g;
                 self.mob(m, None);
                 let g = match given {
@@ -2326,7 +2317,7 @@ pub fn variant_index(s: Species, name: &str) -> u8 {
         Species::Cat => super::tame::CAT_VARIANTS.iter().position(|v| *v == name),
         Species::Wolf => super::tame::WOLF_VARIANTS.iter().position(|v| v.0 == name),
         Species::ZombieNautilus => super::nautilus::VARIANTS.iter().position(|v| *v == name),
-        // MushroomCow.Variant: red is the codec's default, brown the other.
+        // MushroomCow.MushroomType: red is the codec's default, brown the other.
         Species::Mooshroom => ["red", "brown"].iter().position(|v| *v == name),
         // Fox.Variant, read from a `minecraft:fox/variant` component; the save
         // keeps the same two names under `Type`.
