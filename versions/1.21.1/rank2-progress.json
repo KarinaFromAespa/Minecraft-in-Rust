@@ -828,6 +828,31 @@
    "evidence": "Ported (jar-verified): Leashable.tickLeash drops the lead unconditionally when the holder is dead in 1.21.1 (dropLeash(true, true)); 1.21.2 gates that drop on doEntityDrops. Rust modelled the 1.21.2 form; the Held::Gone branch in tick_boat_leash now drops unconditionally. Pinning test added (a_dead_holder_drops_the_boats_lead_even_with_doentitydrops_off, ignored, needs prepared resources). dropLeash and restoreLeashFromSave are behaviour-identical (overload and restructure only). Out-of-scope gap queued as defect 107 (a living spectator holder is mapped to Held::Gone and drops the lead, while vanilla drops only when the holder is not alive; whether a spectator can hold a lead at all is unverified).",
    "module": "crates/horizon-client/src/game/boat_leads.rs",
    "verdict": "ported"
+  },
+  "176": {
+   "evidence": "No-change (jar-verified, javap -p/-c on 1.21.1 vs 1.21.2 named jars, normalized bytecode diff): all 14 classes are 1.21.2-only additions (LevelChunkSection/UpgradeData copy(), ChunkAccess PackedTicks, UnsavedListener, ChunkSource onSectionEmptinessChanged), signature refactors (UpgradeData getMin/MaxBuildHeight to getMin/MaxY, same inclusive range), or behaviour-identical renames. Rust has no surface for them or already matches the 1.21.1 form (PalettedContainer Clone is the 1.21.1 no-arg deep copy; carving decodes the 1.21.1 air/liquid map and carves air only, confirmed by 0 liquid mentions in all 134 1.21.1 biome JSONs). No rank-4 group 2 file was touched (game.rs / remote.rs untouched).",
+   "module": "widely named: world/level/chunk",
+   "verdict": "no-change"
+  },
+  "177": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 vs 1.21.2 client jars): all 8 present classes match 1.21.1 (Vector3f storage; SCULK_TO_REDSTONE 3790560/16711680, REDSTONE 16711680; AttackSweep/Gust LIT render type; DustPlume/FlyStraightTowards/Firework constants and ticks). The 1.21.2 deltas are int-storage and FastColor to ARGB renames plus LIT to OPAQUE. TrailParticle and its Provider are absent from the 1.21.1 jar (1.21.2-only). Out-of-scope gaps queued as defects 108 (the 1.21.1 tree carries the 1.21.2 Trail feature) and 109 (OminousSpawning light uses Block15 where vanilla 1.21.1 returns constant 240).",
+   "module": "crates/horizon-client-render/src/particles.rs",
+   "verdict": "no-change"
+  },
+  "178": {
+   "evidence": "No-change (jar-verified, javap -p/-c on 1.21.1 vs 1.21.2 server jars): the 1.21.2-only API (hurt/kill, assertEntityData(Predicate), absoluteAABB/relativeAABB, assertEntityPresent/NotPresent(AABB), GameTestHelper$3, GameTestInfo.getTestOrigin, GameTestServer ENABLED_FEATURES) is correctly absent from Rust; the changed assert/spawn bodies are in unported API; GameTestInfo has zero body changes between versions. Finding A queued as defect 110 [FLAG] (test_absolute_pos takes its origin from the 26.3 test-instance-block start_corner while vanilla 1.21.1 uses the structure block position; fixing it needs a template-level architecture decision).",
+   "module": "crates/horizon-client/src/game/game_tests.rs",
+   "verdict": "no-change"
+  },
+  "179": {
+   "evidence": "No-change (jar-verified, javap -p/-c on 1.21.1 jars): TrialSpawner keeps direct configs, not the 1.21.2 Holder form; spawnMob and ejectReward match the 1.21.1 bytecode (per-component Pos, events 3011/3012/3014, EntityPlace); spawner_geometry and display_pose match SpawnerRenderer.renderEntityInSpawner exactly (spin lerp x10, 0.53125 scale, yaw 0). Out-of-scope gap queued as defect 111 (read_pos requires an exactly 3-entry Pos list while vanilla 1.21.1 mixes per component, randomising only the missing ones).",
+   "module": "crates/horizon-client/src/game/spawner.rs",
+   "verdict": "no-change"
+  },
+  "180": {
+   "evidence": "No-change in scope (jar-verified, javap on 1.21.1 vs 1.21.2 jars): VillagerModel.setupAnim matches 1.21.1 exactly (constants and logic identical). GiveGiftToHero differs (1.21.1 getItemToThrow gives a baby 1 poppy and an unemployed/nitwit villager 1 wheat seeds; Rust gift_table is the 1.21.2 loot-table form whose tables do not exist in 1.21.1) but cannot be ported inside villager.rs alone because ThrowGift carries only a table name; queued as defect 112 (fix spans villager.rs, villager_brain.rs, mobs.rs and raids.rs).",
+   "module": "crates/horizon-client/src/mobs/villager.rs",
+   "verdict": "no-change"
   }
  }
 }
