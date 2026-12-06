@@ -1309,6 +1309,60 @@ impl Game<'_> {
 
     // ---- a server's recipe book ----
 
+    /// `ClientPacketListener.handleAddOrRemoveRecipes`: the combined `recipe`
+    /// packet 1.21.2 split into RecipeBookAdd/Remove/Settings. The book
+    /// settings first, always; then INIT adds the recipes and highlights the
+    /// highlights, ADD adds them with a toast for the ones that notify, and
+    /// REMOVE takes them out. A recipe the local index does not know is
+    /// skipped, as `RecipeManager.byKey` returning empty skips it in vanilla.
+    /// INIT does not clear the book: vanilla starts from a fresh book at
+    /// login, as this client does.
+    pub(super) fn remote_recipe_book(
+        &mut self,
+        p: horizon_protocol::packets::recipes::Recipe,
+    ) {
+        for (i, (open, filtering)) in p.settings.books.iter().enumerate() {
+            self.level.recipe_book.open[i] = *open;
+            self.level.recipe_book.filtering[i] = *filtering;
+        }
+        // The index borrow ends with the range it returns, so the book can
+        // be written in the loop body.
+        match p.action {
+            0 => {
+                for id in &p.keys {
+                    for display in world_stations!(self).recipe_index.display_ids(id) {
+                        self.recipe_ui.client.add(display);
+                    }
+                }
+                for id in &p.highlights {
+                    for display in world_stations!(self).recipe_index.display_ids(id) {
+                        self.recipe_ui.client.highlight.insert(display);
+                    }
+                }
+            }
+            1 => {
+                for id in &p.keys {
+                    for display in world_stations!(self).recipe_index.display_ids(id) {
+                        self.recipe_ui.client.add(display);
+                        self.recipe_ui.client.highlight.insert(display);
+                    }
+                }
+            }
+            2 => {
+                for id in &p.keys {
+                    for display in world_stations!(self).recipe_index.display_ids(id) {
+                        self.recipe_ui.client.remove(display);
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.recipe_ui.client_version += 1;
+        if p.action == 1 {
+            self.recipe_toast(&p.keys);
+        }
+    }
+
     /// ClientboundPlaceGhostRecipePacket: the recipe it names, faded into
     /// the open menu's grid. The packet carries the recipe's id; until its
     /// codec does, the recipe of the last place request stands in for it.

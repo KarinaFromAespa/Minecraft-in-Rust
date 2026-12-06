@@ -774,4 +774,44 @@ mod tests {
         assert_eq!(RecipeBookAdd::read(&mut r).unwrap(), add);
         assert_eq!(r.remaining(), 0);
     }
+
+    #[test]
+    fn combined_recipe_packet_round_trip() {
+        // `ClientboundRecipePacket`: the combined book sync 1.21.2 split into
+        // RecipeBookAdd/Remove/Settings. Highlights ride only on INIT.
+        let settings = RecipeBookSettings {
+            books: [(true, false), (false, true), (true, true), (false, false)],
+        };
+        let init = Recipe {
+            action: 0,
+            settings: settings.clone(),
+            keys: vec!["minecraft:oak_planks".into(), "minecraft:stick".into()],
+            highlights: vec!["minecraft:stick".into()],
+        };
+        let mut w = Writer::new();
+        Recipe::write(&init, &mut w);
+        let mut r = Reader::new(&w.data);
+        assert_eq!(Recipe::read(&mut r).unwrap(), init);
+        assert_eq!(r.remaining(), 0);
+        for action in [1, 2] {
+            let packet = Recipe {
+                action,
+                settings: settings.clone(),
+                keys: vec!["minecraft:torch".into()],
+                highlights: Vec::new(),
+            };
+            let mut w = Writer::new();
+            Recipe::write(&packet, &mut w);
+            let mut r = Reader::new(&w.data);
+            assert_eq!(Recipe::read(&mut r).unwrap(), packet);
+            assert_eq!(r.remaining(), 0);
+        }
+        // An action outside INIT/ADD/REMOVE is not a packet.
+        let mut w = Writer::new();
+        w.varint(3);
+        RecipeBookSettings::write(&settings, &mut w);
+        w.varint(0);
+        let mut r = Reader::new(&w.data);
+        assert!(Recipe::read(&mut r).is_err());
+    }
 }
