@@ -50,8 +50,14 @@ impl Game<'_> {
         stack: &ItemStack,
     ) {
         self.emit_consume(consumable, stack, 16);
-        // ServerPlayer: the used statistic and the consume_item trigger.
-        self.award_stat("used", &stack.item, 1);
+        // ServerPlayer: the used statistic and the consume_item trigger. A
+        // use that answers 1.21.1's `CONSUME_PARTIAL` counts no use
+        // (`ItemInteractionResult.indicateItemUse` is false), so the
+        // statistic stays; the trigger still fires, and the flag is spent.
+        if !self.using_partial {
+            self.award_stat("used", &stack.item, 1);
+        }
+        self.using_partial = false;
         self.trigger_item("minecraft:consume_item", stack);
         // `SuspiciousStewItem.finishUsingItem` applies the stew's effects
         // first, then `super.finishUsingItem` eats the food: the stew

@@ -142,6 +142,7 @@ impl Game<'_> {
             self.crafter_slot_clicked(*slot, *button, *input);
         }
         let ops = ops.to_vec();
+        let clicked = ops.clone();
         let done = self.menu_session(move |menu, env, to_menu| {
             let mut clicks = Vec::new();
             for &(slot, button, input) in &ops {
@@ -170,6 +171,13 @@ impl Game<'_> {
         // CreativeModeInventoryScreen.slotClicked: the changed slots go out with the click.
         if done && self.remote.is_some() && self.screen == Screen::Creative {
             self.send_creative_slots();
+        }
+        if done {
+            // `AbstractContainerMenu.doClick`'s tutorial hook, with the
+            // carried stack and the clicked slot's stack after the click.
+            for &(slot, button, input) in &clicked {
+                self.tutorial_click(slot, button, input);
+            }
         }
         done
     }
