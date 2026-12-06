@@ -7375,3 +7375,29 @@ The new brewing tests live in horizon-client-render, which compiles in both
 runs, and both pass on the branch. No compile error in growth.rs,
 position.rs, brewing.rs or audio.rs in either run. The pre-rebase pair
 (47585554232 vs 47585649693) was also proven-identical 14 = 14.
+
+## Rank 2, batch 33: items 171–175 (5 of 407)
+
+- **171 combat — no-change.** `TamableAnimal.considersEntityAsAlly` is absent in 1.21.1 (it overrides `isAlliedTo` instead, with byte-identical logic); `TamableAnimal.die` is identical in both versions; `WitherSkull.onHitEntity` is identical (living owner hurts 8.0 witherSkull, else 5.0 magic; post-attack effects only if the target lived; owner heals 5.0 on a kill; wither 200/800 ticks, amp 1). The 1.21.2-only differences are renames and restructures (`hurt` to `hurtServer`, `explode` return type). Rust already models the 1.21.1 form (`tell_owner_pet_died`, `wither_skull_hit`, `post_attack_if_alive`), pinned by existing tests.
+
+- **172 jigsaw_blocks — no-change.** `JigsawBlockEntity.generate` is identical in both versions (registry renames only); `loadAdditional` fields are identical and the joint default rule is identical (horizontal front to Aligned, vertical to Rollable); `JointType.byName` exists in 1.21.1 and Rust `of_serialized_name` matches it exactly, including the packet decode `byName(readUtf()).orElse(ALIGNED)`. One out-of-scope gap queued as defect 106: `save.rs` `decode_block_entity` uses placeholder `JointType::Rollable` for a missing or unknown joint; only `/setblock` and `/data` correct it from the block facing.
+
+- **173 natural_spawning — no-change.** All `getNearestPlayer` overloads and `hasNearbyAlivePlayer` are byte-identical between 1.21.1 and 1.21.2; `NoiseBasedChunkGenerator.spawnOriginalMobs` differs only in `getMaxBuildHeight()-1` (1.21.1) versus `getMaxY()` (1.21.2), provably equal values, and Rust `max_y() = top_y()-1` already matches both. The 1.21.1-only `TargetingConditions` overloads are not modelled in this file (selection is reimplemented in `dragon.rs` and `lan_mobs.rs`) and the `NBCG.applyCarvers` extra parameter is worldgen scope; neither is queued as a defect.
+
+- **174 client/gui — no-change.** Zero `Gui` method names appear in any of the 22 listed files; `Gui` behaviour is modelled in Rust only in `hud_layout.rs`, `hud_overlays.rs` and `screen_effects.rs`, which are outside this item's file list and already sit in the 1.21.2 overlay. Verified 1.21.1-vs-1.21.2 deltas in those HUD files (saving-indicator position, air bubbles, confusion overlay) are port work for the HUD-owning item (`hud_overlays.rs` is rank-2 item 195); noted here, not queued as defects. No rank-4 group 2 file was touched.
+
+- **175 boat_leads — ported.** `Leashable.tickLeash` drops the lead unconditionally when the holder is dead in 1.21.1 (`dropLeash(true, true)`); 1.21.2 gates that drop on `doEntityDrops`. Rust modelled the 1.21.2 form; the `Held::Gone` branch in `tick_boat_leash` now drops unconditionally. Pinning test added (`a_dead_holder_drops_the_boats_lead_even_with_doentitydrops_off`, ignored, needs prepared resources). `dropLeash` and `restoreLeashFromSave` are behaviour-identical (overload and restructure only). One out-of-scope gap queued as defect 107: a living spectator holder is mapped to `Held::Gone` and drops the lead, while vanilla drops only when the holder is not alive; whether a spectator can hold a lead at all is unverified.
+
+CI record: crate-tests runs 47596268247 on the branch head e7f53b79
+vs fresh main baseline 47596270567 on main 71660ba5 are
+failure-identical — both fail exactly one job (`crate tests 1.21.1
+(linux)`), named failing-test sets identical, 14 = 14, zero
+differences either way (10 datafix + datapack + graphics_ui + 2 packs,
+all pre-existing). Per-crate passed counts identical in every crate
+(world 479, render 2062, protocol 429, items 124, core 82). Defect
+suite JSON and _summary.txt byte-identical (fail 5, not-covered 4,
+pass 2). Compile-error blocks byte-identical in both runs (the
+pre-existing item-42/50 break); no error in boat_leads.rs. The new
+175 pinning test lives in the horizon-client game test target, which
+does not compile in either run, so it is unexecuted in CI and must run
+once the chain break is fixed.
