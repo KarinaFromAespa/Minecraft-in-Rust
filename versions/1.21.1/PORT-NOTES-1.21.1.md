@@ -7727,4 +7727,4 @@ CI record: pending.
 
 - **275 tags — no-change.** `TagKey` in 1.21.1 has `codec` and `hashedCodec` but no `streamCodec`; 1.21.2 adds exactly one method, `streamCodec` = `ResourceLocation.STREAM_CODEC.map(TagKey::create, TagKey::location)` — a bare resource-location string on the wire. With constant-pool indices normalised every other method body is instruction-identical. There is no Rust `TagKey` type to fix — `TagKey` appears in `horizon-protocol/src/item.rs` only in comments, both already reading the tag as a bare string in newer-server paths for the 1.21.2+ `damage_resistant` component, which 1.21.1 does not have (1.21.1 `DataComponents` lists no `DAMAGE_RESISTANT`). The holder-set wire form (0 + tag id) is already implemented in `item/skip.rs` with a pinning test.
 
-CI record: pending.
+CI record: crate-tests run 47684397222 on the branch head 4b001d80 vs fresh main baseline 47684401550 on 15b6d24a, proven-identical 14 = 14, 0 new, 0 fixed, passed 3187 = 3187. The new item-274 pinning test `ground_path_navigation_excludes_amphibious` is unexecuted in CI (horizon-client game target does not compile, item-50 break).
