@@ -89,7 +89,10 @@ impl LocalDifficulty {
         }
     }
 }
-/// The armour and toughness each vanilla armour piece adds.
+/// The armour and toughness each vanilla armour piece adds: `ArmorItem`'s
+/// attribute modifiers from its material (`ArmorMaterials.<X>`: the defense
+/// map per `ArmorItem$Type`, plus the material's toughness). 1.21.1 has no
+/// `ArmorMaterial.createAttributes` and no copper armour.
 pub fn armor_stats(item: &str) -> (f32, f32) {
     let Some(name) = item.strip_prefix("minecraft:") else {
         return (0.0, 0.0);
@@ -100,7 +103,6 @@ pub fn armor_stats(item: &str) -> (f32, f32) {
     let Some(slot) = slot else { return (0.0, 0.0) };
     let (points, toughness): ([f32; 4], f32) = match name.split('_').next() {
         Some("leather") => ([1.0, 3.0, 2.0, 1.0], 0.0),
-        Some("copper") => ([2.0, 4.0, 3.0, 1.0], 0.0),
         Some("golden") => ([2.0, 5.0, 3.0, 1.0], 0.0),
         Some("chainmail") => ([2.0, 5.0, 4.0, 1.0], 0.0),
         Some("iron") => ([2.0, 6.0, 5.0, 2.0], 0.0),
@@ -111,16 +113,18 @@ pub fn armor_stats(item: &str) -> (f32, f32) {
     };
     (points[slot], toughness)
 }
-/// The armour and toughness a horse armor item adds in the body slot
-/// (`ArmorMaterial.createAttributes(ArmorType.BODY)`).
+/// The armour and toughness a horse armor item adds in the body slot.
+/// 1.21.1 has no `ArmorMaterial.createAttributes` and no
+/// `equipment.ArmorType`: horse armour is `AnimalArmorItem(material,
+/// EQUESTRIAN)`, an `ArmorItem` with `ArmorItem$Type.BODY`, so the armour is
+/// the material's BODY defense and the toughness is the material's. Only
+/// leather, iron, golden and diamond horse armour exist in 1.21.1.
 pub fn horse_armor_stats(item: &str) -> (f32, f32) {
     match item.strip_prefix("minecraft:") {
         Some("leather_horse_armor") => (3.0, 0.0),
-        Some("copper_horse_armor") => (4.0, 0.0),
         Some("iron_horse_armor") => (5.0, 0.0),
         Some("golden_horse_armor") => (7.0, 0.0),
         Some("diamond_horse_armor") => (11.0, 2.0),
-        Some("netherite_horse_armor") => (19.0, 3.0),
         _ => (0.0, 0.0),
     }
 }
@@ -130,21 +134,19 @@ fn populate_armor(m: &mut Mob, d: &LocalDifficulty) {
     if m.random.next_float() >= 0.15 * d.special() {
         return;
     }
-    let mut kind = m.random.next_int_bound(3).unwrap_or(0);
+    // `Mob.populateDefaultEquipmentSlots`: `nextInt(2)`, then three
+    // `nextFloat() < 0.095` bumps; `getEquipmentForSlot` maps 0 leather,
+    // 1 golden, 2 chainmail, 3 iron, 4 diamond (past 4 it returns null,
+    // unreachable here since 1 + 3 bumps tops out at 4). No copper: 1.21.1
+    // has no copper armour.
+    let mut kind = m.random.next_int_bound(2).unwrap_or(0);
     for _ in 1..=3 {
-        if m.random.next_float() < 0.1087 {
+        if m.random.next_float() < 0.095 {
             kind += 1;
         }
     }
     let partial = if d.hard { 0.1 } else { 0.25 };
-    let material = [
-        "leather",
-        "copper",
-        "golden",
-        "chainmail",
-        "iron",
-        "diamond",
-    ][kind as usize];
+    let material = ["leather", "golden", "chainmail", "iron", "diamond"][kind as usize];
     for (i, piece) in ["helmet", "chestplate", "leggings", "boots"]
         .into_iter()
         .enumerate()
@@ -521,5 +523,97 @@ mod tests {
         let mut random = cow.random.clone();
         crate::mobs::finalize::halloween_head(&mut cow, &mut random, true);
         assert!(cow.extra.head.is_none());
+    }
+    /// 1.21.1 `ArmorMaterials` (defense per `ArmorItem$Type` and toughness,
+    /// read off the 1.21.1 jar). No copper armour exists in 1.21.1.
+    #[test]
+    fn armor_stats_match_1_21_1_materials() {
+        // (helmet, chestplate, leggings, boots), toughness.
+        for (material, points, toughness) in [
+            ("leather", [1.0, 3.0, 2.0, 1.0], 0.0),
+            ("golden", [2.0, 5.0, 3.0, 1.0], 0.0),
+            ("chainmail", [2.0, 5.0, 4.0, 1.0], 0.0),
+            ("iron", [2.0, 6.0, 5.0, 2.0], 0.0),
+            ("turtle", [2.0, 0.0, 0.0, 0.0], 0.0),
+            ("diamond", [3.0, 8.0, 6.0, 3.0], 2.0),
+            ("netherite", [3.0, 8.0, 6.0, 3.0], 3.0),
+        ] {
+            for (piece, want) in ["helmet", "chestplate", "leggings", "boots"]
+                .into_iter()
+                .zip(points)
+            {
+                assert_eq!(
+                    armor_stats(&format!("minecraft:{material}_{piece}")),
+                    (want, toughness),
+                    "{material}_{piece}"
+                );
+            }
+        }
+        assert_eq!(armor_stats("minecraft:copper_helmet"), (0.0, 0.0));
+        assert_eq!(armor_stats("minecraft:copper_chestplate"), (0.0, 0.0));
+    }
+    /// 1.21.1 horse armour is `AnimalArmorItem(material, EQUESTRIAN)`, an
+    /// `ArmorItem` with `ArmorItem$Type.BODY`: the armour is the material's
+    /// BODY defense, the toughness is the material's. Only leather, iron,
+    /// golden and diamond horse armour exist in 1.21.1.
+    #[test]
+    fn horse_armor_stats_match_1_21_1_animal_armor() {
+        assert_eq!(
+            horse_armor_stats("minecraft:leather_horse_armor"),
+            (3.0, 0.0)
+        );
+        assert_eq!(horse_armor_stats("minecraft:iron_horse_armor"), (5.0, 0.0));
+        assert_eq!(
+            horse_armor_stats("minecraft:golden_horse_armor"),
+            (7.0, 0.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:diamond_horse_armor"),
+            (11.0, 2.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:copper_horse_armor"),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            horse_armor_stats("minecraft:netherite_horse_armor"),
+            (0.0, 0.0)
+        );
+    }
+    /// 1.21.1 `Mob.populateDefaultEquipmentSlots` only ever equips leather,
+    /// golden, chainmail, iron or diamond: no copper armour exists in 1.21.1.
+    #[test]
+    fn populate_armor_never_equips_copper() {
+        let Some(types) = types() else { return };
+        let difficulty = LocalDifficulty::new(3, 1_512_000, 3_600_000, 1.0);
+        assert_eq!(difficulty.special(), 1.0);
+        let mut armored = 0;
+        for id in 1..=400 {
+            let kind = std::sync::Arc::new(types.types.get("minecraft:skeleton").unwrap().clone());
+            let mut m = Mob::new(
+                id,
+                kind,
+                horizon_core::geometry::Vec3::new(0.5, 64.0, 0.5),
+                0.0,
+            );
+            populate_armor(&mut m, &difficulty);
+            for piece in [&m.extra.head, &m.extra.chest, &m.extra.legs, &m.extra.feet] {
+                if let Some(item) = piece {
+                    armored += 1;
+                    assert!(!item.contains("copper"), "copper armour equipped: {item}");
+                    let material = item
+                        .strip_prefix("minecraft:")
+                        .unwrap()
+                        .split('_')
+                        .next()
+                        .unwrap();
+                    assert!(
+                        ["leather", "golden", "chainmail", "iron", "diamond"].contains(&material),
+                        "{item}"
+                    );
+                }
+            }
+        }
+        assert!(armored > 0, "no armour equipped in 400 rolls");
     }
 }
