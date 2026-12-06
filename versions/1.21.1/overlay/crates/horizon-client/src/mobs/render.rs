@@ -3,14 +3,14 @@
 //! scale, and extra layers (sheep wool, spider eyes, drowned/stray outer
 //! layers, villager overlays, collars...).
 use super::{
-    Mob, MobData, ModelNormals, Part, Species,
+    Mob, MobData, ModelNormals, Part, Polygon, Species,
     anim::{self, Poses},
     living::wrap,
 };
 use crate::mesher::Vertex;
 use horizon_core::geometry::trig::Mth;
 use std::borrow::Cow;
-use std::f32::consts::PI;
+use std::f32::consts::{FRAC_PI_4, PI};
 
 /// A texture lookup into the shared atlas (name without namespace -> uv rect).
 pub type Atlas<'a> = &'a dyn Fn(&str) -> Option<[f32; 4]>;
@@ -1766,6 +1766,119 @@ pub fn stuck_in_body(
         super::render_model(item, t, &|p| p.pose, uv, light, 0, out);
     }
 }
+
+/// The two flat faces of a zero-thickness cross box: the front (`+Z`) and
+/// back (`-Z`) quads, in the vertex order the baked model layers use. The
+/// corners carry the texture fractions `u0..u1`, `v0..v1`.
+fn flat_cross_faces(min_x: f32, max_x: f32, half_y: f32, u1: f32, v1: f32) -> [Polygon; 2] {
+    [
+        Polygon {
+            normal: [0.0, 0.0, -1.0],
+            vertices: [
+                [max_x, -half_y, 0.0, u1, 0.0],
+                [min_x, -half_y, 0.0, 0.0, 0.0],
+                [min_x, half_y, 0.0, 0.0, v1],
+                [max_x, half_y, 0.0, u1, v1],
+            ],
+            cull_back: false,
+        },
+        Polygon {
+            normal: [0.0, 0.0, 1.0],
+            vertices: [
+                [min_x, -half_y, 0.0, 0.0, 0.0],
+                [max_x, -half_y, 0.0, u1, 0.0],
+                [max_x, half_y, 0.0, u1, v1],
+                [min_x, half_y, 0.0, 0.0, v1],
+            ],
+            cull_back: false,
+        },
+    ]
+}
+
+/// One arm of a stuck-item cross: a flat box turned `x_rot` about X.
+fn flat_cross(
+    name: &str,
+    x_rot: f32,
+    min_x: f32,
+    max_x: f32,
+    half_y: f32,
+    u1: f32,
+    v1: f32,
+) -> Part {
+    Part {
+        name: name.to_owned(),
+        pose: [0.0, 0.0, 0.0, x_rot, 0.0, 0.0, 1.0, 1.0, 1.0],
+        polygons: flat_cross_faces(min_x, max_x, half_y, u1, v1).into(),
+        children: Vec::new(),
+    }
+}
+
+/// `ArrowLayer`'s stuck arrow in 1.21.1: there is no `ArrowModel` in 1.21.1
+/// (`ModelLayers.ARROW` is 1.21.2-new), so the prepared `entity-models.json`
+/// has no `minecraft:arrow#main` key and the document model is `None`.
+/// `ArrowRenderer.render` draws the arrow procedurally instead: rotate X
+/// 45°, scale 0.05625, translate -4, then the fletching cross and the back
+/// plate. The parts below are those quads, with the 1.21.1 UVs: the crosses
+/// span x -12..4, y ±2 (u 0..0.5, v 0..0.15625) at a 0.9 root scale
+/// (`16 × 0.05625`); the plate sits at x -11, y/z ±2 (u 0..0.15625,
+/// v 0.15625..0.3125), turned 45° about X like the rest.
+pub fn stuck_arrow_1_21_1() -> Part {
+    Part {
+        name: "root".to_owned(),
+        pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.9, 0.9],
+        polygons: Vec::new(),
+        children: vec![
+            flat_cross("cross_1", FRAC_PI_4, -12.0, 4.0, 2.0, 0.5, 0.15625),
+            flat_cross("cross_2", 3.0 * FRAC_PI_4, -12.0, 4.0, 2.0, 0.5, 0.15625),
+            Part {
+                name: "back".to_owned(),
+                pose: [-11.0, 0.0, 0.0, FRAC_PI_4, 0.0, 0.0, 1.0, 1.0, 1.0],
+                polygons: vec![
+                    Polygon {
+                        normal: [-1.0, 0.0, 0.0],
+                        vertices: [
+                            [0.0, -2.0, -2.0, 0.0, 0.15625],
+                            [0.0, -2.0, 2.0, 0.15625, 0.15625],
+                            [0.0, 2.0, 2.0, 0.15625, 0.3125],
+                            [0.0, 2.0, -2.0, 0.0, 0.3125],
+                        ],
+                        cull_back: false,
+                    },
+                    Polygon {
+                        normal: [1.0, 0.0, 0.0],
+                        vertices: [
+                            [0.0, 2.0, -2.0, 0.0, 0.15625],
+                            [0.0, 2.0, 2.0, 0.15625, 0.15625],
+                            [0.0, -2.0, 2.0, 0.15625, 0.3125],
+                            [0.0, -2.0, -2.0, 0.0, 0.3125],
+                        ],
+                        cull_back: false,
+                    },
+                ],
+                children: Vec::new(),
+            },
+        ],
+    }
+}
+
+/// `BeeStingerLayer`'s stinger in 1.21.1: no `BeeStingerModel` either
+/// (`ModelLayers.BEE_STINGER` is 1.21.2-new), so the document model is
+/// `None` too. `BeeStingerLayer.renderStuckItem` draws it procedurally:
+/// rotate X 45°, scale 0.03125, translate +2.5, then four quads (x -4.5..4.5,
+/// y ±1, u 0..0.125, v 0..0.0625) rotated 90° apart about X. The two crosses
+/// below are those quads, with the +2.5 shift baked into the x range
+/// (-2..7) and a 0.5 root scale (`16 × 0.03125`).
+pub fn bee_stinger_1_21_1() -> Part {
+    Part {
+        name: "root".to_owned(),
+        pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5],
+        polygons: Vec::new(),
+        children: vec![
+            flat_cross("cross_1", FRAC_PI_4, -2.0, 7.0, 1.0, 0.125, 0.0625),
+            flat_cross("cross_2", 3.0 * FRAC_PI_4, -2.0, 7.0, 1.0, 0.125, 0.0625),
+        ],
+    }
+}
 /// `ParrotOnShoulderLayer.submitOnShoulder`: a parrot of `variant` on the
 /// avatar's left or right shoulder, in `ParrotModel.Pose.ON_SHOULDER` with
 /// the avatar's walk animation, age and head turn. `base` is the avatar's
@@ -2912,6 +3025,82 @@ mod tests {
         // Parrot.Variant.byId clamps an id out of range.
         assert_eq!(shoulder_parrot_texture(5), "entity/parrot/parrot_grey");
         assert_eq!(shoulder_parrot_texture(-1), "entity/parrot/parrot_red_blue");
+    }
+
+    /// A rendered vertex sits at `pos` with texture fractions `uv`.
+    fn assert_vertex(v: &Vertex, pos: [f32; 3], uv: [f32; 2]) {
+        assert!(
+            v.pos.iter().zip(pos).all(|(a, b)| (a - b).abs() < 1.0e-5),
+            "pos {:?} != {pos:?}",
+            v.pos
+        );
+        assert_eq!(v.uv, uv, "uv {:?} != {uv:?}", v.uv);
+    }
+
+    /// 1.21.1's stuck arrow is `ArrowRenderer`'s procedural quads, not the
+    /// 1.21.2 `ArrowModel`: the fletching cross (x -12..4 after the -4 shift,
+    /// y ±2, u 0..0.5, v 0..0.15625) at 45°/135°, the back plate at x -11,
+    /// all at 0.9 scale (`16 × 0.05625`). Rendering the part under an
+    /// identity base must land every vertex where the jar's PoseStack puts
+    /// it (rotate X 45°, scale 0.05625, translate -4).
+    #[test]
+    fn stuck_arrow_1_21_1_matches_the_jar_quads() {
+        let arrow = stuck_arrow_1_21_1();
+        assert_eq!(arrow.pose[6], 0.9);
+        assert_eq!(arrow.children.len(), 3);
+        let mut out = Vec::new();
+        crate::mobs::render_model(
+            &arrow,
+            glam::Mat4::IDENTITY,
+            &|p| p.pose,
+            [0.0, 0.0, 1.0, 1.0],
+            0,
+            0,
+            &mut out,
+        );
+        // Two crosses of two faces plus the plate's two faces: 24 vertices.
+        assert_eq!(out.len(), 24);
+        // cross_1's back face starts at the shaft tip (4, -2, 0).
+        assert_vertex(&out[0], [0.225, -0.079_549_51, -0.079_549_51], [0.5, 0.0]);
+        // cross_1's front face starts at the tail (-12, -2, 0).
+        assert_vertex(&out[4], [-0.675, -0.079_549_51, -0.079_549_51], [0.0, 0.0]);
+        // The plate's back face starts at (0, -2, -2) under the -11 shift,
+        // its normal still pointing -X after the 45° turn (the packed
+        // -127 may lose a unit to float rounding, so allow -126).
+        assert_vertex(&out[16], [-0.61875, 0.0, -0.159_099_03], [0.0, 0.15625]);
+        assert!(out[16].normal[0] <= -126);
+        assert_eq!(out[16].normal[1..], [0, 0, -127]);
+    }
+
+    /// 1.21.1's stinger is `BeeStingerLayer`'s procedural quads, not the
+    /// 1.21.2 `BeeStingerModel`: four quads (x -4.5..4.5, y ±1, u 0..0.125,
+    /// v 0..0.0625) rotated 90° apart about X after a 45° turn, a 0.03125
+    /// scale and a +2.5 shift.
+    #[test]
+    fn bee_stinger_1_21_1_matches_the_jar_quads() {
+        let stinger = bee_stinger_1_21_1();
+        assert_eq!(stinger.pose[6], 0.5);
+        assert_eq!(stinger.children.len(), 2);
+        let mut out = Vec::new();
+        crate::mobs::render_model(
+            &stinger,
+            glam::Mat4::IDENTITY,
+            &|p| p.pose,
+            [0.0, 0.0, 1.0, 1.0],
+            0,
+            0,
+            &mut out,
+        );
+        // Two crosses of two faces: 16 vertices.
+        assert_eq!(out.len(), 16);
+        // cross_1's back face starts at the tip (7, -1, 0).
+        assert_vertex(
+            &out[0],
+            [0.21875, -0.022_097_09, -0.022_097_09],
+            [0.125, 0.0],
+        );
+        // cross_1's front face starts at the tail (-2, -1, 0).
+        assert_vertex(&out[4], [-0.0625, -0.022_097_09, -0.022_097_09], [0.0, 0.0]);
     }
 
     /// VillagerProfessionLayer's textures (type, or baby for a baby;

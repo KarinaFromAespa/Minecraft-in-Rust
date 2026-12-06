@@ -12,7 +12,7 @@ use horizon_client::{
     items::ItemStack,
     mesher::Vertex,
     mobs::{Mob, Part, anim::Poses},
-    trims::{TrimOverride, TrimRegistry, TrimTexture},
+    trims::{TrimRegistry, TrimTexture},
 };
 use horizon_core::{
     geometry::{Aabb, Vec3},
@@ -89,8 +89,6 @@ pub(super) struct ArmorStandAssets {
     pub player: HashMap<&'static str, Part>,
     /// asset id -> layer kind (humanoid / humanoid_leggings) -> each layer's (texture, undyed colour), in order.
     pub equipment: HashMap<String, HashMap<String, Vec<(String, Option<u32>)>>>,
-    /// asset id -> `trim_overrides`.
-    pub trim_overrides: HashMap<String, Vec<TrimOverride>>,
     pub trims: TrimRegistry,
     /// The resources the trim textures are made from.
     pub root: PathBuf,
@@ -122,7 +120,6 @@ impl ArmorStandAssets {
             }
         }
         let mut equipment = HashMap::new();
-        let mut trim_overrides = HashMap::new();
         // EquipmentAssetManager reads every namespace: vanilla's and the content mods'.
         let namespaces = std::iter::once("minecraft".to_owned())
             .chain(horizon_client::mod_content::namespaces(root));
@@ -168,7 +165,6 @@ impl ArmorStandAssets {
                         kinds.insert(kind.to_owned(), layers);
                     }
                 }
-                trim_overrides.insert(id.clone(), TrimOverride::list(&v));
                 equipment.insert(id, kinds);
             }
         }
@@ -178,7 +174,6 @@ impl ArmorStandAssets {
             layers,
             player,
             equipment,
-            trim_overrides,
             trims: TrimRegistry::load(root),
             root: root.to_owned(),
         }
@@ -186,20 +181,36 @@ impl ArmorStandAssets {
     /// Trim data of reloaded resources (the models stay).
     pub fn reload_trims(&mut self, root: &std::path::Path) {
         let fresh = Self::load(root, None);
-        self.trim_overrides = fresh.trim_overrides;
         self.trims = fresh.trims;
         self.root = fresh.root;
     }
-    /// `TrimTextureKey`: the trim texture of `stack` on its humanoid
-    /// layer (`humanoid` or `humanoid_leggings`), if it has a trim.
-    fn trim_texture(&self, asset: &str, kind: &str, stack: &ItemStack) -> Option<TrimTexture> {
+    /// `HumanoidArmorLayer.renderTrim` in 1.21.1: the trim texture of `stack`
+    /// on its humanoid layer (`humanoid` or `humanoid_leggings`), if it has
+    /// a trim.
+    fn trim_texture(&self, kind: &str, stack: &ItemStack) -> Option<TrimTexture> {
         let (material, pattern) =
             horizon_client::item_data::trim::named(stack.extra.as_ref()?.trim.as_ref()?)?;
-        let overrides = self
-            .trim_overrides
-            .get(asset)
-            .map_or(&[][..], Vec::as_slice);
-        TrimTexture::resolve(&self.trims, overrides, material, pattern, kind)
+        TrimTexture::resolve(
+            &self.trims,
+            material,
+            pattern,
+            kind,
+            armor_material(&stack.item),
+        )
+    }
+}
+
+/// `ArmorItem.getMaterial` for 1.21.1's vanilla armour: the material is the
+/// item id's prefix (`minecraft:iron_chestplate` is `minecraft:iron`).
+/// 1.21.1 has no `equippable` component carrying an asset id, so the
+/// material comes from the item itself, like `mob_gear::resolve_slot`
+/// derives the slot. A non-armour item has no material, hence no palette
+/// override.
+fn armor_material(item: &str) -> Option<&str> {
+    let (material, piece) = item.rsplit_once('_')?;
+    match piece {
+        "helmet" | "chestplate" | "leggings" | "boots" => Some(material),
+        _ => None,
     }
 }
 impl Game<'_> {
@@ -332,7 +343,7 @@ impl Game<'_> {
                 }
             }
             if let Some(r) = stack
-                .and_then(|s| assets.trim_texture(&asset, kind, s))
+                .and_then(|s| assets.trim_texture(kind, s))
                 .and_then(|t| self.gui.atlas.sprites.get(&t.sprite()))
             {
                 out.push((part, [r.u0, r.v0, r.u1, r.v1], 0xFFFF_FFFF, overlay, false));
@@ -387,17 +398,15 @@ impl Game<'_> {
             let Some(stack) = stack.filter(|s| s.extra.is_some()) else {
                 continue;
             };
-            let Some(asset) =
-                horizon_client::item_sync::equippable(stack, items).and_then(|e| e.asset_id)
-            else {
-                continue;
-            };
+            // 1.21.1 has no `equippable` component: a worn stack's trim is
+            // prepared whenever the stack has one, as `HumanoidArmorLayer`
+            // renders it from the stack's trim component alone.
             let kind = if layer == "leggings" {
                 "humanoid_leggings"
             } else {
                 "humanoid"
             };
-            if let Some(t) = assets.trim_texture(&asset, kind, stack)
+            if let Some(t) = assets.trim_texture(kind, stack)
                 && !wanted.contains(&t)
             {
                 wanted.push(t);
@@ -2730,5 +2739,32 @@ mod postbaseline_lodestone_controls {
                 .collect::<std::collections::HashSet<_>>(),
             chunks
         );
+    }
+}
+
+#[cfg(test)]
+mod armor_material_tests {
+    use super::*;
+
+    #[test]
+    fn armor_material_is_the_item_id_prefix() {
+        assert_eq!(
+            armor_material("minecraft:iron_chestplate"),
+            Some("minecraft:iron")
+        );
+        assert_eq!(
+            armor_material("minecraft:diamond_leggings"),
+            Some("minecraft:diamond")
+        );
+        assert_eq!(
+            armor_material("minecraft:turtle_helmet"),
+            Some("minecraft:turtle")
+        );
+        assert_eq!(
+            armor_material("minecraft:chainmail_boots"),
+            Some("minecraft:chainmail")
+        );
+        assert_eq!(armor_material("minecraft:diamond_sword"), None);
+        assert_eq!(armor_material("minecraft:stick"), None);
     }
 }
