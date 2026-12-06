@@ -694,7 +694,7 @@ impl Game<'_> {
                 .boats
                 .iter()
                 .find(|b| b.id == id)
-                .map_or_else(|| "minecraft:oak_boat".into(), |b| b.entity_type()),
+                .map_or_else(|| "minecraft:boat".into(), |b| b.entity_type()),
             Target::Cart(id) => self
                 .carts
                 .iter()

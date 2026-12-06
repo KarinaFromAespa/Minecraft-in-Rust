@@ -2413,7 +2413,10 @@ mod vehicle_damage_command_tests {
         with_game(|game| {
             game.creative = true; // issuer creative is not an attacker
             let clock = game.world.game_time;
-            for (kind, n) in [("oak_boat", 1), ("minecart", 2)] {
+            for (kind, drop, n) in [
+                ("boat", "minecraft:oak_boat", 1),
+                ("minecart", "minecraft:minecart", 2),
+            ] {
                 let uuid = format!("000001f4-0000-0000-0000-{n:012x}");
                 assert!(game.run_command(&format!(
                     "summon {kind} 4.5 200 5.5 {{UUID:[I;500,0,0,{n}],NoGravity:1b}}"
@@ -2429,7 +2432,7 @@ mod vehicle_damage_command_tests {
                     game.run_command(&format!("damage {uuid} 1 minecraft:generic")),
                     "accepted small hit must reach vehicle"
                 );
-                let damage = if kind == "oak_boat" {
+                let damage = if kind == "boat" {
                     game.boats.iter().find(|b| b.id == id).unwrap().damage
                 } else {
                     game.carts.iter().find(|c| c.id == id).unwrap().damage
@@ -2441,8 +2444,7 @@ mod vehicle_damage_command_tests {
                 assert_eq!(
                     game.dropped
                         .iter()
-                        .filter(|d| d.stack.item.as_ref() == format!("minecraft:{kind}")
-                            && d.stack.count == 1)
+                        .filter(|d| d.stack.item.as_ref() == drop && d.stack.count == 1)
                         .count(),
                     1
                 );
@@ -2459,7 +2461,7 @@ mod vehicle_damage_command_tests {
                     .find(|id| game.persist.uuid_of(*id) == Some([500, 0, 0, n]))
                     .unwrap();
                 assert!(game.run_command(&format!("damage {uuid} 4 minecraft:generic")));
-                let damage = if kind == "oak_boat" {
+                let damage = if kind == "boat" {
                     game.boats.iter().find(|b| b.id == id).unwrap().damage
                 } else {
                     game.carts.iter().find(|c| c.id == id).unwrap().damage
@@ -2467,7 +2469,7 @@ mod vehicle_damage_command_tests {
                 assert_eq!(damage, 40.0, "exact threshold survives");
             }
             // Fresh rejected subjects avoid relying on vehicle data adoption.
-            for (kind, n) in [("oak_boat", 5), ("minecart", 6)] {
+            for (kind, n) in [("boat", 5), ("minecart", 6)] {
                 let uuid = format!("000001f4-0000-0000-0000-{n:012x}");
                 assert!(game.run_command(&format!("summon {kind} 11.5 200 5.5 {{UUID:[I;500,0,0,{n}],NoGravity:1b,Invulnerable:1b}}")));
                 let id = game
@@ -2478,7 +2480,7 @@ mod vehicle_damage_command_tests {
                     .find(|id| game.persist.uuid_of(*id) == Some([500, 0, 0, n]))
                     .unwrap();
                 assert!(!game.run_command(&format!("damage {uuid} 4 minecraft:generic")));
-                let damage = if kind == "oak_boat" {
+                let damage = if kind == "boat" {
                     game.boats.iter().find(|b| b.id == id).unwrap().damage
                 } else {
                     game.carts.iter().find(|c| c.id == id).unwrap().damage

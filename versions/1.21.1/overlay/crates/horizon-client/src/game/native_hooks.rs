@@ -4400,7 +4400,7 @@ impl Game<'_> {
             cancel,
         );
     }
-    /// A boat or minecart (`kind`, `minecraft:oak_boat`) moved since the last
+    /// A boat or minecart (`kind`, `minecraft:boat`) moved since the last
     /// tick (`VehicleMoveEvent`): `from` and `to` are its positions, heard
     /// after the tick moved it. Once a tick for each vehicle that carries a
     /// server player, whose state is then swapped in (as for
@@ -9039,7 +9039,7 @@ impl Game<'_> {
     /// An entity mounts or dismounts a vehicle (NeoForge's `EntityMountEvent`, posted from
     /// `Entity.startRiding` and `removeVehicle`): `entity` of type `kind` (`minecraft:player`,
     /// `minecraft:zombie`) in the server level `dimension`, getting on (`mounting`) or off the
-    /// `vehicle` of type `vehicle_kind` (`minecraft:oak_boat`, `minecraft:minecart`,
+    /// `vehicle` of type `vehicle_kind` (`minecraft:boat`, `minecraft:minecart`,
     /// `minecraft:horse`, `minecraft:cushion`). Set `canceled` and it does not: a player stays
     /// where they were, a mob does not board, a `/ride` fails, and a rider whose dismount is
     /// canceled keeps riding. Told for a player boarding a boat, minecart, cushion or a mount (pig,

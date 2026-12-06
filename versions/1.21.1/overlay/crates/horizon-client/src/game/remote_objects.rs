@@ -90,10 +90,12 @@ impl Game<'_> {
             c.pitch = pitch;
             c.previous_pitch = pitch;
             self.carts.push(c);
-        } else if let Some((wood, chest)) = super::boats::any_boat_wood(kind)
-            && self.boat_models.has(wood, chest)
+        } else if let Some((wood, chest)) = super::boats::boat_entity_kind(kind)
+            && self.boat_models.has(wood.unwrap_or("oak"), chest)
         {
-            let mut b = super::boats::Boat::new(id, Arc::from(wood), at, yaw);
+            // A generic 1.21.1 id carries no wood: oak until entity data 11
+            // (`Boat.DATA_ID_TYPE`) says which variant it is.
+            let mut b = super::boats::Boat::new(id, Arc::from(wood.unwrap_or("oak")), at, yaw);
             if chest {
                 b = b.with_chest();
             }

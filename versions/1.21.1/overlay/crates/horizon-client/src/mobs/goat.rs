@@ -443,7 +443,7 @@ fn ram_tick(m: &mut Mob, cx: &mut Cx) {
     } else if rammed_horn_block(m, cx.w) {
         play(m, cx.events, impact, 1.0);
         if drop_horn(m, cx.events) {
-            play(m, cx.events, "entity.goat.horn_break", 1.0);
+            play(m, cx.events, horn_break_sound(m.extra.screaming), 1.0);
         }
         finish_ram(m, cx.events);
     } else if m.ai.nav.is_done() || m.extra.goat.ram_target.is_none() {
@@ -473,6 +473,16 @@ fn rammed(m: &Mob, w: &MobWorld) -> Option<Who> {
                 && s.bounds.intersects(bounds)
         })
         .map(|s| Who::Mob(s.id))
+}
+/// `GoatAi`'s horn-break sound: a screaming goat breaks its horn with
+/// `entity.goat.screaming.horn_break` (1.21.1; 1.21.2 dropped that event
+/// and plays the plain break for both).
+fn horn_break_sound(screaming: bool) -> &'static str {
+    if screaming {
+        "entity.goat.screaming.horn_break"
+    } else {
+        "entity.goat.horn_break"
+    }
 }
 /// `RamTarget.hasRammedHornBreakingBlock`: the block one step ahead, or the
 /// one above it, snaps a horn.
@@ -606,6 +616,12 @@ mod ram_tests {
             events[..],
             [MobEvent::DropGoatHorn { mob: 37, .. }]
         ));
+    }
+
+    #[test]
+    fn a_screaming_goat_breaks_its_horn_with_the_screaming_sound() {
+        assert_eq!(horn_break_sound(true), "entity.goat.screaming.horn_break");
+        assert_eq!(horn_break_sound(false), "entity.goat.horn_break");
     }
 
     #[test]

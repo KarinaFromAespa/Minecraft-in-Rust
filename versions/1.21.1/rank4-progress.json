@@ -180,6 +180,61 @@
    "evidence": "No-change (com/mojang/blaze3d/vertex, 1 class, javap -p/-c): VertexBuffer$Usage is 1.21.1-only; the enum is consumed only as the glBufferData usage hint (STATIC/DYNAMIC) - zero observable behaviour. Rust has no VertexBuffer struct/Usage enum; wgpu backend has no hint slot; adding one would be dead code.",
    "module": "new-classes",
    "verdict": "no-change"
+  },
+  "621": {
+   "evidence": "No-change (recipebook, javap -p/-c): PlaceRecipe is 1.21.1-only (ServerPlaceRecipe + RecipeBookComponent implementors); Rust place_cells (recipe_book.rs:306-355) ports the default method exactly \u2014 shaped override, row/column centring, result-slot skip folded into Grid.inputs, amount passthrough; ghost side via Book::ghost + grid_cells.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "622": {
+   "evidence": "No-change (world/food, javap -p/-c): FoodProperties$PossibleEffect (effect, probability) is 1.21.1-only; 1.21.1 food is the 6-field form, 1.21.2 the 3-field ConsumableListener form. Rust matches 1.21.1 at all three layers \u2014 wire decode (v1_21_1.rs:218-256), consumable_from_food synthesis per effect with its own probability (items.rs:903-952), per-effect roll in apply_consume_effect (use_hand.rs:539-573) matching addEatEffect.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "623": {
+   "evidence": "No-change (armortrim package-info, javap -v): package metadata only \u2014 three nullability annotations, 0 fields, 0 methods, no behaviour; nothing in Rust references it.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "624": {
+   "evidence": "No-change (enchantment effects, javap -p): DamageItem (amount: LevelBasedValue) is 1.21.1-only; 1.21.2 renamed it ChangeItemDamage (byte-identical). Rust matches both names (enchant_effects.rs:354,622,808) with the amount level value; soul-speed test data uses minecraft:damage_item.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "625": {
+   "evidence": "Ported: BlockEntityType$Builder is 1.21.1-only (44 types vs 45 in 1.21.2, +CREAKING_HEART); checking all 44 against Rust's registration model found exactly one missing \u2014 BED/minecraft:bed (absent from TYPES, canonical(), block_entity_type()). BedBlockEntity has no saveAdditional/loadAdditional (javap -p/-c), so it saves nothing beyond identity. Fix: TYPES 47\u219248 with minecraft:bed in vanilla order + empty canonical arm + test bed_saves_nothing_beyond_identity (block_entity_nbt.rs); _bed suffix rule in lan/chunks.rs block_entity_type(). Before the fix bed compounds were rejected as unknown and bed entries dropped on re-save.",
+   "module": "new-classes",
+   "verdict": "ported"
+  },
+  "626": {
+   "evidence": "No-change (block state properties, javap -p/-c): DirectionProperty is 1.21.1-only; 1.21.2 uses plain EnumProperty<Direction> with identical value sets (FACING 6, FACING_HOPPER 5, HORIZONTAL_FACING 4, VERTICAL_DIRECTION 2). Rust models properties generically as name\u2192string values from 1.21.1 data; the subclass distinction has no behavioural surface.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "627": {
+   "evidence": "No-change (chunk, javap -p): ChunkAccess$TicksToSave (blocks/fluids SerializableTickContainers) is 1.21.1-only; 1.21.2 replaced it with PackedTicks. Rust models the 1.21.1 form exactly \u2014 SavedTick mirrors the record, tick_list writes exactly i/x/y/z/t/p (save.rs:539-556), TickPriority -3..3 with byValue clamping.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "628": {
+   "evidence": "No-change (levelgen placement, javap -p): CarvingMaskPlacement is 1.21.1-only; its sole vanilla user is seagrass_simple with step liquid, but no vanilla 1.21.1 biome defines liquid carvers (zero liquid keys across all 64 biome JSONs), so the mask is always empty. Rust rejects the modifier (placement.rs:276) and skips it while keeping its ordering slot \u2014 identical observable outcome.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "629": {
+   "evidence": "No-change (levelgen, javap -p): GenerationStep$Carving (AIR/LIQUID, air/liquid) is 1.21.1-only; 1.21.2 flattened biome carvers to a list. Rust decode_set reads the 1.21.1 {air, liquid} form plus the 1.21.2 flat list (generation.rs:123-156), pinned by decode_set_reads_1_21_1_step_carvers.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "630": {
+   "evidence": "Ported: entity_type gains minecraft:boat + minecraft:chest_boat (1.21.1-only; 1.21.2 has 20 per-wood types, no generic). Rust was 1.21.2-shaped: Boat::entity_type() returned per-wood ids, so remote spawns, save loading and summon boat failed to recognise boats and saves wrote the wrong id. Fix: entity_type() returns the generic id, new item_id() for the per-wood drop item, boat_entity_kind()/wood_from_variant() helpers, SetEntityData index 11 (Boat.DATA_ID_TYPE, jar-verified: Entity 8 + VehicleEntity 3 accessors, TYPE first), load_boat reads the Type save tag; ~20 Rust files + 9 harness scripts updated to the generic ids (per-wood loader cases kept as old-save coverage).",
+   "module": "content",
+   "verdict": "ported"
+  },
+  "631": {
+   "evidence": "Ported: sound_event gains minecraft:entity.goat.screaming.horn_break + minecraft:item.goat_horn.play (both 1.21.1-only; 1.21.2 has neither). GoatAi plays the screaming break for screaming goats; Rust played the plain break unconditionally \u2014 fixed with horn_break_sound() in mobs/goat.rs + unit test. item.goat_horn.play is registry-only in 1.21.1 (no code references it); Rust coverage is data-driven and already correct.",
+   "module": "content",
+   "verdict": "ported"
   }
  }
 }

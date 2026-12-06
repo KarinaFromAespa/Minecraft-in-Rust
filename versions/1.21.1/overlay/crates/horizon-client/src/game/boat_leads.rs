@@ -644,7 +644,7 @@ mod tests {
         let mut game = super::super::native_machines::tests::server_game();
         game.build_registries();
         game.set_allow_commands(true);
-        assert!(game.run_command("summon oak_boat 6.5 100 4.5 {UUID:[I;327,1,0,1]}"));
+        assert!(game.run_command("summon boat 6.5 100 4.5 {UUID:[I;327,1,0,1]}"));
         let boat = &mut game.boats[0];
         boat.velocity = Vec3::new(0.25, -0.125, 0.5);
         let (id, expected) = (boat.id, boat.velocity);
@@ -684,7 +684,7 @@ mod tests {
         game.set_allow_commands(true);
         game.run_command("gamerule entity_drops false");
         assert!(!game.ui.rules.bool("entity_drops"));
-        assert!(game.run_command("summon oak_boat 6.5 100 4.5 {UUID:[I;327,1,0,1]}"));
+        assert!(game.run_command("summon boat 6.5 100 4.5 {UUID:[I;327,1,0,1]}"));
         assert!(game.run_command("summon pig 4.5 100 4.5 {UUID:[I;327,2,0,1],NoAI:1b}"));
         let pig = game.mobs.last().unwrap().id;
         game.boats[0].leash = Some(Holder::Mob(pig));

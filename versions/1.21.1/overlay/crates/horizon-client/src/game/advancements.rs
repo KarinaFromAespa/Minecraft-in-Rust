@@ -2759,7 +2759,7 @@ mod tests {
         };
         let looking = serde_json::json!({"player": {"type": "minecraft:entity_properties",
             "entity": "this", "predicate": {"minecraft:type_specific/player":
-            {"looking_at": {"minecraft:entity_type": "minecraft:oak_boat"}}}}});
+            {"looking_at": {"minecraft:entity_type": "minecraft:boat"}}}}});
         let reference = serde_json::json!({"player": [{"condition": "minecraft:reference",
             "name": "pack:looks"}]});
         let plain = serde_json::json!({"player": {"type": "minecraft:entity_properties",

@@ -71,7 +71,7 @@ pub(super) trait Entity: EntityRules {
     /// What a selector finds this entity as (`@e`), or `None` for one it cannot
     /// name yet. Required, so a new kind states which.
     fn selector_target(&self) -> Option<Target>;
-    /// The entity type id a native mod's join hook names (`minecraft:oak_boat`).
+    /// The entity type id a native mod's join hook names (`minecraft:boat`).
     fn native_type(&self) -> Cow<'static, str>;
     /// Saves entity `index` of this kind into its chunk's entity list: the
     /// chunk and the NBT when it lies in `keys` and is saved with its chunk.
@@ -993,8 +993,8 @@ impl Game<'_> {
     }
     /// The type ids the boat kind loads.
     fn loads_as_boat(&self, kind: &str) -> bool {
-        super::boats::any_boat_wood(kind)
-            .is_some_and(|(wood, chest)| self.boat_models.has(wood, chest))
+        super::boats::boat_entity_kind(kind)
+            .is_some_and(|(wood, chest)| self.boat_models.has(wood.unwrap_or("oak"), chest))
     }
     /// Whether `load_listed` loads `kind` as a vehicle that takes its mob
     /// riders (`take_mob_passengers`): a mob, boat, minecart or primed TNT.
