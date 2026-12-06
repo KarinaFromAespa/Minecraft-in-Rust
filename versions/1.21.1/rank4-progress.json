@@ -1,0 +1,105 @@
+{
+ "batch": 1,
+ "items": {
+  "581": {
+   "evidence": "No-change (world/item, 17 classes, javap -p on both named jars): all 1.21.1-only (present 1.21.1, absent 1.21.2) \u2014 ArmorItem$Type, ArmorMaterial$Layer, BookItem, ChorusFruitItem, ComplexItem, ElytraItem, EnchantedBookItem, Equipable, HoneyBottleItem, ItemNameBlockItem, MilkBucketItem, OminousBottleItem, SuspiciousStewItem, Tier, TieredItem, Tiers, UseAnim. OminousBottleItem correctly modelled (DRINK_DURATION 32, EFFECT_DURATION 120000, amplifiers 0-4 in potions.rs/raids.rs); other names appear as comments/id handling or not at all. 1.21.2 replacements (ItemUseAnimation, ToolMaterial, Equippable) are dead/unreachable on 1.21.1 data \u2014 strip-or-keep is a coordinator call.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "582": {
+   "evidence": "No-change (client/model, 12 classes, javap -p): all 1.21.1-only \u2014 AgeableHierarchicalModel, AgeableListModel, ChestBoatModel, ChestRaftModel, ChestedHorseModel, ColorableAgeableListModel, ColorableHierarchicalModel, HierarchicalModel, ListModel, ModelUtils, ParrotModel$State, WaterPatchModel (client jar only). Rust cites AgeableListModel/ListModel correctly (tame.rs adult part-tree scaling). 1.21.2 replacements (AbstractBoatModel et al.) are dead on 1.21.1 data.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "583": {
+   "evidence": "No-change (world/item/crafting, 8 classes, javap -p): all 1.21.1-only \u2014 Ingredient$ItemValue, $TagValue, $Value, ShulkerBoxColoring, SimpleCookingSerializer, SimpleCraftingRecipeSerializer (+$Factory), SuspiciousStewRecipe. Ingredient$Value parsed in crafting.rs; SimpleCookingSerializer in lan/recipes.rs. 1.21.2 replacements (TransmuteRecipe, RecipeBookCategory, PlacementInfo, RecipePropertySet) dead on 1.21.1 data.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "584": {
+   "evidence": "No-change (client/gui/screens/recipebook, 7 classes, javap -p): all 1.21.1-only \u2014 AbstractFurnaceRecipeBookComponent, BlastingRecipeBookComponent, GhostRecipe (+$GhostIngredient), RecipeShownListener, SmeltingRecipeBookComponent, SmokingRecipeBookComponent (client jar only). GhostRecipe modelled in game/recipe_book.rs. 1.21.2 replacements (GhostSlots, FurnaceRecipeBookComponent, CraftingRecipeBookComponent) dead on 1.21.1 data.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "585": {
+   "evidence": "No-change (blaze3d/shaders, 7 classes, javap -p): all 1.21.1-only \u2014 BlendMode, Effect, EffectProgram, Program, Program$Type, ProgramManager, Shader. Rust is wgpu-based, not Mojang's GL pipeline; post-processing modelled via post_chain.rs. No 1.21.2-form CompiledShader code in the tree.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "586": {
+   "evidence": "No-change (client/renderer/entity/layers, 6 classes, javap -p): all 1.21.1-only \u2014 ElytraLayer, SheepFurLayer, ShulkerHeadLayer, WardenEmissiveLayer (+$AlphaFunction, +$DrawSelector). Behaviours modelled (wings_geometry/ElytraAnimation, sheep wool layers incl. jeb_ cycling, warden emissive alpha, shulker head look-control).",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "587": {
+   "evidence": "No-change (server/network, 6 classes, javap -p): all 1.21.1-only \u2014 TextFilterClient (+$IgnoreStrategy, $JoinOrLeaveEncoder, $MessageEncoder, $PlayerContext, $RequestFailedException). Mojang external text-filtering-service client; Rust uses its own horizon-chat-filter crate; protocol carries only the text_filtering bool (both versions).",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "588": {
+   "evidence": "No-change (client/renderer/block/model, 5 classes, javap -p): all 1.21.1-only \u2014 BlockModel$LoopException, BlockModelDefinition$Context, ItemOverrides, ItemOverrides$BakedOverride, ItemOverrides$PropertyMatcher. Cycle handling exists in Rust form (resolve.rs); block-model baking in bake.rs/item_bake.rs. FLAG: the 1.21.1 item-override mechanism (bow pull stages, compass, clock, damaged predicates) is unmodelled \u2014 the 1.21.2-form ClientItem system is carried into the 1.21.1 tree with no old-format overrides support; needs triage as separate work.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "589": {
+   "evidence": "No-change (client/resources/model, 5 classes, javap -p): all 1.21.1-only \u2014 BlockStateModelLoader$BlockStateDefinitionException, $LoadedJson, $ModelGroupKey, MultiPartBakedModel$Builder, WeightedBakedModel$Builder. Loader-internals only; Rust catalog.rs already models single/weighted variants, multipart selectors, seeded selection, missing-model fallback.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "590": {
+   "evidence": "No-change (world/entity, 5 classes, javap -p): all 1.21.1-only \u2014 EntitySelector$MobCanWearArmorEntitySelector, LerpingModel, MobSpawnType, PowerableMob, RelativeMovement. All modelled: MobSpawnType = Rust Reason (all 17 values, isSpawner/ignoresLight verified); PowerableMob = creeper charged + wither powered (exact); LerpingModel = axolotl 5% rotLerp; armor selector = dispenser mob_can_dispenser_equip; RelativeMovement = raw i32 bit flags in protocol.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "591": {
+   "evidence": "No-change (client/renderer, 4 classes, javap -p): all 1.21.1-only \u2014 EffectInstance, GameRenderer$ResourceCache, LevelRenderer$TransparencyShaderException, ShaderInstance. EffectInstance modelled in post_chain.rs (PostChain/PostPass from runtime JSON); ShaderInstance's role reimplemented in core_shader.rs; ResourceCache/TransparencyShaderException are internal-only. 1.21.2 replaced ShaderInstance with ShaderManager/ShaderProgram.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "592": {
+   "evidence": "No-change (server/commands, 3 classes, javap -p): all 1.21.1-only \u2014 TeleportCommand$LookAt, $LookAtEntity, $LookAtPosition. Fully modelled: command tree vanilla.rs facing/facingEntity/facingLocation; handler commands.rs LookAtEntity/LookAtPosition perform. 1.21.2 hoisted these to top-level LookAt; Rust kept the 1.21.1 nested form.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "593": {
+   "evidence": "No-change (server/level, 3 classes, javap -p): all 1.21.1-only \u2014 ChunkTaskPriorityQueueSorter (+$Message, +$Release). Server-internal chunk-task scheduling; client port has its own equivalents (streaming.rs); doc comments already encode the 1.21.1 form.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "594": {
+   "evidence": "No-change (server, 3 classes, javap -p): all 1.21.1-only \u2014 ReloadableServerRegistries$EmptyTagLookupWrapper, ReloadableServerResources$ConfigurableRegistryLookup, $MissingTagAccessPolicy. Server-side registry/datapack reload internals; no Rust code is wrong for 1.21.1 on their account.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "595": {
+   "evidence": "No-change (tags, 3 classes, javap -p): all 1.21.1-only \u2014 TagManager, TagManager$LoadResult, TagNetworkSerialization$TagOutput. Server-side tag-file loading; client-side tag path already exists (lan/data.rs via TagNetworkSerialization/TagLoader). 1.21.2 moved LoadResult to TagLoader.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "596": {
+   "evidence": "No-change (util/thread, 3 classes, javap -p): all 1.21.1-only \u2014 ProcessorHandle, ProcessorMailbox, StrictQueue$IntRunnable. Thread-executor mailboxes; Rust has its own executors; no 1.21.2-form leakage to remove.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "597": {
+   "evidence": "No-change (util, 3 classes, javap -p): all 1.21.1-only \u2014 FastColor, FastColor$ABGR32, FastColor$ARGB32. Static packing helpers; Rust duplicates the packing inline where used (item_model.rs argb, particles.rs ABGR, per-channel lerp). 1.21.2 replaced FastColor with ARGB.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "598": {
+   "evidence": "No-change (world/entity/vehicle, 3 classes, javap -p): all 1.21.1-only \u2014 AbstractMinecart$Type, Boat$Status, Boat$Type. Fully modelled: boats.rs Status (all 5 variants), boat wood from entity/item id (all 9 types), minecarts.rs CartKind (all 7 types).",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "599": {
+   "evidence": "No-change (world/level/block, 3 classes, javap -p): all 1.21.1-only \u2014 Block$BlockStatePairKey, EquipableCarvedPumpkinBlock, MossBlock. PairKey is an internal fluid-cache key (Rust uses its own caches); carved-pumpkin equip modelled via dispenser.rs/equippable.rs (slot HEAD). FLAG: MossBlock.performBonemeal unmodelled \u2014 bonemeal_kind returns None, so bonemealing moss does nothing in Rust while vanilla spreads moss; pre-existing 1.21.1 gap, needs separate work.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "600": {
+   "evidence": "No-change (world/level/storage/loot/parameters, 3 classes, javap -p): all 1.21.1-only \u2014 LootContextParam, LootContextParamSet, LootContextParamSet$Builder. Loot-table load-validation scaffolding; params modelled structurally (loot.rs EntityLootParams, LootContext fields). 1.21.2 replaced with LootContextParams.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  }
+ }
+}
