@@ -979,6 +979,31 @@
    "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 vs 1.21.2 server-game-named.jar): all 6 ZombieVillager methods are behaviour-identical; mobInteract differs only in the InteractionResult enum form (SUCCESS in 1.21.1 vs SUCCESS_SERVER in 1.21.2) and finishConversion is the same inline body in 1.21.1 vs the split convertTo + lambda in 1.21.2 (dropPreservedEquipment with !PREVENT_ARMOR_CHANGE, gossip/offers/xp copy, CONVERSION finalizeSpawn, trigger + reputation event, nausea 200, level event 1027), which cure_zombie_villager/convert_to_villager already follow. setVillagerConversionTime is 1.21.2-only and unused in Horizon.",
    "module": "crates/horizon-client/src/game/zombie_villagers.rs",
    "verdict": "no-change"
+  },
+  "206": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 client/server-game-named.jar): customServerAiStep resting/flying branches match (head-yaw 200/360 draw, wake on nearest player range 4.0 with line-of-sight, levelEvent 1025 unless silent; target clear/retarget, RNG draw order, signum velocity lerp 0.1f/0.7f, zza 0.5, rest draw 100); hurt is the wake-only hook (1.21.1 name; 1.21.2 renamed it hurtServer); tick/setupAnimationStates/take-off sound match (BAT_TAKEOFF levelEvent 1025, volume 0.05, pitch (nextFloat-nextFloat)*0.2+1.0); checkBatSpawnRules already has the 1.21.1 form with a pinned test.",
+   "module": "crates/horizon-client/src/mobs/bat.rs",
+   "verdict": "no-change"
+  },
+  "207": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 client-named.jar): Display.updateCulling matches (width/height 0 sets noCulling, else box x-w/2 to x+w/2, y to y+h); readAdditionalSaveData matches (transformation via EXTENDED_CODEC, teleport_duration clamped 0-59, billboard FIXED/VERTICAL/HORIZONTAL/CENTER, brightness absent -> -1); synched-data defaults (ids 8-27) and TextDisplay flags/alignment (shadow 1, see_through 2, default_background 4; CENTER 0, LEFT 8, RIGHT 16; left wins) all match.",
+   "module": "crates/horizon-client/src/text_display.rs",
+   "verdict": "no-change"
+  },
+  "208": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 client-named.jar): InventoryMenu.removed matches step for step (super removed returns cursor or drops it if dead/disconnected; resultSlots cleared; server-side clearContainer returns the 4-slot craft grid via place_back fit-or-drop, carried-then-grid order; CONTAINER_ID 0, CRAFT_SLOT_COUNT 4). Existing lan_crafting.rs tests already pin the grid-return behaviour.",
+   "module": "crates/horizon-client/src/game/dedicated/transfer.rs",
+   "verdict": "no-change"
+  },
+  "209": {
+   "evidence": "Ported (jar-verified, javap -c on 1.21.1 server-game-named.jar): Spider.finalizeSpawn effects were never applied on live paths (Ctx::spider exists but only worldgen calls it); added roll_spider_effect to spawn_jockeys (hard, nextFloat < 0.1 * special, nextInt(5) pick, add_effect(effect, -1, 0), draw order rider roll then effect float then pick); trap push now draws triangle(0.0, 1.1485) from the trap horse's own random (horse.getRandom().triangle), not the level random. Pinning test spider_effect_pick_matches_vanilla added. Caveat: vanilla shares one effect roll across a spider pack via group data; spawn_jockeys has no pack context, so each spider rolls alone. Out-of-scope gap queued as defect 136 (SkeletonHorse trap despawn gate).",
+   "module": "crates/horizon-client/src/game/passengers.rs",
+   "verdict": "ported"
+  },
+  "210": {
+   "evidence": "No-change (jar-verified, javap -p / -c -p on 1.21.1 client-named.jar): Tutorial steps match (40-tick move/look thresholds, 100/20 hint delays, 6000/600/1200 waits); TutorialToast geometry/colours match (154x1 bar at (3,28), title 0xFF500050, message 0xFF000000); icon sprites, bundle click logic, and the 160-tick timed toasts match. Note: TutorialToast has no update method in 1.21.1 (timed behaviour is TimedToast.updateProgress). Out-of-scope gap queued as defect 135 (tutorial_click runs after the click instead of before).",
+   "module": "crates/horizon-client/src/game/tutorial.rs",
+   "verdict": "no-change"
   }
  }
 }
