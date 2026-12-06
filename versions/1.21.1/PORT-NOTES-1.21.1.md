@@ -7727,7 +7727,7 @@ CI record: pending.
 
 - **280 native_criteria — no-change.** `EntityPredicate.createContext(ServerPlayer, Entity)` builds `LootParams` from `player.serverLevel()`, sets `THIS_ENTITY` = entity arg, `ORIGIN` = `player.position()`, param set `ADVANCEMENT_ENTITY`, then `LootContext.Builder(params).create(Optional.empty())` — identical bytecode in both the client and server 1.21.1 jars. The 1.21.2 form is behaviourally identical, only `LootContextParam` -> `ContextKey` renames. Rust `passes()` in `native_criteria.rs` already matches: builds `Entities { this: Some(me), origin: me.position, tool: None, block_pos: None }` — exactly `createContext(player, player)` — and `adv::conditions` tests the player predicate against `ctx.this` with `ctx.origin`. No 1.21.1 overlay exists for this file; the commons form is correct as-is.
 
-CI record: pending.
+CI record: crate-tests run 47689229926 on the branch head 5a6d73a4 vs fresh main baseline 47689274704 on fb34dafb, proven-identical 14 = 14, 0 new, 0 fixed, passed 3185 vs 3184; the extra pass is the batch's own new item-277 pinning test, which ran and passed in CI (protocol 427 vs 426). The item-279 port adds no test; the in-crate lan.rs tests are unexecuted in CI (horizon-client game target does not compile, item-50 break).
 
 ## Rank 2, batch 53: items 271–275 (5 of 407)
 
