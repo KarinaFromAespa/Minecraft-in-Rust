@@ -186,6 +186,7 @@ NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity 
 | batch39-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 39, items 201–205 | behaviour/1.21.1-r2b39 | ~/workspace/mcir-work/port-1.21.1-r2b39 | Dec 6 12:48 | Dec 6 14:11 | MERGED Dec 6 (5f4290cc, docs 4ca92ff9; 202, 204 ported; 201, 203, 205 no-change; CI 14 = 14 identical) |
 | batch40-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 40, items 206–210 | behaviour/1.21.1-r2b40 | ~/workspace/mcir-work/port-1.21.1-r2b40 | Dec 6 13:38 | Dec 6 15:00 | MERGED Dec 6 (98242398, docs 2aa5fabe; 209 ported; 206, 207, 208, 210 no-change; CI 14 = 14 identical) |
 | batch41-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 41, items 211–215 | behaviour/1.21.1-r2b41 | ~/workspace/mcir-work/port-1.21.1-r2b41 | Dec 6 14:27 | Dec 6 15:24 | MERGED Dec 6 (ca2dc7eb, docs 47075a57; 213, 214 ported; 211, 212, 215 no-change; first CI pair NOT identical (new E0599 in block_entity_nbt.rs:137), fixed in a218122d, re-run pair 47631868027 vs 47631870103 proven-identical 14 = 14) |
+| batch42-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 42, items 216–220 | behaviour/1.21.1-r2b42 | ~/workspace/mcir-work/port-1.21.1-r2b42 | Dec 6 15:11 | Dec 6 15:11 | claimed, base main 4f013a0f (post-batch-41) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
