@@ -234,20 +234,21 @@ impl Contents {
     }
 
     /// `Fraction.ONE`: a full bundle's empty tooltip cells draw the blocked
-    /// slot, and its bar turns red.
+    /// slot.
     pub fn is_full(&self) -> bool {
         self.weight.n >= self.weight.d
     }
 
     /// `BundleItem.isBarVisible`, `getBarWidth` and `getBarColor`: the fullness bar
-    /// (width, RGB), blue until the bundle is full, then red.
+    /// (width, RGB). 1.21.1's colour is the constant
+    /// `Mth.color(0.4, 0.4, 1.0)` (`0x6666FF`); the blue-until-full-then-red
+    /// split is 1.21.2's.
     pub fn bar(&self) -> Option<(i32, u32)> {
         if self.weight.n <= 0 {
             return None;
         }
         let width = (1 + self.weight.n * 12 / self.weight.d).min(13) as i32;
-        let color = if self.is_full() { 0xFF5454 } else { 0x7087FF };
-        Some((width, color))
+        Some((width, 0x6666FF))
     }
 
     /// `toImmutable`, written back into the bundle's component.
@@ -289,6 +290,31 @@ mod tests {
         // An over-full bundle (made by a command) has no room.
         let over = Weight::ONE.sub(Weight::new(5, 4));
         assert_eq!(over.how_many(Weight::new(1, 64)), 0);
+    }
+}
+
+#[cfg(test)]
+mod bar_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn items() -> Items {
+        crate::items::Items::for_tests(HashMap::new())
+    }
+
+    #[test]
+    fn the_bar_keeps_1_21_1s_constant_blue() {
+        let items = items();
+        // Empty: no bar at all (`isBarVisible`: weight > 0).
+        assert_eq!(Contents::from_items(&items, vec![]).bar(), None);
+        // Half full (32 stone of 64): width `1 + 12 * 1/2 = 7`.
+        let half = Contents::from_items(&items, vec![ItemStack::new("minecraft:stone", 32)]);
+        assert_eq!(half.bar(), Some((7, 0x6666FF)));
+        // Full (64 stone): width `min(1 + 12, 13) = 13`, and the colour is
+        // still the constant blue — 1.21.1 has no red full bar.
+        let full = Contents::from_items(&items, vec![ItemStack::new("minecraft:stone", 64)]);
+        assert!(full.is_full());
+        assert_eq!(full.bar(), Some((13, 0x6666FF)));
     }
 }
 
