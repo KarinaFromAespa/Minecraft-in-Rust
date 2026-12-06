@@ -483,10 +483,12 @@ what the Rust module mirrors. All five ported; rank 2 is
   `SpinAttackEffectLayer` (class absent in 1.21.1).
   `Direction.getApproximateNearest` comment corrected to
   `getNearest` (renamed in 1.21.1, identical algorithm).
-  56 named methods judged. Correction:
-  1.21.1 `BundleContents` DOES retain
-  `selectedItem`/`getSelectedItem` — what 1.21.1 lacks
-  is the wheel-selection entry point. Carried:
+  56 named methods judged. Correction (batch 50,
+  jar-verified): 1.21.1 `BundleContents` has NO
+  `selectedItem`/`getSelectedItem` at all — no `select`
+  strings in any bundle class; `removeOne` always takes
+  index 0. The earlier claim that 1.21.1 retains
+  `selectedItem` was wrong against the jar. Carried:
   bundle-selection remainder (`game/bundles.rs`,
   `menu_clicks.rs`, `remote.rs`, `lan/containers.rs`,
   `horizon-items` `bundle.rs`, `menu/bundle.rs`);
@@ -7670,3 +7672,15 @@ CI record: branch run 47664671225 on head 30d96e5e vs fresh main baseline 476647
 - **255 villager_brain — no-change.** `PoiManager.getInChunk` differs only in the section-range accessor (1.21.1 `range(getMinSection(), getMaxSection())` exclusive vs 1.21.2 `rangeClosed` inclusive) — both iterate the identical section set, and the two `getInChunk` lambdas are bytecode-identical; the other `PoiManager` diffs are the 1.21.2 storage refactor and renames. `VillagerHostilesSensor` differs only in `isMatchingEntity` gaining a `ServerLevel` parameter; body logic and the 11-entry distance map are identical, and Rust `hostile_distance` matches the 1.21.1 map exactly with the same `distanceToSqr <= d*d` check. Rust `chunk_pois` encodes neither Java accessor form; the file comes from commons, no overlay needed.
 
 CI record: branch run 47667350492 (head cd629fbb) vs fresh main baseline 47667353342 (main b675722f) — proven-identical 14 = 14, passed 3180 = 3180, 0 new, 0 fixed; _summary.txt and defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-49 file). All five items no-change, so no new tests.
+
+## Rank 2, batch 50: items 256–260 (5 of 407)
+
+- **256 sculk — ported.** `SculkSpreader.updateCursors` in 1.21.2 adds a chessboard-distance cull dropping cursors more than 1024 blocks from the origin (new `MAX_CURSOR_DISTANCE` / `ChargeCursor.isPosUnreasonable`, absent in 1.21.1); removed the cull and the const from the 1.21.1 overlay so every cursor is updated regardless of distance. `SculkVeinBlock.updateShape` is a signature-only split with identical logic (covered by the generic Multiface branch in `shapes.rs`); calibrated-sculk-sensor `VibrationUser.getBackSignal` differs only in the `FACING` field's declared type (`DirectionProperty` vs `EnumProperty`) with an identical body, already matched. Pinning test `sculk_cursor_far_from_origin_is_kept` added (cursor at 1100 blocks kept, charge 40); `cargo check -p horizon-world` passes, sculk lib tests 4 passed.
+
+- **257 registry — no-change.** `Property` differs only in `getPossibleValues` returning `Collection<T>` in 1.21.1 vs `List<T>` in 1.21.2, and 1.21.2 adding abstract `getInternalIndex(T)`; all other bytecode deltas are constant-pool renumbering. `StateDefinition` state generation is byte-identical, so value order and state order are unchanged. Rust `BlockRegistry::property_values` returns values in first-appearance order over the `StateDefinition`-ordered state list, already the 1.21.1 `getPossibleValues` order; no `getInternalIndex` equivalent exists or is needed.
+
+- **258 world/item/component — no-change.** The 8 removed classes (`Consumable`, `Consumable$Builder`, `Consumable$OverrideConsumeSound`, `DeathProtection`, `OminousBottleAmplifier`, `UseCooldown`, `UseRemainder`, `UseRemainder$OnExtraCreatedRemainder`) are absent in both 1.21.1 jars — 1.21.2-new. `BundleContents$Mutable` is present; the 1.21.1 to 1.21.2 delta is the selection addition (`selectedItem` field, `toggleSelectedItem`; outer class gains `getSelectedItem`/`hasSelectedItem`/`getNumberOfItemsToShow`), and 1.21.1 `removeOne` is `List.remove(0)`. Rust already matches the 1.21.1 form everywhere checked: `Consumable`/`use_remainder` synthesised from `FoodProperties`, ominous amplifier as plain Int (protocol id 41), negative sentinels for the absent components, hardcoded pearl/wind-charge cooldowns, constant-blue bundle bar, growing tooltip grid. The carried 1.21.2-form bundle-selection machinery stays recorded in PORT-NOTES items 13/15 as one coordinated follow-up. Correction (this batch, jar-verified): the PORT-NOTES item-13 claim that 1.21.1 retains `selectedItem`/`getSelectedItem` was wrong — 1.21.1 has no bundle selection at all; the item-13 text is corrected above.
+
+- **259 beehive — no-change.** `HorizontalDirectionalBlock` rotate/mirror differ only in the `FACING` field's declared type (`DirectionProperty` vs `EnumProperty`), logic identical; beehive `Occupant.createEntity` differs only in signature (1.21.2 adds `EntitySpawnReason.LOAD` to `loadEntityRecursive`), logic identical, and Rust `release()` already matches the 1.21.1 form (strip, `#beehive_inhabitors` check, `setNoGravity`, `setHivePos`, `setBeeReleaseData` age/in-love math, front-offset position). The apparent `IGNORED_BEE_TAGS` divergence (Rust 25 vs jar 30) is the exact image of the vanilla list under the codebase's internal entity-NBT schema after datafix; not a defect.
+
+- **260 composter — no-change.** `ComposterBlock` differs in only three methods — `useItemOn` (1.21.1 returns `ItemInteractionResult` via `sidedSuccess`, 1.21.2 returns `InteractionResult.SUCCESS`; body logic identical), `useWithoutItem` (same `sidedSuccess` vs `SUCCESS` change), and `bootStrap` (1.21.2 adds five pale entries: pale oak leaves/sapling, pale moss carpet/hanging moss at 0.3, pale moss block at 0.65). Rust already matches 1.21.1 on all of them: `use_composter`/`composter_takes` reproduce the level≥8 fallthrough, compostable check, level<7 add+stat+consume and level-7 success-without-consume; `useWithoutItem` in horizon-world is the 1.21.1 form; the compostables table is data-driven from the version's own registry and the 1.21.1 jar has no pale items. Out-of-scope gap queued as defect 161 (`composter_fill_event` particle XZ spread `0.1875+0.625*rand` vs vanilla `0.13125+0.7375*rand`).
