@@ -778,6 +778,31 @@
    "evidence": "No-change (jar-verified): 1.21.1 has no ClientboundLoginFinishedPacket (that is the 1.21.2 form); Rust uses GameProfile only and sends LoginAcknowledged, brand, ClientInformation in vanilla handleGameProfile order. handleHello matches (auth, then Key + encryption; LAN servers warn and continue on auth failure). RegistryDataCollector keeps TagCollector as a top-level class and collects at FinishConfiguration, matching Rust configure(). Out-of-scope gap queued as defect 95: the lan_auth oracle calls lambda$handleHello$0, but the jar has only lambda$handleHello$1.",
    "module": "crates/horizon-client/src/net.rs",
    "verdict": "no-change"
+  },
+  "166": {
+   "evidence": "Ported (jar-verified): vanilla 1.21.1 ChunkPos.rangeClosed visits chunks x-fastest, z-outer (ChunkPos$1/ChunkPos$2 tryAdvance steps x until x==to.x, then wraps and steps z); Rust place_structure iterated cx-outer/cz-inner, the transpose, changing per-chunk random draws and entity order for multi-chunk /place structure. Fix adds ChunkPos::range_closed (+ radius form) to horizon-core position.rs and place_structure now iterates it, with pinning test range_closed_visits_x_fastest. MushroomBlock.growMushroom and TreeGrower.growTree match 1.21.1 exactly (9 growers, chances 0.1/0.5/0.85, 2x2 loop, flower scan, restore-on-failure). 1.21.2 rangeClosed verified the same order; the fix is carried in the 1.21.1 overlay, commons untouched. Out-of-scope flag queued as defect 102 (growth_tests poplar_sapling has no 1.21.1 jar content).",
+   "module": "crates/horizon-world/src/level/growth.rs",
+   "verdict": "ported"
+  },
+  "167": {
+   "evidence": "No-change (jar-verified): the 37 changed methods are the 1.21.2 rewrite of model loading (Context dropped from fromStream/fromJsonElement, MultiPart becomes MultiPart$Definition, instantiate() added, resolveParents becomes resolveDependencies, 5-arg bake becomes 3-arg); Rust implements the 1.21.1 forms throughout (Context-based parsing, variants+multipart definition, parent-chain resolution, missingno fallback; AO and gui_light defaults match the 1.21.1 bytecode). Out-of-scope gaps queued as defects 100 (bind.rs variant-overlap recovery keeps the new variant where vanilla puts the missing model) and 101 (from_json rejects empty variants/multipart where vanilla accepts).",
+   "module": "widely named: client/renderer/block/model",
+   "verdict": "no-change"
+  },
+  "168": {
+   "evidence": "No-change (jar-verified): the 37 changed methods are registry/tag infrastructure (HolderLookup$Provider rework with listRegistryKeys/lookupOrThrow, Direction$Axis getPositive/getNegative/getDirections, HolderSet isBound, WritableRegistry bindTag, Registry$PendingTags removed in 1.21.2); none of the 37 methods is modelled in the Rust tree (zero references; only three comments compute the values inline and are correct for both versions). Rust SectionPos models only new/pack/unpack/relative_to_block and HolderSet is a wire enum with no bound-ness.",
+   "module": "widely named: core",
+   "verdict": "no-change"
+  },
+  "169": {
+   "evidence": "No-change (jar-verified): all 6 changed methods are behaviour-identical refactors (1.21.1 playDownSound inlines the body 1.21.2 extracts into playButtonClickSound, same forUI(UI_BUTTON_CLICK, 1.0F) volume 0.25 pitch 1.0; SoundBufferLibrary/SoundEngine only change ExecutorService to TracingExecutor and getLocation() to location()). Rust play_button_click already matches exactly. Out-of-scope gap queued as defect 94 (forUI uses the UI source, vanilla 1.21.1 uses MASTER) confirmed in bytecode but left untouched.",
+   "module": "crates/horizon-client-render/src/audio.rs",
+   "verdict": "no-change"
+  },
+  "170": {
+   "evidence": "Ported (jar-verified): 1.21.1 brewing is hardcoded PotionBrewing.addVanillaMixes (63 potion mixes + 2 container mixes; no BrewingRecipe class, no recipe/brewing data files, no BREWING_FUEL component, no RecipePropertySet); Rust was the 1.21.2 data-driven form and loaded zero recipes, so nothing ever brewed. Brewing::load now builds the hardcoded 65-recipe table; fuel is blaze powder only, 20 fuel, brew always 400 ticks; PotionContents has no custom_name in 1.21.1 and contents-removed potions name ...effect.empty. Pinning tests added (65-recipe table, fuel behaviour, colours/names). Out-of-scope gaps queued as defects 103 (TippedArrowItem.getDefaultInstance has no Rust counterpart), 104 (machines.rs hopper fuel test asserts the 1.21.2 component form) and 105 (brewing parity harnesses need a 1.21.1 oracle variant).",
+   "module": "crates/horizon-client-render/src/brewing.rs",
+   "verdict": "ported"
   }
  }
 }
