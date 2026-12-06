@@ -1029,6 +1029,31 @@
    "evidence": "No-change (jar-verified, javap on 1.21.1 client-named.jar vs 1.21.2): tickServer pause-save + tick_lan while paused + follow_distances with max(2,...) logs already present; publishServer async key-pair prepare at join, LAN pinger, guest-commands; getForcedGameType has no hardcore exclusion in 1.21.1. No integrated.rs in the 1.21.1 overlay; commons form stands. Minor shared gap queued as defect 138 (no unpause forceTimeSynchronization broadcast; clients resync within 1s via hub SetTime).",
    "module": "crates/horizon-client/src/game/integrated.rs",
    "verdict": "no-change"
+  },
+  "216": {
+   "evidence": "Ported: equip_from_table carried the 1.21.2 form — it resolved slots from ItemInfo.equip_slot, which reads the minecraft:equippable data component, absent in 1.21.1 (no EQUIPPABLE field in 1.21.1 DataComponents; full-jar scan finds it only in ItemTags). Now the 1.21.1 class-based resolveSlot: ArmorItem by type, elytra chest, shield offhand, skulls and carved pumpkin head, wool carpet body (skipped — no body slot here); saddle and wolf armour fall through to the main hand. Also the 1.21.1-only minecraft:empty early return in equip. Pinning test resolve_slot_is_the_1_21_1_equipable_rule added in horizon-client (unexecuted in CI, defects 42/50). Out-of-scope gap queued as defect 140 (same 1.21.2-form equip_slot read feeds mob_looting, player_equip, armor_stands, dispenser, commands/items, pad/guide, mobs/equip).",
+   "module": "crates/horizon-client/src/game/mob_gear.rs",
+   "verdict": "ported"
+  },
+  "217": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 client/server jars vs 1.21.2): packRegistry logic identical (1.21.2 only renames registry to lookup, holders() to listElements(), privatises NETWORKABLE_REGISTRIES and adds isNetworkable()); TagNetworkSerialization / NetworkPayload wire shape Map<ResourceLocation, IntList> identical in both versions. Rust registry_packets(), load_tags and merge_pack_tags already match 1.21.1. Out-of-scope gap queued as defect 139 (SYNCHRONIZED is the 26.3 32-entry list, not 1.21.1's 11-entry list).",
+   "module": "crates/horizon-client/src/lan/data.rs",
+   "verdict": "no-change"
+  },
+  "218": {
+   "evidence": "No-change: crates/horizon-cosmetics/src/item.rs does not model vanilla Item$Properties at all — it is Horizon's own cosmetic-item JSON format (Slot/Bone/Part/Texture, Item::parse); no reference to vanilla world.item.Item anywhere in the crate. The diff attribution is a filename collision (item.rs vs vanilla Item). 1.21.1 Properties has 10 public builder methods; 1.21.2 adds food(FoodProperties, Consumable), useCooldown, enchantable, repairable, equippable and others. The real Properties modelling lives in crates/horizon-items (item 187's scope).",
+   "module": "crates/horizon-cosmetics/src/item.rs",
+   "verdict": "no-change"
+  },
+  "219": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 server-game-named.jar StructurePiece): createDispenser matches 1.21.1 exactly (inside-box / not-already-a-dispenser guard, facing, loot table + seed only when the block entity is a dispenser); reorient / reorient_facing match step for step (N/E/S/W scan, adjacent chest keeps state, one solid neighbour gives the opposite facing, two solid neighbours use the fallback chain). Existing tests pin the 1.21.1 form.",
+   "module": "crates/horizon-world/src/worldgen/structure/legacy.rs",
+   "verdict": "no-change"
+  },
+  "220": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 client/server jars vs 1.21.2): SoundEvent.getRange(float) is newSystem ? range : (volume > 1.0f ? 16.0f*volume : 16.0f); 1.21.2's fixedRange form returns the identical value for every event (all built-in events are variable-range in both versions; 1486 registered via createVariableRangeEvent in 1.21.1, 1506 in 1.21.2). Rust captured_sound_range and Hub::sound already implement the 1.21.1 branch.",
+   "module": "crates/horizon-client/src/lan/containers.rs",
+   "verdict": "no-change"
   }
  }
 }
