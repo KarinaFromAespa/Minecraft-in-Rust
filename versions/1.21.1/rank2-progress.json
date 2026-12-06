@@ -854,5 +854,31 @@
    "module": "crates/horizon-client/src/mobs/villager.rs",
    "verdict": "no-change"
   }
+,
+  "181": {
+   "evidence": "Ported (jar-verified, javap -c -p on 1.21.1 vs 1.21.2 client-named.jar): RecipeBookPage.render draws the page number with drawString(..., -1, false) — no drop shadow — and draws the back arrow before the forward arrow; Rust had shadow: true and forward-then-back. Both fixed in the 1.21.1 overlay with pinning tests. The OverlayCraftingRecipeButton subclass is 1.21.2-only (1.21.1 crafting positions come from the base class placeRecipe, which Rust already mirrors); the overlay_cells doc comment is corrected. The recipe_book_render harness oracle targets the 1.21.2+ API (RecipeDisplay, GhostSlots) and cannot run for 1.21.1 — noted in PORT-NOTES, not queued as a defect.",
+   "module": "crates/horizon-client/src/recipe_book_screen.rs",
+   "verdict": "ported"
+  },
+  "182": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 named jars): Enchantments is byte-identical between versions; RegistryDataLoader.load changed signatures in 1.21.2 (RegistryAccess to HolderLookup.RegistryLookup, packed entries to NetworkedRegistryData) but Rust Enchantments::load is a data-driven reimplementation of the 1.21.1 load using none of the 1.21.2-only shapes. ENCHANTMENT_VALUES (62 entries) matches the jar exactly; 1.21.1 has no minecraft:enchantable component (1.21.2-only Enchantable class); shield repair checks ItemTags.PLANKS in 1.21.1 only; getEnchantmentCost matches the Rust formula exactly. cargo test -p horizon-items --lib enchant: 22 passed.",
+   "module": "crates/horizon-items/src/enchant.rs",
+   "verdict": "no-change"
+  },
+  "183": {
+   "evidence": "No-change (jar-verified, javap -c on 1.21.1 vs 1.21.2 server-game-named.jar): 1.21.1 serializes BlendingData via a codec over min_section / max_section / optional double[16] heights, length validated == 16, heights present iff any != Double.MAX_VALUE; 1.21.2 only factors this into a Packed record — the wire format is identical. Rust pack/unpack implement exactly those rules. calculateData, getHeightAtXZ, getDensityColumn, getDensity, iterateBiomes range and Blender.of ranges all match; the 1.21.1 to 1.21.2 deltas are behaviour-preserving restructures. cargo test -p horizon-world --lib worldgen::blending: 3 passed. Pre-existing deviation noted, not queued: Rust uses f32 for heights/densities where vanilla uses double (heights are integers so f32 round-trips exactly; densities differ only in last-bit rounding).",
+   "module": "crates/horizon-world/src/worldgen/blending.rs",
+   "verdict": "no-change"
+  },
+  "184": {
+   "evidence": "No-change (jar-verified, javap -p/-c on 1.21.1 vs 1.21.2 named jars, normalized bytecode diff): egg laying, crack/hatch, onPlace boost/delay, searching sound, digging particles, event 63, seed drop, eating sound and head-block math all match 1.21.1; the 1.21.1 to 1.21.2 changes are non-behavioural refactors (spawn-reason args, dropSeed lambda, eating-sound rename). Out-of-scope gap queued as defect 114 (1.21.1 Sniffer.getBoundingBoxForCulling inflates the culling box by 0.6, removed in 1.21.2; Rust has no per-species culling-box override). Defect 60's premise was re-checked and disproved in this batch: vanilla 1.21.1 Sniffer.<init> DOES set Water, DangerPowderSnow and DamageCautious to -1.0, exactly like Rust — see the queue correction.",
+   "module": "crates/horizon-client/src/game/sniffers.rs",
+   "verdict": "no-change"
+  },
+  "185": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 server-game-named.jar): the only Llama behaviour in living.rs is the fall-damage override (cause_fall_damage_at), which matches 1.21.1 exactly (no damage at or below 0, block sound only below 6.0 blocks, self plus every indirect passenger hurt at or above 6.0, never calls super so no horse-land thud); Llama.causeFallDamage is logically identical in 1.21.2. Out-of-scope gap queued as defect 113 (shared fall-damage amount uses floor at living.rs:1356-1357 while vanilla LivingEntity.calculateFallDamage uses Mth.ceil in both versions, so fractional falls are under-damaged by 1 in Rust).",
+   "module": "crates/horizon-client/src/mobs/living.rs",
+   "verdict": "no-change"
+  }
  }
 }
