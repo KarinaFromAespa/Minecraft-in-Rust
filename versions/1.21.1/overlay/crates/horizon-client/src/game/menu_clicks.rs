@@ -798,10 +798,17 @@ impl Game<'_> {
         let furnace_input = (is_furnace && slot == 300).then(|| self.slot_mut(300).clone());
         if slot == 200 {
             // ResultSlot: take the crafted stack and consume one of each ingredient.
+            // `AbstractContainerMenu.doClick`'s QUICK_MOVE repeats while the
+            // result refills with the same item; a PICKUP takes what the hand
+            // holds room for (`Slot.tryRemove`), half of it on a right click
+            // with an empty hand.
             let mut crafted = 0;
+            let mut first: Option<std::sync::Arc<str>> = None;
             while let Some((recipe, result)) = self.craft_recipe() {
-                let made = (result.item.clone(), result.count);
-                let taken = result.clone();
+                if first.as_ref().is_some_and(|f| *f != result.item) {
+                    break;
+                }
+                first.get_or_insert_with(|| result.item.clone());
                 let cells = self.craft_size * self.craft_size;
                 let ingredients = self.craft_grid[..cells].to_vec();
                 let remainders = world_recipes!(self).remainders(
@@ -809,22 +816,47 @@ impl Game<'_> {
                     &self.craft_grid[..cells],
                     self.craft_size,
                 );
-                if shift {
-                    if self.give(result).is_some() {
-                        break;
+                // What leaves the slot this take: what fits of the result on
+                // a shift-click (`CraftingMenu.quickMoveStack` moves what it
+                // can, then drops the rest), what the hand holds room for
+                // otherwise.
+                let mut leftover = None;
+                let moved = if shift {
+                    match self.give(result.clone()) {
+                        None => result.count,
+                        Some(rest) if rest.count >= result.count => break,
+                        Some(rest) => {
+                            let moved = result.count - rest.count;
+                            leftover = Some(rest);
+                            moved
+                        }
                     }
                 } else {
                     match &mut self.carried {
-                        None => self.carried = Some(result),
-                        Some(c)
-                            if c.item == result.item
-                                && c.count + result.count <= max(world_items!(self), c) =>
-                        {
-                            c.count += result.count
+                        None => {
+                            let take = if right {
+                                result.count.div_ceil(2)
+                            } else {
+                                result.count
+                            };
+                            self.carried = Some(ItemStack {
+                                count: take,
+                                ..result.clone()
+                            });
+                            take
+                        }
+                        Some(c) if c.item == result.item => {
+                            let room = max(world_items!(self), c).saturating_sub(c.count);
+                            let take = result.count.min(room);
+                            if take == 0 {
+                                return;
+                            }
+                            c.count += take;
+                            take
                         }
                         _ => return,
                     }
-                }
+                };
                 for cell in self.craft_grid.iter_mut() {
                     if let Some(s) = cell {
                         s.count -= 1;
@@ -843,12 +875,22 @@ impl Game<'_> {
                 }
                 crafted += 1;
                 // `ResultSlot.onTake`: the recipe and the stack taken
-                // (native_item_crafted).
+                // (native_item_crafted), and the moved count for the
+                // `ITEM_CRAFTED` stat (`checkTakeAchievements`'s removeCount).
+                let taken = ItemStack {
+                    count: moved,
+                    ..result
+                };
                 let player = self.native_acting_id();
                 self.native_item_crafted(player, &format!("minecraft:{recipe}"), &taken);
                 self.tutorial_get_item(Some(&taken));
-                self.award_stat("crafted", &made.0, made.1 as i32);
+                self.award_stat("crafted", &taken.item, moved as i32);
                 self.award_crafted(&[(format!("minecraft:{recipe}"), ingredients)]);
+                // What the shift-click's move left over is dropped
+                // (`CraftingMenu.quickMoveStack` drops it after `onTake`).
+                if let Some(rest) = leftover {
+                    self.give_or_drop(rest);
+                }
                 if !shift || crafted >= 64 {
                     break;
                 }
