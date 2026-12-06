@@ -178,6 +178,7 @@ NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity 
 | batch33-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 33, items 171–175 | behaviour/1.21.1-r2b33 | ~/workspace/mcir-work/port-1.21.1-r2b33 | Dec 6 07:21 | Dec 6 08:28 | MERGED Dec 6 (baf4acf9, docs becbd7e2; 175 ported, 171/172/173/174 no-change; CI 14 = 14 identical)
 
 | r4g3-coord | subagent of Butler | 1.21.1 rank-4 group 3 (items 621-631) + rank 5 (items 632-633), 13 items | behaviour/1.21.1-r4g3 | ~/workspace/mcir-work/port-1.21.1-r4g3 | Dec 6 08:26 | Dec 6 08:26 | claimed |
+| batch35-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 35, items 181–185 | behaviour/1.21.1-r2b35 | ~/workspace/mcir-work/port-1.21.1-r2b35 | Dec 6 09:07 | Dec 6 09:07 | claimed, base main 1f213e71 (post-batch-34) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
