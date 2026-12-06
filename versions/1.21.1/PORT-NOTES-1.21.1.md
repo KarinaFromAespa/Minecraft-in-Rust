@@ -7641,7 +7641,7 @@ CI record: branch run 47654119681 on head fe277b62 vs fresh main baseline 476541
 
 - **245 frame_geometry — ported.** A goat horn in use (`UseAnim.TOOT_HORN`) hits `ItemInHandRenderer`'s switch default, which applies no transform at all — Rust drew it with the base arm transform. New `ItemPose::Identity` (`first_person.rs`), a `"minecraft:goat_horn" if using` arm (`frame_geometry.rs`), and a `TootHorn`/`Spyglass` → `Identity` mapping in `use_pose` (`item_use.rs`), each with a pinning test. All other switch cases (NONE/EAT/DRINK/BLOCK/BOW/SPEAR/BRUSH, crossbow, spin, swing), the destroy-stage names, and the bake cache/generation-marker/missing-model behaviour already matched 1.21.1. The new tests are unexecuted in CI — the `first_person.rs` test lives in the horizon-client lib target (blocked by the pre-existing mobs/PathType errors) and the `item_use.rs` test in the game target (item-50 break); they must run once the chain break is fixed.
 
-CI record: PLACEHOLDER — filled after the CI comparison.
+CI record: branch run 47661574226 on head 079d464c vs fresh main baseline 47661576958 on 13c0d9ea — proven-identical, 14 = 14, 0 new, 0 fixed; _summary.txt and defect-suite JSON byte-identical; compile-error lines identical as sets (pre-existing item-42/50 break, no error in any batch-47 file); per-crate passed counts identical everywhere (protocol 429, items 124, world 479, core 84, render 2062). The item-245 pinning tests are unexecuted in CI — they live in the horizon-client game test target, which does not compile (item-50 break); they must run once the chain break is fixed. Comparison: ci-runs/b47-compare.txt.
 
 ## Rank 2, batch 48: items 246–250 (5 of 407)
 
@@ -7655,4 +7655,4 @@ CI record: PLACEHOLDER — filled after the CI comparison.
 
 - **250 loot — no-change.** The entire delta in `LootContext`, `LootTable` and `LootTable$Builder` is the `LootContextParam`/`LootContextParamSet` → `ContextKey`/`ContextKeySet` rename, bytecode identical modulo the type names. No `ParamSet`/`ContextKey` type exists in Rust, so the rename has no port surface; the behaviours are already in 1.21.1 form (`fill`/`fill_with` = `LootTable.fill`, `roll_entity`/`table_raw` = `getRandomItems`, visited tracking, luck, missing param → condition fails).
 
-CI record: PLACEHOLDER — filled after the CI comparison.
+CI record: branch run 47664671225 on head 30d96e5e vs fresh main baseline 47664721394 on 67e441ed — proven-identical, 14 = 14, 0 new, 0 fixed; _summary.txt and defect-suite JSON byte-identical; compile-error lines identical as sets (pre-existing item-42/50 break, no error in any batch-48 file); per-crate passed counts identical everywhere (protocol 429, items 125, world 480, core 84, render 2062). The new item-247 pinning test is unexecuted in CI — it lives in the horizon-client game test target, which does not compile (item-50 break); it must run once the chain break is fixed. Comparison: ci-runs/b48-compare.txt.
