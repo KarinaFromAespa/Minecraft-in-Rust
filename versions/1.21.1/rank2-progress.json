@@ -1407,6 +1407,31 @@
    "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): ExtraCodecs.RGB_COLOR_CODEC is new in 1.21.2; 1.21.1 DustParticleOptions.CODEC reads color with ExtraCodecs.VECTOR3F (exactly three floats). Rust cmd_particle in world_cmds.rs accepted the packed-int form and lists of >= 3 floats for /particle dust colour, so dust{color:16711680} and dust{color:[1,0,0,0]} succeeded in Rust but fail in vanilla 1.21.1. Fixed in the 1.21.1 overlay: new dust_color() helper takes only a 3-float list, anything else falls back to red (DustParticleOptions.REDSTONE). New pinning test dust_particle_color_takes_only_three_floats (unexecuted in CI - horizon-client game target does not compile, item-50 break). Other classes no-change: SpawnUtil ON_TOP_OF_COLLIDER_NO_LEAVES is unreachable (the creaking does not exist in 1.21.1); ARGB is new in 1.21.2, 1.21.1 uses FastColor whose as8BitChannel is floor(f*255), matching Rust; GsonHelper/StringUtil diffs are behaviour-identical renames.",
    "module": "widely named: util",
    "verdict": "ported"
+  },
+  "291": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.2 is a vehicle refactor - AbstractBoat/AbstractChestBoat/NewMinecartBehavior/OldMinecartBehavior do not exist in 1.21.1 (Boat/ChestBoat/AbstractMinecart inline instead). Boats already 1.21.1-correct in Rust (item_id per-wood drop incl. bamboo_raft/bamboo_chest_raft, ride_height 1/3 vs 8/9, generic boat/chest_boat entity ids, Type saved); minecart live path is already the old inline form behind the never-enabled minecart_improvements flag; AbstractMinecart.lerpTo is byte-identical to OldMinecartBehavior.lerpTo. One real bug: CartKind::item() conflated drop and pick, so a destroyed command-block minecart dropped minecraft:command_block_minecart, but vanilla 1.21.1 MinecartCommandBlock.getDropItem() returns Items.MINECART (javap -c, both versions; pick is COMMAND_BLOCK_MINECART via AbstractMinecart.getPickResult tableswitch). Fixed in the 1.21.1 overlay: new CartKind::drop_item() (CommandBlock -> minecraft:minecart, others -> item()), destroy path uses it, pick-block unchanged. New pinning asserts in the spawner-cart test (unexecuted in CI - horizon-client game target does not compile, item-50 break).",
+   "module": "widely named: world/entity/vehicle",
+   "verdict": "ported"
+  },
+  "292": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-named jars): 1.21.2 change is internal API only - LevelTicks drops its profiler-supplier constructor arg, ProtoChunkTicks/SerializableTickContainer save(long, Function)->Tag becomes pack(long)->List<SavedTick>, ScheduledTick gains toSavedTick. The on-disk format is unchanged: 1.21.1 already has SavedTick, and SavedTick.save writes exactly i/x/y/z/t/p compounds, which is what Rust tick_data.rs read_list/write_list produces under block_ticks/fluid_ticks. Rust has no profiler anywhere, so the dropped constructor arg has no counterpart.",
+   "module": "widely named: world/ticks",
+   "verdict": "no-change"
+  },
+  "293": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-named jars): LootContext$EntityTarget and SetLoreFunction change only by the LootContextParam->ContextKey type rename (bodies identical); SetInstrumentFunction inlines InstrumentItem.setRandom with the same body (pick a random element of the options tag, set INSTRUMENT only if present, empty tag leaves the stack unchanged) - Rust set_instrument already matches, with a pinning test; ToggleTooltips -p and -c diffs are EMPTY; LootData is new in 1.21.2 and datagen-only. Rust EntityTarget resolves by name, unaffected by the rename.",
+   "module": "crates/horizon-world/src/loot.rs",
+   "verdict": "no-change"
+  },
+  "294": {
+   "evidence": "No-change (jar-verified, javap -p on the 1.21.1/1.21.2 client-named jars): LoadingOverlay only gains visibility (MOJANG_STUDIOS_LOGO_LOCATION package-private -> public, same texture) and RenderType render lambdas (1.21.2 GUI plumbing, no visible change); CreateBuffetWorldScreen, DeathScreen and PauseScreen diffs are EMPTY; LevelLoadingScreen differs only by lambda renumbering. Rust draws the loading overlay from the player's own resources (mojangstudios logo, 239/50/61 brand colour) via its own renderer; menu chrome need not be version-faithful.",
+   "module": "widely named: client/gui/screens",
+   "verdict": "no-change"
+  },
+  "295": {
+   "evidence": "No-change (jar-verified, javap -p on the 1.21.1/1.21.2 server-named jars): 1.21.2 adds Zone default methods (addZoneText, addZoneValue, setZoneColor, zone x2) to ProfilerFiller, renames the static combiner tee->combine, and adds CombinedProfileFiller - all new 1.21.2-only API, no existing method changes behaviour. The Rust tree models no profiler anywhere (zero ProfilerFiller hits in horizon-core/horizon-world/tick tests), so there is nothing to port.",
+   "module": "widely named: util/profiling",
+   "verdict": "no-change"
   }
  }
 }
