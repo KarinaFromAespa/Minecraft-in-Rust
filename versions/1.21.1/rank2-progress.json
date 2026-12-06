@@ -1181,6 +1181,31 @@
    "evidence": "Ported (jar-verified, javap -c on the 1.21.1 client-named.jar): a goat horn in use (UseAnim.TOOT_HORN) hits ItemInHandRenderer's switch default, which applies no transform at all — Rust drew it with the base arm transform. New ItemPose::Identity (first_person.rs), a \"minecraft:goat_horn\" if using arm (frame_geometry.rs), and a TootHorn/Spyglass to Identity mapping in use_pose (item_use.rs), each with a pinning test. All other switch cases (NONE/EAT/DRINK/BLOCK/BOW/SPEAR/BRUSH, crossbow, spin, swing), the destroy-stage names, and the bake cache/generation-marker/missing-model behaviour already matched 1.21.1.",
    "module": "crates/horizon-client/src/game/frame_geometry.rs",
    "verdict": "ported"
+  },
+  "246": {
+   "evidence": "No-change (jar-verified, javap -p -c diffing the 1.21.1/1.21.2 server-game-named jars): Silverfish.hurt→hurtServer is a rename only; tick/setYBodyRot/getWalkTargetValue differ by constant-pool renumbering only; checkSilverfishSpawnRules' 1.21.2 spawner exemption is absent and Rust already has the 1.21.1 form (mob rules + no player within 5.0); MergeWithStoneGoal.canUse and WakeUpFriendsGoal.tick differ only by the GameRules accessor, logic identical. Out-of-scope gap queued as defect 154 (silverfish_hurt trigger inverted: vanilla notifies iff source entity is null OR magic damage; Rust notifies iff attacker present OR magic).",
+   "module": "crates/horizon-client/src/mobs/hostile.rs",
+   "verdict": "no-change"
+  },
+  "247": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): WardenEntitySensor scans a fixed 24-block box in 1.21.1 (radiusXZ()/radiusY() overrides over the NearestLivingEntitySensor default 16); 1.21.2 drops the overrides and reads FOLLOW_RANGE instead (24.0 there, but the 1.21.1 follow range is the mob default 16.0). Rust used follow_range (16.0) as the scan radius — the 1.21.2 form — so entities 17–24 blocks out were never sensed. Now a fixed SENSOR_RADIUS = 24.0 in the 1.21.1 warden_brain.rs overlay, with pinning test the_warden_entity_sensor_scans_24_blocks_in_1_21_1. onTargetInvalid, initFightActivity, updateActivity and the sensor tick/getClosest logic are otherwise identical across versions. The new test is unexecuted in CI — it lives in the horizon-client game test target, which does not compile (item-50 break); it must run once the chain break is fixed.",
+   "module": "crates/horizon-client/src/mobs/warden_brain.rs",
+   "verdict": "ported"
+  },
+  "248": {
+   "evidence": "No-change (jar-verified, javap -p/-c on the 1.21.1/1.21.2 client-named jars): BakedGlyph.render goes private with packed-int colour and gains renderChar(GlyphInstance, ...) in 1.21.2; Effect becomes a Record with int colour; GlyphInstance does not exist in 1.21.1 at all and is added in 1.21.2. Geometry and effect constants unchanged (strikethrough y+4.5, underline y+9.0, depth 0.01) — representation only. No Rust file references BakedGlyph or GlyphInstance; the 1.21.1 form is already modelled in horizon-client-render (font.rs Glyph + hud.rs styled_text, matching 1.21.1 render exactly).",
+   "module": "widely named: client/gui/font/glyphs",
+   "verdict": "no-change"
+  },
+  "249": {
+   "evidence": "No-change (jar-verified, javap -c -p on the named jars): ParticleStatus is byte-identical modulo the 1.21.1 client → 1.21.2 server.level package move (same constants ALL=0/DECREASED=1/MINIMAL=2, keys, getKey/getId/byId); the 1.21.2 change is the package move plus the field's addition to the ClientInformation packet, not an enum behaviour change. Minecraft$1 is a compiler-generated HitResult$Type switch map in 1.21.1 and a new anonymous Runnable in 1.21.2; Minecraft$2 does not exist in 1.21.1 (added in 1.21.2 as the renumbered switch map) — compiler artefacts, nothing to port. Rust already matches 1.21.1: particles u8 0/1/2 with correct labels and thinning, and the protocol adapters strip/append particle_status when translating between the 1.21.1 and 1.21.2 wire forms.",
+   "module": "widely named: client",
+   "verdict": "no-change"
+  },
+  "250": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): the entire delta in LootContext, LootTable and LootTable$Builder is the LootContextParam/LootContextParamSet → ContextKey/ContextKeySet rename, bytecode identical modulo the type names. No ParamSet/ContextKey type exists in Rust, so the rename has no port surface; the behaviours are already in 1.21.1 form (fill/fill_with = LootTable.fill, roll_entity/table_raw = getRandomItems, visited tracking, luck, missing param → condition fails).",
+   "module": "widely named: world/level/storage/loot",
+   "verdict": "no-change"
   }
  }
 }
