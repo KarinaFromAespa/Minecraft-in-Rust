@@ -954,6 +954,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on 1.21.1 vs 1.21.2 client-named.jar): the delta is a pure internal refactor with no observable behaviour difference - TrueTypeGlyphProvider gains a 1.21.2-only CodepointMap cache (loadGlyph repeats the 1.21.1 getGlyph body verbatim), FontSet only hoists two method-ref getters and adds a warn log, FontManager reload only drops two ProfilerFiller params; Glyph and GlyphInfoFilter byte-identical. Rust has none of the 1.21.2-only artefacts and already implements the 1.21.1 form. Existing tests already pin the covered behaviours; local font test run did not finish (dependency compile timed out), CI is the route. Out-of-scope gap queued as defect 132: FontSet.hasFishyAdvance tests getAdvance(false) and getAdvance(true) in vanilla, Rust fishy_advance() tests only the plain advance.",
    "module": "crates/horizon-client-render/src/font.rs",
    "verdict": "no-change"
+  },
+  "201": {
+   "evidence": "No-change (jar-verified, javap -p -c on 1.21.1 vs 1.21.2 server-game-named.jar): Cache fields (solidRender/propagatesSkylightDown/lightBlock/occlusionShapes) come from the gameplay exporter calling real vanilla getters on the 1.21.1 jar; mesher offset reproduces the 1.21.1 XZ/XYZ lambdas exactly (maxH 0.25 default, 0.125 dripstone, maxV 0.2/0.1 small dripleaf; only SHORT_GRASS, FERN, SMALL_DRIPLEAF are XYZ in 1.21.1); dropsLike wall-variant fallback exists in block_loot_table() with a test; cycle() is next-in-definition-order with wrap. The 1.21.2 diffs are a cache refactor, a signature trim, and 1.21.2-only API (DependantName, getValueOrElse/getNullableValue) correctly absent from 1.21.1.",
+   "module": "widely named: world/level/block/state",
+   "verdict": "no-change"
+  },
+  "202": {
+   "evidence": "Ported (jar-verified, javap on 1.21.1 vs 1.21.2 server-game-named.jar): players_nether_portal_creative_delay default 1 in 1.21.1 (IntegerValue.create(1)), 0 in 1.21.2; Rust carried 0. Corrected the 1.21.1 overlay default to 1 with a pinning assert. Full 51-vs-53 rule tables parsed from both jars: the only other deltas are 1.21.2's two new rules (disablePlayerMovementCheck, minecartMaxSpeed) and FeatureFlagSet gating, already modelled. Out-of-scope gaps noted, not fixed: player_movement_check is a live rule in the 1.21.1 tree but vanilla 1.21.1 has no such rule (needs a coordinated gamerules/lan/hub/save fix); save.rs still defaults the creative portal delay to 0 for a new world.",
+   "module": "crates/horizon-client-core/src/gamerules.rs",
+   "verdict": "ported"
+  },
+  "203": {
+   "evidence": "No-change (jar-verified, javap -p on 1.21.1 vs 1.21.2 server-game-named.jar): SectionStorage's 1.21.1-to-1.21.2 delta is an internal I/O refactor (second type param, PackedChunk deferred unpack, async prefetch/flushAll added); the shared public API (tick, get, getOrLoad, getOrCreate, setDirty, flush, close) is identical and the on-disk record (Sections + DataVersion) is unchanged. No Rust code models this class; POI data lives in the in-memory poi_sections.rs index.",
+   "module": "widely named: world/level/chunk/storage",
+   "verdict": "no-change"
+  },
+  "204": {
+   "evidence": "Ported (jar-verified, javap on 1.21.1 server-game-named.jar): TestCommand.STRUCTURE_BLOCK_FULL_SEARCH_RADIUS = 200 and DEFAULT_CLEAR_RADIUS = 200; commons carried 250 (26.3 form). Added the two named constants in the 1.21.1 overlay and used them for the looked-at ray/search, Finder::AllNearby, and the clearall default (clamp 0..=1024 unchanged). Everything else already matched (AABB.clip slab test, run defaults 8/0, verify 10, batch 50, nearest 15, z-offset 3). Out-of-scope gaps queued as defects 133-134: search shape is a ground-anchored cube in vanilla vs a sphere in Rust; empty reset returns 0 / clear returns 1 in vanilla vs Err(no_tests) in Rust.",
+   "module": "crates/horizon-client/src/game/commands/test_runs.rs",
+   "verdict": "ported"
+  },
+  "205": {
+   "evidence": "No-change (jar-verified, javap -c -p on 1.21.1 vs 1.21.2 server-game-named.jar): all 6 ZombieVillager methods are behaviour-identical; mobInteract differs only in the InteractionResult enum form (SUCCESS in 1.21.1 vs SUCCESS_SERVER in 1.21.2) and finishConversion is the same inline body in 1.21.1 vs the split convertTo + lambda in 1.21.2 (dropPreservedEquipment with !PREVENT_ARMOR_CHANGE, gossip/offers/xp copy, CONVERSION finalizeSpawn, trigger + reputation event, nausea 200, level event 1027), which cure_zombie_villager/convert_to_villager already follow. setVillagerConversionTime is 1.21.2-only and unused in Horizon.",
+   "module": "crates/horizon-client/src/game/zombie_villagers.rs",
+   "verdict": "no-change"
   }
  }
 }
