@@ -177,7 +177,7 @@ NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity 
 | batch32-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 32, items 166–170 | behaviour/1.21.1-r2b32 | ~/workspace/mcir-work/port-1.21.1-r2b32 | Dec 6 04:36 | Dec 6 07:25 | MERGED Dec 6 (f5edfbdb, docs af618c74; 166, 170 ported; 167, 168, 169 no-change; CI 14 = 14 identical on rebased head)
 | batch33-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 33, items 171–175 | behaviour/1.21.1-r2b33 | ~/workspace/mcir-work/port-1.21.1-r2b33 | Dec 6 07:21 | Dec 6 08:28 | MERGED Dec 6 (baf4acf9, docs becbd7e2; 175 ported, 171/172/173/174 no-change; CI 14 = 14 identical)
 
-| batch35-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 35, items 181–185 | behaviour/1.21.1-r2b35 | ~/workspace/mcir-work/port-1.21.1-r2b35 | Dec 6 09:07 | Dec 6 09:48 | items done, pushed ef24e33f (181 ported; 182–185 no-change), defects 113–114 queued, item 60 jar-disproved/closed, CI runs 47606239832 vs 47605733918 in progress |
+| batch35-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 35, items 181–185 | behaviour/1.21.1-r2b35 | ~/workspace/mcir-work/port-1.21.1-r2b35 | Dec 6 09:07 | Dec 6 10:20 | CI 14 = 14 pre-rebase (47606239832 vs 47605733918); r4g3 merged (f6011449) while waiting, rebased to fb949208, CI re-dispatched 47607534377 vs 47607545829 |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
