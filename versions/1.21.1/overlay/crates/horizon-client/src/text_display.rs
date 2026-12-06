@@ -403,15 +403,17 @@ impl Lines {
     pub fn height(&self) -> f32 {
         self.lines.len() as f32 * 10.0 - 1.0
     }
-    /// `submitInner`'s pose for the text, after the display's own: half a
-    /// turn about y, the mirrored 0.025 scale and `translate(1 - width / 2,
-    /// -height, 0)`.
+    /// `TextDisplayRenderer.renderInner`'s pose for the text, after the
+    /// display's own: half a turn about y, the mirrored 0.025 scale and
+    /// `translate(1 - width / 2, -lines * 10, 0)`. 1.21.1 translates by the
+    /// full ten units a line; 1.21.2+ uses `lines * 10 - 1` there, which
+    /// `height()` keeps for the background rect below.
     pub fn pose(&self) -> glam::Mat4 {
         glam::Mat4::from_rotation_y(std::f32::consts::PI)
             * glam::Mat4::from_scale(glam::Vec3::splat(-0.025))
             * glam::Mat4::from_translation(glam::Vec3::new(
                 1.0 - self.width / 2.0,
-                -self.height(),
+                -(self.lines.len() as f32 * 10.0),
                 0.0,
             ))
     }
@@ -511,9 +513,10 @@ fn transformed_bounds(
 /// `TEXT_POLYGON_OFFSET` and `TEXT_SEE_THROUGH` keep.
 pub const CORNERS: [usize; 4] = [5, 2, 1, 0];
 
-/// `TextDisplayRenderer.submitInner` after its `translate(1 - width / 2,
-/// -height, 0)`: the background and each line, in text units, each quad's
-/// `depth` its z (the background 0.01 behind, `Font.prepareBackground`).
+/// `TextDisplayRenderer.renderInner` after its `translate(1 - width / 2,
+/// -lines * 10, 0)`: the background and each line, in text units, each quad's
+/// `depth` its z. 1.21.1 draws the background at z 0 in its own pass; here
+/// it sits 0.01 behind so the single batch does not fight with the text.
 /// `default_background` is `Options.getBackgroundOpacity(0.25)` as a colour.
 pub fn draw(
     batch: &mut crate::hud::HudBatch,
@@ -652,6 +655,21 @@ mod tests {
                 );
             }
         }
+    }
+    /// `TextDisplayRenderer.renderInner` (1.21.1): the pose translates by
+    /// the full ten units a line, not `height()`'s ten-less-one (1.21.2+).
+    /// Three lines: y -30, scaled -0.025 to 0.75; the old form gave 0.725.
+    #[test]
+    fn pose_translates_by_the_full_ten_units_a_line() {
+        let mut lines = Lines {
+            lines: Vec::new(),
+            width: 10.0,
+        };
+        for _ in 0..3 {
+            lines.lines.push((Text::empty(), 0.0));
+        }
+        let y = lines.pose().w_axis.y;
+        assert!((y - 0.75).abs() < 1e-6, "pose y {y}");
     }
     #[test]
     fn partial_updates_retain_values_and_bad_vectors_do_not_panic() {
