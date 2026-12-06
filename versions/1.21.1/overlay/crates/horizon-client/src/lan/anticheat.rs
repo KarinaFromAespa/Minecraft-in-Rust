@@ -581,7 +581,7 @@ mod tests {
             [1.5, 74.0, -1.0]
         ));
         assert!(carries_player(
-            "minecraft:oak_boat",
+            "minecraft:boat",
             [0.0, 62.0, 0.0],
             [0.0, 62.5625, 0.0]
         ));

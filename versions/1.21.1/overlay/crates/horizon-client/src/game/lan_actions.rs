@@ -6719,7 +6719,7 @@ mod guest_close_listener_tests {
         assert!(selected(&game).is_none());
         assert!(game.run_command("setblock 6 100 4 air strict"));
         assert!(
-            game.run_command("summon oak_chest_boat 6.5 100 4.5 {UUID:[I;112,0,0,9],NoGravity:1b}")
+            game.run_command("summon chest_boat 6.5 100 4.5 {UUID:[I;112,0,0,9],NoGravity:1b}")
         );
         let boat = game.boats.last().unwrap().id;
         // Chest boats open for a sneaking guest; a plain empty-hand click boards.

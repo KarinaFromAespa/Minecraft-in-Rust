@@ -5599,8 +5599,8 @@ mod tests {
         let types = [("minecraft:pig".into(), kind)].into();
         for input in [None, Some(0), Some(1)] {
             for id in [
-                "minecraft:oak_boat",
-                "minecraft:oak_chest_boat",
+                "minecraft:boat",
+                "minecraft:chest_boat",
                 "minecraft:armor_stand",
                 "minecraft:item",
                 "minecraft:pig",
@@ -5646,7 +5646,7 @@ mod tests {
                             (false, 0.0),
                             uuid,
                             source,
-                            (id == "minecraft:oak_chest_boat").then_some(&[]),
+                            (id == "minecraft:chest_boat").then_some(&[]),
                         ),
                     };
                     if id == "minecraft:pig" {

@@ -1,0 +1,15 @@
+{
+ "batch": 1,
+ "items": {
+  "632": {
+   "evidence": "No-change (rank 5, javap): BundleRecipeProvider (net/minecraft/data/recipes/packs, the only class in that package) is 1.21.1-only; datagen-only RecipeProvider, 0 references anywhere in the tree; Horizon has no datagen port.",
+   "module": "new-unported",
+   "verdict": "no-change"
+  },
+  "633": {
+   "evidence": "No-change (rank 5, jar diff + sampling): 159 packages / 821 classes confirmed against the report's detail fields. Sampled all 159 packages (251 per-package samples) + scanned all 1,128 game-logic frame classes; every referenced sample investigated \u2014 14 non-ports + 1 real port already tracked in rank-3 item 532 (DesertPyramidPiece); 4 method-changed genuine ports need no change; 76 used-only are systematic 1.21.2-side refactors with Rust modelling the 1.21.1 form. Exact 821 not reproducible from the tree (closest 760, ~7% off) \u2014 generator uses a method-level changed set; sampling found no hidden port defect.",
+   "module": "unported",
+   "verdict": "no-change"
+  }
+ }
+}

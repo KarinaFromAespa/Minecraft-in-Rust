@@ -1991,8 +1991,8 @@ mod entity_collision_tests {
             .add_empty_chunk(ChunkPos::new(0, 0))
             .unwrap();
         assert!(game.run_command("forceload add 0 0"));
-        assert!(game.run_command("summon oak_boat 4.5 200 4.5"));
-        assert!(game.run_command("summon oak_boat 12.5 200 12.5"));
+        assert!(game.run_command("summon boat 4.5 200 4.5"));
+        assert!(game.run_command("summon boat 12.5 200 12.5"));
         assert!(game.run_command("summon shulker 8.5 200 8.5 {NoAI:1b}"));
         assert!(game.run_command("summon tnt 4.5 202 4.5 {fuse:80}"));
         assert!(game.run_command("summon tnt 4.5 202 12.5 {fuse:80}"));

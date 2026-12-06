@@ -7283,7 +7283,7 @@ impl Game<'_> {
         self.armor_stand_geometry(camera, alpha, &mut out);
         self.mark_motion(out.len(), 0);
         self.cushion_geometry(camera, &mut out);
-        self.mark_entity(out.len(), "minecraft:oak_boat");
+        self.mark_entity(out.len(), "minecraft:boat");
         self.boat_geometry(camera, alpha, &mut out);
         self.mark_motion(out.len(), 0);
         self.mark_entity(out.len(), "minecraft:minecart");

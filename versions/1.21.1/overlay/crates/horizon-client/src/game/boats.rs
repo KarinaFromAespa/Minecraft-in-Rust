@@ -393,9 +393,21 @@ impl Boat {
 }
 /// Item id -> (boat entity id, wood).
 impl Boat {
-    /// The vanilla entity type id (`oak_boat`, `bamboo_chest_raft`), also
-    /// the item it drops.
+    /// The vanilla entity type id (1.21.1): the generic `minecraft:boat` or
+    /// `minecraft:chest_boat` — the wood rides in `Type`, not the id, and a
+    /// bamboo raft is a boat whose variant is bamboo (1.21.1 has no raft
+    /// entity type at all). 1.21.2 split these per wood.
     pub(super) fn entity_type(&self) -> String {
+        if self.chest {
+            "minecraft:chest_boat".to_owned()
+        } else {
+            "minecraft:boat".to_owned()
+        }
+    }
+    /// The item this boat drops (`VehicleEntity.destroy`): the per-wood boat
+    /// item, which 1.21.1 keeps — `minecraft:oak_boat`,
+    /// `minecraft:bamboo_chest_raft`.
+    pub(super) fn item_id(&self) -> String {
         let chest = if self.chest { "chest_" } else { "" };
         if &*self.wood == "bamboo" {
             format!("minecraft:bamboo_{chest}raft")
@@ -403,6 +415,35 @@ impl Boat {
             format!("minecraft:{}_{chest}boat", self.wood)
         }
     }
+}
+/// A 1.21.1 generic boat entity-type id: `minecraft:boat` or
+/// `minecraft:chest_boat`. Returns whether it carries a chest; the wood is
+/// not in the id (see `boat_entity_kind`).
+pub(super) fn generic_boat_kind(kind: &str) -> Option<bool> {
+    match kind {
+        "minecraft:boat" => Some(false),
+        "minecraft:chest_boat" => Some(true),
+        _ => None,
+    }
+}
+/// An entity-type id that loads as a boat, with its wood when the id carries
+/// one: a per-wood 1.21.2 id (an old save of this port's) or a generic 1.21.1
+/// id, whose wood is `None` and comes from the `Type` save tag or entity
+/// data 11 (`Boat.DATA_ID_TYPE`).
+pub(super) fn boat_entity_kind(kind: &str) -> Option<(Option<&str>, bool)> {
+    if let Some(chest) = generic_boat_kind(kind) {
+        return Some((None, chest));
+    }
+    any_boat_wood(kind).map(|(wood, chest)| (Some(wood), chest))
+}
+/// `Boat.Type` by its synced ordinal (`Boat.DATA_ID_TYPE`, entity data 11):
+/// OAK, SPRUCE, BIRCH, JUNGLE, ACACIA, CHERRY, DARK_OAK, MANGROVE, BAMBOO.
+pub(super) fn wood_from_variant(variant: i32) -> Option<&'static str> {
+    [
+        "oak", "spruce", "birch", "jungle", "acacia", "cherry", "dark_oak", "mangrove", "bamboo",
+    ]
+    .get(usize::try_from(variant).ok()?)
+    .copied()
 }
 /// The wood of a boat or chest boat item or entity type, and whether it
 /// carries a chest.
@@ -1831,7 +1872,7 @@ impl Game<'_> {
                 self.entity_killed_event(at, false);
             }
             if !creative && self.ui.rules.bool("entity_drops") {
-                let item = b.entity_type();
+                let item = b.item_id();
                 self.spawn_item_own(
                     ItemStack {
                         item: Arc::from(item.as_str()),
@@ -2169,6 +2210,35 @@ mod tests {
             }),
             Some("bamboo".into())
         );
+    }
+
+    /// 1.21.1's entity types are the generic `minecraft:boat` /
+    /// `minecraft:chest_boat` (a bamboo raft is a boat with variant bamboo),
+    /// while the dropped item keeps the per-wood id; a generic id loads as a
+    /// boat with no wood of its own, and entity data 11 carries the variant.
+    #[test]
+    fn generic_boat_ids_carry_no_wood_and_drop_the_wood_item() {
+        let boat = Boat::new(1, Arc::from("oak"), Vec3::ZERO, 0.0);
+        assert_eq!(boat.entity_type(), "minecraft:boat");
+        assert_eq!(boat.item_id(), "minecraft:oak_boat");
+        let raft = Boat::new(2, Arc::from("bamboo"), Vec3::ZERO, 0.0).with_chest();
+        assert_eq!(raft.entity_type(), "minecraft:chest_boat");
+        assert_eq!(raft.item_id(), "minecraft:bamboo_chest_raft");
+        assert_eq!(generic_boat_kind("minecraft:boat"), Some(false));
+        assert_eq!(generic_boat_kind("minecraft:chest_boat"), Some(true));
+        assert_eq!(generic_boat_kind("minecraft:oak_boat"), None);
+        assert_eq!(boat_entity_kind("minecraft:boat"), Some((None, false)));
+        assert_eq!(boat_entity_kind("minecraft:chest_boat"), Some((None, true)));
+        assert_eq!(
+            boat_entity_kind("minecraft:oak_chest_boat"),
+            Some((Some("oak"), true))
+        );
+        assert_eq!(boat_entity_kind("minecraft:minecart"), None);
+        assert_eq!(wood_from_variant(0), Some("oak"));
+        assert_eq!(wood_from_variant(6), Some("dark_oak"));
+        assert_eq!(wood_from_variant(8), Some("bamboo"));
+        assert_eq!(wood_from_variant(9), None);
+        assert_eq!(wood_from_variant(-1), None);
     }
 
     /// `AbstractBoat.checkFallDamage` (1.21.1): a boat that lands on land

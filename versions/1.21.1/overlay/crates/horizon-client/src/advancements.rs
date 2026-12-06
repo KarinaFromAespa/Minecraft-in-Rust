@@ -2271,14 +2271,14 @@ mod tests {
     #[test]
     fn passenger_predicate_needs_a_matching_passenger() {
         let want = serde_json::json!({
-            "minecraft:entity_type": "minecraft:oak_boat",
+            "minecraft:entity_type": "minecraft:boat",
             "minecraft:passenger": {"minecraft:entity_type": "minecraft:goat"}
         });
         let entity = |kind: &str| EntityView {
             kind: kind.into(),
             ..Default::default()
         };
-        let mut boat = entity("minecraft:oak_boat");
+        let mut boat = entity("minecraft:boat");
         assert!(!super::entity(&want, &boat, &Flat, [0.0; 3]));
         boat.passengers = vec![entity("minecraft:player")];
         assert!(!super::entity(&want, &boat, &Flat, [0.0; 3]));

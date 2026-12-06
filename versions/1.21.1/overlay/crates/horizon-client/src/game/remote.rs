@@ -4189,6 +4189,18 @@ impl Game<'_> {
                     }
                 }
                 self.remote_mob_data(p.id, &p.values);
+                // Boat.DATA_ID_TYPE (11): a generic 1.21.1 boat's variant —
+                // the wood is not in its entity type id, so a remote boat
+                // spawns as oak until this says otherwise.
+                if let Some(b) = self.boats.iter_mut().find(|b| b.id == p.id as u32) {
+                    for (index, _, value) in &p.values {
+                        if let (11, Value::Int(variant)) = (index, value)
+                            && let Some(wood) = super::boats::wood_from_variant(*variant)
+                        {
+                            b.wood = std::sync::Arc::from(wood);
+                        }
+                    }
+                }
                 if let Some(m) = self.mob_index.get_mut(&mut self.mobs, p.id as u32)
                     && m.species() == horizon_client::mobs::Species::Creeper
                 {
