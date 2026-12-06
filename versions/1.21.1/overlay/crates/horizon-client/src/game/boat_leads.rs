@@ -203,11 +203,11 @@ impl Game<'_> {
         };
         let (state, quad) = match self.boat_holder(holder, b.leash_player) {
             Held::Elsewhere => return,
-            // !leashHolder.canInteractWithLevel(): dropLeash with entity_drops
-            // on, else removeLeash.
+            // 1.21.1 `Leashable.tickLeash`: a dead holder drops the lead
+            // unconditionally (`dropLeash(true, true)`); the
+            // `doEntityDrops` gate on this branch is 1.21.2-only.
             Held::Gone => {
-                let drops = self.ui.rules.bool("entity_drops");
-                self.release_boat_leash(b, drops);
+                self.release_boat_leash(b, true);
                 return;
             }
             Held::At(state, quad) => (state, quad),
@@ -674,5 +674,37 @@ mod tests {
             game.boat_holder(Holder::Knot([0, 100, 0]), None),
             Held::Gone
         ));
+    }
+
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_dead_holder_drops_the_boats_lead_even_with_doentitydrops_off() {
+        let mut game = super::super::native_machines::tests::server_game();
+        game.build_registries();
+        game.set_allow_commands(true);
+        game.run_command("gamerule entity_drops false");
+        assert!(!game.ui.rules.bool("entity_drops"));
+        assert!(game.run_command("summon oak_boat 6.5 100 4.5 {UUID:[I;327,1,0,1]}"));
+        assert!(game.run_command("summon pig 4.5 100 4.5 {UUID:[I;327,2,0,1],NoAI:1b}"));
+        let pig = game.mobs.last().unwrap().id;
+        game.boats[0].leash = Some(Holder::Mob(pig));
+        game.run_command("kill @e[type=minecraft:pig]");
+        assert!(
+            game.mobs
+                .iter()
+                .find(|m| m.id == pig && m.alive())
+                .is_none(),
+            "holder is gone"
+        );
+        let dropped = game.dropped.len();
+        let mut b = game.boats[0].clone();
+        game.tick_boat_leash(&mut b);
+        game.boats[0] = b;
+        assert_eq!(game.boats[0].leash, None);
+        // 1.21.1 `Leashable.tickLeash` drops the lead unconditionally when
+        // the holder is dead; the `doEntityDrops` gate is 1.21.2-only.
+        assert_eq!(game.dropped.len(), dropped + 1, "lead drops");
+        assert_eq!(&*game.dropped[dropped].stack.item, "minecraft:lead");
+        assert_eq!(game.dropped[dropped].stack.count, 1);
     }
 }
