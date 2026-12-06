@@ -7727,7 +7727,7 @@ CI record: pending.
 
 - **285 patrol — no-change.** `PatrolSpawner.spawnPatrolMember` checks `isValidEmptySpawnBlock`, then `checkPatrollingMonsterSpawnRules` (block light <= 8, not peaceful, `MobSpawnType == SPAWNER` or valid spawn below), creates a pillager, leader sets patrol leader + `findPatrolTarget` before `setPos`, then `finalizeSpawn(PATROL)` and `addFreshEntityWithPassengers`. Rust `spawn_member` + `spawn_event_mob` match step for step, including the before-placement `findPatrolTarget` from origin and the leader-break tick loop. 1.21.2 differs only by the `MobSpawnType` -> `EntitySpawnReason` rename. Covered by the raid parity harness (patrol mode).
 
-CI record: pending.
+CI record: crate-tests run 47694016629 on the branch head 47ab96e8 vs fresh main baseline 47694020229 on 8751097c, proven-identical 14 = 14, 0 new, 0 fixed, passed 3185 = 3185. The new item-281/283 pinning tests are unexecuted in CI (horizon-client game target does not compile, item-50 break). Item 284 adds no test.
 
 ## Rank 2, batch 54: items 276–280 (5 of 407)
 
