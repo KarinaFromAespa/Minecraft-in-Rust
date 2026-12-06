@@ -32,6 +32,12 @@ const SNIFFING_DURATION: i32 = 84;
 const DIGGING_DURATION: i32 = 100;
 pub const DIGGING_COOLDOWN: i64 = 1200;
 const MELEE_ATTACK_COOLDOWN: i64 = 18;
+/// `WardenEntitySensor.radiusXZ()` / `radiusY()`: 1.21.1 overrides the
+/// `NearestLivingEntitySensor` default of 16 with 24. 1.21.2 drops the
+/// overrides and reads `FOLLOW_RANGE` instead (24.0, set in
+/// `Warden.createAttributes`), so the follow-range form must not be used
+/// here: 1.21.1 leaves follow range at the mob default of 16.0.
+const SENSOR_RADIUS: f64 = 24.0;
 const SONIC_DURATION: i32 = 60;
 const SONIC_SOUND_DELAY: i64 = 34;
 const ROAR_SOUND_DELAY: i64 = 25;
@@ -466,7 +472,9 @@ fn sense_players(m: &mut Mob, w: &MobWorld) {
 /// `WardenEntitySensor`: `NearestLivingEntitySensor`, then the nearest
 /// targetable player, else the nearest other targetable entity.
 fn sense_entities(m: &mut Mob, w: &MobWorld) {
-    let r = m.attrs.follow_range;
+    // 1.21.1 scans a fixed 24-block box (`SENSOR_RADIUS`); the
+    // follow-range form is 1.21.2's, and would scan only 16 here.
+    let r = SENSOR_RADIUS;
     let area = m.bounds().inflate(Vec3::new(r, r, r));
     let mut found: Vec<(Who, f64)> = Vec::new();
     for o in w.others_near(area) {
@@ -1567,6 +1575,61 @@ mod warden_owned_memory_tests {
                         .value(),
                     expect_look.then_some(Tracker::Entity(Who::Player, true)),
                     "a target {distance} blocks out"
+                );
+            }
+        });
+        assert!(ran, "prepared actual MobWorld prerequisite must run");
+    }
+
+    /// The warden entity sensor scans a fixed 24-block box in 1.21.1
+    /// (`WardenEntitySensor.radiusXZ()` / `radiusY()`); 1.21.2 drops the
+    /// overrides and scans the follow range instead (24.0 there, but the
+    /// 1.21.1 follow range is the mob default of 16.0). A targetable
+    /// player 20 blocks out is sensed in 1.21.1, but not under the
+    /// 1.21.2 follow-range form; one 30 blocks out is beyond either.
+    #[test]
+    #[ignore = "needs prepared resources; actual full MobWorld tick, no skipped coverage"]
+    fn the_warden_entity_sensor_scans_24_blocks_in_1_21_1() {
+        let build = |world: &mut crate::world::World, registry: &BlockRegistry| {
+            world
+                .chunks
+                .insert((0, 0), Arc::new(crate::chunk::Chunk::empty(0, 0)));
+            let stone = registry.default_state("minecraft:stone").unwrap();
+            for x in 0..=4 {
+                for z in 0..=4 {
+                    world.set(x, 0, z, stone).unwrap();
+                }
+            }
+        };
+        let ran = with_built_test_world(&[], build, |w, kinds| {
+            let types = HashMap::from([(
+                "minecraft:warden".into(),
+                Arc::new(kinds.types["minecraft:warden"].clone()),
+            )]);
+            for (distance, expect_attackable) in
+                [(10.0, true), (20.0, true), (30.0, false)]
+            {
+                let raw = input(false, 0);
+                let mut m = mob_from_nbt(&raw, &types, 95, None).unwrap();
+                // The discriminating precondition: 1.21.1 follow range
+                // is 16.0, so a follow-range scan would miss 20 blocks.
+                assert_eq!(m.attrs.follow_range, 16.0);
+                let at = Vec3::new(2.5 + distance, 3.0, 2.5);
+                let world = MobWorld {
+                    player: Some(test_player(at)),
+                    ..w.clone()
+                };
+                sense_entities(&mut m, &world);
+                let mem = &m.extra.warden.as_ref().unwrap().brain.mem;
+                assert_eq!(
+                    mem.nearest_attackable.value(),
+                    expect_attackable.then_some(Who::Player),
+                    "a targetable player {distance} blocks out"
+                );
+                assert_eq!(
+                    mem.mobs.get().map(|v| v.contains(&Who::Player)),
+                    Some(expect_attackable),
+                    "a player {distance} blocks out is in the sensed list"
                 );
             }
         });
