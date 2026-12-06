@@ -134,7 +134,7 @@ impl<'a> Fields<'a> {
     /// `LockCode.addToTag` (1.21.1: a string tag `Lock`, omitted when the key
     /// is empty; the 1.21.2+ compound `lock` is not this version's form).
     fn lock(&mut self) {
-        self.keep("Lock", |t| matches!(t, Tag::String(s) if !s.is_empty()));
+        self.keep("Lock", |t| matches!(t, Tag::String(s) if !s.0.is_empty()));
     }
     /// `BaseContainerBlockEntity`: the custom name and the lock.
     fn base_container(&mut self) {
