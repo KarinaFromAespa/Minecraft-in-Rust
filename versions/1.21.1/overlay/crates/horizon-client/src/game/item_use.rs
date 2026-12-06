@@ -305,6 +305,8 @@ pub(super) fn use_pose(
         UseAnimation::Bow => ItemPose::Bow { ticks_used },
         UseAnimation::Trident => ItemPose::Trident { ticks_used },
         UseAnimation::Brush => ItemPose::Brush { remaining, partial },
+        // The switch's default: TOOT_HORN (and SPYGLASS) apply no transform.
+        UseAnimation::TootHorn | UseAnimation::Spyglass => ItemPose::Identity,
         _ => ItemPose::Using,
     }
 }
@@ -317,6 +319,29 @@ mod tests {
     };
     use horizon_client::first_person::ItemPose;
     use horizon_world::consumable::UseAnimation;
+
+    #[test]
+    fn a_toot_horn_in_use_is_unposed() {
+        // ItemInHandRenderer.renderArmWithItem's switch default: TOOT_HORN
+        // (and SPYGLASS) apply no transform, while BLOCK and NONE still get
+        // the arm transform (Using).
+        assert!(matches!(
+            use_pose(UseAnimation::TootHorn, 10.0, 32.0, 0.5),
+            ItemPose::Identity
+        ));
+        assert!(matches!(
+            use_pose(UseAnimation::Spyglass, 10.0, 32.0, 0.5),
+            ItemPose::Identity
+        ));
+        assert!(matches!(
+            use_pose(UseAnimation::Block, 10.0, 32.0, 0.5),
+            ItemPose::Using
+        ));
+        assert!(matches!(
+            use_pose(UseAnimation::None, 10.0, 32.0, 0.5),
+            ItemPose::Using
+        ));
+    }
 
     #[test]
     fn a_use_runs_out_on_its_last_tick() {

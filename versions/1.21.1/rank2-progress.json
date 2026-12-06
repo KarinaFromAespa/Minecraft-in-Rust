@@ -1156,5 +1156,31 @@
    "module": "crates/horizon-client/src/game/native_reload_listeners.rs",
    "verdict": "no-change"
   }
+,
+  "241": {
+   "evidence": "No-change (jar-verified, javap -c diffing the 1.21.1/1.21.2 server-game-named jars, all 18 methods): DistanceManager's 1.21.2 throttler-to-dispatcher refactor, GenerationChunkHolder's save-sync future, MainThreadExecutor's profiler source, ChunkAndHolder ctor visibility, and the two 1.21.2-only synthetic classes are internals or 1.21.2-only with identical observable behaviour; the behaviours Horizon models are already the 1.21.1 form (ticket levels as a pure function of player positions/forced chunks, carried-item via ContainerSetSlot -1, explosion BlockInteraction mapping, player command-source gamerule check, no ender-pearl ticket).",
+   "module": "widely named: server/level",
+   "verdict": "no-change"
+  },
+  "242": {
+   "evidence": "No-change (jar-verified, javap -c on the 1.21.1 client-named.jar): every 1.21.1 first-person pose in first_person.rs matches ItemInHandRenderer bytecode exactly (eat/brush/bow/trident-charge/crossbow/spin/swing, arm and map poses, crossbow charge duration floor(1.25 - 0.25 x Quick Charge)); ItemUseAnimation does not exist in 1.21.1 (it is UseAnim, no getId) and Rust references it only in comments plus a correct ordinal-based protocol write. Out-of-scope gaps queued as defects 151 (enchanted compass/clock foil uses the sheeted-decal glint path, Rust draws a standard scrolling glint) and 152 (getFoilBufferDirect has no Rust mirror); both need commons-level glint pipeline design.",
+   "module": "crates/horizon-client/src/first_person.rs",
+   "verdict": "no-change"
+  },
+  "243": {
+   "evidence": "No-change (jar-verified, javap -c on the 1.21.1/1.21.2 client-named jars): all 7 differing MerchantScreen methods are already in their 1.21.1 form in Rust — mouseScrolled is the 1.21.1 formula verbatim (canScroll size > 7, clamp(scrollOff - scrollY, 0, size - 7), always true; the 1.21.2 super-call is the bundle-mouse-action feature, absent in 1.21.1); the six render methods differ only by the 1.21.2 blit-signature refactor and dropped enableBlend/enableDepthTest calls, same sprites/coords/sizes. Named method already pinned by the_offers_scroll_by_the_wheel_delta.",
+   "module": "crates/horizon-client/src/game/trading.rs",
+   "verdict": "no-change"
+  },
+  "244": {
+   "evidence": "Ported (jar-verified, javap -c on the 1.21.1 server-game-named.jar): FoliagePlacer.tryPlaceLeaf had the 1.21.2+ persistent-leaf guard, which 1.21.1 lacks — dropped, the gate is now valid_tree_pos only; TreeFeature.doPlace allowed maxY == world_max + 1, while 1.21.1 rejects maxY > getMaxBuildHeight() — bound tightened to max_y > world_max. Both in the 1.21.1 tree.rs overlay; pinning fixtures added to tools/test_tree_feature_parity.py (persistent-leaves slab). Out-of-scope gap queued as defect 153 (world_probe example does not compile — SuffocationDefinition::TaggedFullCollision missing — so the tree parity harness cannot run).",
+   "module": "crates/horizon-world/src/worldgen/tree.rs",
+   "verdict": "ported"
+  },
+  "245": {
+   "evidence": "Ported (jar-verified, javap -c on the 1.21.1 client-named.jar): a goat horn in use (UseAnim.TOOT_HORN) hits ItemInHandRenderer's switch default, which applies no transform at all — Rust drew it with the base arm transform. New ItemPose::Identity (first_person.rs), a \"minecraft:goat_horn\" if using arm (frame_geometry.rs), and a TootHorn/Spyglass to Identity mapping in use_pose (item_use.rs), each with a pinning test. All other switch cases (NONE/EAT/DRINK/BLOCK/BOW/SPEAR/BRUSH, crossbow, spin, swing), the destroy-stage names, and the bake cache/generation-marker/missing-model behaviour already matched 1.21.1.",
+   "module": "crates/horizon-client/src/game/frame_geometry.rs",
+   "verdict": "ported"
+  }
  }
 }
