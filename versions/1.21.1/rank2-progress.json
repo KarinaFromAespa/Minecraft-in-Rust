@@ -1281,6 +1281,31 @@
    "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars): full-class bytecode diff shows only getPortalDestination and calculateExitMovement differ. 1.21.1 getPortalDestination returns a DimensionTransition with calculateExitMovement(entity) and the entity's own yaw/pitch; calculateExitMovement gives (0,-1,0) for a ThrownEnderpearl, otherwise the entity's own delta movement. 1.21.2 uses TeleportTransition instead — pearl gets zero velocity and yaw/pitch 0; others get zero plus Relative.union(DELTA, ROTATION); calculateExitMovement is removed. Rust already matches 1.21.1: place_pearl sets velocity (0,-1,0) and keeps yaw/pitch; non-pearl travellers keep their own motion and rotation; bottom_center matches getPortalPosition's getBottomCenter(). The existing pearl test in end_gateway.rs already pins the 1.21.1 form.",
    "module": "crates/horizon-client/src/end_gateway.rs",
    "verdict": "no-change"
+  },
+  "266": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 client-named jars): only two methods differ, not three: dropEquipment() -> dropEquipment(ServerLevel) is a pure signature refactor with the same server-side chest drop and flag clear, and mobInteract returns SUCCESS in 1.21.2 where 1.21.1 returns sidedSuccess(isClientSide) (SUCCESS-on-client/CONSUME-on-server); the Rust port models interaction as bool and the caller swings on true, so the delta has no expression in the Rust model. Rust interact_llama matches vanilla 1.21.1 ordering/outcomes exactly: sneaking-tamed-adult opens inventory first, food feeds, untamed makes mad, chest equips, else ride; vehicle/baby passes. Llama.handleEating constants verified (wheat 10/3/2.0, hay 90/6/10.0 + love) and the chest sound (entity.llama.chest) both match. Out-of-scope gap queued as defect 163 (vanilla dropEquipment drops a chest item on death for chested horses; Rust drop_death_loot has no chest drop).",
+   "module": "crates/horizon-client/src/game/llamas.rs",
+   "verdict": "no-change"
+  },
+  "267": {
+   "evidence": "Ported (jar-verified, javap on the 1.21.1/1.21.2 client-named jars): LlamaAttackWolfGoal is behaviour-identical (constructor, follow distance x0.25, untamed-wolf predicate; only the 1.21.2 Predicate-to-TargetingConditions.Selector signature change) and LlamaRenderer.getTextureLocation is identical variant-to-coat logic, so both are untouched. LlamaDecorLayer changed: 1.21.1 uses one LLAMA_DECOR model, textures under entity/llama/decor/ (16 carpet colours + trader_llama.png), no age check and no LLAMA_BABY_DECOR layer; 1.21.2 moved decor to the equipment system (entity/equipment/llama_body/, separate baby decor model). Rust returned the 1.21.2 paths plus a baby decor model and suppressed carpets on babies - paths that do not exist in the 1.21.1 jar, so carpets/blankets would draw nothing. decor() now always returns llama#decor with entity/llama/decor/{color} or entity/llama/decor/trader_llama for any age. New pinning test decor_uses_the_1_21_1_model_and_textures (unexecuted in CI - horizon-client game target does not compile, item-50 break).",
+   "module": "crates/horizon-client/src/mobs/llama.rs",
+   "verdict": "ported"
+  },
+  "268": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1/1.21.2 named jars): after normalising constant-pool index noise, only three differences, all non-behavioural: FACING field type DirectionProperty -> EnumProperty<Direction> (declaration only); getDescriptionId() present in 1.21.1 (body just asItem().getDescriptionId()) and absent in 1.21.2; updateShape signature change to the 1.21.2 LevelReader/ScheduledTickAccess form with identical body logic. All other methods byte-identical. Rust 1.21.1 form verified against the 1.21.1 jar: getYRotationDegrees (west 90 / north 180 / east 270 / south 0), getSignHitboxCenterPosition AABB centres, canSurvive, getStateForPlacement and updateShape all match; blocks.rs SignForm is class-chain driven and version-agnostic. Defect 43 (waxed wall hanging sign click chains) lives in WallHangingSignBlock.useItemOn, not WallSignBlock, and was not fixed here.",
+   "module": "crates/horizon-items/src/blocks.rs",
+   "verdict": "no-change"
+  },
+  "269": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1/1.21.2 named jars): 1.21.2's StreamCodec only adds two composite overloads (7-arity with Function7, 8-arity with Function8, anonymous classes $13/$14); every pre-existing method is byte-identical and recursive's anonymous class is identical modulo renumbering ($13 -> $15). The '3 methods' are the two new overloads plus the renumbered recursive helper - no behavioural change. Rust buf.rs exists only in commons (no 1.21.1/1.21.2 overlay) and has no composite combinator at any arity; packets compose fields manually. Adding 7-/8-arity helpers would be porting 1.21.2 API into 1.21.1, not fidelity. cargo test -p horizon-protocol --lib buf:: 10/10, identifier_codec 3/3.",
+   "module": "crates/horizon-protocol/src/buf.rs",
+   "verdict": "no-change"
+  },
+  "270": {
+   "evidence": "Ported (jar-verified, javap on the 1.21.1/1.21.2 client-named jars): DeprecatedTranslationsInfo was added in 1.21.2, not removed - it does not exist in 1.21.1 (no such class, no assets/minecraft/lang/deprecated.json asset, zero references in any 1.21.1 client class). 1.21.1 ClientLanguage.loadFrom loads lang files per language/namespace and constructs directly; 1.21.2's is identical except it calls DeprecatedTranslationsInfo.loadFromDefaultResource().applyToMap(map) first. Rust carried the 1.21.2 step: removed apply_deprecated and the deprecated.json read/apply step from Language::load in the 1.21.1 overlay (commons lang.rs is shared with 1.21.2/1.21.3, which need the step). A pack shipping deprecated.json would have dropped/renamed live 1.21.1 keys (all 232 'removed' keys and 7 of 34 'renamed' old keys exist in 1.21.1 en_us.json). New pinning test deprecated_json_is_ignored; cargo test -p horizon-client-core lang:: 17 passed, 0 failed, 1 ignored.",
+   "module": "crates/horizon-client-core/src/lang.rs",
+   "verdict": "ported"
   }
  }
 }
