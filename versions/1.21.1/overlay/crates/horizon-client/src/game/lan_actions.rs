@@ -52,6 +52,8 @@ pub(super) struct GuestPlay {
     mining: Option<Mining>,
     destroy_delay: u32,
     using: Option<(usize, u32)>,
+    /// Whether the guest's current use is a CONSUME_PARTIAL one (see `Game::using_partial`).
+    using_partial: bool,
     use_duration: i32,
     use_ticks_set: bool,
     use_delay: u32,
@@ -201,6 +203,8 @@ pub(super) struct GuestSwap {
     mining: Option<Mining>,
     destroy_delay: u32,
     using: Option<(usize, u32)>,
+    /// The host's saved `using_partial` for its turn (see `Game::using_partial`).
+    using_partial: bool,
     use_duration: i32,
     use_ticks_set: bool,
     use_delay: u32,
@@ -650,6 +654,7 @@ impl Game<'_> {
         let mining = std::mem::replace(&mut self.mining, play.mining.take());
         let destroy_delay = std::mem::replace(&mut self.destroy_delay, play.destroy_delay);
         let using = std::mem::replace(&mut self.using, play.using.take());
+        let using_partial = std::mem::replace(&mut self.using_partial, play.using_partial);
         let use_duration = std::mem::replace(&mut self.use_duration, play.use_duration);
         let use_ticks_set = std::mem::replace(&mut self.use_ticks_set, play.use_ticks_set);
         let use_delay = std::mem::replace(&mut self.use_delay, play.use_delay);
@@ -778,6 +783,7 @@ impl Game<'_> {
             mining,
             destroy_delay,
             using,
+            using_partial,
             use_duration,
             use_ticks_set,
             use_delay,
@@ -880,6 +886,7 @@ impl Game<'_> {
             mining,
             destroy_delay,
             using,
+            using_partial,
             use_duration,
             use_ticks_set,
             use_delay,
@@ -1039,6 +1046,7 @@ impl Game<'_> {
         play.mining = std::mem::replace(&mut self.mining, mining);
         play.destroy_delay = std::mem::replace(&mut self.destroy_delay, destroy_delay);
         play.using = std::mem::replace(&mut self.using, using);
+        play.using_partial = std::mem::replace(&mut self.using_partial, using_partial);
         play.use_duration = std::mem::replace(&mut self.use_duration, use_duration);
         play.use_ticks_set = std::mem::replace(&mut self.use_ticks_set, use_ticks_set);
         play.use_delay = std::mem::replace(&mut self.use_delay, use_delay);
@@ -2407,6 +2415,7 @@ impl Game<'_> {
                     let (offhand, main) = (g.offhand.clone(), g.inventory[slot].clone());
                     if let Some(play) = host.play.get_mut(&conn) {
                         play.using = None;
+                        play.using_partial = false;
                     }
                     // setItemInHand: the off hand, then the main hand.
                     self.as_guest(host, conn, |g| {
@@ -2462,6 +2471,7 @@ impl Game<'_> {
                         .is_some_and(|(slot, _)| slot != super::shield::OFFHAND_SLOT)
                 {
                     play.using = None;
+                    play.using_partial = false;
                 }
             }
             // ServerGamePacketListenerImpl.handleSwing: a main-hand swing
@@ -5578,6 +5588,7 @@ impl Game<'_> {
         play.destroy_pos = None;
         play.destroy_delay = 0;
         play.using = None;
+        play.using_partial = false;
         play.last_progress = -1;
         if let Some((pos, _)) = cracked {
             self.guest_crack_gone(host, conn, pos);

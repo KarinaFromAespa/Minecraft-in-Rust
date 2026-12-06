@@ -100,6 +100,86 @@
    "evidence": "No-change (world/level/storage/loot/parameters, 3 classes, javap -p): all 1.21.1-only \u2014 LootContextParam, LootContextParamSet, LootContextParamSet$Builder. Loot-table load-validation scaffolding; params modelled structurally (loot.rs EntityLootParams, LootContext fields). 1.21.2 replaced with LootContextParams.",
    "module": "new-classes",
    "verdict": "no-change"
+  },
+  "601": {
+   "evidence": "No-change (advancements/critereon, 2 classes, javap -p on both named jars): KilledByCrossbowTrigger + TriggerInstance are 1.21.1-only. Rust already models killed_by_crossbow fully (matcher player/distinct victims/unique_entity_types, trigger name minecraft:killed_by_crossbow, firing gated on crossbow) + tests.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "602": {
+   "evidence": "No-change (client/gui/components/toasts, 2 classes, javap -p): ToastComponent + ToastInstance are 1.21.1-only; 1.21.2 renamed to ToastManager, identical semantics (SLOT_COUNT=5, 600 ms slide). Rust models all of it (5 slots, bitmask allocation, queue, multiplier, addToast event hook).",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "603": {
+   "evidence": "No-change (client/renderer/entity, 2 classes, javap -p): ChestedHorseRenderer + EnderDragonRenderer$DragonModel are 1.21.1-only. Donkey/mule textures = equine::texture; 1.21.2 DonkeyRenderer split is the same two textures; dragon model data-driven (ender_dragon#main) with setupAnim in dragon_geometry.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "604": {
+   "evidence": "Ported (client/tutorial, 2 classes, javap -c): BundleTutorial + Tutorial$TimedToast are 1.21.1-only (removed in 1.21.2 when bundles became standard). Added Hint::BundleInsert with tutorial.bundleInsert.* keys, 160-tick timed toast reusing HintToast+Slide, tutorial_click hook once per PICKUP/QUICK_MOVE click from menu_ops and remote_menu_ops, hideBundleTutorial option. Files: tutorial.rs, menu_clicks.rs, remote.rs, options_file.rs.",
+   "module": "new-classes",
+   "verdict": "ported"
+  },
+  "606": {
+   "evidence": "No-change (world/entity/animal, 2 classes, javap -p): Fox$Type + MushroomCow$MushroomType are 1.21.1-only; pure rename to Variant in 1.21.2 (member-for-member identical, save/load bytecode identical, NBT key \"Type\"). Rust saves/loads \"Type\", picks fox variant from spawns_snow_foxes tag, drops the right mushroom on shear.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "607": {
+   "evidence": "No-change (world/level/chunk/storage, 2 classes, javap -p): ChunkSerializer + ChunkReadException are 1.21.1-only (1.21.2 SerializableChunkData). Rust already implements the 1.21.1 on-disk form (DATA_VERSION 3955, root-level CarvingMasks preserved opaquely via extras.root); ChunkReadException modelled via Option/io::Error.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "608": {
+   "evidence": "No-change (world/level/portal, 2 classes, javap -p): DimensionTransition + PostDimensionTransition are 1.21.1-only (1.21.2 TeleportTransition). Rust Trip/LevelTeleport/Arrival machinery matches 1.21.1 semantics (rotated motion, absolute turned yaw kept pitch, End yaw 90 motion kept); no 1.21.2-only behaviour (asPassenger, relatives, PositionMoveRotation) implemented.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "609": {
+   "evidence": "Ported (world, 2 classes, javap -p): InteractionResultHolder + ItemInteractionResult are 1.21.1-only. Fixed CONSUME_PARTIAL: eating a carrot/potato/sweet berry/glow berry off a failed planting awards no ITEM_USED stat in 1.21.1 (indicateItemUse false); Rust had the 1.21.2 form (2 awards). Added Game.using_partial flag (game.rs, item_use.rs, using_item.rs, consume.rs, use_hand.rs) + LAN guest swap carry-over (lan_actions.rs) + new #[ignore]d harness test in remote.rs.",
+   "module": "new-classes",
+   "verdict": "ported"
+  },
+  "610": {
+   "evidence": "No-change (client/gui/screens/inventory/tooltip, 1 class, javap -p): ClientBundleTooltip$Texture is 1.21.1-only. Rust already models the 1.21.1 form exactly (18x20 slots, blocked_slot, no progress bar).",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "611": {
+   "evidence": "Ported (client/gui/screens/inventory, 1 class, javap -p): EffectRenderingInventoryScreen is 1.21.1-only. Rust drew variable-width nine-slice panels from effect_background sprites that don't exist in 1.21.1 (no background drawn) + a hover tooltip 1.21.1 lacks. Rewrote inventory_effects.rs to fixed 120/32 whole-sprite blit (icon x+6 large / x+7 small, labels only when large at x+28); removed effect_tip plumbing (potions.rs, game.rs, creative_screen.rs); updated 2 hud.rs tests.",
+   "module": "new-classes",
+   "verdict": "ported"
+  },
+  "612": {
+   "evidence": "No-change (client/gui/screens/worldselection, 1 class, javap -p): CreateWorldScreen$DataPackReloadCookie is 1.21.1-only; pure structural move in 1.21.2 (identical record promoted to top level + WorldCreationContextMapper absent in 1.21.1). Rust WorldOptions already preserves settings across datapack reload.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "613": {
+   "evidence": "No-change (client/gui, 1 class, javap -p/-c): MapRenderer$MapInstance is 1.21.1-only. Rust models it exactly (texture_dirty = requiresUpload, 128x128 RGBA upload only when dirty, quad at z=-0.01, frame-only decoration filtering); 1.21.2 stateless MapRenderState exists nowhere in the tree.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "614": {
+   "evidence": "No-change (client/multiplayer, 1 class, javap -p/-c): TagCollector is 1.21.1-only; pure refactor in 1.21.2 (same config/play application timing, only class organisation changed). Rust has no TagCollector type, applies tags at receipt in config.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "615": {
+   "evidence": "No-change (client/renderer/blockentity, 1 class, javap -p/-c): SignRenderer$SignModel is 1.21.1-only. Rust renders sign text following 1.21.1 Standing/HangingSignRenderer transforms, no board in either form (no MODELS entry, no entity/signs textures, RenderShape::Animated so mesher emits nothing); 1.21.1 single shared model vs 1.21.2 standing/wall split.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "616": {
+   "evidence": "No-change (com/mojang/blaze3d/pipeline, 1 class, javap -p): RenderPipeline is 1.21.1-only; no Mojang equivalent in Rust (report's \"1 already named\" is a name collision - all gfx.rs hits are wgpu::RenderPipeline). RecordRenderCall exists in both jars, only the triple-buffer coordinator was removed in 1.21.2.",
+   "module": "new-classes",
+   "verdict": "no-change"
+  },
+  "617": {
+   "evidence": "No-change (com/mojang/blaze3d/vertex, 1 class, javap -p/-c): VertexBuffer$Usage is 1.21.1-only; the enum is consumed only as the glBufferData usage hint (STATIC/DYNAMIC) - zero observable behaviour. Rust has no VertexBuffer struct/Usage enum; wgpu backend has no hint slot; adding one would be dead code.",
+   "module": "new-classes",
+   "verdict": "no-change"
   }
  }
 }

@@ -2497,6 +2497,11 @@ struct Game<'a> {
     be_anims: horizon_client::block_entity_anim::BlockEntityAnims,
     /// Item being used (eaten): hotbar slot and ticks used.
     using: Option<(usize, u32)>,
+    /// The use in `using` answers 1.21.1's `ItemInteractionResult.CONSUME_PARTIAL`
+    /// (a food block item eaten off a failed placement): its `indicateItemUse`
+    /// is false, so `ItemStack.useOn` counts no use of the item, neither when
+    /// the eating starts nor when it finishes (`consume.rs`).
+    using_partial: bool,
     /// `getUseDuration` when that use started, as a mod left it
     /// (`game/item_use.rs`): consumables and mod items count to it.
     use_duration: i32,
@@ -6501,18 +6506,12 @@ impl Game<'_> {
         self.draw_hovered_slot_highlight(batch, true, ox, oy);
         self.draw_sort_buttons(batch, ox, oy);
         self.draw_recipe_book(batch);
-        let effect_tip = if self.container.is_none() && self.craft_size == 2 && !self.mount_active()
-        {
-            self.draw_inventory_effects(batch, (ox, oy), 176)
-        } else {
-            None
-        };
+        if self.container.is_none() && self.craft_size == 2 && !self.mount_active() {
+            self.draw_inventory_effects(batch, (ox, oy), 176);
+        }
         self.draw_carried(batch);
         self.draw_slot_tooltip(batch);
         self.draw_native_screen_tooltip(batch);
-        if let Some(lines) = effect_tip {
-            self.draw_tooltip_lines(batch, &lines, self.cursor.0, self.cursor.1);
-        }
     }
     /// `AbstractContainerScreen` keeps `isQuickCrafting` and the drag it
     /// belongs to on the screen. Horizon keeps both on `Game` (`inv_clicks`,
@@ -11985,6 +11984,7 @@ impl<'a> Game<'a> {
                 anims
             },
             using: None,
+            using_partial: false,
             use_duration: 0,
             use_ticks_set: false,
             crossbow_sounds: [false; 2],

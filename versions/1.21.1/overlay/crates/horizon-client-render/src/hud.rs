@@ -3599,10 +3599,9 @@ mod tests {
             &[effect],
             20.0,
             &|_| None,
-            &|_| 60,
         );
         batch.vertices.clear();
-        crate::inventory_effects::paint(&mut batch, &atlas, &panels, [0, 0]);
+        crate::inventory_effects::paint(&mut batch, &atlas, &panels);
         assert!(batch.vertices.iter().any(|v| v.uv == [rect.u0, rect.v0]));
         // An effect without an icon draws the missing sprite.
         let missing = atlas.sprites[MISSING_SPRITE];
@@ -4516,7 +4515,8 @@ texture=wide",
         for (name, size) in [
             ("mob_effect/levitation", 18),
             ("gui/sprites/hud/effect_background", 24),
-            ("gui/sprites/container/inventory/effect_background", 32),
+            ("gui/sprites/container/inventory/effect_background_small", 32),
+            ("gui/sprites/container/inventory/effect_background_large", 32),
         ] {
             let path = root.join(format!("assets/minecraft/textures/{name}.png"));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -4542,6 +4542,8 @@ texture=wide",
         assert_eq!(batch.vertices[6].uv, [rect.u0, rect.v0]);
         assert_eq!(batch.vertices[8].uv, [rect.u1, rect.v1]);
 
+        // A narrow panel is the small background whole (32 by 32) with the
+        // icon at x + 7; 1.21.1 shows no tooltip over it.
         let panels = inventory_effects::panels(
             320,
             [72, 37],
@@ -4549,29 +4551,26 @@ texture=wide",
             std::slice::from_ref(&effect),
             20.0,
             &|_| None,
-            &|_| 60,
         );
         batch.vertices.clear();
-        let tooltip = inventory_effects::paint(&mut batch, &atlas, &panels, [257, 44]);
-        assert_eq!(tooltip.unwrap()[0].0, "levitation");
-        assert_eq!(batch.vertices.len(), 24);
-        assert_eq!(batch.vertices[18].pos, [257.0, 44.0]);
-        assert_eq!(batch.vertices[18].uv, [rect.u0, rect.v0]);
-        assert_eq!(batch.vertices[20].uv, [rect.u1, rect.v1]);
+        inventory_effects::paint(&mut batch, &atlas, &panels);
+        assert_eq!(batch.vertices.len(), 12);
+        assert_eq!(batch.vertices[6].pos, [257.0, 44.0]);
+        assert_eq!(batch.vertices[6].uv, [rect.u0, rect.v0]);
+        assert_eq!(batch.vertices[8].uv, [rect.u1, rect.v1]);
 
-        // Wide panels retain the four-pixel border instead of stretching it.
+        // A wide panel blits the large background whole (120 by 32), with the
+        // name and the grey duration over it.
         let panels =
-            inventory_effects::panels(480, [72, 37], 176, &[effect], 20.0, &|_| None, &|_| 60);
+            inventory_effects::panels(480, [72, 37], 176, &[effect], 20.0, &|_| None);
         batch.vertices.clear();
-        assert!(inventory_effects::paint(&mut batch, &atlas, &panels, [0, 0]).is_none());
+        inventory_effects::paint(&mut batch, &atlas, &panels);
         assert!(batch.vertices.iter().any(|v| v.color == 0xff808080));
         assert_eq!(batch.vertices[0].pos, [250.0, 37.0]);
-        assert_eq!(batch.vertices[1].pos, [254.0, 37.0]);
-        let background = atlas.sprites["gui/sprites/container/inventory/effect_background"];
-        assert!(
-            (batch.vertices[1].uv[0] - background.u0 - (background.u1 - background.u0) / 8.0).abs()
-                < 1e-6
-        );
+        assert_eq!(batch.vertices[1].pos, [370.0, 37.0]);
+        let background =
+            atlas.sprites["gui/sprites/container/inventory/effect_background_large"];
+        assert_eq!(batch.vertices[1].uv, [background.u1, background.v0]);
         fs::remove_dir_all(root).unwrap();
     }
 

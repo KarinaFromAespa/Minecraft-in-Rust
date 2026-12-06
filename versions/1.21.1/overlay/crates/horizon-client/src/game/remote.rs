@@ -10354,6 +10354,11 @@ impl Game<'_> {
         if threw {
             self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
         }
+        // `AbstractContainerMenu.doClick`'s tutorial hook, once per click
+        // (the `menu_ops` delegation returns here, so it fires nowhere else).
+        for &(slot, button, input) in ops {
+            self.tutorial_click(slot, button, input);
+        }
         true
     }
     /// A QUICK_MOVE on the server's open menu with nothing predicted: the
@@ -12305,6 +12310,95 @@ mod tests {
             game.held(),
             before.as_ref(),
             "adventure refusal keeps the alias stack"
+        );
+        drop(game);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// 1.21.1 `BlockItem.useOn`: a carrot that cannot be planted is eaten
+    /// instead, and the use answers `CONSUME_PARTIAL`, whose `indicateItemUse`
+    /// is false, so `ItemStack.useOn` counts no use of the carrot — neither
+    /// when the eating starts nor when it finishes. (1.21.2 returns the use's
+    /// own `SUCCESS`, which does count one.)
+    #[test]
+    #[ignore = "needs prepared resources in HORIZON_TEST_RESOURCES"]
+    fn a_carrot_eaten_off_a_failed_planting_counts_no_use() {
+        use crate::game::{Audio, Game, Options, Progress, Settings, World, load_resources};
+        use horizon_client::{chunk::Chunk, items::ItemStack, motion::PlayerMotion};
+        use horizon_core::geometry::Vec3;
+        use std::{path::PathBuf, sync::Arc};
+        let root = PathBuf::from(
+            std::env::var_os("HORIZON_TEST_RESOURCES").expect("prepared resources required"),
+        );
+        let settings = Settings::default();
+        let loaded = load_resources(
+            root.clone(),
+            None,
+            &root,
+            &settings,
+            std::time::Instant::now(),
+            false,
+            true,
+            &Progress::new(),
+            &mut |_, _| unreachable!(),
+        )
+        .unwrap();
+        let mut options = Options::parse(std::iter::empty()).unwrap().unwrap();
+        options.resources = root.clone();
+        options.execution_role = crate::game::execution_role::ExecutionRole::IntegratedServer;
+        let mut game = Game::new(
+            &loaded.resources,
+            loaded.pack,
+            loaded.gui.unwrap(),
+            options,
+            settings,
+            Audio::silent(&root),
+            None,
+        )
+        .unwrap();
+        game.world = World::new(game.res.facts().air, 1);
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        game.sync_tick_chunks();
+        game.set_mode_id(0);
+        let stone = game
+            .pack
+            .assets
+            .registry
+            .default_state("minecraft:stone")
+            .unwrap();
+        game.world.set(0, 70, 0, stone).unwrap();
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 71.0, 0.5)).unwrap());
+        game.player.as_mut().unwrap().health.food.food = 19;
+        game.selected = 0;
+        *game.held_mut() = Some(ItemStack::new("minecraft:carrot", 2));
+        let hit = crate::game::Hit {
+            pos: [0, 70, 0],
+            face: [0, 1, 0],
+            point: [0.5, 71.0, 0.5],
+        };
+        assert!(game.use_hand(Some(&hit)).unwrap());
+        assert!(game.using.is_some(), "the failed planting starts eating");
+        assert_eq!(
+            game.world.block(0, 71, 0),
+            game.res.facts().air,
+            "no carrot was planted on stone"
+        );
+        game.right = true;
+        for _ in 0..40 {
+            game.tick_using();
+        }
+        assert!(game.using.is_none(), "the eating finished");
+        assert_eq!(
+            game.stats.get("used", "minecraft:carrot"),
+            0,
+            "CONSUME_PARTIAL counts no use"
+        );
+        assert_eq!(
+            game.held().map(|s| s.count),
+            Some(1),
+            "the carrot was still eaten"
         );
         drop(game);
         std::fs::remove_dir_all(root).unwrap();

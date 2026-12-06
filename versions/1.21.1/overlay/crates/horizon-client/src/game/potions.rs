@@ -2150,9 +2150,9 @@ impl Game<'_> {
             }
         }
     }
-    /// `Screen.showsActiveEffects`: the survival and creative inventories
-    /// draw their own effect list when `EffectsInInventory.canSeeEffects`
-    /// (32 or more pixels right of the screen).
+    /// `EffectRenderingInventoryScreen.canSeeEffects`: the survival and creative
+    /// inventories draw their own effect list when 32 or more pixels remain
+    /// right of the screen.
     fn screen_shows_active_effects(&self, batch: &HudBatch) -> bool {
         let (ox, image_width) = match self.screen {
             Screen::Inventory
@@ -2184,14 +2184,15 @@ impl Game<'_> {
         let draws = hud_overlays::effects(batch.width as i32, false, &icons);
         hud_layout::paint(batch, &self.gui.atlas, &draws);
     }
-    /// `EffectsInInventory`: panels to the right of survival/creative inventory.
-    /// The caller draws the returned tooltip after every other tooltip.
+    /// `EffectRenderingInventoryScreen`: panels to the right of survival/creative
+    /// inventory. 1.21.1 blits one background sprite whole (120 wide when it
+    /// fits, else 32), labels only on a large panel, and shows no tooltip.
     pub(super) fn draw_inventory_effects(
         &self,
         batch: &mut HudBatch,
         origin: (f32, f32),
         image_width: i32,
-    ) -> Option<[(String, u32); 2]> {
+    ) {
         let panels = inventory_effects::panels(
             batch.width as i32,
             [origin.0 as i32, origin.1 as i32],
@@ -2199,14 +2200,8 @@ impl Game<'_> {
             &self.potions.effects.list,
             self.clock.rate(),
             &|key| self.pack.names.display_get(key),
-            &|text| self.gui.atlas.font.width(text).ceil() as i32,
         );
-        inventory_effects::paint(
-            batch,
-            &self.gui.atlas,
-            &panels,
-            [self.cursor.0 as i32, self.cursor.1 as i32],
-        )
+        inventory_effects::paint(batch, &self.gui.atlas, &panels);
     }
     /// Effects saved in level.dat (`Player.active_effects`).
     pub(super) fn restore_effects(&mut self) {
