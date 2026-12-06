@@ -13,13 +13,13 @@ use horizon_core::{geometry::Vec3, random::RandomSource};
 /// `max(240, doorBreakTime)`, and the vindicator's 6 is below it.
 const DOOR_BREAK_TIME: i32 = 240;
 
-/// `GoalUtils.hasGroundPathNavigation`: ground, wall-climbing and
-/// amphibious navigations walk.
+/// `GoalUtils.hasGroundPathNavigation` in 1.21.1: the navigation is a
+/// `GroundPathNavigation` — plain ground and wall-climbing (`Spider`) are,
+/// but amphibious navigation is not: `AmphibiousPathNavigation` extends
+/// `PathNavigation` directly, so a drowned, axolotl, turtle or frog fails
+/// the check (checked in 1.21.1 and 1.21.2 alike).
 pub fn can_navigate_ground(m: &Mob) -> bool {
-    matches!(
-        m.ai.nav.kind,
-        NavKind::Ground | NavKind::WallClimber | NavKind::Amphibious { .. }
-    )
+    matches!(m.ai.nav.kind, NavKind::Ground | NavKind::WallClimber)
 }
 /// `Zombie.setCanBreakDoors`: only a mob that walks can break doors, and
 /// then its navigation opens them. The gate is `supportsBreakDoorGoal()`
@@ -57,6 +57,9 @@ struct Interact {
 impl Interact {
     /// `DoorInteractGoal.canUse`: the mob bumped into something and a
     /// wooden door is on its path within 1.5 blocks, or at its own head.
+    /// The navigation must open doors (`GroundPathNavigation.canOpenDoors`,
+    /// set from `canBreakDoors` for a zombie and from the raid for a
+    /// vindicator) as well as walk on the ground.
     fn can_use(&mut self, m: &Mob, w: &MobWorld) -> bool {
         if !can_navigate_ground(m) || !m.horizontal_collision {
             return false;
@@ -64,6 +67,9 @@ impl Interact {
         let Some(path) = m.ai.nav.path.as_ref().filter(|p| !p.is_done()) else {
             return false;
         };
+        if !m.ai.nav.can_open_doors {
+            return false;
+        }
         for node in path
             .nodes
             .iter()
@@ -380,6 +386,38 @@ mod tests {
                 assert_eq!(m.extra.can_break_doors, expect, "{kind}");
                 assert_eq!(m.ai.nav.can_open_doors, expect, "{kind}");
             }
+        });
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        let _ = ran;
+    }
+
+    /// `GoalUtils.hasGroundPathNavigation` in 1.21.1 is an `instanceof
+    /// GroundPathNavigation` check: ground and wall-climbing navigations
+    /// pass, but amphibious navigation does not (`AmphibiousPathNavigation`
+    /// extends `PathNavigation` directly), and neither do flying or water
+    /// navigations.
+    #[test]
+    fn ground_path_navigation_excludes_amphibious() {
+        let ran = with_test_world(&[], |_, types| {
+            let mut m = Mob::new(
+                1,
+                Arc::new(types.types["minecraft:drowned"].clone()),
+                Vec3::new(0.5, 64.0, 0.5),
+                0.0,
+            );
+            m.ai.nav.kind = NavKind::Ground;
+            assert!(can_navigate_ground(&m));
+            m.ai.nav.kind = NavKind::WallClimber;
+            assert!(can_navigate_ground(&m));
+            m.ai.nav.kind = NavKind::Amphibious {
+                prefers_shallow: false,
+            };
+            assert!(!can_navigate_ground(&m));
+            m.ai.nav.kind = NavKind::Flying;
+            assert!(!can_navigate_ground(&m));
+            m.ai.nav.kind = NavKind::Water { breach: false };
+            assert!(!can_navigate_ground(&m));
         });
         // Without the vanilla data under .local/horizon-client the world
         // cannot be built: the test has nothing to check.
