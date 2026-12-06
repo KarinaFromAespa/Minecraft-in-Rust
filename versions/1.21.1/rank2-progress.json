@@ -1206,6 +1206,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): the entire delta in LootContext, LootTable and LootTable$Builder is the LootContextParam/LootContextParamSet → ContextKey/ContextKeySet rename, bytecode identical modulo the type names. No ParamSet/ContextKey type exists in Rust, so the rename has no port surface; the behaviours are already in 1.21.1 form (fill/fill_with = LootTable.fill, roll_entity/table_raw = getRandomItems, visited tracking, luck, missing param → condition fails).",
    "module": "widely named: world/level/storage/loot",
    "verdict": "no-change"
+  },
+  "251": {
+   "evidence": "No-change (jar-verified, javap -p -c normalised diff of FallingBlockEntity.tick in the 1.21.1/1.21.2 server-game-named jars): the landing branch is behaviourally identical — only the ServerLevel-capture refactor, getMin/MaxBuildHeight→getMinY/getMaxY renames, spawnAtLocation signature change, handlePortal→applyEffectsFromBlocks, and a dropped redundant isClientSide check. Rust falling_block_landed matches 1.21.1 on every checked point (moving-piston Continue, canBeReplaced/canSurvive gating, WATERLOGGED restore, concrete solidify incl. touchesLiquid per-direction reset, anvil event 1031, broken-path order discard → callOnBrokenAfterFall → spawn). Out-of-scope gaps queued as defects 155-157 (anvil 1031 unconditional vs the silent check; setBlock-failure discard unconditional vs dropItem && doEntityDrops; fixture PlacementContext face Up vs vanilla DOWN, unobservable with the empty hand).",
+   "module": "crates/horizon-client/examples/probe/falling_block_fixture.rs",
+   "verdict": "no-change"
+  },
+  "252": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): LevelChunkTicks pack/save/load are behaviour-neutral refactors (1.21.2 pack(long) inlines what 1.21.1 save does; same (int)(triggerTick - gameTime) delay; unpack order identical); CloneCommands.clone differs only in isSolidRender(BlockGetter, BlockPos) → isSolidRender(), the same cached boolean; copyAreaFrom is byte-identical and Rust copy_area/schedule_copy matches it (same sources, subTickOrder - min + max + 1 rebase, copy before the count==0 failure). Out-of-scope gaps queued as defects 158-159 (clone_between lacks the three-list placement order / barrier-first pass / blockUpdated pass; ChunkTicks::pack sorts where vanilla emits heap order, no production callers).",
+   "module": "crates/horizon-client/src/game/clone_block_ticks_tests.rs",
+   "verdict": "no-change"
+  },
+  "253": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): neither version has any code-of-conduct feature — zero conduct hits in either jar, no handleCodeOfConduct, no acceptedCodeOfConduct field; the Rust file already implements the shared no-CoC form (inert prompt, no handler, no packet send). The real 1.21.1→1.21.2 diffs are behaviour-neutral refactoring (ServerList IO executor swap, String.equals → Objects.equals, strictErrorHandling cookie flag dropped, RegistryAccess$Frozen signature); the Rust equivalents already match the 1.21.1 form where one exists.",
+   "module": "crates/horizon-client/src/game/code_of_conduct.rs",
+   "verdict": "no-change"
+  },
+  "254": {
+   "evidence": "No-change (jar-verified, javap -p -c normalised diff on the 1.21.1/1.21.2 client-named jars): init/render/containerChanged/mouseClicked/mouseDragged/totalRowCount/hasClickedOutside are byte-identical; the only logic delta is mouseScrolled, where 1.21.2 prepends a super.mouseScrolled call (AbstractContainerScreen ItemSlotMouseActions, which does not exist in 1.21.1) — 1.21.1 scrolls the pattern list directly and always returns true, exactly what Rust loom_scroll does. renderBg/renderPattern differ only in GuiGraphics plumbing. Out-of-scope gap queued as defect 160 (scroller sprite condition: vanilla shows the enabled sprite whenever displayPatterns is true, Rust requires patterns.len() > 16).",
+   "module": "crates/horizon-client/src/game/loom.rs",
+   "verdict": "no-change"
+  },
+  "255": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars): PoiManager.getInChunk differs only in the section-range accessor (1.21.1 range(getMinSection(), getMaxSection()) exclusive vs 1.21.2 rangeClosed inclusive) — both iterate the identical section set, and the two getInChunk lambdas are bytecode-identical; the other PoiManager diffs are the 1.21.2 storage refactor and renames. VillagerHostilesSensor differs only in isMatchingEntity gaining a ServerLevel parameter; body logic and the 11-entry distance map are identical, and Rust hostile_distance matches the 1.21.1 map exactly with the same distanceToSqr <= d*d check. Rust chunk_pois encodes neither Java accessor form; the file comes from commons, no overlay needed.",
+   "module": "crates/horizon-client/src/mobs/villager_brain.rs",
+   "verdict": "no-change"
   }
  }
 }
