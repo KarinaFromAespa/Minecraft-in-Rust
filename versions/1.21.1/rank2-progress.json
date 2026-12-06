@@ -879,6 +879,31 @@
    "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 server-game-named.jar): the only Llama behaviour in living.rs is the fall-damage override (cause_fall_damage_at), which matches 1.21.1 exactly (no damage at or below 0, block sound only below 6.0 blocks, self plus every indirect passenger hurt at or above 6.0, never calls super so no horse-land thud); Llama.causeFallDamage is logically identical in 1.21.2. Out-of-scope gap queued as defect 113 (shared fall-damage amount uses floor at living.rs:1356-1357 while vanilla LivingEntity.calculateFallDamage uses Mth.ceil in both versions, so fractional falls are under-damaged by 1 in Rust).",
    "module": "crates/horizon-client/src/mobs/living.rs",
    "verdict": "no-change"
+  },
+  "186": {
+   "evidence": "Ported (jar-verified, javap on 1.21.1 named jars): 1.21.1 ArmorMaterial is a record with no createAttributes and no equipment.ArmorType; no copper armour or copper/netherite horse armour exists. Removed the copper arm from armor_stats and the copper/netherite arms from horse_armor_stats (1.21.1 overlay only); populate_armor corrected to vanilla Mob.populateDefaultEquipmentSlots (nextInt(2), three 0.095 bumps, table leather/golden/chainmail/iron/diamond). Three pinning tests added (finalize_spawn harness). Out-of-scope gap queued as defect 116 (vanilla equips spawn armour feet-first, Rust equips head-down, so the partial-break leaves a different set of pieces).",
+   "module": "crates/horizon-client/src/mobs/spawning.rs",
+   "verdict": "ported"
+  },
+  "187": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 named jars): the 24 Items differences are 1.21.2-side only (42 new items, per-item registration lambdas); shared items keep identical factories and 1.21.1 registry order (1333 entries in v1_21_1_ids.rs match the jar clinit); ItemCooldowns Record conversion only; BundleItem$1 does not exist in 1.21.1; DyeColor only an ARGB rename with byte-identical constants. cargo test -p horizon-items --lib: 124 passed.",
+   "module": "widely named: world/item",
+   "verdict": "no-change"
+  },
+  "188": {
+   "evidence": "No-change (jar-verified, javap -p -c on 1.21.1 vs 1.21.2 named jars): the 13 classes' deltas do not port (BaseCommandBlock sidedSuccess already pinned by the command_block_use_is_sided_success test, run locally 1 passed; BlockCollisions constructor overload; BlockGetter constant; ChunkPos renumbering; EmptyBlockGetter rename; GameRules requiredFeatures already modelled with max_minecart_speed unreachable; GameType isValidId; LevelSettings feature passing; ServerExplosion new in 1.21.2). GameRules outer-class rule-set delta (disablePlayerMovementCheck, minecartMaxSpeed) is item 202's port work, noted in PORT-NOTES.",
+   "module": "widely named: world/level",
+   "verdict": "no-change"
+  },
+  "189": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 named jars): BeaconBlockEntity.tick (10-block beam scan, 80-tick pyramid update, applyEffects range/amplifier/duration/box, activate/deactivate sounds) and loadAdditional (primary_effect/secondary_effect, never Levels) match 1.21.1 exactly; 1.21.1-vs-1.21.2 diff is renames only and a render-API blit change in BeaconScreen (menu chrome). Out-of-scope gap queued as defect 115 (1.21.1 LockCode stores the lock as string tag 'Lock', Rust lock plumbing reads only the 1.21.2+ 'lock' compound, so locked containers from vanilla 1.21.1 saves open without the key).",
+   "module": "crates/horizon-client/src/game/beacon.rs",
+   "verdict": "no-change"
+  },
+  "190": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 vs 1.21.2 client-named.jar): InventoryScreen.containerTick is the creative switch (new CreativeModeInventoryScreen) or recipeBookComponent.tick(); 1.21.2 adds only a super.containerTick() call resolving to an empty return, plus the same recipe-book tick - no behavioural delta. The creative switch is already ported in game_mode.rs (inventory_after_mode/mode_changed_under_inventory) and pinned by a_survival_inventory_becomes_the_creative_one.",
+   "module": "crates/horizon-client/src/game/game_mode.rs",
+   "verdict": "no-change"
   }
  }
 }
