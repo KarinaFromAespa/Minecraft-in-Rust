@@ -909,7 +909,7 @@ pub fn mob_to_nbt(
                 );
             }
         }
-        // MushroomCow.addAdditionalSaveData: the Variant codec's name and the
+        // MushroomCow.addAdditionalSaveData: the MushroomType codec's name and the
         // stew effects, written only while it holds any (storeNullable).
         "minecraft:mooshroom" => {
             let kind = if m.extra.variant == 1 { "brown" } else { "red" };
