@@ -7727,6 +7727,8 @@ CI record: pending.
 
 - **295 profiling — no-change.** 1.21.2 adds `Zone` default methods (`addZoneText`, `addZoneValue`, `setZoneColor`, `zone` × 2) to `ProfilerFiller`, renames the static combiner `tee` → `combine`, and adds `CombinedProfileFiller` — all new 1.21.2-only API, no existing method changes behaviour. The Rust tree models no profiler anywhere, so there is nothing to port.
 
+CI record: crate-tests run 47701466575 on the branch head f9d4d731 vs fresh main baseline 47701478391 on 0aba8225, proven-identical 14 = 14, 0 new, 0 fixed, passed 3185 = 3185. The new item-291 pinning asserts are unexecuted in CI (horizon-client game target does not compile, item-50 break). Items 292-295 add no test.
+
 ## Rank 2, batch 56: items 286–290 (5 of 407)
 
 - **286 version — no-change.** `SharedConstants.getProtocolVersion` returns 767 in 1.21.1 (both client and server named jars) and 768 in 1.21.2. Rust already pins `PROTOCOL_VERSION: i32 = 767` in `crates/horizon-core/src/version.rs` (VERSION_ID 1.21.1, DATA_VERSION 3955), re-exported by horizon-protocol and used for the handshake. The 768 literals in the tree are all legitimate other-version adapter references.
