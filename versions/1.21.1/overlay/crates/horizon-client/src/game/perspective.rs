@@ -1216,15 +1216,31 @@ impl Game<'_> {
         out: &mut Vec<horizon_client::mesher::Vertex>,
     ) {
         let sprites = &self.gui.atlas.sprites;
+        // 1.21.1 has no `ArrowModel`/`BeeStingerModel` (`ModelLayers.ARROW`
+        // and `BEE_STINGER` are 1.21.2-new), so the prepared
+        // `entity-models.json` has neither key and the document models are
+        // `None`: fall back to the procedural 1.21.1 quads, or stuck arrows
+        // and stingers would never draw.
+        static ARROW_1_21_1: std::sync::OnceLock<horizon_client::mobs::Part> =
+            std::sync::OnceLock::new();
+        static STINGER_1_21_1: std::sync::OnceLock<horizon_client::mobs::Part> =
+            std::sync::OnceLock::new();
         let layers = [
             (
                 m.extra.arrow_count,
-                self.arrow_model.as_ref(),
+                self.arrow_model.as_ref().or_else(|| {
+                    Some(ARROW_1_21_1.get_or_init(horizon_client::mobs::render::stuck_arrow_1_21_1))
+                }),
                 "entity/projectiles/arrow",
             ),
             (
                 m.extra.stinger_count,
-                self.bee_stinger_model.as_ref(),
+                self.bee_stinger_model.as_ref().or_else(|| {
+                    Some(
+                        STINGER_1_21_1
+                            .get_or_init(horizon_client::mobs::render::bee_stinger_1_21_1),
+                    )
+                }),
                 "entity/bee/bee_stinger",
             ),
         ];

@@ -1055,5 +1055,31 @@
    "module": "crates/horizon-client/src/lan/containers.rs",
    "verdict": "no-change"
   }
+,
+  "221": {
+   "evidence": "Ported (jar-verified, javap on 1.21.1 client-named.jar): 1.21.1 has no ArrowModel/BeeStingerModel (ModelLayers.ARROW/BEE_STINGER are 1.21.2-new), so the prepared entity-models.json has no minecraft:arrow#main / minecraft:bee_stinger#main keys and the document models resolve to None. New stuck_arrow_1_21_1()/bee_stinger_1_21_1() synthetic parts in mobs/render.rs transcribed from the 1.21.1 bytecode, with pinning tests; perspective.rs falls back to them when the document models are None. Parrot-on-shoulder, custom-head and armour layers already 1.21.1-correct.",
+   "module": "crates/horizon-client/src/mobs/render.rs",
+   "verdict": "ported"
+  },
+  "222": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 jars vs 1.21.2): SpawnPredicate isSpawner/ignoresLightRequirements byte-identical; EntitySelector CAN_BE_PICKED already in agent.rs; Shearable gains (ServerLevel, ItemStack) args but Rust models only the interaction gate; EntityEvent 35 is a pure rename; Marker hurtServer just returns false with no Rust path; EntityType$Builder is registry plumbing with no Rust counterpart. ConversionParams, ConversionType, EntitySpawnReason, PositionMoveRotation and Relative are 1.21.2-only, absent from both 1.21.1 jars.",
+   "module": "crates/horizon-client/src/mobs/spawning.rs",
+   "verdict": "no-change"
+  },
+  "223": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 server-game-named.jar vs 1.21.2): StructureStart.createTag/loadStaticStart differ only by API renames (registryOrThrow to lookupOrThrow, Registry.get to getValue); same NBT keys (id/ChunkX/ChunkZ/references/Children), same INVALID early-return, same OceanMonument regenerate branch. Rust save/read_saved_start already match.",
+   "module": "crates/horizon-client/src/mod_content_tests.rs",
+   "verdict": "no-change"
+  },
+  "224": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 client-named.jar vs 1.21.2): MusicManager.tick and isPlayingMusic are byte-for-byte identical except the accessor rename SoundEvent.getLocation() to location() at two call sites. Rust music.rs already matches 1.21.1.",
+   "module": "crates/horizon-client/src/music.rs",
+   "verdict": "no-change"
+  },
+  "225": {
+   "evidence": "Ported (jar-verified, javap on both named jars plus md5/atlas evidence): 1.21.1 ArmorTrim innerTexture/outerTexture produce trims/models/armor/<pattern>[_leggings]_<suffix>, suffix from TrimMaterial.overrideArmorMaterials keyed by armor material (legs slot takes the plain file, other slots the _leggings file). New 1.21.1 trims.rs overlay with 1.21.1 texture/palette/override formulas and 3 pinning tests; armor_stands.rs drops the equipment-JSON trim_overrides and the equippable-component gate, material derived from the item id. CODEC/STREAM_CODEC/tooltip and TrimMaterial/TrimPattern codecs are identical in both versions, so the component data layer needed no change.",
+   "module": "crates/horizon-client-render/src/trims.rs",
+   "verdict": "ported"
+  }
  }
 }
