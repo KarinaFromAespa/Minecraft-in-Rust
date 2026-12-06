@@ -40,6 +40,32 @@ fn holder(text: Text) -> Holder {
         display: None,
     }
 }
+/// `DustParticleOptions.CODEC` in 1.21.1 reads `color` with
+/// `ExtraCodecs.VECTOR3F`: exactly three floats. The packed-int form is
+/// `ExtraCodecs.RGB_COLOR_CODEC`, new in 1.21.2, so it is not a colour here;
+/// anything but a three-float list falls back to red
+/// (`DustParticleOptions.REDSTONE`).
+fn dust_color(color: Option<&Tag>) -> [f32; 3] {
+    let number = |t: &Tag| -> Option<f32> {
+        Some(match t {
+            Tag::Byte(v) => f32::from(*v),
+            Tag::Short(v) => f32::from(*v),
+            Tag::Int(v) => *v as f32,
+            Tag::Long(v) => *v as f32,
+            Tag::Float(v) => f32::from_bits(*v),
+            Tag::Double(v) => f64::from_bits(*v) as f32,
+            _ => return None,
+        })
+    };
+    match color {
+        Some(Tag::List(l)) if l.len() == 3 => [
+            number(&l[0]).unwrap_or(1.0),
+            number(&l[1]).unwrap_or(0.0),
+            number(&l[2]).unwrap_or(0.0),
+        ],
+        _ => [1.0, 0.0, 0.0],
+    }
+}
 /// `ChatFormatting`-free float text as `Component.translatable` prints a `double`.
 fn java_double_text(v: f64) -> Text {
     Text::literal(horizon_client::snbt::java_double(v))
@@ -728,20 +754,7 @@ impl Game<'_> {
             Tag::String(s) => Some(s.to_string_lossy()),
             _ => None,
         };
-        // ExtraCodecs.RGB_COLOR_CODEC: an int or a list of three floats.
-        let rgb = match field("color") {
-            Some(Tag::List(l)) if l.len() >= 3 => [
-                number(&l[0]).unwrap_or(1.0),
-                number(&l[1]).unwrap_or(0.0),
-                number(&l[2]).unwrap_or(0.0),
-            ],
-            Some(Tag::Int(v)) => [
-                ((v >> 16) & 255) as f32 / 255.0,
-                ((v >> 8) & 255) as f32 / 255.0,
-                (v & 255) as f32 / 255.0,
-            ],
-            _ => [1.0, 0.0, 0.0],
-        };
+        let rgb = dust_color(field("color"));
         // The block state of a block particle, for its packet.
         let mut block_state = None;
         let options = match ty {
@@ -2244,7 +2257,7 @@ mod allay_owner_damage_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{look_at, playsound_placement, take_new_reinforcements};
+    use super::{dust_color, look_at, playsound_placement, take_new_reinforcements};
     use horizon_client::mobs::{MobEvent, Who};
 
     #[test]
@@ -2352,6 +2365,24 @@ mod tests {
         assert_eq!(heard, 0.7);
         assert!((point[0] - (target[0] - 2.0)).abs() < 1e-9, "{point:?}");
         assert_eq!(point[1..], [64.0, 0.0]);
+    }
+
+    /// `DustParticleOptions.CODEC` in 1.21.1 is `ExtraCodecs.VECTOR3F`: a
+    /// packed int (`RGB_COLOR_CODEC`, new in 1.21.2) or a list of any other
+    /// length is not a colour, so it falls back to red; three floats parse
+    /// as-is.
+    #[test]
+    fn dust_particle_color_takes_only_three_floats() {
+        use horizon_world::nbt::Tag;
+        let floats = |v: &[f32]| Tag::List(v.iter().map(|f| Tag::Float(f.to_bits())).collect());
+        assert_eq!(dust_color(None), [1.0, 0.0, 0.0]);
+        assert_eq!(dust_color(Some(&Tag::Int(0xFF0000))), [1.0, 0.0, 0.0]);
+        assert_eq!(dust_color(Some(&floats(&[1.0, 0.0]))), [1.0, 0.0, 0.0]);
+        assert_eq!(
+            dust_color(Some(&floats(&[1.0, 0.0, 0.0, 0.0]))),
+            [1.0, 0.0, 0.0]
+        );
+        assert_eq!(dust_color(Some(&floats(&[0.0, 0.5, 1.0]))), [0.0, 0.5, 1.0]);
     }
 }
 

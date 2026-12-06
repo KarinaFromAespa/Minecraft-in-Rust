@@ -1382,6 +1382,31 @@
    "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1/1.21.2 named jars): PatrolSpawner.spawnPatrolMember checks isValidEmptySpawnBlock, then checkPatrollingMonsterSpawnRules (block light <= 8, not peaceful, MobSpawnType == SPAWNER or valid spawn below), creates a pillager, leader sets patrol leader + findPatrolTarget before setPos, then finalizeSpawn(PATROL) and addFreshEntityWithPassengers. Rust spawn_member + spawn_event_mob match step for step, incl. the before-placement findPatrolTarget from origin and the leader-break tick loop. 1.21.2 differs only by the MobSpawnType -> EntitySpawnReason rename. Covered by the raid parity harness (patrol mode).",
    "module": "crates/horizon-client/src/patrol.rs",
    "verdict": "no-change"
+  },
+  "286": {
+   "evidence": "No-change (jar-verified, javap -c on the 1.21.1/1.21.2 named jars, client and server): SharedConstants.getProtocolVersion returns 767 in 1.21.1 and 768 in 1.21.2, exactly as expected. Rust already pins PROTOCOL_VERSION = 767 in crates/horizon-core/src/version.rs (VERSION_ID 1.21.1, DATA_VERSION 3955), re-exported by horizon-protocol and used for the handshake. The 768 literals in the tree are all legitimate other-version adapter references (1.21.2/1.21.3), not leaks into the 1.21.1 pin.",
+   "module": "crates/horizon-core/src/version.rs",
+   "verdict": "no-change"
+  },
+  "287": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-named jars): the 11 changed TrapDoorBlock methods break down as 3 signature-only refactors with identical bodies (onExplosionHit Level->ServerLevel, neighborChanged BlockPos->Orientation, updateShape reordered params), 4 methods differing only in the inherited FACING field's declared type (DirectionProperty->EnumProperty), and 1 real logic change (useWithoutItem: 1.21.1 returns sidedSuccess, 1.21.2 returns SUCCESS always) which is not part of the climbing behaviour this item covers. The climbing rule itself (LivingEntity.onClimbable / trapdoorUsableAsLadder: open trapdoor + ladder below with the same facing) is identical between versions, and Rust climbing.rs already models exactly that 1.21.1 rule; the other modelled trapdoor paths (redstone neighborChanged, placement, shapes, wind-charge) all match the 1.21.1 bytecode.",
+   "module": "crates/horizon-world/examples/probe/climbing_fixture.rs",
+   "verdict": "no-change"
+  },
+  "288": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-named jars, 207 lines each, exactly one differing line): PiecesContainer.load in 1.21.1 calls Registry.get, in 1.21.2 Registry.getValue - a pure Mojang rename, same signature and call site; the RENAMES map (nvi/pcp/bastionremnant/runtime -> jigsaw), unknown-id skip and exception skip are byte-identical. Rust read_saved_start / saved_piece_id in generator_structures.rs already implements that load behaviour, including all four legacy jigsaw ids, pinned by tests. Out-of-scope gap queued as defect 166 (load lowercases the piece id with toLowerCase(Locale.ROOT); the Rust loader matches ids case-sensitively).",
+   "module": "crates/horizon-world/src/worldgen/generator_structures.rs",
+   "verdict": "no-change"
+  },
+  "289": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars, whole class 304 lines, one differing line): ServerData.read differs only in the acceptTextures contains() type argument - 1 (TAG_BYTE) in 1.21.1 vs 99 (TAG_ANY_NUMERIC) in 1.21.2. Rust crates/horizon-protocol/src/servers.rs from_tag already implements exactly the 1.21.1 form (only Tag::Byte counts, else Prompt), and launcher/src/server_list.rs round-trips entries verbatim, so the difference is unobservable there too. Adopting the 1.21.2 form would be wrong for 1.21.1 (an Int acceptTextures would count).",
+   "module": "launcher/src/server_list.rs",
+   "verdict": "no-change"
+  },
+  "290": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): ExtraCodecs.RGB_COLOR_CODEC is new in 1.21.2; 1.21.1 DustParticleOptions.CODEC reads color with ExtraCodecs.VECTOR3F (exactly three floats). Rust cmd_particle in world_cmds.rs accepted the packed-int form and lists of >= 3 floats for /particle dust colour, so dust{color:16711680} and dust{color:[1,0,0,0]} succeeded in Rust but fail in vanilla 1.21.1. Fixed in the 1.21.1 overlay: new dust_color() helper takes only a 3-float list, anything else falls back to red (DustParticleOptions.REDSTONE). New pinning test dust_particle_color_takes_only_three_floats (unexecuted in CI - horizon-client game target does not compile, item-50 break). Other classes no-change: SpawnUtil ON_TOP_OF_COLLIDER_NO_LEAVES is unreachable (the creaking does not exist in 1.21.1); ARGB is new in 1.21.2, 1.21.1 uses FastColor whose as8BitChannel is floor(f*255), matching Rust; GsonHelper/StringUtil diffs are behaviour-identical renames.",
+   "module": "widely named: util",
+   "verdict": "ported"
   }
  }
 }
