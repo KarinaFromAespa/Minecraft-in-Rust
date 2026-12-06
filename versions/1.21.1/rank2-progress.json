@@ -929,6 +929,31 @@
    "evidence": "Ported (jar-verified, javap -c -p on 1.21.1 client-named.jar): saving indicator drawn at w-width-2, h-35 with the faded alpha gated above 8 (was w-width-5, h-14, gate >0); portal overlay suppressed while the player has CONFUSION and the confusion overlay renders with strength portal.max(nausea)*(1-scale); SubtitleOverlay best_candidate (latest in range) replaced by closest() (vanilla getClosest, nearest by distanceTo, first among ties); the 500 ms looping full-brightness hold removed; extract() judges audibility on unpurged plays and purges only audible subtitles; Vec3.normalize threshold 1.0e-5 to 1.0e-4. The batch-33 HUD deltas (saving-indicator position, air bubbles, confusion overlay) are covered here except the air-bubbles one, which lives in hud_layout.rs. Subtitle tests updated in-file (nearest-wins + first-among-ties); unexecuted in CI (game/lib targets do not compile — items 42/50). Out-of-scope gaps queued as defects 119-121: air bubbles use the 1.21.2 form in hud_layout.rs; spinning intensity never rises from confusion (screen_effects.rs); getEffectBlendFactor exists in neither jar (26.3-base term).",
    "module": "crates/horizon-client-render/src/hud_overlays.rs",
    "verdict": "ported"
+  },
+  "196": {
+   "evidence": "No-change to behaviour (jar-verified, javap -c -p on 1.21.1 client-named.jar): draw_cartography matches CartographyTableScreen.renderBg/renderResultingMap constant-for-constant; draw_map_decorations matches MapInstance.draw (renderOnFrame filter, pose, clamp(25/f, 0, 6/9) name); scaled()/locked_copy() match MapItemSavedData.scaled()/locked() and LevelMaps::derive matches scaleMap/lockMap. Two pinning tests added (scaled_and_locked_copies_follow_the_saved_data, level_maps_derive_hands_out_scaled_and_locked_ids); unexecuted here (game target does not compile - items 42/50). Out-of-scope gaps queued as defects 122-124: CartoMap mayPlace and quickMoveStack carry the 1.21.2 MAP_ID form (menu.rs); carto_changed paper branch gated on the nonexistent extendable_maps tag.",
+   "module": "crates/horizon-client/src/game/cartography.rs",
+   "verdict": "no-change"
+  },
+  "197": {
+   "evidence": "Ported (jar-verified, javap on 1.21.1 named jars): 1.21.1 has no quick-actions dialog at all - RegistryAccess has no lookupOrThrow, Registries has no DIALOG, Minecraft has no getQuickActionsDialog, no quickActions in client classes or en_us.json, ClickEvent$Action has no SHOW_DIALOG. Removed the private quick_actions_dialog port and the unused Tag import; kept the two play_keys.rs call-site methods with identical signatures as no-ops (has_quick_actions false, open_quick_actions no-op). No test added (needs a full Game; game target does not compile - items 42/50). Out-of-scope gaps queued as defects 125-127: the whole dialog system is a 1.21.2 carry-over (dialogs.rs/dialog.rs/show_dialog); lan/data.rs synthesises minecraft:dialog tags; key.quickActions keybind registration survives in horizon-client-input.",
+   "module": "crates/horizon-client/src/game/quick_actions.rs",
+   "verdict": "ported"
+  },
+  "198": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 named jars): PiglinBrute wantsToPickUp is golden-axe-only then base Mob.wantsToPickUp (AbstractPiglin has no override in 1.21.1, super is canHoldItem = true), which is what equip.rs:235-237 plus the fall-through true does; the 1.21.2 form has identical logic, only a ServerLevel parameter added. customServerAiStep lives in mobs/piglin.rs, not this file. Already pinned by the_pickup_gate_follows_the_species_overrides; no test run here (lib does not compile - items 42/50). Out-of-scope gaps queued as defects 128-131: can_replace_equal_item ranks enchantments first (vanilla: less-damage first, then component check); compare_weapons/preferred_weapon_tag use getPreferredWeaponType and skeleton/drowned tags that exist in neither jar; spear/disliked-weapons gates have no vanilla override; Drowned nautilus-shell rule in mob_looting.rs is the 1.21.2 form.",
+   "module": "crates/horizon-client/src/mobs/equip.rs",
+   "verdict": "no-change"
+  },
+  "199": {
+   "evidence": "No-change (jar-verified, javap on 1.21.1 server + client jars): 1.21.1 ClientInformation has 8 components, no particle status; 1.21.2 adds particleStatus and createDefault gains ParticleStatus.ALL, other 8 defaults identical. Both directions already ported: down-translation drops particle status (v1_21_1.rs:140-157, wired in translate.rs:650-655), up-translation appends particle_status = 0 (step_1_21_1.rs:330-344); field order/types match the 1.21.1 jar write() exactly. Tests run locally: cargo test -p horizon-protocol --lib adapter:: 203 passed, 0 failed (v1_21_1 filter 24 passed, incl. vanilla_client_information_omits_particle_status). No defects found.",
+   "module": "crates/horizon-protocol/src/adapter/translate/v1_21_1.rs",
+   "verdict": "no-change"
+  },
+  "200": {
+   "evidence": "No-change (jar-verified, javap -p -c on 1.21.1 vs 1.21.2 client-named.jar): the delta is a pure internal refactor with no observable behaviour difference - TrueTypeGlyphProvider gains a 1.21.2-only CodepointMap cache (loadGlyph repeats the 1.21.1 getGlyph body verbatim), FontSet only hoists two method-ref getters and adds a warn log, FontManager reload only drops two ProfilerFiller params; Glyph and GlyphInfoFilter byte-identical. Rust has none of the 1.21.2-only artefacts and already implements the 1.21.1 form. Existing tests already pin the covered behaviours; local font test run did not finish (dependency compile timed out), CI is the route. Out-of-scope gap queued as defect 132: FontSet.hasFishyAdvance tests getAdvance(false) and getAdvance(true) in vanilla, Rust fishy_advance() tests only the plain advance.",
+   "module": "crates/horizon-client-render/src/font.rs",
+   "verdict": "no-change"
   }
  }
 }
