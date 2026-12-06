@@ -2695,6 +2695,28 @@ fn sculk_charge_spreads_veins_and_sculk() {
 }
 
 #[test]
+fn sculk_cursor_far_from_origin_is_kept() {
+    // 1.21.1 `SculkSpreader.updateCursors` has no distance cull: the
+    // 1024-block `MAX_CURSOR_DISTANCE` / `ChargeCursor.isPosUnreasonable`
+    // check is a 1.21.2 addition, so a cursor far from its catalyst must
+    // still be updated and kept, not dropped.
+    let mut w = world!();
+    let origin = BlockPos::new(0, 1, 0);
+    let mut spreader = sculk::SculkSpreader::default();
+    spreader.add_cursors(BlockPos::new(1100, 1, 0), 40);
+    w.f.behaviours.sculk_update_cursors(
+        &mut w.level,
+        &mut w.ticks,
+        &mut spreader,
+        origin,
+        true,
+    );
+    assert_eq!(spreader.cursors.len(), 1, "the far cursor is kept");
+    assert_eq!(spreader.cursors[0].pos, BlockPos::new(1100, 1, 0));
+    assert_eq!(spreader.cursors[0].charge, 40);
+}
+
+#[test]
 fn shrieker_responds_when_the_shriek_ends() {
     let mut w = world!();
     w.floor(0, 6, "stone");

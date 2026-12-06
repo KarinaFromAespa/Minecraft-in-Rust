@@ -1231,6 +1231,31 @@
    "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars): PoiManager.getInChunk differs only in the section-range accessor (1.21.1 range(getMinSection(), getMaxSection()) exclusive vs 1.21.2 rangeClosed inclusive) — both iterate the identical section set, and the two getInChunk lambdas are bytecode-identical; the other PoiManager diffs are the 1.21.2 storage refactor and renames. VillagerHostilesSensor differs only in isMatchingEntity gaining a ServerLevel parameter; body logic and the 11-entry distance map are identical, and Rust hostile_distance matches the 1.21.1 map exactly with the same distanceToSqr <= d*d check. Rust chunk_pois encodes neither Java accessor form; the file comes from commons, no overlay needed.",
    "module": "crates/horizon-client/src/mobs/villager_brain.rs",
    "verdict": "no-change"
+  },
+  "256": {
+   "evidence": "Ported (jar-verified, javap -p -c normalised diff on the 1.21.1/1.21.2 server-game-named jars): SculkSpreader.updateCursors in 1.21.2 adds a chessboard-distance cull dropping cursors more than 1024 blocks from the origin (new MAX_CURSOR_DISTANCE / ChargeCursor.isPosUnreasonable, absent in 1.21.1); removed the cull and the const from the 1.21.1 overlay so every cursor is updated regardless of distance. SculkVeinBlock.updateShape is a signature-only split with identical logic (covered by the generic Multiface branch in shapes.rs); CalibratedSculkSensorBlockEntity VibrationUser.getBackSignal differs only in the FACING field's declared type (DirectionProperty vs EnumProperty) with an identical body, already matched. Pinning test sculk_cursor_far_from_origin_is_kept added (cursor at 1100 blocks kept, charge 40); cargo check -p horizon-world passes, sculk lib tests 4 passed.",
+   "module": "crates/horizon-world/src/level/sculk.rs",
+   "verdict": "ported"
+  },
+  "257": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): Property differs only in getPossibleValues returning Collection<T> in 1.21.1 vs List<T> in 1.21.2, and 1.21.2 adding abstract getInternalIndex(T); all other bytecode deltas are constant-pool renumbering. StateDefinition state generation is byte-identical, so value order and state order are unchanged. Rust BlockRegistry::property_values returns values in first-appearance order over the StateDefinition-ordered state list, already the 1.21.1 getPossibleValues order; no getInternalIndex equivalent exists or is needed.",
+   "module": "crates/horizon-world/src/registry.rs",
+   "verdict": "no-change"
+  },
+  "258": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 8 removed classes (Consumable, Consumable$Builder, Consumable$OverrideConsumeSound, DeathProtection, OminousBottleAmplifier, UseCooldown, UseRemainder, UseRemainder$OnExtraCreatedRemainder) are absent in both 1.21.1 jars - 1.21.2-new. BundleContents$Mutable is present; the 1.21.1 to 1.21.2 delta is the selection addition (selectedItem field, toggleSelectedItem; outer class gains getSelectedItem/hasSelectedItem/getNumberOfItemsToShow), and 1.21.1 removeOne is List.remove(0). Rust already matches the 1.21.1 form everywhere checked: Consumable/use_remainder synthesised from FoodProperties, ominous amplifier as plain Int (protocol id 41), negative sentinels for the absent components, hardcoded pearl/wind-charge cooldowns, constant-blue bundle bar, growing tooltip grid. The carried 1.21.2-form bundle-selection machinery stays recorded in PORT-NOTES items 13/15 as one coordinated follow-up. Also corrected the PORT-NOTES item-13 claim: 1.21.1 BundleContents has NO selectedItem/getSelectedItem at all (verified by javap on the 1.21.1 client jar).",
+   "module": "widely named: world/item/component",
+   "verdict": "no-change"
+  },
+  "259": {
+   "evidence": "No-change (jar-verified, javap -p -c normalised diff on the 1.21.1/1.21.2 named jars): HorizontalDirectionalBlock rotate/mirror differ only in the FACING field's declared type (DirectionProperty vs EnumProperty), logic identical; BeehiveBlockEntity Occupant.createEntity differs only in signature (1.21.2 adds EntitySpawnReason.LOAD to loadEntityRecursive), logic identical, and Rust release() already matches the 1.21.1 form (strip, #beehive_inhabitors check, setNoGravity, setHivePos, setBeeReleaseData age/in-love math, front-offset position). The apparent IGNORED_BEE_TAGS divergence (Rust 25 vs jar 30) is the exact image of the vanilla list under the codebase's internal entity-NBT schema after datafix; not a defect.",
+   "module": "crates/horizon-client/src/beehive.rs",
+   "verdict": "no-change"
+  },
+  "260": {
+   "evidence": "No-change (jar-verified, javap -p -c normalised diff on the 1.21.1/1.21.2 server-game-named jars): ComposterBlock differs in only three methods - useItemOn (1.21.1 returns ItemInteractionResult via sidedSuccess, 1.21.2 returns InteractionResult.SUCCESS; body logic identical), useWithoutItem (same sidedSuccess vs SUCCESS change), and bootStrap (1.21.2 adds five pale entries: pale oak leaves/sapling, pale moss carpet/hanging moss at 0.3, pale moss block at 0.65). Rust already matches 1.21.1 on all of them: use_composter/composter_takes reproduce the level>=8 fallthrough, compostable check, level<7 add+stat+consume and level-7 success-without-consume; useWithoutItem in horizon-world is the 1.21.1 form; the compostables table is data-driven from the version's own registry and the 1.21.1 jar has no pale items. Out-of-scope gap queued as defect 161 (composter_fill_event particle XZ spread 0.1875+0.625*rand vs vanilla 0.13125+0.7375*rand).",
+   "module": "crates/horizon-client/src/game/composter.rs",
+   "verdict": "no-change"
   }
  }
 }
