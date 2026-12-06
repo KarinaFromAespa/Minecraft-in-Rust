@@ -96,11 +96,11 @@ pub(super) fn clientbound(
             w.bytes(r.rest());
         }
         cb::CONTAINER_SET_SLOT => {
-            let container = i32::from(r.i8()?);
-            if container < 0 {
-                return Err(crate::Error::new("legacy special slot was not routed"));
-            }
-            w.varint(container);
+            // 1.21.1 sends the cursor (-1) and the player inventory (-2) as
+            // container set-slot packets with a single-byte id; 1.21.2 replaced
+            // them with SetCursorItem/SetPlayerInventory. The pin keeps the
+            // 1.21.1 packet, so the signed byte passes through as a VarInt.
+            w.varint(i32::from(r.i8()?));
             w.bytes(r.rest());
         }
         cb::COOLDOWN => {
@@ -292,9 +292,10 @@ mod tests {
 
     #[test]
     fn container_close_window_id_becomes_a_varint() {
-        // The negative-window half of this test is gone with container_slot:
-        // the pin IS 1.21.1, so its negative container_set_slot windows (-1
-        // cursor, -2 inventory) need no conversion to the 1.21.2 packets.
+        // 1.21.1 has no set_cursor_item / set_player_inventory packets: the
+        // negative container_set_slot windows (-1 cursor, -2 inventory) stay
+        // container_set_slot packets, with the single-byte id widened to a
+        // VarInt (see negative_container_set_slot_windows_pass_through_as_varints).
         let session = Session::new(ServerVersion::V1_21_1);
         let body = clientbound(
             &session,
@@ -305,6 +306,32 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(body, [0xb4, 1]);
+    }
+
+    #[test]
+    fn negative_container_set_slot_windows_pass_through_as_varints() {
+        // Independent vanilla 1.21.1 ClientboundContainerSetSlotPacket bytes:
+        // container -1 (carried) / -2 (player inventory) as a single byte,
+        // state id VarInt, slot short, empty item (one 0x00 byte).
+        let session = Session::new(ServerVersion::V1_21_1);
+        for (old, container, state, slot) in [
+            ("ff00000000", -1, 0, 0),
+            ("fe01000500", -2, 1, 5),
+        ] {
+            let body = clientbound(
+                &session,
+                State::Play,
+                packet_ids::play::clientbound::CONTAINER_SET_SLOT,
+                &bytes(old),
+            )
+            .unwrap()
+            .unwrap();
+            // One byte becomes a five-byte VarInt; the rest passes through.
+            assert_eq!(body.len(), old.len() / 2 + 4);
+            let p = play::ContainerSetSlot::read(&mut Reader::new(&body)).unwrap();
+            assert_eq!((p.container, p.state, p.slot), (container, state, slot));
+            assert!(p.item.is_none());
+        }
     }
 
     #[test]
