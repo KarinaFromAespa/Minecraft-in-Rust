@@ -195,7 +195,8 @@ NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity 
 | batch47-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 47, items 241–245 | behaviour/1.21.1-r2b47 | ~/workspace/mcir-work/port-1.21.1-r2b47 | Dec 6 19:20 | Dec 6 20:50 | MERGED Dec 6 (069e5085, docs 62e4f12c; 244, 245 ported; 241, 242, 243 no-change; CI 14 = 14 identical; defects 151-153 queued) |
 | batch48-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 48, items 246–250 | behaviour/1.21.1-r2b48 | ~/workspace/mcir-work/port-1.21.1-r2b48 | Dec 6 20:50 | Dec 6 21:04 | RELEASED Dec 6 21:04 NPT: merged 9c3552c4, docs eb8c3067, 1.21.1 now 458/633 |
 | batch49-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 49, items 251–255 | behaviour/1.21.1-r2b49 | ~/workspace/mcir-work/port-1.21.1-r2b49 | Dec 6 21:04 | Dec 6 21:32 | RELEASED Dec 6 21:32 NPT: merged 4bae4d29, docs 73ccd4b3, 1.21.1 now 463/633 |
-| batch50-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 50, items 256–260 | behaviour/1.21.1-r2b50 | ~/workspace/mcir-work/port-1.21.1-r2b50 | Dec 6 21:32 | Dec 6 22:05 | items done, pushed (256 ported; 257, 258, 259, 260 no-change), defect 161 queued, CI dispatching |
+| batch50-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 50, items 256–260 | behaviour/1.21.1-r2b50 | ~/workspace/mcir-work/port-1.21.1-r2b50 | Dec 6 21:32 | Dec 6 22:28 | released, merged b8012e3e, docs a2a4b361 |
+| batch51-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 51, items 261–265 | behaviour/1.21.1-r2b51 | ~/workspace/mcir-work/port-1.21.1-r2b51 | Dec 6 22:28 | Dec 6 22:28 | claimed, base main a2a4b361 (post-batch-50) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
