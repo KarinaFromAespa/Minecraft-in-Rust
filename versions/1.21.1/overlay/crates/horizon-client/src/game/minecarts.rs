@@ -69,12 +69,20 @@ impl CartKind {
             Self::Spawner => "minecraft:spawner_minecart",
         }
     }
-    /// `AbstractMinecart.getDropItem` and `getPickResult`: the item a cart drops and
-    /// is picked as (a spawner minecart's is a plain minecart: there is no item of its own).
+    /// `AbstractMinecart.getPickResult`: the item a cart is picked as (a spawner minecart's is a plain minecart: there is no item of its own).
     pub fn item(self) -> &'static str {
         match self {
             Self::Spawner => "minecraft:minecart",
             kind => kind.id(),
+        }
+    }
+    /// `AbstractMinecart.getDropItem`: the item a cart drops when destroyed. A command-block
+    /// minecart drops a plain minecart, not its own item (`MinecartCommandBlock.getDropItem`
+    /// returns `Items.MINECART` in 1.21.1); every other kind drops what it is picked as.
+    pub fn drop_item(self) -> &'static str {
+        match self {
+            Self::CommandBlock => "minecraft:minecart",
+            kind => kind.item(),
         }
     }
     pub(super) fn slots(self) -> usize {
@@ -2668,7 +2676,7 @@ impl Game<'_> {
                 }
                 if !creative && self.ui.rules.bool("entity_drops") {
                     // `spawnAtLocation`: an ItemEntity's own motion.
-                    self.spawn_item_own(ItemStack::new(c.kind.item(), 1), at, 10);
+                    self.spawn_item_own(ItemStack::new(c.kind.drop_item(), 1), at, 10);
                     // `chestVehicleDestroyed` drops the emptied container
                     // again, which only draws each slot's spot.
                     let empty = vec![None; c.items.len()];
@@ -3627,6 +3635,16 @@ mod tests {
             Some(&Tag::String("minecraft:zombie".into()))
         );
         assert_eq!(CartKind::Spawner.item(), "minecraft:minecart");
+        assert_eq!(CartKind::Spawner.drop_item(), "minecraft:minecart");
+        // `MinecartCommandBlock.getDropItem` returns `Items.MINECART` while
+        // `AbstractMinecart.getPickResult` gives its own item: a destroyed
+        // command-block minecart drops a plain minecart, but pick-block takes
+        // the command-block minecart.
+        assert_eq!(CartKind::CommandBlock.drop_item(), "minecraft:minecart");
+        assert_eq!(
+            CartKind::CommandBlock.item(),
+            "minecraft:command_block_minecart"
+        );
         assert_eq!(
             CartKind::from_id("minecraft:spawner_minecart"),
             Some(CartKind::Spawner)
