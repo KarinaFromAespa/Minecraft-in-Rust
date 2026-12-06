@@ -7347,3 +7347,31 @@ All 20 items are `new-classes` groups. NOTE ON DIRECTION: report.json declares `
 CI record: crate-tests run 47588180271 on the docs head 567c42d0 is failure-identical to the fresh main baseline run 47588213912 on ed64afc0 — both fail exactly one job (`crate tests 1.21.1 (linux)`), failing sets 14 of 14 identical, 0 new, 0 fixed; passing-test sets identical, 3173 = 3173. The group changed no code, so no new/updated test executes.
 
 Carried flags: 588 item-override mechanism unmodelled (feature-sized, needs triage as its own work item); 599 MossBlock bonemeal gap (pre-existing 1.21.1 port gap, needs separate work); dead 1.21.2-only references in Rust (TransmuteRecipe/crafting_transmute parser arm, GhostSlots, RecipePropertySet, ItemUseAnimation, Equippable, ToolMaterial, AbstractBoatModel, RecipeBookCategory, PlacementInfo) — dead/unreachable on 1.21.1 data per the workers, strip-or-keep is a coordinator call.
+
+## Rank 2, batch 32: items 166–170 (5 of 407)
+
+- **166 growth — ported.** Vanilla 1.21.1 `ChunkPos.rangeClosed` visits chunks x-fastest, z-outer (`ChunkPos$2.tryAdvance` steps x until x==to.x, then wraps to from.x and steps z; `PlaceCommand.placeStructure` feeds it the bbox min/max corners). Rust's `place_structure` iterated cx-outer/cz-inner, the transpose, changing which chunk consumes which level-random draws and the order of returned entities for any multi-chunk `/place structure`. Fix adds `ChunkPos::range_closed` (+ radius form) to `horizon-core` `position.rs` and `place_structure` now iterates it, with pinning test `range_closed_visits_x_fastest`. `MushroomBlock.growMushroom` and `TreeGrower.growTree` match 1.21.1 exactly (9 growers, chances 0.1/0.5/0.85, 2x2 loop, flower scan, restore-on-failure). 1.21.2 `rangeClosed` verified the same order; the fix is carried in the 1.21.1 overlay, commons untouched. One out-of-scope flag queued as defect 102: `growth_tests.rs` grows `poplar_sapling` unconditionally, but neither 1.21.1 jar contains any poplar or pale_oak content.
+
+- **167 block/model — no-change.** The 37 changed methods are the 1.21.2 rewrite of model loading (Context dropped from `fromStream`/`fromJsonElement`, `MultiPart` becomes `MultiPart$Definition`, `instantiate()` added, `resolveParents` becomes `resolveDependencies`, 5-arg `bake` becomes 3-arg); Rust implements the 1.21.1 forms throughout (Context-based parsing, variants+multipart definition, parent-chain resolution, missingno fallback; AO and gui_light defaults match the 1.21.1 bytecode). Two out-of-scope gaps queued as defects 100 (`bind.rs` variant-overlap recovery keeps the new variant where vanilla puts the missing model) and 101 (`from_json` rejects empty `variants`/`multipart` where vanilla accepts).
+
+- **168 core — no-change.** The 37 changed methods are registry/tag infrastructure (`HolderLookup$Provider` rework with `listRegistryKeys`/`lookupOrThrow`, `Direction$Axis` `getPositive`/`getNegative`/`getDirections`, `HolderSet` `isBound`, `WritableRegistry` `bindTag`, `Registry$PendingTags` removed in 1.21.2); none of the 37 methods is modelled in the Rust tree (zero references; only three comments compute the values inline and are correct for both versions). Rust `SectionPos` models only new/pack/unpack/relative_to_block and `HolderSet` is a wire enum with no bound-ness.
+
+- **169 audio — no-change.** All 6 changed methods are behaviour-identical refactors (1.21.1 `playDownSound` inlines the body 1.21.2 extracts into `playButtonClickSound`, same `forUI(UI_BUTTON_CLICK, 1.0F)` volume 0.25 pitch 1.0; `SoundBufferLibrary`/`SoundEngine` only change `ExecutorService` to `TracingExecutor` and `getLocation()` to `location()`). Rust `play_button_click` already matches exactly. One out-of-scope gap queued as defect 94 (`forUI` uses the UI source, vanilla 1.21.1 uses MASTER) confirmed in bytecode but left untouched.
+
+- **170 brewing — ported.** 1.21.1 brewing is hardcoded `PotionBrewing.addVanillaMixes` (63 potion mixes + 2 container mixes; no `BrewingRecipe` class, no `recipe/brewing` data files, no `BREWING_FUEL` component, no `RecipePropertySet`); Rust was the 1.21.2 data-driven form and loaded zero recipes, so nothing ever brewed. `Brewing::load` now builds the hardcoded 65-recipe table; fuel is blaze powder only, 20 fuel, brew always 400 ticks; `PotionContents` has no `custom_name` in 1.21.1 and contents-removed potions name `...effect.empty`. Pinning tests added (65-recipe table, fuel behaviour, colours/names). Three out-of-scope gaps queued as defects 103 (`TippedArrowItem.getDefaultInstance` has no Rust counterpart), 104 (`machines.rs` hopper fuel test asserts the 1.21.2 component form) and 105 (brewing parity harnesses need a 1.21.1 oracle variant).
+
+CI record: crate-tests runs 47592624587 on the rebased branch head 83a79962
+(base main 70bd790b, after rank-4 group 1 merged) vs fresh main baseline
+47592626874 on main 70bd790b are failure-identical — both fail exactly one
+job (`crate tests 1.21.1 (linux)`), named failing-test sets identical,
+14 = 14, zero differences either way (10 datafix + datapack + graphics_ui +
+2 packs, all pre-existing). Per-crate passed counts identical except
+horizon-client-render (2062 branch vs 2061 baseline): the one extra branch
+pass is a new brewing pinning test. Defect suite JSON and _summary.txt
+byte-identical (fail 5, not-covered 4, pass 2). The batch's new
+horizon-core position test is not in this job's logs (no horizon-core.log
+artifact); it passed locally (cargo test -p horizon-core position:: 5 passed).
+The new brewing tests live in horizon-client-render, which compiles in both
+runs, and both pass on the branch. No compile error in growth.rs,
+position.rs, brewing.rs or audio.rs in either run. The pre-rebase pair
+(47585554232 vs 47585649693) was also proven-identical 14 = 14.
