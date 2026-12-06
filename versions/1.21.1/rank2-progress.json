@@ -1357,6 +1357,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): EntityPredicate.createContext(ServerPlayer, Entity) builds LootParams from player.serverLevel(), sets THIS_ENTITY = entity arg, ORIGIN = player.position(), param set ADVANCEMENT_ENTITY, then LootContext.Builder(params).create(Optional.empty()) - identical bytecode in both the client and server 1.21.1 jars. The 1.21.2 form is behaviourally identical, only LootContextParam -> ContextKey renames. Rust passes() in native_criteria.rs already matches: builds Entities { this: Some(me), origin: me.position, tool: None, block_pos: None } - exactly createContext(player, player) - and adv::conditions tests the player predicate against ctx.this with ctx.origin. No 1.21.1 overlay exists for this file; the commons form is correct as-is.",
    "module": "crates/horizon-client/src/game/native_criteria.rs",
    "verdict": "no-change"
+  },
+  "281": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): vanilla 1.21.1 SpectralArrow.tick calls super.tick() then, client-side while not in ground, emits one ParticleTypes.INSTANT_EFFECT sparkle at the arrow's position, zero velocity, every tick. 1.21.2 is identical except it reads isInGround() instead of the inGround field. Rust arrow_effect_particles had the right shape but the wrong particle - ParticleType::Effect ('effect') instead of InstantEffect ('instant_effect'), distinct registry entries with distinct sprite sets. New spectral_arrow_effect() helper returns InstantEffect; pinning test a_spectral_arrow_sparkles_instant_effect_not_effect. Test unexecuted in CI - horizon-client game target does not compile (item-50 break).",
+   "module": "crates/horizon-client/src/game/remote_projectiles.rs",
+   "verdict": "ported"
+  },
+  "282": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): DyeItem.interactLivingEntity guards sheep alive, not sheared, colour differs, plays DYE_USE on PLAYERS at 1.0/1.0 both sides, server-only setColor + shrink(1), returns sidedSuccess. Rust matches guard-for-guard (mobs/sheep_dye.rs interact + game/sheep_dye.rs interact_sheep_dye, incl. the creative write-back net effect via Player.interactOn restore). 1.21.2 only returns SUCCESS instead of sidedSuccess - behaviourally identical here, and Rust callers collapse the result to a bool. Existing pinning tests cover the behaviour.",
+   "module": "crates/horizon-client/src/game/sheep_dye.rs",
+   "verdict": "no-change"
+  },
+  "283": {
+   "evidence": "Ported (jar-verified, javap on the 1.21.1/1.21.2 named jars): 1.21.1 SetEnchantmentsFunction.run has a book branch 1.21.2 dropped - after transmuteCopy to enchanted book, stack.set(STORED_ENCHANTMENTS, stack.remove(ENCHANTMENTS)), moving minecraft:enchantments into minecraft:stored_enchantments (replacing any stored ones). Rust matched the 1.21.2 form, so the move was added in the 1.21.1 overlay (merchant.rs): mem::take enchantments into stored_enchantments before levels are computed. Two pinning tests (move+set gives stored sharpness 3 only; move+add gives sharpness 3, not 6). Tests unexecuted in CI - horizon-client game target does not compile (item-50 break).",
+   "module": "crates/horizon-client/src/merchant.rs",
+   "verdict": "ported"
+  },
+  "284": {
+   "evidence": "Ported (jar-verified, javap on the 1.21.1/1.21.2 named jars): TrialSpawnerState.tickAndGetNext calls TrialSpawnerData.reset() (full reset: statistics + tracked mobs + next spawn data) when canSpawnInLevel is false, in both the WAITING_FOR_PLAYERS and ACTIVE branches. 1.21.2 changed both call sites to resetStatistics() (statistics only); Rust matched 1.21.2. Both call sites changed from self.reset_statistics() to self.reset() in the 1.21.1 overlay (trial_spawner.rs); Rust reset() already matches 1.21.1 exactly. Normalised javap diff of the whole class shows only those two call sites differing. No pinning test - the crate does not compile on main (defects 42/50), so a test would be unexecuted in CI.",
+   "module": "crates/horizon-client/src/mobs/trial_spawner.rs",
+   "verdict": "ported"
+  },
+  "285": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1/1.21.2 named jars): PatrolSpawner.spawnPatrolMember checks isValidEmptySpawnBlock, then checkPatrollingMonsterSpawnRules (block light <= 8, not peaceful, MobSpawnType == SPAWNER or valid spawn below), creates a pillager, leader sets patrol leader + findPatrolTarget before setPos, then finalizeSpawn(PATROL) and addFreshEntityWithPassengers. Rust spawn_member + spawn_event_mob match step for step, incl. the before-placement findPatrolTarget from origin and the leader-break tick loop. 1.21.2 differs only by the MobSpawnType -> EntitySpawnReason rename. Covered by the raid parity harness (patrol mode).",
+   "module": "crates/horizon-client/src/patrol.rs",
+   "verdict": "no-change"
   }
  }
 }
