@@ -1080,6 +1080,31 @@
    "evidence": "Ported (jar-verified, javap on both named jars plus md5/atlas evidence): 1.21.1 ArmorTrim innerTexture/outerTexture produce trims/models/armor/<pattern>[_leggings]_<suffix>, suffix from TrimMaterial.overrideArmorMaterials keyed by armor material (legs slot takes the plain file, other slots the _leggings file). New 1.21.1 trims.rs overlay with 1.21.1 texture/palette/override formulas and 3 pinning tests; armor_stands.rs drops the equipment-JSON trim_overrides and the equippable-component gate, material derived from the item id. CODEC/STREAM_CODEC/tooltip and TrimMaterial/TrimPattern codecs are identical in both versions, so the component data layer needed no change.",
    "module": "crates/horizon-client-render/src/trims.rs",
    "verdict": "ported"
+  },
+  "226": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1 named jars): all 22 changed methods across the 14 named block-entity classes are 1.21.2-side renames/refactors with identical 1.21.1 behaviour (DirectionProperty to EnumProperty, StackedContents to StackedItemContents, MobSpawnType to EntitySpawnReason, hurt Z to V, TracingExecutor wrapper, Bee.isNightOrRaining extraction, FuelValues param) or 1.21.2-new classes (CreakingHeartBlockEntity, FuelValues). The furnace fuel-table gap was re-verified for 1.21.1 but is already queued as defect 13. Out-of-scope gap queued as defect 148 (BlockEntityType registry lists 48 ids vs 44 in the 1.21.1 jar).",
+   "module": "widely named: world/level/block/entity",
+   "verdict": "no-change"
+  },
+  "227": {
+   "evidence": "Ported (jar-verified, javap -p/-c on the 1.21.1 and 1.21.2 server jars): Aquifer$NoiseBasedAquifer.computeSubstance — Rust resolve() was the 1.21.2 form; in 1.21.1 shouldScheduleFluidUpdate is (a) s01 >= FLOWING_UPDATE_SIMILARITY in the s01<=0 branch and (b) unconditionally true on the fall-through, while 1.21.2 gates both on FluidStatus value-equality across the closest cells (plus a 4th cell 1.21.1 never tracks). The returned substance is identical in both versions. New 1.21.1 noise_based.rs overlay with pinning test schedule_matches_1_21_1_not_1_21_2. The other 7 classes are no-change (NoiseChunk mechanical renames, FluidStatus record conversion, BelowZeroRetrogen renames, SurfaceRules only getSeaLevel() added, TemperatureHelperCondition seaLevel+17 = 80 already pinned, WorldOptions test-only factory).",
+   "module": "crates/horizon-world/src/worldgen/aquifer/noise_based.rs",
+   "verdict": "ported"
+  },
+  "228": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1 named jars): VaultBlock.useItemOn returns PASS for empty hand / non-active state / missing block entity, CONSUME client-side, SUCCESS after Server.tryInsertKey; tryInsertKey check order, sounds, 14-tick unlock delay, 128-player cap with oldest dropped, and last-element eject/display all match. VaultConfig.DEFAULT and BuiltInLootTables TRIAL_CHAMBERS_REWARD (chests/trial_chambers/reward) match. Out-of-scope gap queued as defect 146 (can_eject_reward omits the lootTable != EMPTY arm).",
+   "module": "crates/horizon-client-render/src/vault.rs",
+   "verdict": "no-change"
+  },
+  "229": {
+   "evidence": "Ported (jar-verified, javap -p/-c on both named jars): Contents::bar() colour is now the constant 0x6666FF (Mth.color(0.4f, 0.4f, 1.0f)); it was 0x7087FF, or 0xFF5454 when full — the 1.21.2 blue-until-full-then-red split. Pinning test the_bar_keeps_1_21_1s_constant_blue added (empty to None, half to (7, 0x6666FF), full to (13, 0x6666FF)). getWeight, tryInsert gate, getMaxAmountToAdd, findStackIndex, removeOne, computeContentWeight, tooltip grid geometry and onDestroyed already match 1.21.1. Correction: the PORT-NOTES item-13 claim that 1.21.1 retains selectedItem/getSelectedItem is wrong against the jar — no select strings in any bundle class; removeOne always takes index 0.",
+   "module": "crates/horizon-items/src/bundle.rs",
+   "verdict": "ported"
+  },
+  "230": {
+   "evidence": "No-change (jar-verified, javap on server-game-named.jar): 1.21.1 has no StructureTemplate.getJigsaws at all — it is a later-version addition. Rust template_jigsaws re-implements the 1.21.1 path (SinglePoolElement.getShuffledJigsawBlocks to filterBlocks to shuffle to sort by selection_priority) and every step matches: palette seed Mth.getSeed, orientation front/top split, joint default, getSettings, place (flag 18), getSize/getBoundingBox/getGroundLevelDelta. Out-of-scope gap queued as defect 147 (feature pool elements: vanilla names it minecraft:bottom, Rust sets name: None, so can_attach treats it as match-any).",
+   "module": "crates/horizon-world/src/worldgen/structure/jigsaw.rs",
+   "verdict": "no-change"
   }
  }
 }
