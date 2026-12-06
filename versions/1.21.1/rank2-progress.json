@@ -1483,5 +1483,31 @@
    "module": "crates/horizon-client-render/src/biome.rs",
    "verdict": "no-change"
  }
+,
+  "306": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1/1.21.2 named jars, method-level diff): TrialSpawnerConfig calculateTargetTotalMobs / calculateTargetSimultaneousMobs / ticksBetweenItemSpawners (160L) byte-identical; only 1.21.2 codec wiring changed (CODEC becomes a Holder RegistryFileCodec, new builder()/Builder class, lenientOptionalFieldOf to optionalFieldOf). Builder defaults match Rust TrialConfig::default() exactly; Rust already has TICKS_BETWEEN_ITEM_SPAWNERS = 160. TrialSpawnerBlockEntity: loadAdditional merge migration removed in 1.21.2, saveAdditional same fields (registry-aware ops only). JukeboxSongPlayer: one instruction, registryOrThrow renamed lookupOrThrow in play(), same semantics. BlockEntity: only saveToItem changed in 1.21.2 (added ItemStack.clearComponents()); 1.21.1 has no clear and Rust models no saveToItem. Out-of-scope gap queued as defect 169 (loadAdditional merges normal_config into ominous_config on load; Rust decodes the slots independently).",
+   "module": "crates/horizon-client-render/src/chunk/block_entity.rs",
+   "verdict": "no-change"
+  },
+  "307": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars): 1.21.1 LlamaDecorLayer is entity-based with a single model baked from LLAMA_DECOR; render() picks textures/entity/llama/decor/<color>.png (or the trader blanket) then calls the decor model's own LlamaModel.setupAnim after copying the parent's properties. The fixture already replays exactly that form via its #decor -> #main mapping and b_anim::llama. 1.21.2's form (render-state, adult/baby models, EquipmentLayerRenderer, Equippable bodyItem) appears nowhere in the fixture. Item 267's single-llama#decor port is confirmed in place in mobs/llama.rs with its pinning test.",
+   "module": "crates/horizon-client/examples/probe/entity_anim_fixture.rs",
+   "verdict": "no-change"
+  },
+  "308": {
+   "evidence": "No-change (jar-verified, javap -p and -p -c on the 1.21.1/1.21.2 named jars): all 8 methods differ only in internal bookkeeping or pixel-format API, zero observable change. AbstractTexture.setFilter: identical GL calls; 1.21.2 drops the blur/mipmap field stores for a defaultBlur field plus getDefaultBlur(). SimpleTexture.load: doLoad byte-identical; 1.21.2 stores isBlur in defaultBlur instead of passing it as a lambda arg. SpriteContents$Ticker.tickAndUpload: frame advance identical; 1.21.2 calls uploadInterpolatedFrame directly instead of via recordRenderCall. OverlayTexture ctor: red texel red/alpha-178 in both; white row (alpha<<24)|0xFFFFFF identical. SpriteContents.isTransparent: same alpha==0 test. Rust already models the 1.21.1 form: overlay.rs pins HURT_TEXEL [255,0,0,0xB2] and the white-alpha gradient. mobs/render.rs untouched (live defect branches touch it; its texture references are comment-only).",
+   "module": "widely named: client/renderer/texture",
+   "verdict": "no-change"
+  },
+  "309": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1/1.21.2 named jars): the 1.21.1 to 1.21.2 delta is structural only - Level.getNearestPlayer/getNearestEntity becomes ServerLevel.*, TargetingConditions$Selector replaces Predicate, and TemptGoal's fixed 10.0 range moves to the new Attributes.TEMPT_RANGE (registered in 1.21.2 as default 10.0; the attribute does not exist in 1.21.1). No constant or logic changed: TemptGoal still 10.0 / visibility-scaled with floor 2 / 36.0 / 5 degrees / calmDown 100 / 6.25; AvoidEntityGoal still 16/7 getPosAway, 49.0 sprint threshold; OfferFlowerGoal still daylight, 1/8000, range 6.0, 400 ticks, look 30/30. Rust already models the 1.21.1 form in each case. Comment-only fix in the 1.21.1 overlay: mobs/goals/tempt.rs cited Attributes.TEMPT_RANGE, which does not exist in 1.21.1; now cites the fixed 10.0. New pinning test a_visible_player_tempts_only_within_ten_blocks in the lib test target; unexecuted in CI - horizon-client-lib does not compile (item-42 break). Out-of-scope gap queued as defect 170 (chat.rs UI attribute registry lists tempt_range, camera_distance, spawn_reinforcements).",
+   "module": "widely named: world/entity/ai/goal",
+   "verdict": "no-change"
+  },
+  "310": {
+   "evidence": "Ported (jar-verified, javap on the 1.21.1/1.21.2 named jars, client and server agree): 1.21.2 drops INSTRUMENT/ARMOR_MATERIAL from BuiltInRegistries and adds CONSUME_EFFECT_TYPE, RECIPE_DISPLAY, SLOT_DISPLAY, RECIPE_BOOK_CATEGORY plus acquireBootstrapRegistrationLookup; none of those registries is modelled by item_model.rs. But the one registry it does model - DATA_COMPONENT_TYPE - changed contents: 1.21.1 has 57 component types, 1.21.2 has 67, while the file held the 26.3 set of 122. It wrongly accepted 65 ids absent in 1.21.1 (e.g. consumable, item_model, use_effects, entity variant components) and rejected 4 real 1.21.1 ids (fire_resistant, hide_additional_tooltip, hide_tooltip, map_color). Fixed in the 1.21.1 overlay: DATA_COMPONENT_TYPES 122 -> 57, exactly the 1.21.1 jar set (verified by diff), sorted as the harness oracle emits it. New pinning test has_component_validates_against_the_1_21_1_component_registry (accepts the four restored ids, rejects four 1.21.2+-only ids); cargo check clean, cargo test -p horizon-assets --lib item_model 19 passed, full crate 53 passed. Out-of-scope gap queued as defect 171 (item_model harness oracle references DataComponents.ITEM_MODEL, which does not exist in 1.21.1, so its javac step fails).",
+   "module": "crates/horizon-assets/src/item_model.rs",
+   "verdict": "ported"
+  }
  }
 }
