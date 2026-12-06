@@ -6,7 +6,7 @@
 //! writes (including its omit-when-empty rules). Nested codec values that Horizon does
 //! not simulate (spawner entity data, vibration listeners, trial spawner configuration,
 //! vault data, sculk cursors, sign and banner components, profiles) are carried as
-//! loaded. The common `BaseContainerBlockEntity` fields (`CustomName`, `lock`) and the
+//! loaded. The common `BaseContainerBlockEntity` fields (`CustomName`, `Lock`) and the
 //! `RandomizableContainer` loot table fields are handled for every container type.
 //!
 //! [`overlay`] merges a block entity Horizon models (and re-encodes from its own,
@@ -131,9 +131,10 @@ impl<'a> Fields<'a> {
             self.put(key, c);
         }
     }
-    /// `LockCode.addToTag`.
+    /// `LockCode.addToTag` (1.21.1: a string tag `Lock`, omitted when the key
+    /// is empty; the 1.21.2+ compound `lock` is not this version's form).
     fn lock(&mut self) {
-        self.keep_compound("lock");
+        self.keep("Lock", |t| matches!(t, Tag::String(s) if !s.0.is_empty()));
     }
     /// `BaseContainerBlockEntity`: the custom name and the lock.
     fn base_container(&mut self) {
@@ -923,6 +924,21 @@ mod tests {
         assert!(out.get("Items").is_none());
         assert!(out.get("LootTableSeed").is_none());
         assert_eq!(out.get("LootTable"), Some(&string("minecraft:chests/x")));
+    }
+
+    /// `LockCode.addToTag` in 1.21.1 writes the key as a string tag `Lock`
+    /// (omitted when empty); the 1.21.2+ compound `lock` is dropped.
+    #[test]
+    fn lock_is_a_string_tag_in_1211() {
+        let out = canon("{id:\"minecraft:chest\",x:1,y:2,z:3,Lock:\"secret\"}");
+        assert_eq!(out.get("Lock"), Some(&string("secret")));
+        assert!(out.get("lock").is_none());
+        let empty = canon("{id:\"minecraft:chest\",x:1,y:2,z:3,Lock:\"\"}");
+        assert!(empty.get("Lock").is_none());
+        let compound =
+            canon("{id:\"minecraft:chest\",x:1,y:2,z:3,lock:{items:[{id:\"minecraft:stone\"}]}}");
+        assert!(compound.get("lock").is_none());
+        assert!(compound.get("Lock").is_none());
     }
 
     #[test]
