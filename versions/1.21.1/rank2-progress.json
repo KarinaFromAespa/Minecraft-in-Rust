@@ -1105,6 +1105,31 @@
    "evidence": "No-change (jar-verified, javap on server-game-named.jar): 1.21.1 has no StructureTemplate.getJigsaws at all — it is a later-version addition. Rust template_jigsaws re-implements the 1.21.1 path (SinglePoolElement.getShuffledJigsawBlocks to filterBlocks to shuffle to sort by selection_priority) and every step matches: palette seed Mth.getSeed, orientation front/top split, joint default, getSettings, place (flag 18), getSize/getBoundingBox/getGroundLevelDelta. Out-of-scope gap queued as defect 147 (feature pool elements: vanilla names it minecraft:bottom, Rust sets name: None, so can_attach treats it as match-any).",
    "module": "crates/horizon-world/src/worldgen/structure/jigsaw.rs",
    "verdict": "no-change"
+  },
+  "231": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1 named jars, 1.21.2 cross-checked): LevelRenderer$1 is a synthetic Direction switch-map for renderFace, moved byte-identical to ShapeRenderer in 1.21.2; ScreenEffectRenderer identical in both jars and covered by screen_effects.rs; SectionOcclusionGraph$Node/GraphState/GraphEvents only visibility/ctor changes; Sheets' 1.21.1-only translucentCullBlockSheet is entityTranslucentCull and Rust always culls back faces; CloudRenderer/LevelEventHandler/SkyRenderer are absent in 1.21.1 — cloud constants (height 192.0f + 0.33f = 192.33, drift 0.03, cell 12, thickness 4, shades 0.7/0.8/0.9/1.0), levelEvent's 80 case ids in the same order, and sky constants (sun 30, moon 20, quads ±100, disc 512/16, fan 120/40, stars seed 10842, 1500) all match Rust.",
+   "module": "widely named: client/renderer",
+   "verdict": "no-change"
+  },
+  "232": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1 named jars): ReloadableServerResources' 1.21.2 rework (postponedTags, updateStaticRegistryTags, new ctor/loadResources signatures) has no Rust analogue — tags load as data in build_world_tables; ReloadableServerRegistries$Holder's Frozen-to-HolderLookup$Provider change has no Rust analogue and predicate_graph.rs already follows the 1.21.1 apply form; Bootstrap differs only in checkGameruleTranslations (static visitGameRuleTypes vs instance call) and constant-pool renumbering, with no Rust bootstrap/translation-check code; PlayerAdvancements' lambda$award$2 differs only by level() vs serverLevel() before reading RULE_ANNOUNCE_ADVANCEMENTS, behaviourally identical, and Rust's award() already reads the same rule.",
+   "module": "widely named: server",
+   "verdict": "no-change"
+  },
+  "233": {
+   "evidence": "No-change (jar-verified, javap on the 1.21.1 client-named.jar): AnimationState start/startIfStopped/animateWhen/stop/isStarted match Rust's started: Option<f32>; fastForward matches (only vanilla caller is Armadillo at speed 1.0; Rust fast_forward adds ticks*50 ms; durations ROLLING 10, SCARED 50, UNROLLING 30 jar-verified); getAccumulatedTime matches via millis(age) (Sniffer 1700–6000 ms window, Warden <4500 ms); updateTime has no Rust equivalent but is unobservable in 1.21.1 — its sole caller HierarchicalModel.animate always passes speed 1.0, so accumulated time equals floor(age*50) − start*50, which millis() reproduces within <1 ms of flooring. Rust follows the 1.21.2 form (no updateTime/accumulated; 1.21.2's copyFrom correctly absent) but the difference is unobservable.",
+   "module": "crates/horizon-client/src/mobs/keyframes.rs",
+   "verdict": "no-change"
+  },
+  "234": {
+   "evidence": "Ported (jar-verified, javap -p/-c on the 1.21.1 server-game-named.jar): Rabbit.setLandingDelay is 1 tick at speed ≥ 2.2, not 3 (26.x form); Rabbit.jumpFromGround pushes flat Vec3(0,0,1), not baby 0.5 / adult 1.5 up (26.1 form); RaidGardenGoal.isValidTarget checks farmland directly — the overlay used #supports_crops, a tag that does not exist in 1.21.1, so rabbits could never find a raid target. All three fixed in the 1.21.1 overlay rabbit.rs (the 1.21.2 overlay already had the correct 1.21.1 form for all three). Two test asserts updated, test renamed jump_impulse_scales_strength_and_terrain_boost, new pinning test garden_raids_need_farmland_under_ripe_carrots. Other Rabbit/RaidGardenGoal methods match (registerGoals speeds, getJumpPower, customServerAiStep incl. EVIL branch and moreCarrotTicks decay, startJumping duration 10, attributes 3.0/0.3/3.0, variant selection 80/50/90, save/load, sounds, handleEntityEvent(1), RaidGarden canUse/tick). Out-of-scope gap queued as defect 149 (baby rabbit dimensions are the 26.1 Abs override, not 1.21.1's half-adult box).",
+   "module": "crates/horizon-client/src/mobs/rabbit.rs",
+   "verdict": "ported"
+  },
+  "235": {
+   "evidence": "No-change (jar-verified, javap -c -p on the 1.21.1 named jars): VexModel setupAnim matches on every constant (head yRot/xRot * DEG_TO_RAD, bob = cos(age*5.5*DEG)*0.1, arms zRot ±(PI/5 + bob), charging body xRot 0 vs PI/20, wings 1.0995574 + cos(age*45.836624*DEG)*DEG*16.2, xRot/zRot ±0.47123888); setArmsCharging matches (empty arms xRot -1.2217305, yRot ±PI/12, zRot ∓0.47123888; held-item arm xRot 3.6651914); VexChargeAttackGoal tick matches (intersect → doHurtTarget + charging off; else dist < 9.0 → re-aim at eye pos speed 1.0) and canUse/canContinue/start/stop match. 1.21.2 differs only by the render-state refactor (same constants) and the doHurtTarget(ServerLevel, Entity) signature; Rust already follows the 1.21.1 form.",
+   "module": "crates/horizon-client/src/mobs/vex.rs",
+   "verdict": "no-change"
   }
  }
 }

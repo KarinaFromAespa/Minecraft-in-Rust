@@ -53,10 +53,12 @@ pub fn register(m: &mut Mob) {
     m.extra.ints[IDLE_TIMEOUT] = m.random.next_int_bound(40).unwrap_or(0) + 180;
 }
 
-/// `Rabbit.RaidGardenGoal.isValidTarget`: farmland-like ground (`#supports_crops`) under a
-/// carrot crop at its maximum age, while the rabbit wants more food and has not found one.
+/// `Rabbit.RaidGardenGoal.isValidTarget`: farmland under a carrot crop at its
+/// maximum age, while the rabbit wants more food and has not found one.
+/// 1.21.1 checks farmland directly; there is no `supports_crops` tag in
+/// 1.21.1's data (the tag is a later form).
 fn raid_target(w: &MobWorld, p: [i32; 3], wants_to_raid: bool, can_raid: bool) -> bool {
-    w.has_tag("minecraft:supports_crops", w.block_name(p[0], p[1], p[2]))
+    w.block_name(p[0], p[1], p[2]) == "minecraft:farmland"
         && wants_to_raid
         && !can_raid
         && w.block_name(p[0], p[1] + 1, p[2]) == "minecraft:carrots"
@@ -312,7 +314,9 @@ pub fn server_ai_step(m: &mut Mob, target: Option<Vec3>) {
     if m.on_ground {
         if !m.extra.flag {
             m.ai.jumping = false;
-            m.extra.ints[MOVE_DELAY] = if m.ai.mov.speed_modifier < 2.2 { 10 } else { 3 };
+            // `Rabbit.setLandingDelay`: 10 ticks at a slow speed, 1 at 2.2
+            // or faster (3 in 26.1).
+            m.extra.ints[MOVE_DELAY] = if m.ai.mov.speed_modifier < 2.2 { 10 } else { 1 };
         }
         // A killer bunny within 4 blocks of its target faces it and hops at it.
         if m.extra.variant == EVIL
@@ -426,10 +430,10 @@ fn apply_jump(m: &mut Mob, power: f32) {
     if m.ai.mov.speed_modifier > 0.0
         && m.velocity.x * m.velocity.x + m.velocity.z * m.velocity.z < 0.01
     {
-        m.move_relative(
-            0.1,
-            Vec3::new(0.0, if m.is_baby() { 0.5 } else { 1.5 }, 1.0),
-        );
+        // `Rabbit.jumpFromGround`: the forward push is flat in 1.21.1 — the
+        // whole 0.1 goes forward, none of it up (26.1 pushes up 0.5 for a
+        // baby, 1.5 for an adult).
+        m.move_relative(0.1, Vec3::new(0.0, 0.0, 1.0));
     }
     hop_event(m);
     m.outbox.push(MobEvent::RabbitHop {
@@ -561,6 +565,63 @@ mod tests {
     }
 
     #[test]
+    fn garden_raids_need_farmland_under_ripe_carrots() {
+        // `Rabbit.RaidGardenGoal.isValidTarget`: farmland under a carrot crop
+        // at its maximum age, while the rabbit wants more food and has not
+        // found one. 1.21.1 checks farmland directly — dirt under ripe
+        // carrots, and farmland under unripe ones, are not targets.
+        let ran = crate::mobs::world::with_built_test_world_rules(
+            &[],
+            true,
+            true,
+            |world, registry| {
+                use std::sync::Arc;
+                for cx in -3..3 {
+                    for cz in -3..3 {
+                        world
+                            .chunks
+                            .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                    }
+                }
+                let farmland = registry.default_state("minecraft:farmland").unwrap();
+                let dirt = registry.default_state("minecraft:dirt").unwrap();
+                let carrots = registry.default_state("minecraft:carrots").unwrap();
+                let mut ripe = registry.state(carrots).unwrap().clone();
+                ripe.properties.insert("age".into(), "7".into());
+                let ripe = registry.id(&ripe).unwrap();
+                let mut young = registry.state(carrots).unwrap().clone();
+                young.properties.insert("age".into(), "6".into());
+                let young = registry.id(&young).unwrap();
+                world.set(0, 63, 0, farmland).unwrap();
+                world.set(0, 64, 0, ripe).unwrap();
+                world.set(2, 63, 0, dirt).unwrap();
+                world.set(2, 64, 0, ripe).unwrap();
+                world.set(4, 63, 0, farmland).unwrap();
+                world.set(4, 64, 0, young).unwrap();
+            },
+            |w, _| {
+                assert!(
+                    raid_target(w, [0, 63, 0], true, false),
+                    "farmland + ripe carrots"
+                );
+                assert!(
+                    !raid_target(w, [2, 63, 0], true, false),
+                    "dirt + ripe carrots"
+                );
+                assert!(
+                    !raid_target(w, [4, 63, 0], true, false),
+                    "farmland + unripe carrots"
+                );
+                assert!(!raid_target(w, [0, 63, 0], false, false), "not hungry");
+                assert!(!raid_target(w, [0, 63, 0], true, true), "already found one");
+            },
+        );
+        if !ran {
+            return;
+        }
+    }
+
+    #[test]
     fn love_ticks_survive_a_save() {
         // Animal.addAdditionalSaveData / readAdditionalSaveData: "InLove" (#1396).
         let mut m = rabbit();
@@ -617,12 +678,14 @@ mod tests {
         m.on_ground = true;
         m.ai.mov.set_wanted(0.0, 0.0, 5.0, 2.2);
         server_ai_step(&mut m, None);
-        assert_eq!(m.extra.ints[MOVE_DELAY], 3);
+        // `Rabbit.setLandingDelay`: 1 tick at 2.2 or faster (this version's
+        // named jar; 3 in 26.1).
+        assert_eq!(m.extra.ints[MOVE_DELAY], 1);
         m.ai.jump = true;
         m.jump_control_tick();
         assert!(m.ai.jumping);
         assert!(!m.ai.jump);
-        assert_eq!(m.extra.ints[MOVE_DELAY], 3);
+        assert_eq!(m.extra.ints[MOVE_DELAY], 1);
         m.jump_control_tick();
         assert!(m.ai.jumping);
     }
@@ -692,7 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn jump_impulse_scales_strength_terrain_boost_and_baby_kick() {
+    fn jump_impulse_scales_strength_and_terrain_boost() {
         let mut m = rabbit();
         m.ai.mov.speed_modifier = 0.6;
         near(f64::from(jump_power(&m, 1.0)), 0.2);
@@ -704,13 +767,15 @@ mod tests {
         m.extra.effects.push(("minecraft:jump_boost", 100, 1));
         near(f64::from(jump_power(&m, 0.5)), 0.7);
         apply_jump(&mut m, 0.2);
-        near(m.velocity.z, 0.1 / 3.25_f64.sqrt());
-        near(m.velocity.y, 0.2 + 0.15 / 3.25_f64.sqrt());
+        // The forward push is flat in 1.21.1: the whole 0.1 goes forward,
+        // none of it up (26.1 pushed up 1.5 for an adult, 0.5 for a baby).
+        near(m.velocity.z, 0.1);
+        near(m.velocity.y, 0.2);
         m.extra.age = -100;
         m.velocity = Vec3::ZERO;
         apply_jump(&mut m, 0.2);
-        near(m.velocity.z, 0.1 / 1.25_f64.sqrt());
-        near(m.velocity.y, 0.2 + 0.05 / 1.25_f64.sqrt());
+        near(m.velocity.z, 0.1);
+        near(m.velocity.y, 0.2);
         assert_eq!(m.extra.ints[CLIENT_JUMP_DURATION], 10);
     }
 
