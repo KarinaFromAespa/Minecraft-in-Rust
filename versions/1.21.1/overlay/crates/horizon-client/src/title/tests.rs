@@ -1400,6 +1400,36 @@ fn create_world_tabs_follow_vanilla_and_their_choices_reach_the_action() {
     assert!(!dir.exists());
 }
 
+/// 1.21.1's GameTab labels the Allow Commands toggle with the `.new` key
+/// ("Allow Commands"); 1.21.2 reverted to `selectWorld.allowCommands`
+/// ("Allow Cheats").
+struct CreateWorldStrings;
+impl crate::lang::ResourceSource for CreateWorldStrings {
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        (path == "assets/minecraft/lang/en_us.json").then(|| {
+            br#"{
+                "options.generic_value": "%s: %s",
+                "options.on": "On",
+                "selectWorld.allowCommands.new": "Allow Commands"
+            }"#
+            .to_vec()
+        })
+    }
+}
+
+#[test]
+fn create_world_game_tab_labels_allow_commands_with_the_new_key() {
+    let options = create_world::WorldOptions::default();
+    let english = crate::lang::Language::load(&[&CreateWorldStrings], "en_us");
+    let (buttons, _) =
+        crate::lang::scoped(english, || create_world::buttons(480.0, 262.0, true, &options));
+    let allow = buttons
+        .iter()
+        .find(|b| b.id == 24)
+        .expect("the Allow Commands button");
+    assert_eq!(allow.label, "Allow Commands: On");
+}
+
 #[test]
 fn ctrl_digits_and_ctrl_tab_switch_the_create_world_tabs() {
     use winit::keyboard::KeyCode;

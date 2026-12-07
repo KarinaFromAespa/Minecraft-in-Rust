@@ -1785,6 +1785,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): FurnaceRecipeBookComponent and SlotSelectTime are absent from 1.21.1 and new in 1.21.2 — the report's removed label is inverted. 1.21.1 counterparts verified in-jar: AbstractFurnaceRecipeBookComponent (+ Smelting/Blasting/Smoking) with setupGhostRecipe (result→slot 2, fuel→slot 1 iff empty, ingredients→slots 0–1; getFuelItems() = AbstractFurnaceBlockEntity.getFuel().keySet()), and GhostRecipe$GhostIngredient.getItem() = items[floor(time/30) % len] — exactly the 1.21.2 SlotSelectTime.currentIndex() formula. The Rust 1.21.1 overlay already models all of it: recipe_book.rs ghost() (Result/Input/Fuel iff fuel_empty), game/recipe_book.rs fill_ghost() (slots 302/300/301), is_book_slot() (300..303 end ghost), swap_index() = (time/30).floor(), filter names smeltable/blastable/smokable, and recipe_book_screen.rs documents index as slotSelectTime.currentIndex(). The furnace ghost fuel list being always empty for vanilla data is already queued as defect 13 (fuel-table data gap) — not re-queued.",
    "module": "widely named: client/gui/screens/recipebook",
    "verdict": "no-change"
+  },
+  "366": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): CreateWorldScreen$GameTab static init loads \"selectWorld.allowCommands.new\" (\"Allow Commands\") in 1.21.1 vs \"selectWorld.allowCommands\" (\"Allow Cheats\") in 1.21.2; the 1.21.1 overlay title/create_world.rs now labels the Game tab button id 24 with the .new key, plus pinning test create_world_game_tab_labels_allow_commands_with_the_new_key (unexecuted in CI \u2014 horizon-client-lib does not compile, item-42 break, so the horizon-client test target never built). WorldSelectionList$WorldListEntry no-change: render() differs only by the 1.21.2 GuiGraphics blit API (RenderType function vs enableBlend + old blit), same sprites and coordinates; Rust draws the icon via Title::icon with blending inherent, and the icon cache holds decoded PNG bytes with no per-entry closeable texture, so the dropped AutoCloseable declaration is inert. save.rs untouched per constraint (defect item 50's branch).",
+   "module": "widely named: client/gui/screens/worldselection",
+   "verdict": "ported"
+  },
+  "367": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): BeaconRenderer.renderBeaconBeam differs only by the glow-colour call FastColor$ARGB32.color -> ARGB.color, both byte-identical ((alpha<<24)|(rgb & 0xFFFFFF)); FastColor deleted in 1.21.2, pure rename. SkullBlockRenderer.render differs only by WallSkullBlock.FACING declared type DirectionProperty -> EnumProperty<Direction>; the getValue call and all logic byte-identical. Rust has no FastColor or DirectionProperty anywhere; beacon_beam packs alpha inline via its abgr closure, skull wall facing comes from the string block-state property prop(\"facing\").",
+   "module": "widely named: client/renderer/blockentity",
+   "verdict": "no-change"
+  },
+  "368": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): SoundEngineExecutor.wrapRunnable body identical (identity, aload_1; areturn); only visibility protected -> public, because 1.21.2's BlockableEventLoop no longer declares wrapRunnable. No wrap_runnable anywhere in Rust; the executor runs channel tasks immediately. SoundManager.prepare differs only by profiler instrumentation (1.21.1 startTick/push/pop/endTick vs 1.21.2 ProfilerFiller.zone try-with-resources); all other logic identical. The Rust sound path has no profiler calls at all, so there is no 1.21.2-form code to revert.",
+   "module": "widely named: client/sounds",
+   "verdict": "no-change"
+  },
+  "369": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars, constant-pool-normalised): BufferBuilder differs only in private putRgba, FastColor$ABGR32.fromArgb32 -> ARGB.toABGR, both callees byte-identical (R/B swap); FastColor no longer exists in 1.21.2. PoseStack gains only translate(Vec3), delegating to the unchanged translate(DDD); its two 1.21.2 callers pass the same values. Rust has no BufferBuilder/PoseStack; ABGR conversion already lives in helpers like hud_layout::abgr (pinned by an existing test), and both translate spellings already exist (camera.rs translate(x, y, z), native_block_entity_draw.rs translate(by: [f32; 3])).",
+   "module": "widely named: com/mojang/blaze3d/vertex",
+   "verdict": "no-change"
+  },
+  "370": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): DamageTypes differs only by two additions in bootstrap/<clinit> \u2014 ENDER_PEARL (DamageType(\"fall\", 0.0f, HURT)) and MACE_SMASH (DamageType(\"mace_smash\", 0.1f, HURT)); all 47 shared registrations identical; data JSONs 47 vs 49 (only ender_pearl.json/mace_smash.json added). Both types are new in 1.21.2, not removed from 1.21.1 \u2014 the report's direction is inverted. Rust is already the 1.21.1 form: the registry is per-version prepared data (damage-catalog.json generated from the version's own jar, nothing committed), ender-pearl landing already hurts with \"minecraft:fall\", mace smash already maps to \"minecraft:player_attack\". /damage accepting the mace_smash/ender_pearl names is already queued as defect 172 \u2014 not re-queued.",
+   "module": "widely named: world/damagesource",
+   "verdict": "no-change"
   }
  }
 }
