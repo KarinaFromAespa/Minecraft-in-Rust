@@ -126,7 +126,12 @@ fn recipe(d: &mut Dispatcher, root: usize) {
     for (word, id) in [("give", "recipe.give"), ("take", "recipe.take")] {
         let w = d.literal(recipe, word);
         let t = d.argument(w, "targets", PLAYERS);
-        let r = d.argument(t, "recipe", ArgType::ResKey("minecraft:recipe"));
+        // 1.21.1 takes the recipe as a plain resource location, suggested
+        // from every id the recipe manager knows (ALL_RECIPES); the
+        // `ResourceKeyArgument` form is 1.21.2, and the shared `ResKey`
+        // branch would filter suggestions to learnable recipes, dropping
+        // special ones vanilla 1.21.1 suggests.
+        let r = d.argument(t, "recipe", ArgType::Id("recipes"));
         d.executes(r, id);
         let all = d.literal(t, "*");
         d.executes(all, id);

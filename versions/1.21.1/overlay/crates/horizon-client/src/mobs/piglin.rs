@@ -173,11 +173,16 @@ impl Memories {
         }
     }
 }
+/// `Sensor.TARGETING_RANGE` in 1.21.1: the range of every static
+/// `TargetingConditions` (`isEntityTargetable`, `isEntityAttackable`).
+/// 1.21.2 replaces it with the ticking entity's follow range
+/// (`Sensor.updateTargetingConditionRanges`).
+const TARGETING_RANGE: f64 = 16.0;
 /// `Sensor.isEntityTargetable`: `TargetingConditions.forNonCombat()` within
-/// the follow range and in sight, which a `NearestVisibleLivingEntities`
-/// applies to every entity it lists.
+/// the fixed targeting range (16.0) and in sight, which a
+/// `NearestVisibleLivingEntities` applies to every entity it lists.
 fn visible(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     match who {
         Who::Player => {
             let Some(p) = &w.player else { return false };
@@ -776,9 +781,9 @@ fn much_further_than_target(m: &Mob, w: &MobWorld, other: Vec3) -> bool {
 }
 /// `Sensor.isEntityAttackable`, or `isEntityAttackableIgnoringLineOfSight`
 /// without `check_sight`: `TargetingConditions.forCombat()` within the
-/// follow range.
+/// fixed targeting range (16.0) in 1.21.1; 1.21.2 uses the follow range.
 fn attackable(m: &mut Mob, w: &MobWorld, who: Who, check_sight: bool) -> bool {
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     match who {
         Who::Player => m.can_target_player(w, range, check_sight),
         Who::Mob(id) => {
@@ -2719,5 +2724,62 @@ mod brute_home_tests {
         piglin.extra.off_hand = Some("minecraft:shield".into());
         stop_admiring(&mut piglin);
         assert_eq!(piglin.extra.off_hand.as_deref(), Some("minecraft:shield"));
+    }
+}
+
+#[cfg(test)]
+mod sensor_range_tests {
+    use super::*;
+    use crate::mobs::sensor_scan_tests::kind;
+    use crate::mobs::world::{test_player, with_test_world};
+    use std::sync::Arc;
+
+    /// A piglin whose follow range has been boosted past 16 (as the
+    /// `random_spawn_bonus` does at spawn: up to 16 * 1.115).
+    fn piglin(at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:piglin".into();
+        k.species = Species::Piglin;
+        let mut m = Mob::new(1, kind, at, 0.0);
+        m.attrs.follow_range = 24.0;
+        m
+    }
+
+    fn golem(id: u32, at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:iron_golem".into();
+        k.species = Species::IronGolem;
+        Mob::new(id, kind, at, 0.0)
+    }
+
+    /// `Sensor.isEntityTargetable` / `isEntityAttackable` in 1.21.1 use the
+    /// fixed targeting range (16.0), not the follow range: a golem 20 blocks
+    /// out is inside the boosted follow range but is neither visible nor
+    /// attackable, while one 10 blocks out is both.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_sensor_range_is_sixteen_not_the_follow_range() {
+        let near = golem(2, Vec3::new(10.5, 64.0, 0.5)).seen(None);
+        let far = golem(3, Vec3::new(20.5, 64.0, 0.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            let mut m = piglin(Vec3::new(0.5, 64.0, 0.5));
+            assert!(visible(&mut m, w, Who::Mob(2)));
+            assert!(attackable(&mut m, w, Who::Mob(2), true));
+            assert!(!visible(&mut m, w, Who::Mob(3)));
+            assert!(!attackable(&mut m, w, Who::Mob(3), true));
+            let far_player = MobWorld {
+                player: Some(test_player(Vec3::new(20.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            assert!(!visible(&mut m, &far_player, Who::Player));
+            let near_player = MobWorld {
+                player: Some(test_player(Vec3::new(10.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            assert!(visible(&mut m, &near_player, Who::Player));
+        });
+        assert!(ran, "prepared resources must be present");
     }
 }

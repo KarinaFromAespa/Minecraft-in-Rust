@@ -59,10 +59,13 @@ impl Timed {
         now > self.end
     }
 }
-/// `NearestLivingEntitySensor`'s scan: the living entities (the player
-/// among them) whose boxes meet the follow range around `m`, nearest first.
+/// `NearestLivingEntitySensor`'s scan in 1.21.1: the living entities (the
+/// player among them) whose boxes meet the sensor's fixed 16-block radius
+/// around `m`, nearest first (`radiusXZ`/`radiusY` are 16; 1.21.2 inflates
+/// by the follow range instead, which would scan 48 for a villager and
+/// 16–17.8 for anything else once the spawn bonus lands).
 pub fn living_near(m: &Mob, w: &MobWorld) -> Vec<Who> {
-    living_near_radius(m, w, m.attrs.follow_range)
+    living_near_radius(m, w, 16.0)
 }
 /// The same scan with an explicit radius: 1.21.1's
 /// `NearestLivingEntitySensor` inflates by `radiusXZ`/`radiusY` (16, or 24

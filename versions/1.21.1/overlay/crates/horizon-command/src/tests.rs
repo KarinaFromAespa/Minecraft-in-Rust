@@ -242,6 +242,34 @@ fn advancement_suggests_from_the_loaded_advancement_tree() {
 }
 
 #[test]
+fn recipe_suggests_all_known_recipe_ids_including_special_ones() {
+    // 1.21.1's `/recipe` argument is a plain resource location with the
+    // ALL_RECIPES provider: `ClientSuggestionProvider.getRecipeNames`
+    // returns every id the recipe manager knows, special recipes included
+    // (the server syncs them all via `ClientboundUpdateRecipesPacket`).
+    // The 1.21.2 form (`ResourceKeyArgument`) suggests the registry instead,
+    // and the shared `ResKey` branch filters to learnable recipes — both
+    // would drop the special one here.
+    let mut reg = reg();
+    reg.recipes = vec![
+        "minecraft:crafting_special_armordye".into(),
+        "minecraft:oak_planks".into(),
+    ];
+    reg.learnable_recipes = vec!["minecraft:oak_planks".into()];
+    let d = vanilla::dispatcher();
+    let input = "recipe give @s minecraft:crafting_special_";
+    let parse = d.parse(input, &reg);
+    let found: Vec<String> = d
+        .suggestions(&parse, input.len(), &reg)
+        .1
+        .into_iter()
+        .map(|s| s.text)
+        .collect();
+    assert!(found.contains(&"minecraft:crafting_special_armordye".to_owned()));
+    assert!(!found.contains(&"minecraft:oak_planks".to_owned()));
+}
+
+#[test]
 fn vanilla_error_messages() {
     let e = run("foo").unwrap_err();
     assert_eq!(e.message.plain(), "command.unknown.command");
