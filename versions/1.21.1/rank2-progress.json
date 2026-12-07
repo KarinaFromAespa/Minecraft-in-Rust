@@ -1936,5 +1936,31 @@
    "module": "crates/horizon-world/src/worldgen/decoration_order.rs",
    "verdict": "no-change"
   }
+,
+  "396": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.1 has no ToastManager - the class is ToastComponent, and its render() returns before any update while hideGui is set, so toasts freeze under F1; 1.21.2 splits update() into Minecraft.runTick so toasts keep timing out while hidden. The 1.21.1 tree implemented the 1.21.2 form, so the 1.21.1 overlay now freezes all toast updates while hidden: early return in draw_toasts (advancements.rs), draw_tutorial_toasts (tutorial.rs, after hint creation/enqueue), draw_pack_toasts (server_packs.rs, after enqueue), draw_music_toast (music.rs, gate toast.update), draw_toast narrator helper (narrator.rs), and game.rs now passes self.ui.hide_gui instead of hardcoded false on the DebugOptions/title/remote-overlay branches. Pinning test a_hidden_gui_freezes_the_toasts in game/mod_toast_tests.rs (ignored, needs prepared resources; unexecuted in CI - horizon-client game target does not compile, item-50 break). Slide math identical between versions, unchanged. Out-of-scope gap queued as defect 194 (title screen's own SystemToast keeps updating under hideGui).",
+   "module": "crates/horizon-client/src/game/advancements.rs",
+   "verdict": "ported"
+  },
+  "397": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.1 has no EndCrystalModel class at all - the 'removed' method setupAnim exists only in the 1.21.2+ model; 1.21.1 renders the crystal inline in EndCrystalRenderer with flat glass/cube/base parts, and the 1.21.1 overlay end_crystal.rs already implements exactly that, with pinning tests. Box geometry identical across versions. Already ported in batch 31 item 163.",
+   "module": "crates/horizon-client/src/end_crystal.rs",
+   "verdict": "no-change"
+  },
+  "398": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.1 AmbientOcclusionFace.calculate stores the four partial-shape brightness values unclamped; 1.21.2 wraps each in Math.clamp(v, 0, 1). Removed .clamp(0.0, 1.0) from the partial-shape brightness in the 1.21.1 overlay lighting.rs. The getLightBlock(BlockGetter, BlockPos) -> no-arg getLightBlock() delta is a pure caching refactor with identical values (only overrides LeavesBlock const 1, TintedGlassBlock max light 15) - no port needed. New pinning test partial_brightness_is_not_clamped_to_one; cargo test -p horizon-client-render --lib mesher::lighting 10 passed locally.",
+   "module": "crates/horizon-client-render/src/mesher/lighting.rs",
+   "verdict": "ported"
+  },
+  "399": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): com/mojang/realmsclient/client/worldupload/ does not exist at all in the 1.21.1 client jar - RealmsCreateWorldFlow is new in 1.21.2 (createWorld + createTemporaryWorldFolder); the report's removed=true is inverted. 1.21.1's equivalent flow is the older ResettingGeneratedWorldTask, and a faithful port would need save.rs changes, which are owned by defect item 50's branch. Realms is deferred programme-wide.",
+   "module": "crates/horizon-client/src/realms.rs",
+   "verdict": "no-change"
+  },
+  "400": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): javap -p -c of BlockStateParser is byte-identical between 1.21.1 and 1.21.2 after normalising constant-pool indices. The only raw-diff delta is the referenced Property.getPossibleValues() signature - Collection in 1.21.1, List in 1.21.2 - a change in Property, not the parser; concrete impls return the same values in the same order. Rust block.rs already models property values as Vec<String>, so no Collection/List distinction exists.",
+   "module": "crates/horizon-command/src/block.rs",
+   "verdict": "no-change"
+  }
  }
 }

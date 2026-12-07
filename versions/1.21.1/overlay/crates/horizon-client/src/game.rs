@@ -5940,10 +5940,10 @@ impl Game<'_> {
             // DebugOptionsScreen replaces the title; no level HUD is behind it.
             self.draw_debug_options(&mut batch);
             self.fire_screen_render_post(&mut batch);
-            self.draw_toasts(&mut batch, false);
-            self.draw_tutorial_toasts(&mut batch, false);
-            self.draw_pack_toasts(&mut batch, false);
-            self.draw_music_toast(&mut batch, false);
+            self.draw_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_tutorial_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_pack_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_music_toast(&mut batch, self.ui.hide_gui);
             return batch;
         }
         if self.title.is_some() {
@@ -5964,10 +5964,10 @@ impl Game<'_> {
             // over them here (a pack browser over Create New World, say), and the
             // toasts still come after, as over any screen.
             self.fire_title_screen_render_post(&mut batch);
-            self.draw_toasts(&mut batch, false);
-            self.draw_tutorial_toasts(&mut batch, false);
-            self.draw_pack_toasts(&mut batch, false);
-            self.draw_music_toast(&mut batch, false);
+            self.draw_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_tutorial_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_pack_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_music_toast(&mut batch, self.ui.hide_gui);
             return batch;
         }
         let atlas_ptr: *const HudAtlas = &self.gui.atlas;
@@ -5975,8 +5975,8 @@ impl Game<'_> {
         // The ToastManager draws over every screen: a server's packs
         // download while the connection screen shows.
         if self.remote_overlay(&mut batch) {
-            self.draw_pack_toasts(&mut batch, false);
-            self.draw_music_toast(&mut batch, false);
+            self.draw_pack_toasts(&mut batch, self.ui.hide_gui);
+            self.draw_music_toast(&mut batch, self.ui.hide_gui);
             return batch;
         }
         // Hud.extractRenderState: F1 (keyToggleGui) hides camera overlays, the
@@ -6314,7 +6314,7 @@ impl Game<'_> {
         // after this point and so over what a mod drew.
         self.fire_screen_render_post(&mut batch);
         self.draw_saving_indicator(&mut batch);
-        // ToastManager.extractRenderState: F1 hides the toasts too.
+        // ToastComponent.render: F1 hides the toasts and freezes them too.
         self.draw_toasts(&mut batch, !show_hud);
         self.draw_tutorial_toasts(&mut batch, !show_hud);
         self.draw_pack_toasts(&mut batch, !show_hud);

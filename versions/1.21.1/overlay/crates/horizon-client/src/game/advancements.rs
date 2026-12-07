@@ -2176,9 +2176,14 @@ impl Game<'_> {
     /// `ToastComponent.SLOT_COUNT`.
     pub(super) const TOAST_SLOTS: usize = 5;
     /// `ToastComponent.render` for the `AdvancementToast`s and
-    /// `RecipeToast`s: up to five stack in 32-pixel slots, the rest queue. `hidden` (F1)
-    /// keeps them timing out without drawing them.
+    /// `RecipeToast`s: up to five stack in 32-pixel slots, the rest queue.
+    /// While the GUI is hidden (F1) they freeze: no update, no expiry, no
+    /// queue drain, nothing drawn (`ToastComponent.render` returns before
+    /// any of it when `hideGui` is set).
     pub(super) fn draw_toasts(&mut self, batch: &mut HudBatch, hidden: bool) {
+        if hidden {
+            return;
+        }
         let multiplier = f64::from(self.settings.notification_display_time);
         let mut sound_played = false;
         let mut i = 0;
