@@ -7727,6 +7727,8 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **355 goat — ported.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). The world-border clause of `GoatAi` `RAM_TARGET_CONDITIONS` was missing from the 1.21.1 tree — the 1.21.1 overlay `goat.rs` shadowed the 1.21.4 overlay's `within_border` port. Added `within_border()` (`WorldBorder.isWithinBounds`, max corner nudged in by 1e-5) to `nearest_target` (player + mob branches) and to `rammed()`, which vanilla `RamTarget.tick` re-tests on contact, plus pinning test `a_ram_target_outside_the_border_is_not_one`. The horn-break delta was already 1.21.1-form (item 631); the 1.21.2 mobGriefing/armor-stand gate was explicitly not ported (no such clause in 1.21.1).
 
+CI record: crate-tests run 47757008072 on the branch head 149ec33f vs fresh main baseline 47757123634 on 67f70465, proven-identical 14 = 14, 0 new, 0 fixed, passed 3189 = 3189. _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-69 file). The new item-355 pinning test is unexecuted in CI (horizon-client-lib does not compile, item-42 break); items 351–354 add no test.
+
 ## Rank 2, batch 68: items 346–350 (5 of 407)
 
 - **346 structures — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). All 3 changed `StructureManager` methods differ only by Mojang renames of called APIs (`getMinSection()` to `getMinSectionY()`, `registryOrThrow` to `lookupOrThrow`, `Registry.getHolder(int)` to `Registry.get(int)`); signatures identical, bytecode diff is exactly those 3 lines, and the renamed callees have identical bodies. No behaviour delta, and none of the 3 methods is named in Horizon.
