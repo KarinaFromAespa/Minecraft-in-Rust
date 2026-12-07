@@ -1684,6 +1684,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): FurnaceMenu's 2 changed methods are both constructors with identical signatures; the only bytecode difference is 1.21.2 passing an extra RecipePropertySet.FURNACE_INPUT key to the AbstractFurnaceMenu super-constructor (the 1.21.2 RecipePropertySet system; 1.21.2 gains an acceptedInputs field). The Rust 1.21.1 tree already models the 1.21.1 RecipeType-based form (furnace.rs uses recipes.cook(kind.recipe_type(), input)). MapDecorationLocation does not exist in 1.21.1 at all — it is a new Record (type, x, y, rot) in 1.21.2, used by the new calculateDecorationLocationAndType helper that 1.21.2 split out of addDecoration (whose signature is identical in both versions); the Rust tree already implements 1.21.1's inlined form and documents the split (maps.rs:351). Note: the report labels this class removed=true, but jar evidence proves the opposite — it was ADDED in 1.21.2 (absent from both 1.21.1 jars, present in both 1.21.2 jars); the rerun's direction label looks inverted.",
    "module": "crates/horizon-client/examples/probe/menu_fixture.rs",
    "verdict": "no-change"
+  },
+  "346": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): all 3 changed StructureManager methods differ only by Mojang renames of called APIs (getMinSection() to getMinSectionY(), registryOrThrow to lookupOrThrow, Registry.getHolder(int) to Registry.get(int)); signatures identical, bytecode diff is exactly those 3 lines, and the renamed callees have identical bodies. No behaviour delta, and none of the 3 methods is named in Horizon.",
+   "module": "crates/horizon-client/src/game/structures.rs",
+   "verdict": "no-change"
+  },
+  "347": {
+   "evidence": "No-change (jar-verified): Creaking is entirely absent from the 1.21.1 jars (zero creaking entries in client-named.jar and server-game-named.jar; CreakingModel, CreakingAi, CreakingAi$1 exist only in 1.21.2). The Rust code is unreachable in a 1.21.1 session: MobTypes::load_with_models skips any species absent from the version's entity-types.json, so no minecraft:creaking MobType is ever built and no creaking mob or creaking-heart block entity can exist.",
+   "module": "crates/horizon-client/src/mobs/creaking.rs",
+   "verdict": "no-change"
+  },
+  "348": {
+   "evidence": "No-change to the assigned file (jar-verified): the 3 changed methods belong to the sprite class SpriteContents$InterpolationData, while stepped_interpolation.rs implements entity interpolation (SteppedInterpolationHandler), a class that exists in neither the 1.21.1 nor the 1.21.2 jar. The sprite delta itself is real (1.21.1 holds the current frame's alpha via mix(); 1.21.2 ARGB.lerp blends all four channels) \u2014 queued as defect 181 against gfx/animate.wgsl, not fixed here.",
+   "module": "crates/horizon-world/src/stepped_interpolation.rs",
+   "verdict": "no-change"
+  },
+  "349": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): the 3 changed Main methods are all 1.21.2-only launcher bootstrap \u2014 main() gains --tracy / --tracyNoImages flags (TracyBootstrap.setup plus TracyClient.reportAppInfo) and two new private methods hasValidUuid / isUuidValid make an invalid --uuid fall back to the offline UUID instead of 1.21.1's startup crash. The Rust client has no Main equivalent (entry.rs parses only --home/--player-dir/--game-dir/--dedicated/--help); the unchanged username-default behaviour is already modelled in offline_name.rs.",
+   "module": "widely named: client/main",
+   "verdict": "no-change"
+  },
+  "350": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): the only changes are 1.21.2-only additions (TRAIL id 46, BLOCK_CRUMBLE id 110 in ParticleTypes.<clinit>) and a data-pack-JSON-only codec alternative in ItemParticleOption.<clinit> (bare Item.CODEC vs ItemStack.ITEM_NON_AIR_CODEC); the wire streamCodec is byte-identical, no existing type's id/name/codec/flag changed, and the Rust tree already uses 1.21.1 ids (pinned 1.21.1, remap Same). Count correction: 1.21.1 has 109 particle types, 1.21.2 has 111 (the batch-59 note's 111 vs 113 counted the CODEC/STREAM_CODEC fields). Two separate defects found, queued as 182 (Particle::read arm 20|40 reads a colour for happy_villager, a simple type) and 183 (ParticleType enum lacks ElderGuardian, id 16).",
+   "module": "widely named: core/particles",
+   "verdict": "no-change"
   }
  }
 }
