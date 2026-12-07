@@ -1,7 +1,8 @@
 //! Llamas and trader llamas (`Llama`, `TraderLlama`): coat variants and
 //! strength, chests and carpets, taming by riding (maximum temper 30), the
-//! spit ranged attack, hunting wolves (and, for traders, zombies and
-//! illagers) and `LlamaModel`.
+//! spit ranged attack, hunting wolves, and `LlamaModel`. A trader llama
+//! defends its wandering trader but, in 1.21.1, does not hunt zombies or
+//! illagers: those two target goals only arrive in 1.21.2.
 use super::finalize::{Attr, set_base};
 use super::{
     Mob, MobEvent, MobWorld, Seen, Species, Who, equine,
@@ -35,20 +36,6 @@ pub fn strength(m: &Mob) -> i32 {
 /// `getInventoryColumns`: a chest holds three rows of `strength` columns.
 pub fn inventory_columns(m: &Mob) -> i32 {
     if m.extra.chested { strength(m) } else { 0 }
-}
-/// The mob is a zombie of any kind (`Zombie.class`).
-fn is_zombie(s: &Seen) -> bool {
-    matches!(
-        s.species,
-        Species::Zombie | Species::Husk | Species::Drowned | Species::ZombieVillager
-    )
-}
-/// The mob is an illager (`AbstractIllager.class`).
-pub fn is_illager(s: &Seen) -> bool {
-    matches!(
-        s.species,
-        Species::Pillager | Species::Vindicator | Species::Evoker | Species::Illusioner
-    )
 }
 pub fn register(m: &mut Mob) {
     m.set_required_path_length(40.0);
@@ -86,12 +73,10 @@ pub fn register(m: &mut Mob) {
         .reach()
         .follow_scale(0.25),
     );
-    if trader {
-        m.ai.targets
-            .add(2, NearestTarget::new(Prey::Filter(is_zombie), true));
-        m.ai.targets
-            .add(2, NearestTarget::new(Prey::Filter(is_illager), true));
-    }
+    // In 1.21.1 a trader llama hunts only wolves: `TraderLlama.registerGoals`
+    // adds no zombie or illager target goal (those two
+    // `NearestAttackableTargetGoal`s at priority 2 arrive in 1.21.2). It
+    // still defends its wandering trader, registered above.
 }
 /// `TraderLlama.DEFAULT_DESPAWN_DELAY`.
 pub const DEFAULT_DESPAWN_DELAY: i32 = 47999;
@@ -362,5 +347,92 @@ mod tests {
     fn a_chest_holds_strength_columns() {
         assert_eq!(DEFAULT_DESPAWN_DELAY, 47999);
         assert_eq!(MAX_TEMPER, 30);
+    }
+
+    /// Ticks a trader llama's target goals in a test world and reports the
+    /// target it acquires, if any. `NearestTarget` only rolls its interval
+    /// lottery on some ticks, so this runs enough ticks that a goal which
+    /// exists fires with overwhelming probability.
+    fn acquired_target(m: &mut Mob, w: &MobWorld) -> Option<Who> {
+        let (mut lr, mut events) = (LegacyRandom::new(0), Vec::new());
+        for _ in 0..120 {
+            let mut targets = std::mem::take(&mut m.ai.targets);
+            {
+                let mut cx = Cx {
+                    w,
+                    lr: &mut lr,
+                    events: &mut events,
+                };
+                targets.tick(m, &mut cx);
+            }
+            m.ai.targets = targets;
+            if m.ai.target.is_some() {
+                return m.ai.target;
+            }
+        }
+        None
+    }
+
+    /// `TraderLlama.registerGoals` in 1.21.1 adds no zombie or illager
+    /// target goal: a trader llama never hunts them, though it still hunts
+    /// wolves like any llama. Those two `NearestAttackableTargetGoal`s at
+    /// priority 2 arrive in 1.21.2 only.
+    #[test]
+    fn a_1_21_1_trader_llama_hunts_wolves_but_not_zombies_or_illagers() {
+        use crate::mobs::world::with_test_world;
+        let mut built: Option<(Mob, Mob, Mob, Mob)> = None;
+        let ran = with_test_world(&[], |_, types| {
+            let make = |id, name: &str, x: f64| {
+                Mob::new(
+                    id,
+                    Arc::new(types.types[name].clone()),
+                    Vec3::new(x, 64.0, 0.5),
+                    0.0,
+                )
+            };
+            built = Some((
+                make(1, "minecraft:trader_llama", 0.5),
+                make(2, "minecraft:zombie", 2.5),
+                make(3, "minecraft:pillager", 2.5),
+                make(4, "minecraft:wolf", 2.5),
+            ));
+        });
+        // Without the vanilla data under .local/horizon-client the world
+        // cannot be built: the test has nothing to check.
+        if !ran {
+            return;
+        }
+        let (mut llama, zombie, illager, wolf) = built.unwrap();
+        register(&mut llama);
+        assert!(
+            llama.ai.targets.has("NearestTarget"),
+            "a trader llama still hunts wolves"
+        );
+        for (other, name) in [(&zombie, "zombie"), (&illager, "illager")] {
+            let mut found = None;
+            let ran = with_test_world(&[other.seen(None)], |w, _| {
+                found = Some(acquired_target(&mut llama, w));
+            });
+            if !ran {
+                return;
+            }
+            assert_eq!(
+                found.unwrap(),
+                None,
+                "a 1.21.1 trader llama hunted a {name}"
+            );
+        }
+        let mut found = None;
+        let ran = with_test_world(&[wolf.seen(None)], |w, _| {
+            found = Some(acquired_target(&mut llama, w));
+        });
+        if !ran {
+            return;
+        }
+        assert_eq!(
+            found.unwrap(),
+            Some(Who::Mob(4)),
+            "a 1.21.1 trader llama did not hunt a wolf"
+        );
     }
 }
