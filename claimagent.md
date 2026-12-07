@@ -230,12 +230,13 @@ NEW QUEUE 93) Trident dropped by an ominous item spawner falls as an ItemEntity 
 | batch75-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 75, items 381–385 | behaviour/1.21.1-r2b75 | ~/workspace/mcir-work/port-1.21.1-r2b75 | Dec 7 14:56 | Dec 7 15:35 | RELEASED: merged ce604112 (tip 45e340b5; 381, 382, 383, 384, 385 no-change), docs 111da139, CI 47791174725 vs 47791179662 proven-identical 14 = 14; defects 191-192 queued |
 | batch76-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 76, items 386–390 | behaviour/1.21.1-r2b76 | ~/workspace/mcir-work/port-1.21.1-r2b76 | Dec 7 16:35 | Dec 7 16:35 | Dec 7 16:35 | RELEASED: merged 0909bc99 (tip 154f3315; 390 ported doc-only, 386/387/388/389 no-change), docs ab635436, CI 47798388350 vs 47798447520 proven-identical 14 = 14; defect 193 queued |
 | batch77-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 77, items 391–395 | behaviour/1.21.1-r2b77 | ~/workspace/mcir-work/port-1.21.1-r2b77 | Dec 7 16:35 | Dec 7 17:10 | released, merged 1d0bcbb3, docs 9a13ab86 |
-| batch78-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 78, items 396–400 | behaviour/1.21.1-r2b78 | ~/workspace/mcir-work/port-1.21.1-r2b78 | Dec 7 17:10 | Dec 7 17:10 | claimed, base main 9a13ab86 (post-batch-77) |
 Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
 
+| batch79-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 79, items 401–405 | behaviour/1.21.1-r2b79 | ~/workspace/mcir-work/port-1.21.1-r2b79 | Dec 7 17:57 | Dec 7 17:57 | claimed, base main a7d2dd52 (post-batch-78) |
 ## Recently completed
+- Batch 78 (items 396–400) — merged Dec 7 (93af7164), docs a7d2dd52. 1.21.1 now 608/633.
 
 - Rank-4 group 3 + rank 5 (items 621–633) — merged Dec 6 (f6011449), docs 4617bb93. 1.21.1 now 388/633; ranks 4 (47/51) and 5 (2/2) complete; remaining work is rank 2 only.
 - Batch 34 (items 176–180) — merged Dec 6 (ecb5f2c8), docs eae080ab. 1.21.1 now 375/633.
