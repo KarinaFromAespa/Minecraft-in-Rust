@@ -1709,6 +1709,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): the only changes are 1.21.2-only additions (TRAIL id 46, BLOCK_CRUMBLE id 110 in ParticleTypes.<clinit>) and a data-pack-JSON-only codec alternative in ItemParticleOption.<clinit> (bare Item.CODEC vs ItemStack.ITEM_NON_AIR_CODEC); the wire streamCodec is byte-identical, no existing type's id/name/codec/flag changed, and the Rust tree already uses 1.21.1 ids (pinned 1.21.1, remap Same). Count correction: 1.21.1 has 109 particle types, 1.21.2 has 111 (the batch-59 note's 111 vs 113 counted the CODEC/STREAM_CODEC fields). Two separate defects found, queued as 182 (Particle::read arm 20|40 reads a colour for happy_villager, a simple type) and 183 (ParticleType enum lacks ElderGuardian, id 16).",
    "module": "widely named: core/particles",
    "verdict": "no-change"
+  },
+  "351": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.2 Util$2 adds thread-name fields, a 3-arg ctor and onStart(), but onStart() only calls TracyClient.setThreadName (profiler naming); the Java thread name is set by the caller in both versions (Util lambda makeExecutor, workers Main-0, Main-1, ...). No Tracy calls in game code; Rust pools name threads at spawn (horizon-threads Pool::new, horizon-worker-N), the 1.21.1 form.",
+   "module": "widely named: net/minecraft",
+   "verdict": "no-change"
+  },
+  "352": {
+   "evidence": "No-change (jar-verified): ContextKey, ContextMap and ContextMap$Builder are absent from both 1.21.1 jars (the whole util/context package does not exist in 1.21.1) and present in both 1.21.2 jars; they are 1.21.2-only new classes from the loot-context refactor. 1.21.1 uses LootContext over LootParams and LootContextParamSet instead. Zero ContextMap/ContextKey hits anywhere in the Rust tree.",
+   "module": "widely named: util/context",
+   "verdict": "no-change"
+  },
+  "353": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): AttributeInstance gains only getPermanentModifiers() and addPermanentModifiers(Collection), additive API over the permanentModifiers field 1.21.1 already has; Attributes gains only TEMPT_RANGE (tempt_range, default 10.0, not syncable); no shared method body changed. Rust already matches 1.21.1: Instance.permanent_modifiers() and add_permanent_many() have identical semantics, and the 1.21.1 overlay tempt.rs uses the fixed 10.0 range with a pinning test. Out-of-scope gap queued as defect 185 (level-change restore carries permanent modifiers, the 1.21.2 assignPermanentModifiers behaviour).",
+   "module": "widely named: world/entity/ai/attributes",
+   "verdict": "no-change"
+  },
+  "354": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): the NearestVisibleLivingEntities ctor gains a ServerLevel parameter and the LOS lambda forwards it to Sensor.isEntityTargetable, but the LOS step itself is Mob.getSensing().hasLineOfSight(target) in both versions and Sensor/TargetingConditions are logic-identical; the change is ServerLevel plumbing for difficulty/selector purposes only. Rust is already the 1.21.1 entity-only form (no ServerLevel anywhere in the nearest-visible path; TARGETING_RANGE 16.0 pinned in the 1.21.1 overlays). Out-of-scope gap queued as defect 184 (visible test misses the ATTACK_TARGET ignore-invisibility branch).",
+   "module": "widely named: world/entity/ai/memory",
+   "verdict": "no-change"
+  },
+  "355": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the world-border clause of GoatAi RAM_TARGET_CONDITIONS was missing from the 1.21.1 tree — the 1.21.1 overlay goat.rs shadowed the 1.21.4 overlay's within_border port. Added within_border() (WorldBorder.isWithinBounds, max corner nudged in by 1e-5) to nearest_target (player + mob branches) and to rammed(), which vanilla RamTarget.tick re-tests on contact, plus pinning test a_ram_target_outside_the_border_is_not_one. The horn-break delta was already 1.21.1-form (item 631); the 1.21.2 mobGriefing/armor-stand gate was explicitly not ported (no such clause in 1.21.1).",
+   "module": "widely named: world/entity/animal/goat",
+   "verdict": "ported"
   }
  }
 }
