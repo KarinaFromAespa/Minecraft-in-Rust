@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **390 mod_api — ported (doc-only).** 1.21.1 has no `ClientInput` class at all; it has `Input` (`leftImpulse`/`forwardImpulse`, `jumping`, no-op `tick`, `getMoveVector`, `hasForwardImpulse`) and `LocalPlayer.aiStep` sets `input.jumping` directly. 1.21.2 adds `ClientInput` with `keyPresses` + `makeJump()`. The report's `removed=true` is correct. Only change: `mod_api.rs:228` doc comment cited `ClientInput`, changed to `Input`; `NativePlayerInput` already is the 1.21.1 form (plain bool `jump`, no `keyPresses`, no `makeJump`). No pinning test — doc comment only, and the game target does not compile on main (item-42/50 break). Flag (not queued): `motion.rs` and `remote.rs` still cite `makeJump`/`keyPresses` in comments; their code is already 1.21.1-form.
 
-CI record: pending.
+CI record: crate-tests run 47798388350 on the branch head a86dc311 vs fresh main baseline 47798447520 on d68ac9ce, proven-identical 14 = 14, 0 new, 0 fixed, passed 3198 = 3198. _summary.txt identical; defect-suite JSON byte-identical; compile-error sets identical (12 lines, pre-existing item-42/50 break, no error in any batch-76 file). No new pinning test - the item-390 port is doc-only.
 
 ## Rank 2, batch 75: items 381–385 (5 of 407)
 
