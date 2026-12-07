@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **400 block parser — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). `javap -p -c` of `BlockStateParser` is byte-identical between 1.21.1 and 1.21.2 after normalising constant-pool indices. The only raw-diff delta is the referenced `Property.getPossibleValues()` signature — `Collection` in 1.21.1, `List` in 1.21.2 — a change in `Property`, not the parser; concrete impls return the same values in the same order. Rust `block.rs` already models property values as `Vec<String>`, so no Collection/List distinction exists.
 
-CI record: pending.
+CI record: crate-tests run 47812398636 on the branch head 625bbd81 vs fresh main baseline 47812460234 on cdc02e38, proven-identical 14 = 14, 0 new, 0 fixed, passed 3200 vs 3199; the extra pass is the batch's own new item-398 pinning test `partial_brightness_is_not_clamped_to_one`, which ran and passed in CI (horizon-client-render 2074 vs 2073). _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-78 file). The item-396 pinning test `a_hidden_gui_freezes_the_toasts` is unexecuted in CI (horizon-client game target does not compile, item-50 break).
 
 ## Rank 2, batch 77: items 391–395 (5 of 407)
 
