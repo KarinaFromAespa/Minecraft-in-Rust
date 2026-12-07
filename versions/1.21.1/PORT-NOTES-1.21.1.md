@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **345 menu_fixture — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). `FurnaceMenu`'s 2 changed methods are both constructors with identical signatures; the only bytecode difference is 1.21.2 passing an extra `RecipePropertySet.FURNACE_INPUT` key to the `AbstractFurnaceMenu` super-constructor (the 1.21.2 `RecipePropertySet` system; 1.21.2 gains an `acceptedInputs` field). The Rust 1.21.1 tree already models the 1.21.1 `RecipeType`-based form (`furnace.rs` uses `recipes.cook(kind.recipe_type(), input)`). `MapDecorationLocation` does not exist in 1.21.1 at all — it is a new `Record` (type, x, y, rot) in 1.21.2, used by the new `calculateDecorationLocationAndType` helper that 1.21.2 split out of `addDecoration` (whose signature is identical in both versions); the Rust tree already implements 1.21.1's inlined form and documents the split (`maps.rs:351`). Note: the report labels this class `removed=true`, but jar evidence proves the opposite — it was ADDED in 1.21.2 (absent from both 1.21.1 jars, present in both 1.21.2 jars); the rerun's direction label looks inverted.
 
-CI record: pending.
+CI record: crate-tests run 47751152399 on the branch head 0569fcc9 vs fresh main baseline 47751155654 on c5f78636, proven-identical 14 = 14, 0 new, 0 fixed, passed 3192 = 3192. _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-67 file — there are none, ledger + PORT-NOTES only). Items 341–345 add no test.
 
 ## Rank 2, batch 66: items 336–340 (5 of 407)
 
