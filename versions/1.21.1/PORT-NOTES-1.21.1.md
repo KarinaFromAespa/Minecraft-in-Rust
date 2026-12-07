@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **325 poi_sections — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 server-game-named jars). `PoiSection$Packed` is new in 1.21.2 (absent from the 1.21.1 jar entirely) and `PoiSection`'s diff is a serialization refactor with no behaviour change — 1.21.1 static `codec(Runnable)` with a "Failed to read POI section:" prefix and orElseGet fallback is removed in 1.21.2 in favour of `Packed.CODEC`, 1.21.2 adds `pack()` and widens the constructor private → package-private; refresh/add/getRecords identical modulo lambda renumbering. The Rust tree models none of the server-side `PoiSection` save/load codec (`poi_sections.rs` is a client-side render cache of derived per-section lists; `save.rs` only keeps the `poi` folder name and the `PoiTypes` registry) — no 1.21.2 Packed form to strip, no 1.21.1 codec form missing.
 
-CI record: pending — filled after the crate-tests comparison.
+CI record: crate-tests run 47727721048 on the branch head 20ea6d48 vs fresh main baseline 47727724661 on 6487cd27, proven-identical 14 = 14, 0 new, 0 fixed, passed 3191 = 3191; _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-63 file). The new item-324 pinning test `element_level_light_emission_is_ignored` is unexecuted in CI (crate-tests runs no horizon-assets job; horizon-assets lib 54 passed locally, test fails on the unpatched form). Items 321/322/323/325 add no test.
 
 ## Rank 2, batch 62: items 316–320 (5 of 407)
 
