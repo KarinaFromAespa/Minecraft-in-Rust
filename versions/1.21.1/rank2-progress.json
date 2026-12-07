@@ -1961,6 +1961,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): javap -p -c of BlockStateParser is byte-identical between 1.21.1 and 1.21.2 after normalising constant-pool indices. The only raw-diff delta is the referenced Property.getPossibleValues() signature - Collection in 1.21.1, List in 1.21.2 - a change in Property, not the parser; concrete impls return the same values in the same order. Rust block.rs already models property values as Vec<String>, so no Collection/List distinction exists.",
    "module": "crates/horizon-command/src/block.rs",
    "verdict": "no-change"
+  },
+  "401": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): all 6 methods of net/minecraft/core/registries/Registries are behaviourally identical (only constant-pool indices differ); the one changed method is the static initializer, which only changes the field set - 1.21.2 adds CONSUME_EFFECT_TYPE, RECIPE_DISPLAY, SLOT_DISPLAY, RECIPE_BOOK_CATEGORY, TRIAL_SPAWNER_CONFIG, removes ARMOR_MATERIAL, and moves TRIM_* from armortrim to equipment.trim. Rust has no Registries class with these fields (registry names are strings from prepared data); mobs/trial_spawner.rs already handles both the inline-compound 1.21.1 form and the string-id registry lookup, and the registry path is inert in 1.21.1 (no data/minecraft/trial_spawner/ dir).",
+   "module": "crates/horizon-client/src/mobs/trial_spawner.rs",
+   "verdict": "no-change"
+  },
+  "402": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): only the static initializer of net/minecraft/data/registries/VanillaRegistries differs - 1.21.1 BUILDER has 25 registry bootstraps ending at JUKEBOX_SONG, 1.21.2 has 27, adding TRIAL_SPAWNER_CONFIG and INSTRUMENT. The class is Mojang datagen-only (net.minecraft.data.*), never called by the game runtime, and has no Rust counterpart (zero hits for VanillaRegistries / RegistrySetBuilder / createLookup); the underlying features are already covered by mobs/trial_spawner.rs and the hardcoded goat-horn table in items.rs.",
+   "module": "crates/horizon-client/src/mobs/trial_spawner.rs",
+   "verdict": "no-change"
+  },
+  "403": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): only Language.loadDefault() differs - 1.21.1 parses only en_us.json, 1.21.2 additionally loads DeprecatedTranslationsInfo from deprecated.json and applies removals/renames. DeprecatedTranslationsInfo and deprecated.json exist in neither 1.21.1 jar; the delta is entirely 1.21.2-only. Rust lang.rs Language::load already matches 1.21.1 (loads en_us + selected language and stops, with an explicit comment that 1.21.1 has no DeprecatedTranslationsInfo), and the pinning test deprecated_json_is_ignored already covers it.",
+   "module": "crates/horizon-client-core/src/lang.rs",
+   "verdict": "no-change"
+  },
+  "404": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): NetworkedRegistryData does not exist in 1.21.1 at all - it is new in 1.21.2, a record bundling (elements, tags); the report's removed=true is inverted. The changed method loadContentsFromNetwork takes a plain entry list in 1.21.1 and the new record in 1.21.2, with an otherwise identical element loop; the only behavioural addition is 1.21.2-only tag loading after the loop, while 1.21.1 delivers tags via the separate ClientboundUpdateTagsPacket. Rust already matches 1.21.1: configuration.rs decodes RegistryData as registry + entries only, tags as a separate UpdateTags packet, and lan/data.rs loads tags separately.",
+   "module": "crates/horizon-protocol/src/packets/configuration.rs",
+   "verdict": "no-change"
+  },
+  "405": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the changed method is ServerGamePacketListenerImpl$1.performInteraction, server-side-only - the client tree has no ServerGamePacketListener counterpart. 1.21.2 recasts the same logic through the InteractionResult enum-to-sealed-interface refactor (instanceof Success, wasItemInteraction, swingSource SERVER); observable behaviour is identical (trigger iff consumed, item stack iff an item interaction, swing iff server-side swing). Rust level/interact.rs already models the 1.21.1 enum form (Success/Consume/Pass with consumes_action()/should_swing()), and the trigger is fired per call site with the pre-interaction stack (1.21.1 indicateItemUse semantics).",
+   "module": "crates/horizon-world/src/level/interact.rs",
+   "verdict": "no-change"
   }
  }
 }
