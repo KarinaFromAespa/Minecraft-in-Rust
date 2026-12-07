@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **365 recipebook — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). `FurnaceRecipeBookComponent` and `SlotSelectTime` are absent from 1.21.1 and new in 1.21.2 — the report's `removed` label is inverted. 1.21.1 counterparts verified in-jar: `AbstractFurnaceRecipeBookComponent` (+ Smelting/Blasting/Smoking) with `setupGhostRecipe` (result→slot 2, fuel→slot 1 iff empty, ingredients→slots 0–1; `getFuelItems()` = `AbstractFurnaceBlockEntity.getFuel().keySet()`), and `GhostRecipe$GhostIngredient.getItem()` = `items[floor(time/30) % len]` — exactly the 1.21.2 `SlotSelectTime.currentIndex()` formula. The Rust 1.21.1 overlay already models all of it: `recipe_book.rs` `ghost()` (Result/Input/Fuel iff fuel_empty), `game/recipe_book.rs` `fill_ghost()` (slots 302/300/301), `is_book_slot()` (300..303 end ghost), `swap_index()` = `(time/30).floor()`, filter names smeltable/blastable/smokable, and `recipe_book_screen.rs` documents `index` as `slotSelectTime.currentIndex()`. The furnace ghost fuel list being always empty for vanilla data is already queued as defect 13 (fuel-table data gap) — not re-queued.
 
-CI record: pending.
+CI record: crate-tests run 47768972160 on the branch head 302f146e vs fresh main baseline 47768988694 on dbe40cd4, proven-identical 14 = 14, 0 new, 0 fixed, passed 3194 = 3194. _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (12 lines, pre-existing item-42/50 break, no error in any batch-71 file — there are none, ledger + PORT-NOTES only). Items 361-365 add no test.
 
 ## Rank 2, batch 70: items 356–360 (5 of 407)
 
