@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **350 particles — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 server-game-named jars). The only changes are 1.21.2-only additions (TRAIL id 46, BLOCK_CRUMBLE id 110 in `ParticleTypes.<clinit>`) and a data-pack-JSON-only codec alternative in `ItemParticleOption.<clinit>` (bare `Item.CODEC` vs `ItemStack.ITEM_NON_AIR_CODEC`); the wire `streamCodec` is byte-identical, no existing type's id/name/codec/flag changed, and the Rust tree already uses 1.21.1 ids (pinned 1.21.1, remap Same). Count correction: 1.21.1 has 109 particle types, 1.21.2 has 111 (the batch-59 note's 111 vs 113 counted the CODEC/STREAM_CODEC fields). Existing test `entity_data::tests::particles_round_trip` passes locally. Two separate defects found, queued as 182 (`Particle::read` arm `20 | 40` reads a colour for happy_villager, a simple type — every happy_villager LEVEL_PARTICLES packet desyncs the stream) and 183 (`ParticleType` enum lacks ElderGuardian, id 16, overrideLimiter=true).
 
-CI record: pending.
+CI record: crate-tests run 47753860056 on the branch head 4dd5a16e vs fresh main baseline 47753863019 on a0366df9, proven-identical 14 = 14, 0 new, 0 fixed, passed 3192 = 3192. _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-68 file — there are none, ledger + PORT-NOTES only). Items 346–350 add no test.
 
 ## Rank 2, batch 67: items 341–345 (5 of 407)
 
