@@ -1910,6 +1910,31 @@
    "evidence": "Ported (doc-only, jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): 1.21.1 has no ClientInput class at all; it has Input (leftImpulse/forwardImpulse, jumping, tick no-op, getMoveVector, hasForwardImpulse) and LocalPlayer.aiStep sets input.jumping directly. 1.21.2 adds ClientInput with keyPresses + makeJump(). The report's removed=true is correct. Only change: mod_api.rs:228 doc comment cited ClientInput, changed to Input; NativePlayerInput already is the 1.21.1 form (plain bool jump, no keyPresses, no makeJump). No pinning test - doc comment only, and the game target does not compile on main (item-42/50 break). Flag (not queued): motion.rs and remote.rs still cite makeJump/keyPresses in comments; their code is already 1.21.1-form.",
    "module": "crates/horizon-client/src/mod_api.rs",
    "verdict": "ported"
+  },
+  "391": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): WorldGenSettings.encode(DynamicOps, WorldOptions, RegistryAccess) differs by exactly one instruction - 1.21.1 calls RegistryAccess.registryOrThrow(LEVEL_STEM), 1.21.2 lookupOrThrow; same semantics, pure 1.21.2 API rename (registryOrThrow = registry().orElseThrow(), lookupOrThrow = lookup().orElseThrow()); the other encode overload is byte-identical. Rust has no RegistryAccess lookup to rename (zero registry_or_throw/lookup_or_throw in crates/); the encode behaviour lives in NBT in save.rs (write_world_gen_settings[_with]), already covered by the pinning tests new_world_generation_settings_round_trip and each_world_preset_writes_its_own_generator in title/tests.rs. Local test run blocked: horizon-client-lib does not compile on main (pre-existing item-42/50 break, 5 errors at base ab635436, unchanged by this batch).",
+   "module": "crates/horizon-client/src/title/tests.rs",
+   "verdict": "no-change"
+  },
+  "392": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): ItemParser$State.readComponentType differs by exactly one line - 1.21.1 calls Registry.get(ResourceLocation), 1.21.2 Registry.getValue; the Registry interface itself was renamed in 1.21.2 (get -> getValue, getOrThrow -> getValueOrThrow); logic identical (lookup in DATA_COMPONENT_TYPE, reject null or transient with cursor reset + ERROR_UNKNOWN_COMPONENT). Outer ItemParser byte-identical. Rust item.rs ItemState::component_type() (item.rs:198-215) already implements the 1.21.1 form exactly. cargo check -p horizon-command clean; cargo test -p horizon-command --lib 56 passed locally.",
+   "module": "crates/horizon-command/src/item.rs",
+   "verdict": "no-change"
+  },
+  "393": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): ProfilePublicKey static initializer differs by one line - 1.21.1 builds INVALID_SIGNATURE from multiplayer.disconnect.invalid_public_key_signature.new, 1.21.2 from the plain key; all other methods byte-identical, Data and ValidationException identical, client == server within each version. New 1.21.1 overlay crates/horizon-protocol/src/secure_chat.rs with the .new key plus pinning test invalid_profile_key_reports_the_1_21_1_key (both failure paths); cargo test -p horizon-protocol --lib secure_chat 14 passed locally.",
+   "module": "crates/horizon-protocol/src/secure_chat.rs",
+   "verdict": "ported"
+  },
+  "394": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): only the DefaultAttributes static initializer differs - 1.21.2 adds exactly two SUPPLIERS entries, CREAKING and CREAKING_TRANSIENT, both mapped to Creaking.createAttributes(); 1.21.1 has 84 suppliers. Creaking does not exist in 1.21.1 at all (class not found in the jar). Rust attributes/entity.rs is data-driven - Catalog::from_json loads the supplier map from the version's own attributes.json export (VanillaEntityAttributeOracle against the version's own server jar, only types where DefaultAttributes.hasSupplier), so the 1.21.1 export is exactly the 84 suppliers. No overlay file touches it.",
+   "module": "crates/horizon-world/src/attributes/entity.rs",
+   "verdict": "no-change"
+  },
+  "395": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): ThrottlingChunkTaskDispatcher does not exist in 1.21.1 at all - it is new in 1.21.2, a refactor splitting ChunkTaskPriorityQueueSorter into ChunkTaskDispatcher + ThrottlingChunkTaskDispatcher; the report's removed=true is inverted. 1.21.1's DistanceManager.ticketThrottler is a ChunkTaskPriorityQueueSorter with maxTasks=4 and pop() returning null when acquired.size() >= maxTasks - the identical 4-in-flight gate to 1.21.2's maxChunksInExecution=4. Rust decoration_order.rs already encodes exactly that as TICKETS_IN_FLIGHT = 4. cargo test -p horizon-world --lib worldgen::decoration_order 5 passed locally.",
+   "module": "crates/horizon-world/src/worldgen/decoration_order.rs",
+   "verdict": "no-change"
   }
  }
 }
