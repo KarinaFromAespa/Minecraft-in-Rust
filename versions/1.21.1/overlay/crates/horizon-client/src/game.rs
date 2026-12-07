@@ -2366,8 +2366,6 @@ struct Game<'a> {
     /// When the last frame's work ended: what runs before the next one starts (`idle`, the
     /// event loop) shows in HORIZON_SPIKES as the time between frames.
     frame_end: Instant,
-    /// FramerateLimitTracker.latestInputTime.
-    last_input: Instant,
     /// Controllers (Horizon's own).
     pad: pad::Pads,
     frames: u64,
@@ -10137,7 +10135,6 @@ impl Game<'_> {
                 == Some(self.settings.keys.get("key.fullscreen"))
             && !(self.screen == Screen::Options && self.options_waiting_for_key())
         {
-            self.last_input = Instant::now();
             if !event.repeat {
                 self.toggle_fullscreen();
             }
@@ -10150,7 +10147,6 @@ impl Game<'_> {
             && event.state == ElementState::Pressed
             && let PhysicalKey::Code(key) = event.physical_key
         {
-            self.last_input = Instant::now();
             if self.screenshot_shortcut(key, event.repeat) {
                 return;
             }
@@ -10175,15 +10171,6 @@ impl Game<'_> {
         // in game, before the screen takes the key.
         if let WindowEvent::KeyboardInput { event, .. } = &event {
             self.narrator_hotkey(event);
-        }
-        if matches!(
-            event,
-            WindowEvent::KeyboardInput { .. }
-                | WindowEvent::MouseInput { .. }
-                | WindowEvent::MouseWheel { .. }
-                | WindowEvent::CursorMoved { .. }
-        ) {
-            self.last_input = Instant::now();
         }
         if !self.pad_synthetic_input()
             && matches!(
@@ -11908,7 +11895,6 @@ impl<'a> Game<'a> {
             spectator_gui: Default::default(),
             previous: now,
             frame_end: now,
-            last_input: now,
             pad: Default::default(),
             frames: 0,
             glint_frame: Default::default(),
