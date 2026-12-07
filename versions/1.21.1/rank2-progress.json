@@ -1835,6 +1835,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): LootContextParams has the same 12 keys in both versions \\u2014 THIS_ENTITY, LAST_DAMAGE_PLAYER, DAMAGE_SOURCE, ATTACKING_ENTITY, DIRECT_ATTACKING_ENTITY, ORIGIN, BLOCK_STATE, BLOCK_ENTITY, TOOL, EXPLOSION_RADIUS, ENCHANTMENT_LEVEL, ENCHANTMENT_ACTIVE \\u2014 same names, types, order and string ids. Only differences are 1.21.2-only: field type renamed to net.minecraft.util.context.ContextKey<T> (LootContextParam deleted in 1.21.2; ContextKey does not exist in 1.21.1) and private create removed, <clinit> now calling ContextKey.vanilla(String); constructor unchanged. The '2 methods changed' are create (removed) and <clinit> (re-pointed) \\u2014 a pure rename/refactor, no behaviour delta. Rust has no LootContextParam/ContextKey type; all 12 params already have structural counterparts in loot.rs (NativeLootContext / EntityLootParams / LootDamage / NativeLootPlace) and items.rs (explosion_radius, enchantment_level). The 1.21.1 form already matches. Cleared, not queued: loot.rs condition() has no minecraft:enchantment_active_check arm (falls to false) \\u2014 jar-checked, ENCHANTMENT_ACTIVE is set only by Enchantment.class when building LootParams for enchantment-effect entries, not loot-table rolls; Rust handles that path separately in game/enchant_effects.rs.",
    "module": "widely named: world/level/storage/loot/parameters",
    "verdict": "no-change"
+  },
+  "376": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): WorldBorderRenderer does not exist in the 1.21.1 jar; 1.21.1 renders the border inline in LevelRenderer.renderWorldBorder, and 1.21.2 extracted it with no behaviour change. The 1.21.1 overlay border_render.rs now follows renderWorldBorder: no far-outside early-out (wall draws at full fade outside), no 0.01 OFFSET inset (walls sit exactly on the border planes), prepare rebuilds on camera/render-distance/depth-far change (no cached buffer in 1.21.1), model-offset y is 0.0 (wall centred on camera height), and sides() skips walls whose clamped along-range is empty. 4 new pinning tests, 5 passed locally in horizon-client-render. Harness world_border_render oracle is 26.3-only; queued as defect 190.",
+   "module": "crates/horizon-client-render/src/border_render.rs",
+   "verdict": "ported"
+  },
+  "377": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): SheetedDecalTextureGenerator.setNormal differs by one call only, Direction.getNearest(FFF) in 1.21.1 vs getApproximateNearest(FFF) in 1.21.2; the 1.21.2 callee is byte-for-byte the same algorithm (init North, best 1.4E-45f, DOWN/UP/NORTH/SOUTH/WEST/EAST order, strict > replacement). Pure rename, no behaviour delta. Rust breaking.rs entity_geometry already reproduces 1.21.1 getNearest exactly, and decal_uv reproduces setNormal UV math. breaking tests pass locally (6 passed).",
+   "module": "crates/horizon-client-render/src/breaking.rs",
+   "verdict": "no-change"
+  },
+  "378": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): GuiMessageTag$Icon.draw differs only by the blit call - 1.21.1 calls the 5-arg blitSprite, 1.21.2 the new 6-arg overload with an explicit RenderType.guiTextured; same sprite (icon/chat_modified), 9x9, same position and UVs. 1.21.2 migrates from the legacy innerBlit shader path to the RenderType path; the rest is constant-pool renumbering. Rust chat.rs focused_tags already emits GuiDraw::Sprite with Blend::Textured at the matching y-offset, only for the hovered message's end line.",
+   "module": "crates/horizon-client-render/src/chat.rs",
+   "verdict": "no-change"
+  },
+  "379": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): BiomeAmbientSoundsHandler differs in exactly one method, lambda$tick$3 (cave-mood tick): 1.21.1 divides by level.getMaxLightLevel(), 1.21.2 by the literal 15.0f. getMaxLightLevel() is the BlockGetter default returning 15 with no override on the Level/ClientLevel path, so the divisor is always 15 in 1.21.1 - behaviourally identical. Rust ambience.rs already divides by 15.0; pack_uniforms.rs only consumes mood as uniforms and computes nothing.",
+   "module": "crates/horizon-client-render/src/gfx/pack_uniforms.rs",
+   "verdict": "no-change"
+  },
+  "380": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): SkinManager$1.load differs only by the executor used for the unpack supplier - 1.21.1 supplyAsync(supplier, Util.backgroundExecutor()), 1.21.2 Util.backgroundExecutor().forName(\"unpackSkinTextures\") where backgroundExecutor() now returns the new TracingExecutor record wrapping the same pool. Same work, same pool, same order. No TracingExecutor/backgroundExecutor concept exists in the Rust tree, and skins.rs already does the equivalent work off the main thread.",
+   "module": "crates/horizon-client-render/src/skins.rs",
+   "verdict": "no-change"
   }
  }
 }
