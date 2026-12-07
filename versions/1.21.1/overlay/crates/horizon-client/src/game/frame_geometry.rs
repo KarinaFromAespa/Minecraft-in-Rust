@@ -527,19 +527,22 @@ impl Game<'_> {
                 if y1 == y0 {
                     continue;
                 }
-                let Some(snow) = self.precipitation(x, cy, z) else {
+                // 1.21.1 `renderSnowAndRain` reads the biome at the camera
+                // height but the snow line at the column's bottom height.
+                let Some(snow) = self.world.chunks.get(&(x >> 4, z >> 4)).and_then(|chunk| {
+                    self.res
+                        .biomes()
+                        .get(chunk.biome(x, cy, z))
+                        .snows_at(x, y0, z)
+                }) else {
                     continue;
                 };
                 let parameters = self.weather_parameters.get(x, z);
                 let light = self.world.light(x, top.max(cy), z);
                 let coords = i32::from(light & 15) << 4 | i32::from(light >> 4) << 20;
-                // Only light brightening is needed here; UV phases stay zero.
-                let lc = if snow {
-                    let (block, sky) = (coords >> 4 & 15, coords >> 20 & 15);
-                    ((block * 3 + 15) / 4) << 4 | ((sky * 3 + 15) / 4) << 20
-                } else {
-                    coords
-                };
+                // 1.21.1 brightens snow light at emission
+                // (`weather::vertices`), not here: pass the raw packed light
+                // for both kinds. UV phases stay zero; the shader animates.
                 let column = weather::Column {
                     x,
                     z,
@@ -547,7 +550,7 @@ impl Game<'_> {
                     top_y: y1,
                     u_offset: 0.0,
                     v_offset: 0.0,
-                    light_coords: lc,
+                    light_coords: coords,
                 };
                 let r = if snow { snow_tex } else { rain_tex };
                 let vertices = weather::vertices(
