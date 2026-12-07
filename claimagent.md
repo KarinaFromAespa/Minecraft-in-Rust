@@ -234,7 +234,7 @@ Parent (checks + audits + guide, does not claim work): Butler — main chat.
 Stuck agents ask in `conversations.md`; the parent answers there. Issues the
 parent cannot resolve go to the owner (V-Cool) for direction.
 
-| batch79-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 79, items 401–405 | behaviour/1.21.1-r2b79 | ~/workspace/mcir-work/port-1.21.1-r2b79 | Dec 7 17:57 | Dec 7 17:57 | claimed, base main a7d2dd52 (post-batch-78) |
+| batch79-coord | subagent of GodMode1 | 1.21.1 rank-2 batch 79, items 401–405 | behaviour/1.21.1-r2b79 | ~/workspace/mcir-work/port-1.21.1-r2b79 | Dec 7 17:57 | Dec 7 18:02 | work pushed 458ebe55 (all five no-change, ledger + PORT-NOTES only), CI dispatching |
 ## Recently completed
 - Batch 78 (items 396–400) — merged Dec 7 (93af7164), docs a7d2dd52. 1.21.1 now 608/633.
 
