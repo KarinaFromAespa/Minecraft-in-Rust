@@ -32,6 +32,12 @@ const SNIFFING_DURATION: i32 = 84;
 const DIGGING_DURATION: i32 = 100;
 pub const DIGGING_COOLDOWN: i64 = 1200;
 const MELEE_ATTACK_COOLDOWN: i64 = 18;
+/// `Sensor.TARGETING_RANGE` in 1.21.1: the range of every static
+/// `TargetingConditions` (`isEntityTargetable`, `isEntityAttackable`), and of
+/// `PlayerSensor`'s nearest-players list. 1.21.2 replaces it with the
+/// ticking entity's follow range (`Sensor.updateTargetingConditionRanges`,
+/// `PlayerSensor.getFollowDistance`).
+const TARGETING_RANGE: f64 = 16.0;
 /// `WardenEntitySensor.radiusXZ()` / `radiusY()`: 1.21.1 overrides the
 /// `NearestLivingEntitySensor` default of 16 with 24. 1.21.2 drops the
 /// overrides and reads `FOLLOW_RANGE` instead (24.0, set in
@@ -431,10 +437,11 @@ fn tick_sensors(m: &mut Mob, w: &MobWorld) {
         }
     }
 }
-/// `TargetingConditions.forNonCombat().range(followRange)` (sensors use the
-/// follow range of the mob that scanned last).
+/// `Sensor.isEntityTargetable`: `TargetingConditions.forNonCombat()` within
+/// the targeting range, in sight. 1.21.1's range is the fixed
+/// `TARGETING_RANGE` (16.0); 1.21.2 uses the follow range.
 fn targetable(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     match who {
         Who::Player => m.can_see_player(w, range),
         Who::Mob(id) => {
@@ -443,9 +450,11 @@ fn targetable(m: &mut Mob, w: &MobWorld, who: Who) -> bool {
         }
     }
 }
-/// `PlayerSensor`.
+/// `PlayerSensor` in 1.21.1: the non-spectator players closer than the
+/// fixed `TARGETING_RANGE` (16.0); 1.21.2 lists those within the follow
+/// range.
 fn sense_players(m: &mut Mob, w: &MobWorld) {
-    let range = m.attrs.follow_range;
+    let range = TARGETING_RANGE;
     let near = w
         .player
         .as_ref()
@@ -1681,5 +1690,89 @@ mod warden_owned_memory_tests {
             }
         });
         assert!(ran, "prepared actual MobWorld prerequisite must run");
+    }
+}
+
+#[cfg(test)]
+mod sensor_range_tests {
+    use super::*;
+    use crate::mobs::Species;
+    use crate::mobs::sensor_scan_tests::kind;
+    use crate::mobs::world::{test_player, with_test_world};
+    use std::sync::Arc;
+
+    /// A warden whose follow range has been boosted past 16 (as the
+    /// `random_spawn_bonus` does at spawn: up to 16 * 1.115).
+    fn warden(at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:warden".into();
+        k.species = Species::Warden;
+        let mut m = Mob::new(1, kind, at, 0.0);
+        m.extra.warden = Some(Box::default());
+        m.attrs.follow_range = 24.0;
+        m
+    }
+
+    fn golem(id: u32, at: Vec3) -> Mob {
+        let mut kind = kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:iron_golem".into();
+        k.species = Species::IronGolem;
+        Mob::new(id, kind, at, 0.0)
+    }
+
+    /// `Sensor.isEntityTargetable` in 1.21.1 uses the fixed targeting range
+    /// (16.0), not the follow range: a golem 20 blocks out is inside the
+    /// boosted follow range but is neither targetable nor attackable, while
+    /// one 10 blocks out is both.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_sensor_range_is_sixteen_not_the_follow_range() {
+        let near = golem(2, Vec3::new(10.5, 64.0, 0.5)).seen(None);
+        let far = golem(3, Vec3::new(20.5, 64.0, 0.5)).seen(None);
+        let ran = with_test_world(&[near, far], |w, _| {
+            let mut m = warden(Vec3::new(0.5, 64.0, 0.5));
+            assert!(targetable(&mut m, w, Who::Mob(2)));
+            assert!(!targetable(&mut m, w, Who::Mob(3)));
+        });
+        assert!(ran, "prepared resources must be present");
+    }
+
+    /// `PlayerSensor` in 1.21.1 lists the non-spectator players closer than
+    /// the fixed 16.0: a player 20 blocks out is inside the boosted follow
+    /// range but is not listed, while one 10 blocks out is listed, visible
+    /// and attackable.
+    #[test]
+    #[ignore = "needs prepared resources; actual MobWorld, no skipped coverage"]
+    fn the_player_sensor_only_lists_players_within_sixteen() {
+        let ran = with_test_world(&[], |w, _| {
+            let mut m = warden(Vec3::new(0.5, 64.0, 0.5));
+            let far = MobWorld {
+                player: Some(test_player(Vec3::new(20.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            sense_players(&mut m, &far);
+            assert!(
+                mem_ref(&m)
+                    .and_then(|mm| mm.nearest_players.value())
+                    .unwrap_or_default()
+                    .is_empty()
+            );
+            let near = MobWorld {
+                player: Some(test_player(Vec3::new(10.5, 64.0, 0.5))),
+                ..w.clone()
+            };
+            sense_players(&mut m, &near);
+            assert_eq!(
+                mem_ref(&m).and_then(|mm| mm.nearest_players.value()),
+                Some(vec![Who::Player])
+            );
+            assert_eq!(
+                mem_ref(&m).and_then(|mm| mm.nearest_visible_targetable_player.value()),
+                Some(Who::Player)
+            );
+        });
+        assert!(ran, "prepared resources must be present");
     }
 }
