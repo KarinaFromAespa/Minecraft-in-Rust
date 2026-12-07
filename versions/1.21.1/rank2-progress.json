@@ -1634,5 +1634,31 @@
    "module": "widely named: world/level/storage",
    "verdict": "no-change"
   }
+,
+  "336": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 4 changed VertexConsumer methods are 1.21.2-only - setColor/setWhiteAlpha differ only by the FastColor$ARGB32 to ARGB rename, setNormal is bytecode-identical, and putBulkData gains per-quad light emission (BakedQuad.getLightEmission + LightTexture.lightCoordsWithEmission) which 1.21.1 lacks entirely (no lightEmission field, no such method; 0 of 3891 vanilla 1.21.1 block-model JSONs use light_emission). The Rust tests module never calls a VertexConsumer method (builds Vertex structs directly) and the quad-emission fold in bake.rs/terrain_model.rs is a no-op for 1.21.1 data. Lightning tests pass locally (5 passed, 2 GPU tests ignored).",
+   "module": "crates/horizon-client-render/src/gfx/lightning/tests/mod.rs",
+   "verdict": "no-change"
+  },
+  "337": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 4 changed EntityStorage methods are a pure internal refactor - ProcessorMailbox.create becomes new ConsecutiveExecutor (executor type change only), loadEntities/flush only change the Executor method reference (execute/runAll), and the loadEntities lambda gains an EntitySpawnReason.LOAD argument that is dead on the 1.21.2 load path (EntityType.create ignores it, Entity has no spawnReason field, finalizeSpawn is never called on load). The Rust 1.21.1 tree already matches the 1.21.1 form: synchronous in-order deserialization via spawn_loaded_entities, no spawn reason, no finalizeSpawn on ordinary chunk loads, recursive load_passengers, and save_entities drains pending loads before writing (the flush behaviour). save.rs untouched (owned by defect item 50's branch).",
+   "module": "crates/horizon-client/src/game/persist.rs",
+   "verdict": "no-change"
+  },
+  "338": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 4 changed VillagerProfessionLayer methods are the 1.21.2 render-state refactor only (generics LivingEntity to LivingEntityRenderState; render reads state fields); layer logic identical (hat rule, type/baby textures, profession unless baby/NONE, level badge clamped 1-5 unless NITWIT) and VillagerData byte-identical; the Rust render arm already matches 1.21.1. The port is a wire-index correction in the layer's data feed: 1.21.1 AgeableMob defines only DATA_BABY_ID=16 (no AGE_LOCKED accessor), so the AbstractVillager unhappy counter is 17 and Villager data is 18, but the tree (from the 1.21.2 overlay) read 18 and 19, so both arms never fired in 1.21.1 sessions. Fixed in new 1.21.1 overlays remote_mob_data.rs (unhappy 18 to 17, villager data 19 to 18, pinning test index 19 to 18) and lan.rs (server half: villager send index 19 to 18, unhappy pushes 18 to 17); zombie villager unaffected (converting 19, data 20). Cross-checked against the 1.21.5/1.21.10/1.21.11 overlays (all 17/18) and wiki.vg. Test unexecuted in CI (horizon-client-lib does not compile, item-42 break). Out-of-scope gap queued as defect 180 (the 1.21.2 overlay still carries 18/19 though its jar says 17/18; 1.21.3/1.21.4 need jar confirmation).",
+   "module": "crates/horizon-client/src/game/remote_mob_data.rs",
+   "verdict": "ported"
+  },
+  "339": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): Fluid is 7864 bytes in 1.21.1 vs 8186 in 1.21.2 with exactly two signature changes and no body changes - tick gains a BlockState param and narrows Level to ServerLevel, randomTick narrows Level to ServerLevel. The Rust file is a content-mod fluid declaration (template water/lava, tick_rate, textures) implementing no vanilla Fluid method, so the signature change has no counterpart here. horizon-mods lib tests pass locally (40 passed).",
+   "module": "crates/horizon-mods/src/content/fluid.rs",
+   "verdict": "no-change"
+  },
+  "340": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 1.21.2 EntityCollisionContext delta is a (Entity, boolean) ctor making canStandOnFluid always-true when set, a new getCollisionShape delegating to BlockState, and of(Entity) dispatching experimental minecarts to MinecartCollisionContext plus a new of(Entity, boolean). The Rust tree already matches 1.21.1: all production for_entity/empty call sites pass false for the fluid flag, can_stand_on_fluid is living-gated with second-fluid-first callback order and !same_family, is_above uses (double)(float)1e-5, empty returns the default like the EMPTY override, and there is no getCollisionShape or minecart dispatch. horizon-world collision tests pass locally (1 passed, 495 filtered). Out-of-scope gaps queued as defects 177 (initial_spawn uses the 1.21.2 noCollisionNoLiquid spawn check), 178 (Fluid.isSame is identity but Rust same_family is source-based), and 179 (collision_context parity harness oracle is 26.x-shaped and cannot compile against the 1.21.1 jars).",
+   "module": "crates/horizon-world/src/collision_context.rs",
+   "verdict": "no-change"
+  }
  }
 }
