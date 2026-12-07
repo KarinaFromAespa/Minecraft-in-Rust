@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **340 collision_context — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). The 1.21.2 `EntityCollisionContext` delta is a `(Entity, boolean)` ctor making `canStandOnFluid` always-true when set, a new `getCollisionShape` delegating to `BlockState`, and `of(Entity)` dispatching experimental minecarts to `MinecartCollisionContext` plus a new `of(Entity, boolean)`. The Rust tree already matches 1.21.1: all production `for_entity`/`empty` call sites pass `false` for the fluid flag, `can_stand_on_fluid` is living-gated with second-fluid-first callback order and `!same_family`, `is_above` uses `(double)(float)1e-5`, `empty` returns the default like the `EMPTY` override, and there is no `getCollisionShape` or minecart dispatch. `horizon-world` collision tests pass locally (1 passed, 495 filtered). Out-of-scope gaps queued as defects 177 (`initial_spawn` uses the 1.21.2 `noCollisionNoLiquid` spawn check), 178 (`Fluid.isSame` is identity but Rust `same_family` is source-based), and 179 (the `collision_context` parity harness oracle is 26.x-shaped and cannot compile against the 1.21.1 jars).
 
-CI record: pending.
+CI record: crate-tests run 47748465562 on the branch head 4726d341 vs fresh main baseline 47748468714 on c8d8bed6, proven-identical 14 = 14, 0 new, 0 fixed, passed 3192 = 3192. _summary.txt byte-identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-66 file). The new item-338 pinning test is unexecuted in CI (horizon-client-lib does not compile, item-42 break); items 336/337/339/340 add no test.
 
 ## Rank 2, batch 65: items 331–335 (5 of 407)
 
