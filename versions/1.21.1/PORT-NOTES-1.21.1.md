@@ -7727,7 +7727,7 @@ CI record: crate-tests run 47680711303 on the branch head ef7e1876 vs fresh main
 
 - **335 storage — no-change.** Jar-verified (javap -p -c, 1.21.1 vs 1.21.2 named jars). Every `LevelStorageSource`/`ServerLevelData` delta is 1.21.2-only — `TAG_DATA` made public, `getLevelDataAndDimensions`'s 4th parameter refactored to `HolderLookup$Provider` (body identical), `loadLevelSummaries` gaining a `TracingExecutor.forName` call, the OOM handler dropping `System.gc()`, and `ServerLevelData` gaining abstract `getGameRules()` (already concrete on `PrimaryLevelData` in both versions). The Rust 1.21.1 tree already matches the 1.21.1 form: `list_worlds`/`read_summary` mirror `findLevelCandidates`/`readLevelSummary`, game rules live on the `LevelData` struct, and no `HolderLookup`/`TracingExecutor`/gc surface exists. Existing `CorruptedLevelSummary` test pins the behaviour. `save.rs` untouched (owned by defect item 50's branch).
 
-CI record: pending.
+CI record: crate-tests run 47739105754 on the branch head d0d22b14 vs fresh main baseline 47739110150 on abce3580, proven-identical 14 = 14, 0 new, 0 fixed, passed 3189 vs 3188; the extra pass is the batch's own new item-332 pinning test `milk_clears_effects_and_chorus_fruit_teleports`, which ran and passed in CI (horizon-items 126 vs 125). _summary.txt identical; defect-suite JSON byte-identical; compile-error sets identical (pre-existing item-42/50 break, no error in any batch-65 file). Items 331/333/334/335 add no test.
 
 ## Rank 2, batch 64: items 326–330 (5 of 407)
 
