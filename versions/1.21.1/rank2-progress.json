@@ -1860,6 +1860,31 @@
    "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): SkinManager$1.load differs only by the executor used for the unpack supplier - 1.21.1 supplyAsync(supplier, Util.backgroundExecutor()), 1.21.2 Util.backgroundExecutor().forName(\"unpackSkinTextures\") where backgroundExecutor() now returns the new TracingExecutor record wrapping the same pool. Same work, same pool, same order. No TracingExecutor/backgroundExecutor concept exists in the Rust tree, and skins.rs already does the equivalent work off the main thread.",
    "module": "crates/horizon-client-render/src/skins.rs",
    "verdict": "no-change"
+  },
+  "381": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): RecipeButton$ResolvedEntry exists in 1.21.2 only (a Record whose single behavioural method selectItem(int) returns ItemStack.EMPTY when the display list is empty, else displayItems.get(index % size)); 1.21.1 RecipeButton has no ResolvedEntry/RecipeDisplay reference at all (RecipeHolder-based form). The report's removed=true is correct. The assembled 1.21.1 tree has no ResolvedEntry/selectItem/RecipeDisplay anywhere, and widgets.rs is byte-identical to commons. Note: recipe_book.rs still uses the 1.21.2+ display system (RecipeDisplayId class-not-found in the 1.21.1 jar) - already tracked under report items 27 and 33, not fixed here.",
+   "module": "crates/horizon-client-render/src/widgets.rs",
+   "verdict": "no-change"
+  },
+  "382": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): BannerItem has 4 methods, all already matched - constructor (StandingAndWall, attachment DOWN, AbstractBannerBlock validation), appendHoverTextFromBannerBlockEntityTag (up to 6 layers, gray, layer key translationKey + '.' + color), getColor() from the block, appendHoverText delegating to the helper. 1.21.2 differs only in the parent StandingAndWallBlockItem constructor argument order. Comment-only note: stations.rs:2279 cites BannerPatternLayers.addToTooltip, which does not exist in 1.21.1 (plain record); behaviour is correct.",
+   "module": "crates/horizon-client/src/banner.rs",
+   "verdict": "no-change"
+  },
+  "383": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 client-named jars): AbstractRecipeBookScreen does not exist in 1.21.1 at all (added in 1.21.2 as an extraction of the duplicated logic from CraftingScreen, InventoryScreen, AbstractFurnaceScreen); the report's removed=true is inverted. The shared methods (mouseClicked, isHovering, hasClickedOutside, slotClicked, recipesUpdated, containerTick, keyPressed, charTyped) are byte-identical between the 1.21.1 subclasses and the 1.21.2 base class - pure refactor. The 1.21.2-only methods (initButton, getRecipeBookButtonPosition, isBiggerResultSlot, renderSlots, fillGhostRecipe with RecipeDisplay) are absent from the 1.21.1 Rust tree, correctly. The tree already matches 1.21.1: NARROW 379, shift 77.0, book button positions, hasClickedOutside byte-exact, ghost big-result flags, search box at xo+25/yo+13. Queued as defect 192: when the book is open and width < 379 vanilla draws only background + book, but Rust still draws menu, slots and ghost.",
+   "module": "crates/horizon-client/src/container_screen.rs",
+   "verdict": "no-change"
+  },
+  "384": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2/1.21.8 server-game-named jars): the one changed LookControl method is setLookAt(Entity[, float, float]) - 1.21.1 uses private getWantedY (living -> eyeY, else bbox-centre Y); 1.21.2 still has it; 1.21.8 calls getEyeY() directly. The bbox-centre branch is unreachable: a whole-jar scan shows setLookAt(Entity) has no external caller and all 20 setLookAt(Entity, FF) callers pass living entities; in Rust there is no entity-typed look-at entry point at all. All other methods (tick, clampHeadRotationToBody, getXRotD/getYRotD, rotateTowards, setLookAt(DDD[FF]), isLookingAtTarget) verified identical, as are the Fox/Bee/Camel/Axolotl/Shulker/SmoothSwimming subclass overrides. Queued as defect 191: Phantom$PhantomLookControl.tick() is empty in 1.21.1 but Rust runs the Default look tick for phantoms.",
+   "module": "crates/horizon-client/src/game/native_npcs.rs",
+   "verdict": "no-change"
+  },
+  "385": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the whole crafting/display package is absent from both 1.21.1 jars (0 classes); 1.21.2 has the full package including SlotDisplay$AnyFuel, whose one changed method resolve(ContextMap, DisplayContentsFactory) returns FuelValues.fuelItems() via the context FUEL_VALUES key. The report's removed=true is inverted - AnyFuel was added in 1.21.2. Same story as batch 58 item 296: the 1.21.1 wire is key-based with no display model; the translator synthesises SlotDisplay::AnyFuel internally for legacy cooking recipes only. The empty ghost/panel fuel list is the same missing data source as the furnace itself (burn_time 0 for all vanilla fuels) - already queued as defect 13 (fuel-table data gap) and recorded in PORT-NOTES items 33 and 120, not fixed here. cargo test -p horizon-protocol --lib recipes: 8 passed locally.",
+   "module": "crates/horizon-client/src/game/native_panel_recipes.rs",
+   "verdict": "no-change"
   }
  }
 }
