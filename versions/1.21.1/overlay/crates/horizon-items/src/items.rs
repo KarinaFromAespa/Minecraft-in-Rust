@@ -899,7 +899,12 @@ impl Items {
     /// item overrides all three: `HoneyBottleItem.getUseDuration` is 40
     /// ticks, its animation is `DRINK`, its eating and drinking sound is
     /// `item.honey_bottle.drink`, and `finishUsingItem` removes poison
-    /// (server-side) and leaves a glass bottle.
+    /// (server-side) and leaves a glass bottle. Chorus fruit is the other
+    /// food whose item adds an effect: `ChorusFruitItem.finishUsingItem`
+    /// teleports the eater (sixteen tries, diameter 16) after
+    /// `super.finishUsingItem` eats the food, and puts the fruit on a
+    /// 20-tick cooldown; the teleport has no directional particles in
+    /// 1.21.1 (those are the 1.21.2 effect's data, not this item's).
     fn consumable_from_food(
         name: &str,
         c: &Value,
@@ -935,6 +940,19 @@ impl Items {
                 effects,
             });
         }
+        if name == "minecraft:chorus_fruit" {
+            // `ChorusFruitItem.finishUsingItem`'s teleport, after the food
+            // is eaten: sixteen tries around the eater, diameter 16. The
+            // shared kernel draws the height continuously (the 1.21.2
+            // effect's form); 1.21.1 draws it as `nextInt(16) - 8` instead
+            // (see the defect queue).
+            effects.push(ConsumeEffect::TeleportRandomly(
+                horizon_world::teleport_consume::TeleportConsume {
+                    diameter: 16.0,
+                    directional_particles: false,
+                },
+            ));
+        }
         Some(horizon_world::consumable::Consumable {
             seconds: food
                 .get("eat_seconds")
@@ -944,6 +962,28 @@ impl Items {
             sound: "minecraft:entity.generic.eat".to_owned(),
             particles: true,
             effects,
+        })
+    }
+    /// `MilkBucketItem` in 1.21.1: no `minecraft:food` and no
+    /// `minecraft:consumable` component (the component is 1.21.2's form),
+    /// so the bucket would never start being drunk. Its use lasts 32 ticks
+    /// (`DRINK_DURATION`), its animation is `DRINK`, its drinking sound is
+    /// the generic drink (`Item.getDrinkingSound`), and `finishUsingItem`
+    /// calls `LivingEntity.removeAllEffects` on the server and leaves a
+    /// bucket (see the `use_remainder` fallback below).
+    fn consumable_for_milk(
+        name: &str,
+    ) -> Option<horizon_world::consumable::Consumable<String, ConsumeEffect>> {
+        use horizon_world::consumable::UseAnimation;
+        if name != "minecraft:milk_bucket" {
+            return None;
+        }
+        Some(horizon_world::consumable::Consumable {
+            seconds: 1.6,
+            animation: UseAnimation::Drink,
+            sound: "minecraft:entity.generic.drink".to_owned(),
+            particles: true,
+            effects: vec![ConsumeEffect::ClearAllEffects],
         })
     }
     /// `use_remainder`: what a finished use leaves. 1.21.2 carries it as its
@@ -1074,16 +1114,36 @@ impl Items {
                             particles: cons["has_consume_particles"].as_bool().unwrap_or(true),
                             effects: std::mem::take(&mut consume_effects),
                         })
-                        .or_else(|| Self::consumable_from_food(name, c)),
+                        .or_else(|| Self::consumable_from_food(name, c))
+                        .or_else(|| Self::consumable_for_milk(name)),
                     // `HoneyBottleItem.finishUsingItem` leaves a glass
                     // bottle; its food carries no `using_converts_to`.
+                    // `MilkBucketItem.finishUsingItem` leaves a bucket the
+                    // same way (`ItemUtils.createFilledResult`); milk has
+                    // no food to carry a `using_converts_to` either.
                     use_remainder: Self::use_remainder(c).or_else(|| {
                         (name.as_str() == "minecraft:honey_bottle")
                             .then(|| "minecraft:glass_bottle".to_owned())
+                            .or_else(|| {
+                                (name.as_str() == "minecraft:milk_bucket")
+                                    .then(|| "minecraft:bucket".to_owned())
+                            })
                     }),
                     use_cooldown: c
                         .get("minecraft:use_cooldown")
-                        .and_then(crate::cooldowns::UseCooldown::from_json),
+                        .and_then(crate::cooldowns::UseCooldown::from_json)
+                        .or_else(|| {
+                            // `ChorusFruitItem.finishUsingItem` puts the
+                            // fruit on a 20-tick cooldown, win or lose; the
+                            // `use_cooldown` component carrying it only
+                            // exists from 1.21.2.
+                            (name.as_str() == "minecraft:chorus_fruit").then(|| {
+                                crate::cooldowns::UseCooldown {
+                                    seconds: 1.0,
+                                    group: None,
+                                }
+                            })
+                        }),
                     model: c["minecraft:item_model"]
                         .as_str()
                         .unwrap_or(name)
@@ -3235,6 +3295,65 @@ mod tests {
             honey.use_remainder.as_deref(),
             Some("minecraft:glass_bottle"),
             "HoneyBottleItem.finishUsingItem leaves a glass bottle"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// 1.21.1 has no `minecraft:consumable` component and no
+    /// `consume_effects` package (both are 1.21.2's), so milk and chorus
+    /// fruit get their effects from their 1.21.1 item classes instead:
+    /// `MilkBucketItem.finishUsingItem` removes all effects, and
+    /// `ChorusFruitItem.finishUsingItem` teleports the eater and puts the
+    /// fruit on a 20-tick cooldown.
+    #[test]
+    fn milk_clears_effects_and_chorus_fruit_teleports() {
+        use horizon_world::consumable::UseAnimation;
+        let root = std::env::temp_dir().join(format!("horizon-milk-chorus-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("items.json"),
+            r#"{
+                "minecraft:milk_bucket": {},
+                "minecraft:chorus_fruit": {"minecraft:food": {"nutrition": 4, "saturation": 0.3, "eat_seconds": 1.6}}
+            }"#,
+        )
+        .unwrap();
+        let items = Items::catalog(&root, &PackOverlay { files: &[] }).unwrap();
+        let milk = &items.items["minecraft:milk_bucket"];
+        assert!(milk.food.is_none());
+        let drink = milk.consumable.as_ref().expect("milk is drinkable");
+        assert_eq!(drink.ticks(), 32, "MilkBucketItem.DRINK_DURATION");
+        assert_eq!(drink.animation, UseAnimation::Drink);
+        assert_eq!(drink.sound, "minecraft:entity.generic.drink");
+        assert_eq!(
+            drink.effects,
+            [ConsumeEffect::ClearAllEffects],
+            "MilkBucketItem.finishUsingItem removes all effects"
+        );
+        assert_eq!(
+            milk.use_remainder.as_deref(),
+            Some("minecraft:bucket"),
+            "MilkBucketItem.finishUsingItem leaves a bucket"
+        );
+        let chorus = &items.items["minecraft:chorus_fruit"];
+        let bite = chorus.consumable.as_ref().expect("chorus fruit is edible");
+        assert_eq!(bite.ticks(), 32, "FoodProperties.eatDurationTicks");
+        assert_eq!(bite.animation, UseAnimation::Eat);
+        assert_eq!(
+            bite.effects,
+            [ConsumeEffect::TeleportRandomly(
+                horizon_world::teleport_consume::TeleportConsume {
+                    diameter: 16.0,
+                    directional_particles: false,
+                }
+            )],
+            "ChorusFruitItem.finishUsingItem teleports, without 1.21.1-lacking directional particles"
+        );
+        assert_eq!(
+            chorus.use_cooldown.as_ref().map(|c| c.ticks()),
+            Some(20),
+            "ChorusFruitItem.finishUsingItem cools the fruit down for 20 ticks"
         );
         fs::remove_dir_all(root).unwrap();
     }
