@@ -1608,6 +1608,31 @@
    "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 server-game-named jars): of TraderLlama's 5 changed methods only registerGoals differs behaviourally \u2014 1.21.1 registers just PanicGoal(2.0) + TraderLlamaDefendWanderingTraderGoal; 1.21.2 adds two priority-2 NearestAttackableTargetGoals (Zombie with a type != ZOMBIFIED_PIGLIN selector, and AbstractIllager). The 1.21.1 overlay had the 1.21.2 form: mobs/llama.rs register() added trader-only zombie/illager NearestTarget goals \u2014 removed, along with the now-unused is_zombie/is_illager helpers; module doc corrected. Pinning test a_1_21_1_trader_llama_hunts_wolves_but_not_zombies_or_illagers ticks target goals 120x in a with_test_world fixture (zombie/pillager never acquired, wolf acquired as control). Everything else identical or a rename: finalizeSpawn MobSpawnType -> EntitySpawnReason, makeNewLlama gains a BREEDING arg, DespawnDelay save/load 47999, doPlayerRide trader-leash veto, maybeDespawn (including the -1 in the trader-led branch, which is vanilla 1.21.1 itself). mobs/ai.rs untouched (forbidden overlap with defect branches 42/50/10; no trader-goal code lives there \u2014 dispatch is via equine.rs -> llama::register).",
    "module": "widely named: world/entity/animal/horse",
    "verdict": "ported"
+  },
+  "331": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the 5 changed methods are the 1.21.2 split of FoodProperties$Builder \\u2014 1.21.1 keeps eatSeconds (default 1.6), usingConvertsTo, effects and build() with saturationByModifier; 1.21.2 drops them for the consumable component. Rust already matches 1.21.1: skip.rs kind 20 reads the exact 1.21.1 stream order, items.rs consumable_from_food builds from eat_seconds with per-effect probabilities and the using_converts_to remainder, hash/gameplay.rs applies the same codec defaults. Existing v1_21_1 tests pass locally (2 passed). Out-of-scope gap queued as defect 175 (read_food() hardcodes the eat-sound holder as id 702, block.trial_spawner.ambient at 1.21.2; entity.generic.eat is 575 in 1.21.1 / 595 at the 1.21.2 pin \\u2014 needs per-pin resolution).",
+   "module": "widely named: world/food",
+   "verdict": "no-change"
+  },
+  "332": {
+   "evidence": "Ported (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): all five consume_effects classes are absent from the 1.21.1 jar and present in 1.21.2 (the whole package and the minecraft:consumable component are 1.21.2 additions), but their 1.21.1 equivalents were missing in Rust \\u2014 milk_bucket has no food/consumable in 1.21.1 data so it could not be drunk at all, and chorus fruit restored hunger but never teleported and had no 20-tick cooldown. Fixed in the 1.21.1 overlay (items.rs): milk gets a synthesized Drink consumable (32 ticks, generic drink sound, ClearAllEffects, bucket remainder) and chorus fruit gets TeleportRandomly{16.0, directional_particles:false} plus a 1.0s use_cooldown. New pinning test milk_clears_effects_and_chorus_fruit_teleports (126 passed locally in horizon-items). Out-of-scope gap queued as defect 176 (shared TeleportConsume kernel draws Y as (nextDouble-0.5)*diameter, the 1.21.2 form; 1.21.1 chorus uses nextInt(16)-8 \\u2014 needs a kernel variant).",
+   "module": "widely named: world/item/consume_effects",
+   "verdict": "ported"
+  },
+  "333": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): all five VaultBlockEntity$Server deltas are 1.21.2-only \\u2014 resolveItemsToEject gains the key stack as a LootContextParams.TOOL param, canEjectReward drops the lootTable != EMPTY check, getRandomDisplayItemFromLootTable only gets the ContextKey type rename. The Rust vault (horizon-client-render vault.rs) already matches the 1.21.1 form: rolls take no context params, and the missing lootTable check is unobservable because a roll of minecraft:empty returns empty without consuming random, giving exactly the 1.21.1 outcomes.",
+   "module": "widely named: world/level/block/entity/vault",
+   "verdict": "no-change"
+  },
+  "334": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): the WorldPresets delta is a registry-API refactor only (RegistryAccess -> HolderLookup$Provider on createNormalWorldDimensions/getNormalOverworld, same lookup logic), a 1.21.2-only new createFlatWorldDimensions, and otherwise identical bootstrap/fromSettings bytecode plus byte-identical world_preset JSONs. The Rust 1.21.1 tree (save.rs WorldPreset) already matches 1.21.1's six presets and their generator NBT field-for-field, and existing tests pin all six presets.",
+   "module": "widely named: world/level/levelgen/presets",
+   "verdict": "no-change"
+  },
+  "335": {
+   "evidence": "No-change (jar-verified, javap -p -c on the 1.21.1/1.21.2 named jars): every LevelStorageSource/ServerLevelData delta is 1.21.2-only \\u2014 TAG_DATA made public, getLevelDataAndDimensions's 4th parameter refactored to HolderLookup$Provider (body identical), loadLevelSummaries gaining a TracingExecutor.forName call, the OOM handler dropping System.gc(), and ServerLevelData gaining abstract getGameRules() (already concrete on PrimaryLevelData in both versions). The Rust 1.21.1 tree already matches the 1.21.1 form: list_worlds/read_summary mirror findLevelCandidates/readLevelSummary, game rules live on the LevelData struct, and no HolderLookup/TracingExecutor/gc surface exists. Existing CorruptedLevelSummary test pins the behaviour. save.rs untouched (owned by defect item 50's branch).",
+   "module": "widely named: world/level/storage",
+   "verdict": "no-change"
   }
  }
 }
