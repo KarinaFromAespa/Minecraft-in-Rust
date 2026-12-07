@@ -588,6 +588,12 @@ impl super::Game<'_> {
             let toast = self.tutorial_toast(hint, progress);
             self.tutorial_toasts.push(HintToast { cancelled, ..toast });
         }
+        // `ToastComponent.render` returns before any update while the GUI is
+        // hidden (F1): a hidden toast neither times out nor leaves the queue.
+        // The hint itself still starts above: it only joins the manager.
+        if hidden {
+            return;
+        }
         let mut used = self.toast_slots_used();
         for t in &mut self.tutorial_toasts {
             if t.slot.is_none() && t.wanted && !t.cancelled && t.slots <= Self::TOAST_SLOTS {
@@ -642,69 +648,67 @@ impl super::Game<'_> {
                 t.smooth += (progress - t.smooth) * delta;
                 t.last_smooth = t.slide.fully_for;
             }
-            if !hidden {
-                let height = (10 + 11 * t.lines.len().max(2)) as f32;
-                let x = batch.width - 160.0 * t.slide.portion;
-                let y = 32.0 * t.slot.unwrap_or_default() as f32;
-                horizon_client::ui::nine_slice(
-                    batch,
+            let height = (10 + 11 * t.lines.len().max(2)) as f32;
+            let x = batch.width - 160.0 * t.slide.portion;
+            let y = 32.0 * t.slot.unwrap_or_default() as f32;
+            horizon_client::ui::nine_slice(
+                batch,
+                atlas,
+                "gui/sprites/toast/tutorial",
+                x,
+                y,
+                160.0,
+                height,
+                u32::MAX,
+            );
+            let icon = match t.hint {
+                Hint::Move => "movement_keys",
+                Hint::Look => "mouse",
+                Hint::FindTree | Hint::PunchTree => "tree",
+                Hint::OpenInventory => "recipe_book",
+                Hint::CraftPlanks => "wooden_planks",
+                Hint::SocialInteractions => "social_interactions",
+                Hint::BundleInsert => "right_click",
+            };
+            batch.sprite_scaled(
+                atlas,
+                &format!("gui/sprites/toast/{icon}"),
+                x + 6.0,
+                y + 6.0,
+                20.0,
+                20.0,
+                u32::MAX,
+            );
+            let text_y = y + 7.0 + ((t.lines.len().max(2) - t.lines.len()) * 11) as f32 / 2.0;
+            for (n, (line, _)) in t.lines.iter().enumerate() {
+                batch.text_styled(
                     atlas,
-                    "gui/sprites/toast/tutorial",
-                    x,
-                    y,
-                    160.0,
-                    height,
-                    u32::MAX,
-                );
-                let icon = match t.hint {
-                    Hint::Move => "movement_keys",
-                    Hint::Look => "mouse",
-                    Hint::FindTree | Hint::PunchTree => "tree",
-                    Hint::OpenInventory => "recipe_book",
-                    Hint::CraftPlanks => "wooden_planks",
-                    Hint::SocialInteractions => "social_interactions",
-                    Hint::BundleInsert => "right_click",
-                };
-                batch.sprite_scaled(
-                    atlas,
-                    &format!("gui/sprites/toast/{icon}"),
-                    x + 6.0,
-                    y + 6.0,
-                    20.0,
-                    20.0,
-                    u32::MAX,
-                );
-                let text_y = y + 7.0 + ((t.lines.len().max(2) - t.lines.len()) * 11) as f32 / 2.0;
-                for (n, (line, _)) in t.lines.iter().enumerate() {
-                    batch.text_styled(
-                        atlas,
-                        line,
-                        x + 30.0,
-                        text_y + 11.0 * n as f32,
-                        if n < t.title_lines {
-                            0xFF50_0050
-                        } else {
-                            0xFF00_0000
-                        },
-                        false,
-                    );
-                }
-                if let Some(progress) = t.progress {
-                    batch.fill(atlas, x + 3.0, y + height - 4.0, 154.0, 1.0, u32::MAX);
-                    let color = if progress >= t.smooth {
-                        0xFF00_5500
+                    line,
+                    x + 30.0,
+                    text_y + 11.0 * n as f32,
+                    if n < t.title_lines {
+                        0xFF50_0050
                     } else {
-                        0xFF55_0000
-                    };
-                    batch.fill(
-                        atlas,
-                        x + 3.0,
-                        y + height - 4.0,
-                        154.0 * t.smooth.clamp(0.0, 1.0),
-                        1.0,
-                        color,
-                    );
-                }
+                        0xFF00_0000
+                    },
+                    false,
+                );
+            }
+            if let Some(progress) = t.progress {
+                batch.fill(atlas, x + 3.0, y + height - 4.0, 154.0, 1.0, u32::MAX);
+                let color = if progress >= t.smooth {
+                    0xFF00_5500
+                } else {
+                    0xFF55_0000
+                };
+                batch.fill(
+                    atlas,
+                    x + 3.0,
+                    y + height - 4.0,
+                    154.0 * t.smooth.clamp(0.0, 1.0),
+                    1.0,
+                    color,
+                );
             }
             i += 1;
         }
